@@ -1,267 +1,281 @@
 #!/usr/bin/env python3
-"""The pixel mascot, drawn by hand after her sprite sheet (docs/art/pixel-w3f-blonde.jpg): scripts/pixel.py [preview.png].
-Needs Pillow. Writes res/drawable-nodpi/ayano.png: the frames of FRAMES side by side, and below them their shapes, one pixel
-larger, for a rim on dark keyboards. The open eyes of the frontal frames are left out; the app draws them (ui/Mascot.kt).
+"""Paints the parts of the pixel mascot, after her sprite sheet (docs/art/pixel-w3f-blonde.jpg): scripts/pixel.py [preview.png].
+Needs Pillow. Writes res/drawable-nodpi/ayano.png: the parts of PARTS side by side, each on a sheet of W x H, in its place.
 
-A part is a list of rows, one character per pixel ('.' is nothing). Digits are tones of the part's own material, 1 the
-lightest and 6 its outline; letters are colours that everything shares. The light comes from the upper left."""
-import os, sys
-from PIL import Image
-OX, W, H = 8, 63, 64     # room at the sides for whatever flies; the middle column is 23 of the figure, 31 of the picture
-BLUE = ('8b99ce', '6e7cb5', '5967a1', '49558b', '383f70', '26284d')
-HAIR = ('fff3c8', 'fde29c', 'f4cc79', 'e0ab5f', 'b98045', '7c4f30')
-LILAC = ('ddccf1', 'c0a7e1', 'a486cd', '8667af', '66498c', '3c2b5c')
-C = dict(a='fffdf6', b='f3e9de', c='dfd0c6', d='b8a5a2', n='7a5a50',                    # linen, and the line around it
-         g='f8dd92', G='d9a84f', y='9c6c30', j='ffeab0', k='f1c871', l='cd9850', o='7c4f30',   # gold; the tassel
-         p='fff5ea', q='ffe8d7', s='fad0b9', t='e2a58c', u='f9b5a6', M='a0786a', m='cf5a64', v='f29a98',   # skin, cheeks, mouth
-         R='b72f46', E='2a2230', e='40384a', i='f1f4fb', I='c0c9da', J='8691aa',              # the sign, eyes, the nib
-         B='54433f', C='76625a', D='3d2f31', N='251b21')                                     # boots, the pen, and their line
+Everything is drawn here with curves on a pixel grid, in the proportions of the sheet. A curve is a list of points; the third
+value of a point makes it a corner. A tone is a position in the ramp of a material: 0 the lightest, the last one its outline.
+The light comes from the upper left. The app moves the parts and draws ribbons, braid and tassel itself (ui/Puppet.kt)."""
+import os, sys, math
+from PIL import Image, ImageDraw
+W, H, MID = 61, 90, 30.5      # the middle column is 30
+def ramp(*c): return [tuple(int(v[k:k + 2], 16) for k in (0, 2, 4)) for v in c]
+HAT = ramp('93a0d0', '7583b8', '5f6ca0', '515c90', '434c7f', '353b6b', '211e4b')
+CAPE = ramp('8fa8e6', '6c88d0', '5170ba', '4260a6', '354d8c', '2a3a70', '1d1f48')
+HAIR = ramp('fff6d2', 'fde9ae', 'fbdc8e', 'f3c873', 'e3ab5b', 'c88b47', 'a06a37', '7a4e2e')
+SKIN = ramp('fff7ee', 'ffeddd', 'fee0cb', 'f9c9b0', 'eaa88f', 'b9775f', '7b4a42')
+LINEN = ramp('fffefa', 'fbf5ea', 'efe5da', 'dccfc8', 'bfb0b2', '94868f', '4a3f55')
+LILAC = ramp('e3d3f5', 'cbb3ea', 'b498da', '9a7cc4', '7d5fa8', '5d4386', '38285c')
+GOLD = ramp('fff0b8', 'f7d987', 'e0b45a', 'b98a3f', '86602e')
+BOOT = ramp('9c8982', '7a6761', '5c4b49', '463839', '33282c', '221a20')
+RED = ramp('d2495c', 'b12b43', '8f1f38')
+BLUSH = ramp('ffc9bd', 'fbb3a8', 'f39f97')
 
-HAT = (0, '''
-666
-62336
-6123346
-6223346
-612333346
-612333346
-61223333446
-62233633446
-612236b633446
-6236baaab6456
-6126baaRaab6456
-626bRRRRRRRb656
-626baaRaaaRaab656
-65baaaaRaRaaaab56
-65baaaaaaRaaaaaab56
-6caaaaaRRaRRaaaaac6
-6cbaaaaRaaaaaRaaaabc6
-6dcbbaaaaaaaaaaaaabbcd6
-6dccc6666666666666cccd6
-66666.............66666''')
-HEAD = (19, '''
-6544444444444444444444456
-6433222332221222332223346
-643221223521123223532222346
-643211235s52123225s52112346
-64321235ss52125235ss5212346
-64321225sqs5323535sqs52123346
-6432125spqqs53355sqqqs5213346
-6432235ppqqqs55ssqqqpp5223546
-643325ppqqqqqssqqqqqqpp523546
-643235ppqqqqqqqqqqqqqpp532546
-642335ppqqqqqqqqqqqqqpp532546
-643235pqqqqqqqqqqqqqqqp533546
-643325pqqqqqqqqqqqqqqqp525346
-643335uuuqqqqqqqqqqquuu525346
-644325uuqqqqqqqqqqqqquu535446
-6433235qqqqqqMMMqqqqqq5335346
-64432345sqqqqqqqqqqqs54354446
-654433455ssqqqqqqqss554534456
-.65464566...........66546456.
-..66.6656...........6566.66..''')
-BRAID = [(26, 11, '54345'), (27, 11, '52135'), (28, 11, '53254'), (29, 11, '45325'), (30, 11, '52135'), (31, 11, '53254'), (32, 11, '45325'), (33, 11, '52135'), (34, 11, '53254'), (35, 11, '45325'),
-         (36, 11, '62136'), (37, 12, '63256'), (38, 12, '65326'), (39, 12, '6GgG6'), (40, 12, '62136'), (41, 12, '63246'), (42, 12, '64356'), (43, 13, '666')]
-BOW = [(15, 5, '666.....666'), (16, 5, '62166.66126'), (17, 5, '62123632136'), (18, 5, '62245154236'), (19, 5, '62345254336'), (20, 5, '63334643346'), (21, 5, '63466666346'), (22, 5, '666.....666')]
-TAIL = [(22, 8, '6456'), (23, 8, '6346'), (24, 7, '6346'), (25, 7, '6346'), (26, 6, '6236'), (27, 6, '6236'), (28, 5, '62346'), (29, 5, '6236'), (30, 4, '62346'), (31, 4, '6236'), (32, 3, '62236'), (33, 3, '62236'), (34, 2, '62236'), (35, 2, '62236'),
-        (36, 1, '612236'), (37, 1, '612236'), (38, 1, '612236'), (39, 0, '612236'), (40, 0, '612236'), (41, 0, '622346'), (42, 0, '622346'), (43, 0, '622346'), (44, 0, '623446'), (45, 0, '634446'), (46, 0, '646646'), (47, 0, '66..66')]
-FLYING = [(20, 3, '636'), (21, 1, '62346'), (22, -1, '622346'), (23, -3, '6123466'), (24, -5, '6122466'), (25, -6, '612236'), (26, -7, '612236'), (27, -8, '612236'), (28, -8, '62236'), (29, -8, '62346'), (30, -8, '64646'), (31, -8, '66.66')]
-BOOTS = '''
-NtsqN..
-NsqpN..
-NDBBN..
-NBCBN..
-NBCCN..
-NDBBN..
-NNNNN..'''
-BODY = (37, '''
-644336tt
-6433326ts
-6433223GyG
-643223yg6G
-6Gg32234yG6
-6b6yGgGGgyGc
-6ba65555yG6c
-6baa6434GyGcb
-6caab6334GyGba
-6caac6324Gdyaa
-6cbac6433gycaaa
-65dccd6324Gybaaa
-646qpq64334Gybaaa
-63ysqs6432gycbaaa
-63G6st6yGgGycdbaaa
-63g4556ayyycbdbaaa
-643G4456caabbccbaaa
-643G54456cbabcdbaaa
-.64G6655566dccdbaaa
-.6y6.6666666666666''' + BOOTS)
+def spline(pts, closed=True, n=12):
+    """Catmull-Rom through the points, straight into and out of corners."""
+    P = [p[:2] for p in pts]; K = [len(p) > 2 for p in pts]; out = []; m = len(P)
+    for i in range(m if closed else m - 1):
+        a, b = P[i], P[(i + 1) % m]; z = P[i - 1] if (closed or i) and not K[i] else a; y = P[(i + 2) % m] if (closed or i + 2 < m) and not K[(i + 1) % m] else b
+        for k in range(n):
+            t = k / n; out.append(tuple(.5 * (2 * a[d] + (b[d] - z[d]) * t + (2 * z[d] - 5 * a[d] + 4 * b[d] - y[d]) * t * t + (3 * a[d] - z[d] - 3 * b[d] + y[d]) * t ** 3) for d in (0, 1)))
+    return out + ([] if closed else [P[-1]])
+def shape(*pts):
+    """The pixels at least half inside a closed curve."""
+    S = 8; i = Image.new('L', (W * S, H * S)); ImageDraw.Draw(i).polygon([(x * S, y * S) for x, y in spline(pts)], fill=255); p = i.resize((W, H), Image.BOX).load()
+    return {(x, y) for x in range(W) for y in range(H) if p[x, y] >= 128}
+def stroke(*pts):
+    """One pixel wide, without corners that are filled in."""
+    c = spline(pts, False, 40); out = []
+    for x, y in c:
+        q = (math.floor(x), math.floor(y))
+        if not out or out[-1] != q: out.append(q)
+    n = 1
+    while n < len(out) - 1:
+        a, b, d = out[n - 1], out[n], out[n + 1]
+        if abs(a[0] - d[0]) == 1 and abs(a[1] - d[1]) == 1 and (a[0] == b[0] or a[1] == b[1]) and (b[0] == d[0] or b[1] == d[1]): out.pop(n)
+        else: n += 1
+    return set(out)
+def flip(m): return {(60 - x, y) for x, y in m}
+def near(m, dx, dy): return {(x + dx, y + dy) for x, y in m}
+def edge(m): return {(x, y) for x, y in m if any(q not in m for q in ((x - 1, y), (x + 1, y), (x, y - 1), (x, y + 1)))}
 
-HAT_BACK = (0, '''
-666
-62236
-6122346
-6123546
-612235446
-612254446
-61223o44456
-6122oGo4456
-61223oGo34456
-6122okjko4456
-6122okjjklo4456
-6122okjkklo4456
-61223olklklo34456
-612234ooooo434456
-6122333444443334456
-6122333333344444456
-6b33333333334444444c6
-6baab4444444444444bbac6
-6dcbaaaa5555555aaabbcd6
-666dccbbaaaaaaabbccd666
-...666ddcccccccdd666...
-.......666666666.......''')
-HEAD_BACK = (19, '''
-644444444444444444444444446
-644444444444444444444444446
-644444444444444444444444446
-643334433344333443334433346
-64322343223432234322343223446
-64211321132113211321132113246
-64321332133213321332133213346
-64332343323433234332343323446
-64333533235322353233533353346
-64333533235322353233533353346
-64333533235322353233533353346
-64433543235432354333543354446
-64433543235432354333543354446
-64443544335443354433544454446
-64443544335443354433544454446
-65444554445544455444554455456
-65445654456544565445654456556
-.6556.6556.65566.6556.65566..
-..66...66...66....66...66....''')
-BODY_BACK = (36, '''
-64444444
-643333333
-6433333333
-64333333322
-6GG33333322
-6b6yGG333333
-6ba66yGGG333
-6baa6466yGGGG
-6caa643466666
-6caac643344444
-6cbac643343333
-6dcbc6433343333
-66dcd6433543333
-6qpq64335433333
-6sqs643355433335
-.666433355433345
-.6433333554333445
-6y4333335543333455
-66GG33333433333344
-..66GGGG3333333333
-....666gGGGGGGGGG
-.......6666666666''' + '''
-NDDDN..
-NDBBN..
-NDBBN..
-NDBBN..
-NDDDN..
-NNNNN..''')
-
-SIDE_HAT = [(0, 32, '66666'), (1, 30, '662233366'), (2, 28, '661222333346'), (3, 27, '6122233333446'), (4, 25, '661222333334446'), (5, 24, '61122333333344456'), (6, 23, '612233333334455456'), (7, 22, '6122333333344556666'), (8, 20, '66222333333344556'),
-            (9, 19, '6ab622333333344556'), (10, 18, '6aaab62233333344556'), (11, 17, '6aRaab62233333344556'), (12, 16, '6RRRRRab6233333344556'), (13, 16, '6aRaRaab6233333344556'), (14, 15, '6aaaRaaaab633333344556'), (15, 14, '6baaRaRaaaab63333344556'), (16, 13, '6baaRaaaRaaaab6433344556'),
-            (17, 13, '6cbaaaaaaaaaaaabc6644556'), (18, 12, '6666666ccbbbaaaabbc665556'), (19, 19, '6666'),
-            (5, 41, 'oo'), (6, 40, 'oGGo'), (7, 41, 'oGgo'), (8, 41, 'olkoo'), (9, 41, 'olkjkoo'), (10, 42, 'olkjjko'), (11, 42, 'olkkjkko'), (12, 42, 'ollkkjko'), (13, 43, 'ollkklo'), (14, 43, 'oolllo'), (15, 44, 'oooo')]
-_1, _2, _3 = '23345233453446', '33445344554456', '44545546556556'
-SIDE_HEAD = [(19, 12, '6' + '4' * 23 + '6'), (20, 11, '6433344' + '4' * 19 + '6'), (21, 10, '64322334443333' + '3' * 13 + '6'), (22, 10, '64321255332234' + '3' * 13 + '6'), (23, 10, '642125ss532234' + '3' * 13 + '6'), (24, 10, '64325sqqs53234' + '3' * 13 + '6'), (25, 10, '65435sqqqs5334' + '3' * 13 + '6'),
-             (26, 11, '6545qEEqps534' + _1), (27, 13, '6qpEEEpp534' + _1), (28, 13, '6qpEEppp534' + _1), (29, 13, '6qpeeppp524' + _1), (30, 12, '6qqpeeppp524' + _1), (31, 12, '6qqqqquuq534' + _1), (32, 12, '6qqqqquus534' + _2), (33, 13, '6Mqqqqqs534' + _2), (34, 14, '6qqqqqs544' + _2), (35, 15, '66ssqs554' + _3), (36, 17, '6666556.6556.6566566'), (37, 22, '66...66...66..66')]
-SIDE_TIP = [(22, 37, 'NN'), (23, 37, 'bcN'), (24, 37, 'abcN'), (25, 37, 'bccN'), (26, 37, 'NNN')]
-SIDE_BODY = [(36, 18, '6y6'), (37, 17, '64yG6444444446'), (38, 16, '643yG43333333446'), (39, 15, '6432yG433333333446'), (40, 15, '6yGy6G4333334GggG6'), (41, 14, '6ba6G6yGgGGGyy66666'), (42, 13, '6baa6Gby655556bb6G446'), (43, 12, '6baac6bayG4346baab6G346'), (44, 11, '6baacd6aayG4346aaabc6G346'), (45, 10, '6qbbcd6baabyG336baabc6yG346'),
-             (46, 9, '6sqdd66baaabyG3346cbcd65G3346'), (47, 9, '6ts6.6caaaabyG4334666655yG3346'), (48, 14, '6caabaabyG3346qp6455G33346'), (49, 14, '6baacaabyG4346sq6445yG33346'), (50, 13, '6cbaacaabcyG3446654455G33346'), (51, 13, '6cbabcaaabyGGGGy644445yG33446'), (52, 12, '6dbaabdaaaabyyyyc6444455G33446'),
-             (53, 12, '6dcaacdbaaaabcbbcd644455yG3446'), (54, 13, '66dccddcbbbcdccdd6544455Gg46'), (55, 15, '6666666666666666666666yG6'), (56, 36, '6666')]
-SIDE_BOW = [(18, 22, '6666.......6666'), (19, 22, '621266...662136'), (20, 22, '621123666321236'), (21, 22, '622234616432236'), (22, 22, '622345626543236'), (23, 22, '622334636433346'), (24, 22, '623346666643346'), (25, 22, '633466.6.664446'), (26, 22, '6666.......6666')]
-SIDE_TAILS = [(25, 26, '6346'), (26, 26, '6236'), (27, 26, '6236'), (28, 26, '6236'), (29, 25, '62346'), (30, 25, '62236'), (31, 25, '62236'), (32, 25, '62236'), (33, 25, '62346'), (34, 24, '62236'), (35, 24, '612236'), (36, 24, '612236'), (37, 23, '612236'), (38, 23, '612236'), (39, 23, '622346'), (40, 23, '622346'), (41, 22, '622346'), (42, 22, '623446'), (43, 22, '646646'), (44, 22, '66..66'),
-              (25, 30, '6346'), (26, 30, '6236'), (27, 31, '6236'), (28, 31, '6236'), (29, 32, '6236'), (30, 32, '62346'), (31, 33, '6236'), (32, 33, '62346'), (33, 34, '62236'), (34, 34, '62236'), (35, 35, '62236'), (36, 35, '612236'), (37, 36, '612236'), (38, 36, '612236'), (39, 37, '612236'), (40, 37, '622346'), (41, 37, '622346'), (42, 37, '623446'), (43, 37, '646646'), (44, 37, '66..66')]
-PEN = [(33, 3, 'NN'), (34, 3, 'NIN'), (35, 3, 'NiIN'), (36, 3, 'NiNIN'), (37, 4, 'NiIJN'), (38, 5, 'NIJN'), (39, 6, 'NNNN'), (40, 7, 'NCBN'), (41, 8, 'NCBN'), (42, 8, 'NCBDN'), (43, 9, 'NCBN'), (44, 10, 'NCBN'), (47, 12, 'NBDN'), (48, 13, 'NBDN'), (49, 14, 'NBN'), (50, 15, 'NN')]
-HAND = [(43, 10, 'nnn'), (44, 9, 'nqpqn'), (45, 9, 'nqqqsn'), (46, 10, 'nsqsn'), (47, 11, 'nnn')]
-STEP = [(56, 17, 'NtsqN'), (57, 16, 'NsqqN'), (58, 16, 'NDBDN'), (59, 15, 'NBBBDN'), (60, 14, 'NBCCBDN'), (61, 13, 'NBCCCBDN'), (62, 13, 'NDBBBBDN'), (63, 13, 'NNNNNNN'), (56, 25, 'NtsqN'), (57, 26, 'NtsqN'), (58, 27, 'NDBBN'), (59, 27, 'NDBCBN'), (60, 27, 'NBCCBDN'), (61, 28, 'NBCBDN'), (62, 28, 'NDBDN'), (63, 29, 'NNN')]
-STAND = [(56, 23, 'NttsN'), (57, 23, 'NttsN'), (58, 22, 'NDDDN'), (59, 22, 'NDBDN'), (60, 21, 'NDBBDN'), (61, 20, 'NDBBBDN'), (62, 20, 'NDDBBDN'), (63, 20, 'NNNNNNN'), (56, 19, 'NtsqN'), (57, 19, 'NsqqN'), (58, 19, 'NDBDN'), (59, 18, 'NBBBDN'), (60, 17, 'NBCCBDN'), (61, 16, 'NBCCCBDN'), (62, 16, 'NDBBBBDN'), (63, 16, 'NNNNNNNN')]
-
-BODY_JUMP = (37, '''
-644336tt
-6433326ts
-6433223GyG
-643223yg6G
-6Gg32234yG6
-66yGgGGgyGc
-6346566666yGcb
-634G55556dcbGyba
-623G555556cbaaybaa
-633G545556cbaaabaa
-633G5445556cbaacaaa
-6334G5445556cbaacaaa
-634G5544556dbaacbaaa
-643G6544556cbabdaaaa
-64G6655456dcbacdbaaa
-.6y6.666556dccbddcbb
-..6...66666666666666
-NtsqN...
-NsqqN...
-NDBBN...
-NBCBDN..
-NBCBDN.
-NDBBDN.
-.NNNN..''')
-ARM_UP = [(28, 3, 'nnn'), (29, 2, 'nqpqn'), (30, 2, 'nqpqsn'), (31, 2, 'nsqqsn'), (32, 3, 'nbaabn'), (33, 3, 'nbaaabn'), (34, 4, 'nbaaaabn'), (35, 5, 'ncbaaaabn'), (36, 6, 'ncbbaaaabn'), (37, 8, 'nccbbaabn'), (38, 10, 'nndccbbn'), (39, 12, 'nnddcn'), (40, 14, 'nnn')]
-TASSEL = [(1, 25, 'oo'), (2, 26, 'oGGo'), (3, 28, 'oGgoo'), (4, 29, 'olkjkoo'), (5, 30, 'olkjjko'), (6, 31, 'olkkjko'), (7, 32, 'ollkko'), (8, 33, 'oolo'), (9, 35, 'oo')]
-ARM_CAST = [(30, 42, 'nnn'), (31, 41, 'nqpqn'), (32, 41, 'nsqpqn'), (33, 40, 'nbaqqn'), (34, 39, 'nbaaabn'), (35, 37, 'nbaaaabn'), (36, 36, 'nbaaaabcn'), (37, 35, 'nbaaabbcn'), (38, 34, 'nbaabbccn'), (39, 33, 'nbbbbccnn'), (40, 33, 'ndcccdn'), (41, 33, 'nnnnn')]
-PEN_CAST = [(15, 52, 'NN'), (16, 51, 'NiN'), (17, 50, 'NiIN'), (18, 49, 'NiNIN'), (19, 49, 'NIIJN'), (20, 49, 'NIJN'), (21, 48, 'NNNN'), (22, 47, 'NCBN'), (23, 46, 'NCBN'), (24, 46, 'NCBN'), (25, 45, 'NCBN'), (26, 44, 'NCBN'), (27, 44, 'NCBN'), (28, 43, 'NCBN'), (29, 43, 'NCBN'), (34, 40, 'NCBN'), (35, 39, 'NBDN'), (36, 39, 'NDN'), (37, 38, 'NN')]
-EYES = [(27 + n, x, c * 2) for n, c in enumerate('EEEee') for x in (18, 27)]
-GLAD = [(27, 18, 'EE'), (28, 17, 'E..E'), (27, 27, 'EE'), (28, 26, 'E..E'), (32, 21, 'MMMMM'), (33, 21, 'MmmmM'), (34, 22, 'MvM')]
-AWAKE = EYES + [(33, 22, 'MMM'), (34, 22, 'MmM')]
-
-def full(part):
-    r0, rows = part; out = []
-    for n, r in enumerate(rows.strip('\n').split('\n')): assert len(r) % 2, (r0 + n, r, len(r)); out.append((r0 + n, 23 - len(r) // 2, r))
-    return out
-def half(part):
-    """Only the left half is written down, with the middle column; the right one is its mirror image, a little darker."""
-    r0, rows = part; dim = str.maketrans('12', '23'); return [(r0 + n, 24 - len(r), r + r[-2::-1].translate(dim)) for n, r in enumerate(rows.strip('\n').split('\n'))]
-def mirrored(rows): return [(r, 47 - c - len(p), p[::-1]) for r, c, p in rows]
-def swayed(rows, k, start=30): return [(r, c - k if r >= start else c, p) for r, c, p in rows]
-class Frame:
-    def __init__(self): self.i = Image.new('RGBA', (W, H))
-    def at(self, rows, tones=BLUE, dy=0):
-        for r, c, p in rows:
-            for n, q in enumerate(p):
-                x, y = c + n + OX, r + dy
-                if q != '.' and 0 <= x < W and 0 <= y < H: v = tones[int(q) - 1] if q.isdigit() else C[q]; self.i.putpixel((x, y), tuple(int(v[k:k + 2], 16) for k in (0, 2, 4)) + (255,))
+class Part:
+    def __init__(self): self.p = {}
+    def paint(self, m, colour):
+        for q in m: self.p[q] = colour
         return self
-    def flip(self): f = Frame(); f.i = self.i.transpose(Image.FLIP_LEFT_RIGHT); return f
-    def both(self, rows, tones=BLUE, dy=0): return self.at(rows, tones, dy).at(mirrored(rows), tones, dy)
-def front(dy, sway): return Frame().at(half(BODY)).at(full(HEAD), HAIR, dy).at(full(HAT), BLUE, dy).both(swayed(TAIL, sway), LILAC, dy).both(BOW, LILAC, dy).at(BRAID, HAIR, dy)
-def back(): return Frame().at(half(BODY_BACK)).both(TAIL, LILAC).both(BOW, LILAC).at(full(HEAD_BACK), HAIR).at(full(HAT_BACK))
-def side(legs): return Frame().at(legs).at(SIDE_BODY).at(PEN).at(HAND).at(SIDE_TIP).at(SIDE_HEAD, HAIR).at(SIDE_HAT).at(SIDE_TAILS, LILAC).at(SIDE_BOW, LILAC)
-def jump(): return Frame().at(TASSEL).at(half(BODY_JUMP)).at(full(HEAD), HAIR).at(full(HAT)).at(GLAD).both(FLYING, LILAC).both(BOW, LILAC).at(BRAID, HAIR).both(ARM_UP)
-def cast():
-    bare = [(r, c, ''.join('5' if n > 31 and q in 'abcdqpst' and r < 52 else q for n, q in enumerate(p, c))) for r, c, p in half(BODY)]   # that sleeve is up in the air
-    return Frame().at(bare).at(mirrored(TAIL), LILAC).at(full(HEAD), HAIR).at(full(HAT)).at(AWAKE).at(FLYING, LILAC).both(BOW, LILAC).at(BRAID, HAIR).at(PEN_CAST).at(ARM_CAST)
-FRAMES = dict(front=front(0, 0), breath=front(1, 1), squash=front(2, 1), back=back(), left=side(STAND), left2=side(STEP), right=side(STAND).flip(), right2=side(STEP).flip(), jump=jump(), cast=cast())
+    def tone(self, m, r, f):
+        """[f] gives a tone for (u, v, x, y): u and v run from 0 to 1 across and down the shape."""
+        rows, cols = {}, {}
+        for x, y in m: a, b = rows.get(y, (x, x)); rows[y] = (min(a, x), max(b, x)); a, b = cols.get(x, (y, y)); cols[x] = (min(a, y), max(b, y))
+        for x, y in m:
+            a, b = rows[y]; c, d = cols[x]; t = f((x - a + .5) / (b - a + 1), (y - c + .5) / (d - c + 1), x + .5, y + .5); self.p[x, y] = r[max(0, min(len(r) - 1, round(t)))]
+        return self
+    def lined(self, m, r, f, line=None): return self.tone(m, r, f).paint(edge(m), line or r[-1])
+    def put(self, o, only=None):
+        for q, c in o.p.items():
+            if only is None or q in only: self.p[q] = c
+        return self
+    def flipped(self): o = Part(); o.p = {(60 - x, y): c for (x, y), c in self.p.items()}; return o
+    def without(self, m):
+        for q in m: self.p.pop(q, None)
+        return self
+    def image(self):
+        i = Image.new('RGBA', (W, H))
+        for (x, y), c in self.p.items():
+            if 0 <= x < W and 0 <= y < H: i.putpixel((x, y), c + (255,))
+        return i
+def typed(x0, y0, r, rows):
+    """Small things pixel by pixel: every digit is a tone."""
+    p = Part()
+    for y, l in enumerate(rows.split()):
+        for x, c in enumerate(l):
+            if c != '.': p.p[x0 + x, y0 + y] = r[int(c)]
+    return p
+def step(u, *at):
+    """How many of the thresholds u has passed."""
+    return sum(u >= a for a in at)
+
+# ------------------------------------------------------------------------------------------------ head
+
+def brim(x):
+    """The row of the edge over the forehead, a flat arc."""
+    return 27 + (abs(x - 30) > 6) + (abs(x - 30) > 11)
+def hat():
+    half = [(29.4, 1.2), (27.2, 2.2), (25.9, 4.4), (24.6, 7.4), (22.9, 11), (21, 14.8), (19.2, 18.8), (17.4, 22.6), (15.9, 25.6), (15.2, 28)]
+    m = shape(*half, (15.6, 29.6, 1), (45.4, 29.6, 1), *[(61 - x, y) for x, y in half[::-1]])
+    p = Part().lined(m, HAT, lambda u, v, x, y: (1 if u < .1 else 0 if u < .1 + .11 * min(1, y / 9) and y < 21 else 1 if u < .27 else 2 if u < .6 + .06 * math.sin(y * .7) else 3 if u < .8 else 4))
+    p.paint(stroke((33.5, 4), (34.3, 8), (36.5, 13), (39, 18)), HAT[4]); p.paint({(29, 2), (30, 2), (31, 2)}, HAT[1])
+    for x, y in [q for q in p.p if q[1] > brim(q[0])]: del p.p[x, y]
+    return p, m
+def panel(hat_mask):
+    """The white front with the sign on it, which slides over the hat when she turns her head."""
+    left = [(30.5, 12.8), (28.2, 14.6), (25.4, 17), (22.3, 19.8), (19.6, 22.4), (17.4, 25.2), (17, 27.4)]
+    m = shape((30.5, 12.8), *left[1:], (18.2, 29.8, 1), (24, 28.4), (30.5, 27.9), (37, 28.4), (42.8, 29.8, 1), *[(61 - x, y) for x, y in left[:0:-1]])
+    p = Part().tone(m, LINEN, lambda u, v, x, y: max(step(abs(u - .46) * 2, .78, .9), 1 if v < .16 else 0) + (1 if u > .8 else 0) + (1 if y > 27 and abs(x - 30.5) > 7 else 0))
+    p.paint({(x, y) for x, y in edge(m) if (x, y - 1) not in m or ((x - 1, y) not in m and x < 30) or ((x + 1, y) not in m and x > 30)} & {(x, y) for x, y in m if y < 25}, HAT[6])
+    s = {(30, 16), (30, 17)} | {(x, 18) for x in range(26, 35)} | {(28, 19), (28, 20), (29, 21), (32, 19), (32, 20), (31, 21), (30, 22), (29, 23), (31, 23), (28, 24), (27, 24), (32, 24), (33, 24), (26, 25), (34, 25)}
+    p.paint(s, RED[1]); p.paint({(30, 16), (26, 18), (34, 18), (30, 22)}, RED[0]); p.paint({(26, 25), (34, 25)}, RED[2])
+    return p
+def band():
+    """The edge of the hat over the forehead, and its shadow on the hair."""
+    b = {(x, brim(x)) for x in range(15, 46)}; return Part().paint(near(b, 0, 1), HAIR[5]).paint(b, HAT[6])
+def lock(p, m, f, dark=5):
+    """Hair without a line at the roots, a soft one along the sides and a dark one at the tip."""
+    p.tone(m, HAIR, f); low = max(y for x, y in m)
+    for x, y in edge(m):
+        if y > 31: p.p[x, y] = HAIR[dark + (y > low - 5)]
+    return p
+def back_hair():
+    half = [(17, 27, 1), (15.4, 31), (14.2, 35.6), (12.9, 40), (12.1, 43.6), (12.4, 46.8), (13.8, 49.2), (15.8, 50.6), (17.4, 50.2, 1), (18.8, 52), (21, 52.6), (23.4, 50.4), (24.6, 47, 1)]
+    m = shape(*half, *[(61 - q[0], *q[1:]) for q in half[::-1]]); inner = shape((21, 30), (40, 30), (40.6, 48), (36, 54), (25, 54), (20.4, 48))
+    p = Part().tone(m, HAIR, lambda u, v, x, y: 3 + (y > 46 + abs(x - 14) * .3) + (x > 45) - (x < 16 and 33 < y < 38)); p.paint(inner & m, HAIR[6]); p.paint(edge(m), HAIR[7])
+    a = stroke((17.6, 38), (15.6, 43), (14.8, 46.4), (15.8, 49)); p.paint(a & m, HAIR[5]); p.paint(flip(a) & m, HAIR[5])
+    p.paint(stroke((16.4, 31), (15.3, 36), (14, 41)) & m - edge(m), HAIR[2]); p.paint({(15, 34), (15, 35), (14, 37)} & m - edge(m), HAIR[1]); return p
+def face():
+    half = [(19.6, 30, 1), (19.4, 38), (19.8, 42.4), (21.2, 45.6), (23.6, 48.3), (26.8, 50.3), (30.5, 51)]; m = shape(*half, *[(61 - q[0], *q[1:]) for q in half[-2::-1]])
+    p = Part().tone(m, SKIN, lambda u, v, x, y: 3 if y < 33 else 2 if y < 36 - abs(x - 30.5) * .12 else 0 if (x - 22.4) ** 2 / 6 + (y - 41) ** 2 / 9 < 1 or (x - 38.8) ** 2 / 5 + (y - 41) ** 2 / 8 < 1 else 1)
+    low = {(x, y) for x, y in edge(m) if y > 42}; p.paint({(x, y) for x, y in near(low, -1, -1) & m if x > 31} - low, SKIN[2]); p.paint({(x, y) for x, y in near(low, 0, -1) & m if y > 47} - low, SKIN[2]); p.paint(low, SKIN[4]); p.paint({(x, y) for x, y in low if y > 48}, SKIN[5]); return p
+def blush():
+    p = Part(); m = shape((20.6, 44.6), (22.4, 43.4), (25, 44), (25.2, 45.6), (23.6, 46.8), (21.4, 46.6))
+    for q in (m, flip(m)): p.tone(q, BLUSH, lambda u, v, x, y: (v > .3) + 0)
+    return p
+def fringe():
+    """Locks that overlap and end round: two wide ones swept to one side, small ones beside them, and long ones around the cheeks."""
+    p = Part(); ring = lambda x, y, c: abs(y - c - abs(x - 30) * .16)
+    def curtain():
+        q = Part()
+        a = shape((17, 28, 1), (27.4, 28, 1), (26.6, 31), (25, 33.6), (23, 36), (21.7, 39), (21.2, 42.6), (21.7, 46.2), (21.4, 49.4), (20, 52, 1), (17.8, 50.2), (16.4, 47), (15.6, 42), (15.4, 36), (15.8, 31.4))
+        lock(q, a, lambda u, v, x, y: 1 if ring(x, y, 32.4) < 1.5 and u < .7 else (3 if y < 30.4 else 2) + (u > .74) + (y > 47))
+        for x, y in edge(a):
+            if x < 19 and y < 49: q.p[x, y] = HAIR[3 if y < 40 else 4]
+        q.paint(stroke((24.6, 31), (20.8, 34.6), (18.7, 39.4), (18.2, 44), (18.9, 49)) & a, HAIR[4]); q.paint({(18, 34), (19, 34), (19, 33), (17, 35), (21, 33), (20, 33)}, HAIR[0]); return q
+    l = curtain(); r = curtain().flipped(); p.p.update(r.p); p.put(l)
+    for x, y in list(r.p):                                             # the side away from the light
+        if p.p[x, y] in (HAIR[2], HAIR[3]) and x > 41: p.p[x, y] = HAIR[HAIR.index(p.p[x, y]) + 1]
+    def tuft(pts, c, *line):
+        m = shape(*pts); lock(p, m, lambda u, v, x, y: 1 if ring(x, y, c) < 1.3 and u < .75 else 2 + (u > .72) + (y < 30) + (v > .86)); p.paint(stroke(*line) & m - edge(m), HAIR[4])
+    tuft([(23.6, 28, 1), (28, 28, 1), (28, 32), (27, 34.8), (25.4, 36.6), (24.2, 36.2), (23.9, 33.4), (24, 31)], 31.8, (26.6, 32), (25.6, 35))
+    tuft([(33, 28, 1), (37.4, 28, 1), (37.2, 32), (36.6, 34.6), (35.4, 36.4), (34.2, 36.2), (33.4, 34)], 31.6, (35.6, 32), (35.2, 35))
+    tuft([(30, 28, 1), (34.8, 28, 1), (34.9, 32), (34.2, 35.4), (32.8, 37.8), (31.2, 38), (30.2, 35)], 31.8, (33.4, 32), (32.4, 36))
+    tuft([(25.6, 28, 1), (31.8, 28, 1), (32.2, 32), (31.7, 35.6), (30.3, 38.4), (28.4, 38.6), (27, 36.4), (26, 33)], 32, (30.2, 32.6), (29.6, 37))
+    p.paint({(27, 31), (28, 31), (28, 32), (29, 32), (27, 32), (33, 31), (33, 32)}, HAIR[0]); return p
+def bow():
+    """The left one, around its knot at (15, 29)."""
+    return typed(9, 25, LILAC, """..666...666..
+.60126.62106.
+6012266622106
+6112346432116
+6123451543216
+6123456543216
+6223364633226
+6233666663326
+.63366.66336.
+..666...666..""")
+# ------------------------------------------------------------------------------------------------ body
+
+def neck(): m = shape((28, 48, 1), (33, 48, 1), (33, 54, 1), (28, 54, 1)); return Part().tone(m, SKIN, lambda u, v, x, y: 4 if y < 52 else 3)
+def trim(p, pts, w=1):
+    s = stroke(*pts); p.paint(near(s, 0, 1), CAPE[6]); p.paint(s, GOLD[2])
+    for n, q in enumerate(sorted(s)):
+        if n % 4 == 1: p.paint({q}, GOLD[1])
+def collar():
+    m = shape((23, 49.6), (28.4, 50.6, 1), (30.5, 54.6, 1), (32.6, 50.6, 1), (38, 49.6), (41.6, 52.4), (43.8, 56.6), (44, 59, 1), (37.5, 59.6), (30.5, 58.4), (23.5, 59.6), (17, 59, 1), (17.2, 56.6), (19.4, 52.4))
+    p = Part().lined(m, CAPE, lambda u, v, x, y: (3 if y < 52 else 1 if u < .3 and v < .6 else 2 if u < .72 else 3) + (1 if abs(x - 30.5) < 3.4 else 0))
+    p.paint(stroke((21.8, 53), (20.4, 57)) , CAPE[3]); p.paint(stroke((39.6, 53), (41, 57)), CAPE[4]); trim(p, [(17.6, 57.8), (23.5, 58.4), (27.5, 57.8)]); trim(p, [(33.5, 57.8), (37.5, 58.4), (43.4, 57.8)]); return p
+def tie():
+    """The little golden bow under the collar, with two loose ends."""
+    p = Part(); loops = typed(25, 53, GOLD, """.3.......3.
+313.....313
+31133.33113
+32223332223
+.33.333.33.""")
+    e = shape((30.4, 57), (28.6, 59.4), (27, 62.6), (25.8, 65.6, 1), (27.4, 65.2, 1), (28.4, 66.2, 1), (29.8, 61.6), (31, 58))
+    for f in (0, 1):
+        x = flip(e) if f else e; p.tone(x, GOLD, lambda u, v, x, y: 1 + step(u, .4, .75) + (v > .8)).paint({q for q in edge(x) if (q[0] + (-1 if f else 1), q[1]) not in x}, GOLD[3])
+    p.put(loops); k = {(x, y) for x in (29, 30, 31) for y in (55, 56, 57)}; return p.paint(k, CAPE[6]).paint({(30, 55), (30, 56)}, CAPE[2]).paint({(29, 55)}, CAPE[0])
+def cape():
+    """The long one behind her, open in front."""
+    half = [(18.6, 53, 1), (15.8, 58), (12.4, 63.6), (9.4, 69), (7.4, 73.4), (7.2, 76), (9, 78.4), (11.6, 79.4, 1), (12, 77.4, 1), (17, 78.4), (23, 78.8, 1), (24, 60, 1)]
+    m = shape(*half, *[(61 - q[0], *q[1:]) for q in half[::-1]])
+    p = Part().lined(m, CAPE, lambda u, v, x, y: 4 if abs(x - 30.5) < 19 - (76 - y) * .4 else (1 if x < 30 else 3) + (1 if y > 74 else 0))
+    for f in (0, 1):
+        s = stroke((17.6, 58), (15, 63.6), (12.6, 69.6), (11.4, 74), (11.2, 78.4)); s = flip(s) if f else s; p.paint(near(s, -1 if f else 1, 0) & m, CAPE[6]); p.paint(s & m, GOLD[2]); p.paint({q for q in s if q[1] % 5 == 2}, GOLD[1]); p.paint({q for q in s if q[1] > 74}, GOLD[3])
+        d = stroke((16.5, 68), (15.4, 74), (15, 78)); p.paint((flip(d) if f else d) & m, CAPE[5]); d = stroke((20, 70), (19.4, 78)); p.paint((flip(d) if f else d) & m, CAPE[5])
+    return p
+def skirt(m, folds, hem):
+    p = Part().tone(m, LINEN, lambda u, v, x, y: step(abs(x - 29.8), 5, 8, 11) + (1 if v < .14 else 0) + (1 if x > 38 else 0))
+    for f in folds: s = stroke(*f); p.paint(s & m, LINEN[4]); p.paint(near(s, 1, 0) & m, LINEN[1])
+    e = edge(m); p.paint({q for q in e if q[1] > hem or abs(q[0] - 30) > 6}, LINEN[6]); return p
+def dress():
+    m = shape((27, 57, 1), (34, 57, 1), (35.4, 63), (38.6, 68.6), (42.4, 72.6), (43.4, 75), (41, 76.8), (36, 77.8), (30.5, 77.9), (25, 77.8), (20, 76.8), (17.6, 75), (18.6, 72.6), (22.4, 68.6), (25.6, 63))
+    return skirt(m, [[(27.4, 68), (26.4, 73), (26.2, 77)], [(33.4, 68), (34.6, 73), (34.8, 77)], [(22.8, 71.5), (21.8, 76)], [(38, 71.5), (39.2, 76)]], 75)
+def lap():
+    """Her dress when she sits: over the knees and down the edge."""
+    m = shape((27, 57, 1), (34, 57, 1), (35.4, 62), (38.6, 66.4), (43, 69.6), (44.8, 72.4), (44, 75.4), (41, 77.6), (37, 78.4), (33.6, 77.6), (30.5, 76.6), (27.4, 77.6), (24, 78.4), (20, 77.6), (17, 75.4), (16.2, 72.4), (18, 69.6), (22.4, 66.4), (25.6, 62))
+    p = skirt(m, [[(28.4, 66), (28.8, 71), (30, 76)], [(32.8, 66), (32.2, 71), (31, 76)]], 74)
+    for f in (0, 1): k = shape((21, 73), (24.4, 71.4), (27.4, 73), (27, 74.6), (24, 73.6), (21.6, 74.6)); p.paint(flip(k) if f else k, LINEN[0]); s = stroke((19.6, 76), (21.6, 73.6), (24.4, 72.6)); p.paint(flip(s) if f else s, LINEN[3])
+    return p
+def flaps():
+    """The front of the cape over the dress."""
+    p = Part()
+    for f in (0, 1):
+        m = shape((20.4, 58.4, 1), (28.6, 58, 1), (28, 61.4), (26.8, 65.4), (25, 69), (22.8, 71.2), (20, 71.4), (17.6, 70.2, 1), (18.6, 66), (19.8, 62)); m = flip(m) if f else m
+        p.lined(m, CAPE, (lambda u, v, x, y: 2 if u < .28 else 1 if u < .5 and y > 62 else 2 if u < .8 else 3) if not f else (lambda u, v, x, y: 2 if u < .45 else 3 if u < .8 else 4))
+        s = stroke((28, 59), (27.2, 62.4), (25.8, 66.2), (24, 69.2), (21.8, 70.6), (18.2, 69.8)); p.paint(flip(s) if f else s, GOLD[2]); t = {q for q in s if (q[0] + q[1]) % 5 == 0}; p.paint(flip(t) if f else t, GOLD[0])
+        p.paint({(22, 68), (22, 67), (23, 68), (21, 68)} if not f else {(38, 68), (38, 67)}, CAPE[1]); d = stroke((21.8, 61), (20.8, 65), (20, 69)); p.paint(flip(d) if f else d, CAPE[4])
+    return p
+def hand(p, pts, dark): p.lined(shape(*pts), SKIN, lambda u, v, x, y: 1 + step(v, .6) + dark, SKIN[5])
+def arm(f):
+    p = Part(); s = shape((20.6, 57.6, 1), (18, 58.4), (15.2, 61.4), (13, 64.8), (12.4, 67.2), (14.6, 68.4), (17.4, 68), (19.2, 65), (20.8, 61.4)); hand(p, [(13.4, 67), (17, 67), (17.4, 69.4), (15.8, 71.2), (13.6, 70.8), (12.8, 69)], f)
+    p.lined(s, LINEN, lambda u, v, x, y: (0 if u < .5 else 1 if u < .7 else 3) + (1 if v > .8 else 0) + f); p.paint(stroke((16.8, 62), (15.4, 65.4)), LINEN[3 + f]); return p.flipped() if f else p
+def arm_up(f):
+    """Thrown up in the air."""
+    p = Part(); s = shape((21.6, 58.6), (17.6, 56.8), (13.2, 52.8), (10, 48.4), (8.2, 45), (10.2, 43), (13, 43.2), (16, 47), (19.6, 51.2), (22.6, 54.6)); hand(p, [(8.2, 44.6), (7, 42), (7.6, 39.4), (9.8, 38.8), (11.6, 40.4), (12.2, 43.2)], f)
+    p.lined(s, LINEN, lambda u, v, x, y: (0 if v < .4 else 1 if v < .66 else 3) + f); p.paint(stroke((12.4, 48), (15.8, 51.4)), LINEN[3 + f]); return p.flipped() if f else p
+def leg(f):
+    p = Part(); m = shape((22.8, 73, 1), (28, 73, 1), (27.8, 81.4, 1), (23, 81.4, 1)); p.lined(m, SKIN, lambda u, v, x, y: (3 if y < 79 else 1) + (u > .7) + f, SKIN[6])
+    b = shape((22.4, 80, 1), (28.4, 80, 1), (28.7, 83.6), (28.4, 86), (27, 87.4), (24, 87.4), (22.4, 86), (22.1, 83.6)); p.lined(b, BOOT, lambda u, v, x, y: 3 if v < .3 else (1 if .25 < u < .6 else 2) + (v > .8) + f); p.paint({(24, 83), (25, 83)}, BOOT[0]); return p.flipped() if f else p
+def shin(): m = {(x, y) for x in range(0, 5) for y in range(0, 14)}; return Part().tone(m, SKIN, lambda u, v, x, y: 1 + step(u, .55, .75) + (2 if y < 2 else 0)).paint({q for q in m if q[0] in (0, 4)}, SKIN[6])
+def dangling(k):
+    """A boot at the end of a hanging leg: 0 hanging straight, 1 swung to the front, with its sole to be seen, 2 swung back. Seven wide."""
+    return typed(0, 0, BOOT, (""".55555.
+5311235
+5210235
+5111235
+5122335
+5333345
+.55555.""", """.55555.
+5321235
+5355535
+5511155
+5100115
+5111125
+5455545
+5112225
+.55555.""", """.55555.
+5433345
+5434345
+5443445
+.55555.""")[k])
+def pen():
+    """Held in the right hand when both arms are up; the tip at (57, 14)."""
+    p = Part(); m = shape((50.6, 40.6, 1), (52.6, 41.4, 1), (56.6, 24.8, 1), (54.2, 24.2, 1)); p.lined(m, BOOT, lambda u, v, x, y: 1 + step(u, .5)); g = shape((53.8, 25.4, 1), (56.8, 26.2, 1), (57.4, 22.8, 1), (54.4, 22, 1)); p.lined(g, GOLD, lambda u, v, x, y: step(u, .3, .7), GOLD[4])
+    n = shape((54.2, 23, 1), (53.6, 19), (56.8, 12.6, 1), (59, 19.8), (57.4, 23.6, 1)); p.lined(n, LINEN, lambda u, v, x, y: 0 if u < .5 else 3); p.paint(stroke((56.4, 14), (56.4, 19)), LINEN[6]); return p
+
+def ramps():
+    """Colours for what the app draws: ribbons, hair, gold, eyes and mouth."""
+    p = Part()
+    for y, c in enumerate((LILAC, HAIR, GOLD, ramp('2a2230', '463a4e', '96605a', 'c9525f', 'f0918f', 'fffefa'))):
+        for x, q in enumerate(c): p.p[x, y] = q
+    return p
+_h, _m = hat()
+PARTS = dict(back_hair=back_hair(), cape=cape(), leg_l=leg(0), leg_r=leg(1), dress=dress(), lap=lap(), flaps=flaps(), neck=neck(), collar=collar(), tie=tie(), arm_l=arm(0), arm_r=arm(1), up_l=arm_up(0), up_r=arm_up(1), pen=pen(),
+             face=face(), blush=blush(), fringe=fringe(), hat=_h, panel=panel(_m), band=band(), bow_l=bow(), bow_r=bow().flipped(), shin=shin(), boot0=dangling(0), boot1=dangling(1), boot2=dangling(2), ramps=ramps())
 
 if __name__ == '__main__':
-    def rim(f):
-        o = Image.new('RGBA', (W, H)); a = f.getchannel('A').load()
-        for y in range(H):
-            for x in range(W):
-                if any(a[u, v] for u, v in ((x, y), (x - 1, y), (x + 1, y), (x, y - 1), (x, y + 1)) if 0 <= u < W and 0 <= v < H): o.putpixel((x, y), (255, 255, 255, 255))
-        return o
-    out = Image.new('RGBA', (W * len(FRAMES), H * 2))
-    for n, f in enumerate(FRAMES.values()): out.paste(f.i, (n * W, 0)); out.paste(rim(f.i), (n * W, H))
-    p = os.path.join(os.path.dirname(os.path.abspath(__file__)), '../app/src/main/res/drawable-nodpi'); os.makedirs(p, exist_ok=True); out.save(p + '/ayano.png', optimize=True)
+    out = Image.new('RGBA', (W * len(PARTS), H))
+    for n, p in enumerate(PARTS.values()): out.paste(p.image(), (n * W, 0))
+    d = os.path.join(os.path.dirname(os.path.abspath(__file__)), '../app/src/main/res/drawable-nodpi'); os.makedirs(d, exist_ok=True); out.save(d + '/ayano.png', optimize=True)
     if len(sys.argv) > 1:
-        pick = sys.argv[2].split(',') if len(sys.argv) > 2 else list(FRAMES); per = min(5, len(pick)); S = 2400 // (W * per); sheet = Image.new('RGBA', (W * S * per, H * S * ((len(pick) + per - 1) // per)), (222, 236, 245, 255))
-        for n, k in enumerate(pick):
-            i = Frame(); i.i = FRAMES[k].i.copy()
-            if k in ('front', 'breath', 'squash'): i.at(EYES, BLUE, dict(front=0, breath=1, squash=2)[k])
-            i = i.i.resize((W * S, H * S), 0); sheet.paste(i, (n % per * W * S, n // per * H * S), i)
+        def pose(names, eyes):
+            i = Image.new('RGBA', (W, H))
+            for n in names.split(): i.alpha_composite(PARTS[n].image())
+            for x in (24, 35):
+                for y in range(38, 44):
+                    for k in (0, 1): i.putpixel((x + k, y), (42, 34, 48, 255) if y < 41 else (70, 58, 78, 255))
+            for x in (29, 30, 31): i.putpixel((x, 47), (150, 96, 88, 255))
+            return i
+        S = 14; a = [pose('back_hair cape leg_l leg_r dress flaps neck collar tie arm_l arm_r face blush fringe hat panel band bow_l bow_r', 0), pose('back_hair cape lap flaps neck collar tie up_l up_r face blush fringe hat panel band bow_l bow_r pen', 0)]
+        sheet = Image.new('RGBA', (W * S * 2, H * S), (222, 236, 245, 255))
+        for n, i in enumerate(a): i = i.resize((W * S, H * S), 0); sheet.alpha_composite(i, (n * W * S, 0))
         sheet.save(sys.argv[1])

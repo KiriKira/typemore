@@ -37,6 +37,7 @@ class Geometry(val layout: Layout, val cells: Array<Cell>, val w: Float, val h: 
     }
 
     companion object {
+        private const val SLIM = 15f / 16; /** Shift and its like: 1.5 keys become 1.25. */ private const val WIDE = 5f / 6
         /** Keys between [l] and [r], in two halves when there is a [gap] between them. [extras] keep their places. */
         fun build(layout: Layout, w: Float, h: Float, l: Float, r: Float, gap: Float, dup: Boolean, splitSpace: Boolean, extras: List<Cell> = emptyList()): Geometry {
             val out = ArrayList<Cell>(48); val rh = h / layout.heightUnits; val half = (r - l - gap) / 2; val lEnd = l + half; val rStart = r - half
@@ -48,23 +49,30 @@ class Geometry(val layout: Layout, val cells: Array<Cell>, val w: Float, val h: 
                 else for ((side, x0) in listOf(b.first to l, b.second to rStart)) for (k in side) { val e = if (k.bleed) minOf(l * .7f, l - (extras.maxOfOrNull { if (it.r <= l + 1f) it.r else 0f } ?: 0f)) else 0f; place(k.rows, k.units, x0 + k.at * u - e, k.w * u + e, rh, if (side === b.first) 0 else 1, out) }
                 return done(u)
             }
+            // Measured on Gboard: the top row fills its half; keys of the others are 1/16 narrower and line up along the gap, so the second row
+            // begins 5/16 of a key further in, and the wide keys at the outer end take what is left. The right half is the mirror image.
             val hu = layout.units / 2; val u = half / hu; var y = 0f
             for (row in layout.rows) {
-                val b = y + rh * row.h; val ks = row.keys; val st = ks.indexOfFirst { it.stretch }
+                val b = y + rh * row.h; val ks = row.keys; val st = ks.indexOfFirst { it.stretch }; val wide = ks.any { it.w > 1f }; val n = if (wide || row.tuck || ks.sumOf { it.w.toDouble() } < layout.units - .01) SLIM else 1f
+                fun w(k: Key) = if (k.w > 1f) k.w * WIDE else k.w * n
+                fun sum(l: List<Key>) = l.sumOf { w(it).toDouble() }.toFloat()
+                /** Puts keys side by side from [x0] on, each [s] times as wide as it would like to be. */
+                fun put(l: List<Key>, x0: Float, s: Float, side: Int): Float { var x = x0; for (k in l) { val e = x + w(k) * s * u; out += Cell(k, x, y, e, b, side); x = e }; return x }
                 if (st >= 0) {
-                    val lw = ks.subList(0, st).sumOf { it.w.toDouble() }.toFloat(); val rw = ks.subList(st + 1, ks.size).sumOf { it.w.toDouble() }.toFloat()
-                    val ls = minOf(1f, (hu - .8f) / maxOf(lw, .01f)) * u; val rs = minOf(1f, (hu - .8f) / maxOf(rw, .01f)) * u
-                    var x = l; for (i in 0 until st) { out += Cell(ks[i], x, y, x + ks[i].w * ls, b, 0); x += ks[i].w * ls }
-                    val e = r - rw * rs
+                    val left = ks.subList(0, st); val right = ks.subList(st + 1, ks.size)
+                    fun fit(v: Float) = minOf(1f, (hu - .8f) / maxOf(v, .01f))
+                    val rs = fit(sum(right)); val e = r - sum(right) * rs * u
+                    val x = put(left, l, fit(sum(left)), 0)
                     if (splitSpace) { out += Cell(ks[st], x, y, lEnd, b, 0); out += Cell(ks[st], rStart, y, e, b, 1) } else out += Cell(ks[st], x, y, e, b, 0)
-                    x = e; for (i in st + 1 until ks.size) { out += Cell(ks[i], x, y, x + ks[i].w * rs, b, 1); x += ks[i].w * rs }
+                    put(right, e, rs, 1)
                 } else {
                     var sp = row.split; if (sp < 0) { val total = ks.sumOf { it.w.toDouble() }.toFloat(); var s = 0f; sp = 0; while (sp < ks.size && s + ks[sp].w / 2 < total / 2) s += ks[sp++].w }
-                    val left = ks.subList(0, sp) + if (dup && sp < ks.size && ks[sp].dup) listOf(ks[sp]) else emptyList(); val right = (if (dup && sp > 0 && ks[sp - 1].dup) listOf(ks[sp - 1]) else emptyList()) + ks.subList(sp, ks.size)
-                    val lw = left.sumOf { it.w.toDouble() }.toFloat(); val ls = if (lw > hu) hu / lw else 1f; var x = l + if (lw * ls > hu - .01f) 0f else minOf(hu - lw * ls, .5f) * u
-                    for (k in left) { out += Cell(k, x, y, x + k.w * ls * u, b, 0); x += k.w * ls * u }
-                    val rw = right.sumOf { it.w.toDouble() }.toFloat(); val rs = if (rw > hu) hu / rw else 1f; x = r - rw * rs * u - minOf(hu - rw * rs, .5f) * u
-                    for (k in right) { out += Cell(k, x, y, x + k.w * rs * u, b, 1); x += k.w * rs * u }
+                    // A key both thumbs reach for is on both sides, as long as there is room.
+                    fun twin(k: Key?, l: List<Key>) = k != null && dup && k.dup && sum(l) + w(k) <= hu + .01f
+                    val a = ks.subList(0, sp); val z = ks.subList(sp, ks.size); val left = if (twin(z.firstOrNull(), a)) a + z.first() else a; val right = if (twin(a.lastOrNull(), z)) listOf(a.last()) + z else z
+                    fun fit(v: Float) = if (v > hu) hu / v else 1f
+                    fun inset(v: Float) = if (wide) 0f else minOf(hu - v, hu * (1 - SLIM)) * u
+                    val lw = sum(left) * fit(sum(left)); val rw = sum(right) * fit(sum(right)); put(left, l + inset(lw), fit(sum(left)), 0); put(right, r - rw * u - inset(rw), fit(sum(right)), 1)
                 }
                 y = b
             }

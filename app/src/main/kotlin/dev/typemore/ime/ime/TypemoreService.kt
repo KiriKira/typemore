@@ -150,8 +150,10 @@ class TypemoreService : InputMethodService(), KeyboardView.Host, StripView.Host,
     override fun onTouch(down: Boolean) { lastKey = SystemClock.uptimeMillis(); if (down && stage?.strip?.prompting == true && clipPrompt) { clipPrompt = false; stage?.strip?.prompt(null) } }
     override fun onLetters(xy: FloatArray?) { if (xy != null) ctl.letters(xy) }
     override fun onKey(key: Key, text: String, near: Long) {
+        if (key.code == K.SPACE && heard == CODE && Prefs.mode(posture) == Mode.SPLIT) { heard = ""; ctl.discard(CODE); stage?.summon(); return }
+        if (key.code != K.TEXT) heard = "" else heard = (heard + text.lowercase()).takeLast(CODE.length)
         when (key.code) {
-            K.TEXT -> { if (text.isNotEmpty()) { if (text.length > 1) ctl.insert(text) else ctl.type(text, near); if (Prefs.mode(posture) == Mode.SPLIT) overheard(text) } }
+            K.TEXT -> if (text.isNotEmpty()) { if (text.length > 1) ctl.insert(text) else ctl.type(text, near) }
             K.DEL -> ctl.delete(); K.SPACE -> { ctl.space(); stage?.mascot?.jump(); if (page == Page.SYM1 || page == Page.SYM2) setPage(Page.MAIN) }; K.ENTER -> ctl.enter()
             K.SYM -> setPage(Page.SYM1); K.SYM2 -> setPage(Page.SYM2); K.NUM -> setPage(Page.NUM); K.ABC -> setPage(Page.MAIN); K.LANG -> setLang(nextLang(shownLang)); K.EMOJI -> openEmoji(); K.CLIP -> openClips(); K.TRANSLATE -> translate(!translating)
             K.KANA -> ctl.modify(); K.CLEAR -> ctl.clearComposing(); K.SEP -> ctl.type("'", 0); K.HAND -> { val m = Prefs.mode(posture); setMode(if (m == Mode.RIGHT) Mode.LEFT else if (m == Mode.LEFT) Mode.RIGHT else Prefs.lastHand) }
@@ -160,9 +162,8 @@ class TypemoreService : InputMethodService(), KeyboardView.Host, StripView.Host,
             K.SETTINGS -> openSettings(null); K.HIDE -> requestHideSelf(0); K.FULL -> setMode(Mode.FULL)
         }
     }
-    /** Up, up, down, down, left, right, left, right, B, A. */
+    /** Up, up, down, down, left, right, left, right, B, A, and the space bar for Start. */
     private var heard = ""
-    private fun overheard(text: String) { heard = (heard + text.lowercase()).takeLast(CODE.length); if (heard == CODE) { heard = ""; ctl.discard(CODE); stage?.summon() } }
     override fun onHold(key: Key) { when (key.code) { K.ENTER -> openEmoji(); K.LANG, K.SPACE -> getSystemService(InputMethodManager::class.java).showInputMethodPicker(); K.SYM -> setPage(Page.NUM); K.CLEAR -> ctl.clearComposing(); K.LEFT -> ctl.press(KeyEvent.KEYCODE_MOVE_HOME); K.RIGHT -> ctl.press(KeyEvent.KEYCODE_MOVE_END) } }
     override fun onRepeat(key: Key, count: Int) { if (key.code == K.DEL) ctl.delete(count) }
     override fun onCursor(dx: Int) = ctl.moveCursor(dx).let {}

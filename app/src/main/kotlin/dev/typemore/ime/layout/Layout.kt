@@ -37,8 +37,8 @@ fun Key.toJson(): JSONObject { val k = this; return JSONObject().apply {
 fun keyFromJson(k: JSONObject): Key { val t = k.optString("text").take(256); val c = k.optInt("code"); require(c == 0 || c in K.names) { "未知功能键 $c" }
     return Key(c, t, k.optString("label", t).take(32), num(k, "w", 1.0, 0.25, 10.0), k.optString("hint").take(8), list(k.optJSONArray("more")), list(k.optJSONArray("flick")), k.optBoolean("dup"), k.optBoolean("stretch"), k.optInt("rows", 1).coerceIn(1, 4)) }
 
-/** Keys from [split] on belong to the right half. */
-class Row(val keys: List<Key>, val split: Int = -1, val h: Float = 1f)
+/** Keys from [split] on belong to the right half. When split, a [tuck]ed row begins a little further in, however many keys it has. */
+class Row(val keys: List<Key>, val split: Int = -1, val h: Float = 1f, val tuck: Boolean = false)
 
 /** Part of a pad on a split keyboard. [at] and [w] count key widths of the split letter keyboard, so that keys can line up with it. */
 class Block(val rows: List<Row>, val units: Float, val at: Float, val w: Float, /** Also takes most of the empty margin beside it. */ val bleed: Boolean = false)
@@ -50,7 +50,7 @@ class Layout(val id: String, val name: String, val kind: Kind, val rows: List<Ro
     val heightUnits: Float get() { var s = 0f; for (r in rows) s += r.h; return s }
 
     fun toJson(): JSONObject = JSONObject().put("id", id).put("name", name).put("kind", kind.name).put("units", units.toDouble()).put("rows", JSONArray().also { a ->
-        for (r in rows) a.put(JSONObject().put("split", r.split).put("h", r.h.toDouble()).put("keys", JSONArray().also { ks ->
+        for (r in rows) a.put(JSONObject().put("split", r.split).put("h", r.h.toDouble()).also { j -> if (r.tuck) j.put("tuck", true) }.put("keys", JSONArray().also { ks ->
             for (k in r.keys) ks.put(k.toJson())
         }))
     })
@@ -62,7 +62,7 @@ class Layout(val id: String, val name: String, val kind: Kind, val rows: List<Ro
             val rows = List(rs.length()) { i ->
                 val r = rs.getJSONObject(i); val ks = r.getJSONArray("keys"); require(ks.length() in 1..20) { "每行应有 1–20 个键" }
                 val keys = List(ks.length()) { n -> keyFromJson(ks.getJSONObject(n)) }
-                Row(keys, r.optInt("split", -1).coerceIn(-1, keys.size), num(r, "h", 1.0, 0.4, 2.0))
+                Row(keys, r.optInt("split", -1).coerceIn(-1, keys.size), num(r, "h", 1.0, 0.4, 2.0), r.optBoolean("tuck"))
             }
             val all = rows.flatMap { it.keys }; require(all.any { it.code == K.DEL } && all.any { it.code == K.ENTER } && all.any { it.code == K.LANG || it.code == K.SYM || it.code == K.ABC || it.code == K.SETTINGS }) { "至少要有退格、回车，以及切换语言/符号/设置之一" }
             return Layout(j.getString("id").take(64), j.optString("name", "自定义").take(40), Kind.valueOf(j.optString("kind", "QWERTY")), rows, num(j, "units", 10.0, 3.0, 20.0), true)

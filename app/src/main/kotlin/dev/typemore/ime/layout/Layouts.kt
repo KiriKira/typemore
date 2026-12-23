@@ -33,7 +33,7 @@ object Layouts {
         val row2 = letters("asdfghjkl", h2, en, 'g'); val shift = Key(K.SHIFT, w = 1.5f); val del = Key(K.DEL, w = 1.5f)
         val r2 = if (lang == Lang.JA) row2 + Key(text = "ー", label = "ー") else row2
         return Layout(when (lang) { Lang.EN -> "en_qwerty"; Lang.JA -> "ja_romaji"; else -> "zh_qwerty" }, when (lang) { Lang.EN -> "英语全键盘"; Lang.JA -> "日语罗马字全键盘"; else -> "中文全键盘" }, Layout.Kind.QWERTY, listOf(
-            Row(letters("qwertyuiop", "1 2 3 4 5 6 7 8 9 0", en), 5), Row(r2, 5), Row(listOf(shift) + letters("zxcvbnm", h3, en, 'v') + del, 5), bottom(lang, Key(K.SYM, label = "?123", w = 1.5f), Key(K.LANG, label = ""))))
+            Row(letters("qwertyuiop", "1 2 3 4 5 6 7 8 9 0", en), 5), Row(r2, 5, tuck = true), Row(listOf(shift) + letters("zxcvbnm", h3, en, 'v') + del, 5), bottom(lang, Key(K.SYM, label = "?123", w = 1.5f), Key(K.LANG, label = ""))))
     }
 
     private fun t9(): Layout { fun d(n: String, l: String) = Key(text = n, label = l, hint = n, w = 1.2f, more = listOf(n) + l.lowercase().map { it.toString() })
@@ -43,7 +43,7 @@ object Layouts {
         val top = listOf(Row(listOf(Key(K.SIDE, rows = 3), Key(K.SEP, label = "分词", w = 1.2f, hint = "1", more = listOf("1")), d("2", "ABC"), d("3", "DEF"), Key(K.DEL))),
             Row(listOf(hole, d("4", "GHI"), d("5", "JKL"), d("6", "MNO"), Key(K.CLEAR, label = "重输"))), Row(listOf(hole, d("7", "PQRS"), d("8", "TUV"), d("9", "WXYZ"), Key(K.EMOJI))))
         fun pad(vararg k: Key) = listOf(Block(top + Row(k.toList()), 5.6f, 0f, 5f))
-        return Layout("zh_t9", "中文九宫格", Layout.Kind.T9, top + Row(listOf(sym(.7f), num(.7f), Key(K.LANG, w = .56f), space, Key(K.ENTER))), 5.6f, halves = pad(sym(1.68f), num(1.12f), Key(K.LANG, w = 1.12f), space) to pad(sym(1f), num(1.2f), space, Key(K.ENTER))) }
+        return Layout("zh_t9", "中文九宫格", Layout.Kind.T9, top + Row(listOf(sym(.7f), num(.7f), Key(K.LANG, w = .56f), space, Key(K.ENTER))), 5.6f, halves = pad(sym(1.4f), num(1.05f), Key(K.LANG, w = 1.05f), space) to pad(sym(1f), num(1.2f), space, Key(K.ENTER))) }
 
     private fun kana(): Layout { fun k(s: String) = Key(text = s.take(1), w = 1.25f, flick = s.drop(1).map { if (it == ' ') "" else it.toString() }, more = s.filter { it != ' ' }.map { it.toString() })
         val rows = listOf(listOf(k("あいうえお"), k("かきくけこ"), k("さしすせそ")), listOf(k("たちつてと"), k("なにぬねの"), k("はひふへほ")),
@@ -53,7 +53,7 @@ object Layouts {
         val del = Key(K.DEL); val space = Key(K.SPACE, label = "空白"); val sym = Key(K.SYM, label = "?123")
         fun pad(vararg last: Key) = listOf(Row(listOf(Key(K.EMOJI)) + rows[0] + del), Row(listOf(Key(K.LEFT)) + rows[1] + Key(K.RIGHT)), Row(listOf(sym) + rows[2] + space), Row(last.toList() + rows[3] + Key(K.ENTER)))
         // Split, the language key of the letter keyboards sits right of the left thumb. The kana go to its left, everything else into its column.
-        val thumb = listOf(Block(rows.take(3).map { Row(it) } + Row(listOf(mark(1.25f)) + rows[3]), 3.75f, 0f, 2.5f, bleed = true), Block(listOf(del, space, sym, Key(K.LANG)).map { Row(listOf(it)) }, 1f, 2.5f, 1f))
+        val thumb = listOf(Block(rows.take(3).map { Row(it) } + Row(listOf(mark(1.25f)) + rows[3]), 3.75f, 0f, 2.1875f, bleed = true), Block(listOf(del, space, sym, Key(K.LANG)).map { Row(listOf(it)) }, 1f, 2.1875f, .9375f))
         return Layout("ja_kana", "日语 12 键", Layout.Kind.KANA, pad(mark(1.4375f), Key(K.LANG, w = .8125f)), 5.75f, halves = thumb to listOf(Block(pad(Key(K.NUM, label = "123"), mark(1.25f)), 5.75f, 0f, 5f))) }
 
     private fun syms(s: String, d: Key? = null, last: Key? = null) = listOfNotNull(d) + s.split(' ').map { Key(text = it, more = pairs[it] ?: emptyList()) } + listOfNotNull(last)
@@ -67,7 +67,7 @@ object Layouts {
         else when (lang) {
             Lang.EN -> listOf("~ ` | • √ π ÷ × § ∆", "£ ¢ € ¥ ^ ° = { } \\", "% © ® ™ ✓ [ ]")
             else -> listOf("【 】 《 》 『 』 「 」 〈 〉", "$ € £ % ‰ ° = { } \\", "…… —— · + × ÷ *") }
-        return Layout("sym${page}_$lang", "符号 $page", Layout.Kind.SYMBOL, listOf(Row(syms(rows[0]), 5), Row(syms(rows[1]), 5), Row(syms(rows[2], sw, del), 5),
+        return Layout("sym${page}_$lang", "符号 $page", Layout.Kind.SYMBOL, listOf(Row(syms(rows[0]), 5), Row(syms(rows[1]), 5, tuck = true), Row(syms(rows[2], sw, del).mapIndexed { i, k -> if (i == 4) k.copy(dup = true) else k }, 5),
             bottom(lang, abc, Key(K.NUM, label = "12\n34"))))
     }
 
@@ -93,7 +93,7 @@ object Layouts {
     fun byId(ctx: Context, id: String?): Layout? = if (id == null) null else builtin.find { it.id == id } ?: custom(ctx).find { it.id == id }
     fun main(ctx: Context, lang: Int, inner: Boolean): Layout = byId(ctx, Prefs.layoutId(lang, inner)) ?: when (lang) { Lang.EN -> builtin[2]; Lang.JA -> if (Prefs.jaRomaji) builtin[3] else builtin[4]; else -> if (Prefs.scheme == 5) builtin[1] else if (Prefs.scheme in 3..4) semicolon else builtin[0] }
     /** Microsoft and Sogou double pinyin type "ing" with the key right of L. */
-    private val semicolon by lazy { val b = builtin[0]; Layout(b.id + "+s", b.name, b.kind, b.rows.mapIndexed { i, r -> if (i == 1) Row(r.keys + Key(text = ";", label = "；", more = listOf("；", "：")), 5) else r }, b.units) }
+    private val semicolon by lazy { val b = builtin[0]; Layout(b.id + "+s", b.name, b.kind, b.rows.mapIndexed { i, r -> if (i == 1) Row(r.keys + Key(text = ";", label = "；", more = listOf("；", "：")), 5, tuck = true) else r }, b.units) }
     fun symbol(lang: Int, page: Int) = sym[lang][page - 1]
     fun numbers() = num
     fun withNumberRow(l: Layout): Layout = if (l.kind != Layout.Kind.QWERTY || l.custom) l else Layout(l.id + "+n", l.name, l.kind, listOf(Row("1234567890".map { Key(text = it.toString(), more = pairs[it.toString()] ?: emptyList()) }, 5, .8f)) + l.rows, l.units)

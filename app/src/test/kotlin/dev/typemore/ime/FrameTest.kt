@@ -58,6 +58,6 @@ class FrameTest {
     @Test fun keyPress() { val h = Harness(); val c = h.cell("g"); measure("key press", h) { h.touch(MotionEvent.ACTION_DOWN, c.cx, c.cy); h.touch(MotionEvent.ACTION_UP, c.cx, c.cy) }; h.close() }
     @Test fun handSwitch() { val h = Harness { setMode(Posture.OUTER_PORT, Mode.LEFT) }; measure("hand switch", h) { h.tap(h.code(dev.typemore.ime.layout.K.HAND)) }; h.close() }
     @Test fun candidates() { val h = Harness(); h.type("shi"); measure("expand candidates", h) { h.service.onExpand() }; h.close() }
-    @Test @Config(sdk = [34], qualifiers = INNER) fun mascot() { val h = Harness(); h.type("wwssadadba"); h.settle(1500); val c = h.code(dev.typemore.ime.layout.K.SPACE); measure("mascot hop", h) { h.tap(c) }; h.close() }
+    @Test @Config(sdk = [34], qualifiers = INNER) fun mascot() { val h = Harness(); h.type("wwssadadba "); h.settle(1500); val c = h.code(dev.typemore.ime.layout.K.SPACE); measure("mascot hop", h) { h.tap(c) }; h.close() }
     @Test fun emoji() { val h = Harness(); measure("emoji panel", h) { h.service.onTool(StripView.Tool.EMOJI) }; h.close() }
 }

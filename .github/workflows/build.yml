@@ -52,6 +52,16 @@ jobs:
         with: { workspaces: engine }
       - uses: gradle/actions/setup-gradle@v6
         with: { gradle-version: 8.14.3 }
+      # Maven Central answers 429 now and then, and Robolectric does not try again. Keep its Android jar.
+      - id: android
+        uses: actions/cache@v6
+        with: { path: ~/.cache/robolectric, key: android-all-14-10818077-i7 }
+      - if: steps.android.outputs.cache-hit != 'true'
+        run: |
+          v=14-robolectric-10818077-i7; f="$HOME/.cache/robolectric/android-all-instrumented-$v.jar"; mkdir -p "${f%/*}"
+          get() { curl --fail --silent --show-error --location --retry 5 --retry-all-errors --retry-max-time 120 --output "$f" "$1/org/robolectric/android-all-instrumented/$v/${f##*/}"; }
+          get https://maven-central.storage-download.googleapis.com/maven2 || get https://repo1.maven.org/maven2
+          echo "3fdac2d463f431c6b8d83b9d0ca739e795de75fffedee648c6761bd4bd864701  $f" | sha256sum --check
       - name: 引擎测试
         run: |
           scripts/dict.sh unpack "$RUNNER_TEMP/dict"
@@ -59,7 +69,7 @@ jobs:
       - name: 应用测试
         run: |
           (cd engine && cargo build --release --locked -p typemore-jni)
-          gradle --console=plain :app:testDebugUnitTest
+          gradle --console=plain :app:testDebugUnitTest -ProbolectricDir="$HOME/.cache/robolectric"
       - if: failure()
         uses: actions/upload-artifact@v7
         with: { name: test-report, path: app/build/reports/tests }
