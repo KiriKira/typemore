@@ -32,17 +32,15 @@ jobs:
       - if: env.PUBLISH == 'true'
         env:
           V: ${{ steps.v.outputs.version }}
-          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
-          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          SIGNING_KEY: ${{ secrets.SIGNING_KEY }}
           GH_TOKEN: ${{ github.token }}
         run: |
           fail() { echo "::error::$1"; exit 1; }
-          [ -n "$KEYSTORE_BASE64" ] && [ -n "$KEYSTORE_PASSWORD" ] || fail "请先在 Settings → Secrets and variables → Actions 添加 KEYSTORE_BASE64 和 KEYSTORE_PASSWORD"
+          [ -n "$SIGNING_KEY" ] || fail "请先在 Settings → Secrets and variables → Actions 添加 SIGNING_KEY，内容见 scripts/signing-key.sh"
           [ "$GITHUB_REF_TYPE" != tag ] || [ "$GITHUB_REF_NAME" = "v$V" ] || fail "标签 $GITHUB_REF_NAME 与 build.gradle.kts 里的版本 $V 不一致"
           [ -f "docs/releases/$V.md" ] || fail "缺少发布说明 docs/releases/$V.md"
           ! gh release view "v$V" > /dev/null 2>&1 || fail "v$V 已经发布过，请先改 versionName 和 versionCode"
-          echo "$KEYSTORE_BASE64" | base64 -di > "$RUNNER_TEMP/k.jks" || fail "KEYSTORE_BASE64 不是有效的 Base64"
-          keytool -list -keystore "$RUNNER_TEMP/k.jks" -storepass:env KEYSTORE_PASSWORD -alias typemore > /dev/null || fail "密钥库打不开：密码不对，或者 KEYSTORE_BASE64 没有粘贴完整"
+          { scripts/signing-key.sh "$RUNNER_TEMP" && keytool -list -keystore "$RUNNER_TEMP/k.jks" -storepass:file "$RUNNER_TEMP/k.pass" -alias typemore > /dev/null; } || fail "SIGNING_KEY 打不开，可能没有粘贴完整"
 
   test:
     runs-on: ubuntu-latest
@@ -97,15 +95,14 @@ jobs:
         with: { name: apk }
       - name: 签名
         env:
-          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
-          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          SIGNING_KEY: ${{ secrets.SIGNING_KEY }}
           # The certificate of every release. Android refuses an update signed with any other.
           CERT: 0949a31b5fde1b13ea45ef9a002976f341db177119ce4b5ec047a4458c3b43a4
         run: |
           T=$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1); APK=typemore-$V-arm64.apk
-          echo "$KEYSTORE_BASE64" | base64 -di > "$RUNNER_TEMP/k.jks"
-          "$T/apksigner" sign --ks "$RUNNER_TEMP/k.jks" --ks-pass env:KEYSTORE_PASSWORD --ks-key-alias typemore --out "$APK" app-release.apk
-          rm -f "$RUNNER_TEMP/k.jks"
+          scripts/signing-key.sh "$RUNNER_TEMP"
+          "$T/apksigner" sign --ks "$RUNNER_TEMP/k.jks" --ks-pass "file:$RUNNER_TEMP/k.pass" --ks-key-alias typemore --out "$APK" app-release.apk
+          rm -f "$RUNNER_TEMP"/k.*
           "$T/apksigner" verify --print-certs "$APK" | tee certs.txt; grep -q "SHA-256 digest: $CERT" certs.txt
           "$T/zipalign" -c -P 16 4 "$APK"
       - name: 发布

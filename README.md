@@ -49,7 +49,7 @@ gradle :app:assembleRelease -Pkeystore=你的.jks -PkeystorePass=密码
 每次推送，GitHub Actions 都会编译并跑完所有测试，产物是调试签名的测试包。
 
 发新版：改 `app/build.gradle.kts` 里的 `versionName` 和 `versionCode`，写好 `docs/releases/版本号.md`，然后在 Actions 页面运行“构建与发布”，或推送标签 `v版本号`。
-正式签名要用仓库的两个 Actions 密钥：`KEYSTORE_BASE64`（密钥库文件的 Base64）和 `KEYSTORE_PASSWORD`。
+正式签名要用仓库的 Actions 密钥 `SIGNING_KEY`，格式见 `scripts/signing-key.sh`。
 
 ## 测试
 
