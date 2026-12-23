@@ -34,6 +34,7 @@ class TranslateActivity : Activity(), Llm.Listener {
     private fun fit() { val m = resources.displayMetrics; window.setLayout(minOf(m.widthPixels - dp(32), dp(480)), minOf((m.heightPixels * .6f).toInt(), dp(420))) }
     override fun onConfigurationChanged(c: android.content.res.Configuration) { super.onConfigurationChanged(c); fit() }
     override fun onDestroy() { call?.cancel(); super.onDestroy() }
+    override fun onSwitch(note: String) = Incoming.notice(this, note)
     override fun onText(soFar: String) = runOnUiThread { out.text = soFar }
     override fun onDone(text: String) = runOnUiThread { result = text; out.text = text }
     override fun onError(message: String) = runOnUiThread { out.text = message }

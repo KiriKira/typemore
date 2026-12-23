@@ -54,7 +54,7 @@ object Prefs {
     // clipboard
     var clip by B("clip", true); var clipImages by B("clip_images", true); var clipSensitive by B("clip_sensitive", false); var clipDays by I("clip_days", 0); var clipSuggest by B("clip_suggest", true)
     // translation
-    var trTarget by S("tr_target", "日本語"); var trMine by S("tr_mine", "简体中文"); var trProfile by I("tr_profile", 0); var trDelay by I("tr_delay", 450)
+    var trTarget by S("tr_target", "日本語"); var trMine by S("tr_mine", "简体中文"); var trDelay by I("tr_delay", 450)
     var trAutoClip by B("tr_auto_clip", false); var trStyle by S("tr_style", ""); var trContext by B("tr_context", true)
     var emojiRecent by S("emoji_recent", "")
 

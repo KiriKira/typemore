@@ -2,7 +2,9 @@ package dev.typemore.ime.llm
 
 import android.content.Context
 import android.os.Handler
+import android.os.Looper
 import android.os.SystemClock
+import android.widget.Toast
 import dev.typemore.ime.Prefs
 
 object Prompt {
@@ -23,14 +25,15 @@ object Incoming {
     /** The message most recently translated for the user is what they are probably answering. */
     fun context(): String? = if (Prefs.trContext && last.isNotEmpty() && SystemClock.elapsedRealtime() - lastAt < 10 * 60_000) last else null
     fun start(text: String, l: Llm.Listener): Llm.Call? {
-        val p = Profiles.current()?.takeIf { it.ready } ?: run { l.onError(NO_PROFILE); return null }
+        val p = Profiles.active().ifEmpty { l.onError(NO_PROFILE); return null }
         last = text; lastAt = SystemClock.elapsedRealtime(); return Llm.start(p, Prompt.system(Prefs.trMine, Prefs.trTarget, null, false), Prompt.user(text), l)
     }
-    const val NO_PROFILE = "还没有配置翻译接口，去设置里添加一个"
+    const val NO_PROFILE = "没有可用的翻译服务商，去设置里添加或启用一个"
+    fun notice(ctx: Context, note: String) { val c = ctx.applicationContext; Handler(Looper.getMainLooper()).post { Toast.makeText(c, note, Toast.LENGTH_LONG).show() } }
 }
 
 /** Type in your language, the app receives another. Everything here runs on the controller's thread. */
-class Outgoing(@Suppress("unused") private val ctx: Context, private val handler: Handler, private val sink: Sink) {
+class Outgoing(private val ctx: Context, private val handler: Handler, private val sink: Sink) {
     enum class State { IDLE, BUSY, DONE, ERROR }
     interface Sink { fun live(s: String); fun final(s: String); fun state(text: String, st: State, msg: String) }
 
@@ -41,7 +44,7 @@ class Outgoing(@Suppress("unused") private val ctx: Context, private val handler
     private var st = State.IDLE; private var msg = ""
     private val fire = Runnable { translate() }
 
-    init { tell(if (Profiles.current()?.ready == true) State.IDLE else State.ERROR, if (Profiles.current()?.ready == true) "" else Incoming.NO_PROFILE) }
+    init { if (Profiles.active().isNotEmpty()) tell(State.IDLE) else tell(State.ERROR, Incoming.NO_PROFILE) }
     private fun tell(s: State = st, m: String = "") { st = s; msg = m; sink.state(text, s, m) }
 
     fun commit(s: String) { buf.append(s); comp = ""; compLive = false; changed(s.lastOrNull()?.let { it in "。！？.!?\n" } == true) }
@@ -57,11 +60,12 @@ class Outgoing(@Suppress("unused") private val ctx: Context, private val handler
 
     private fun translate() {
         val src = source.trim(); if (src.isEmpty() || src == busy || src == doneFor) return
-        val p = Profiles.current()?.takeIf { it.ready } ?: run { sending = false; tell(State.ERROR, Incoming.NO_PROFILE); return }
+        val p = Profiles.active().ifEmpty { sending = false; tell(State.ERROR, Incoming.NO_PROFILE); return }
         cancel(); busy = src; val g = gen; tell(State.BUSY)
         call = Llm.start(p, Prompt.system(Prefs.trTarget, null, Incoming.context(), !sending), Prompt.user(src), object : Llm.Listener {
             // A revision streams in from its first word; show it once it has caught up, so the text never shrinks and regrows.
             override fun onText(soFar: String) { handler.post { if (g == gen && soFar.length >= shownLen) { shownLen = soFar.length; sink.live(soFar) } } }
+            override fun onSwitch(note: String) = Incoming.notice(ctx, note)
             override fun onDone(text: String) { handler.post { if (g == gen) { busy = ""; doneFor = src; result = text; shownLen = text.length; call = null; if (sending && source.trim() == src) finish() else { sink.live(text); tell(State.DONE) } } } }
             override fun onError(message: String) { handler.post { if (g == gen) { busy = ""; call = null; sending = false; tell(State.ERROR, message) } } }
         })

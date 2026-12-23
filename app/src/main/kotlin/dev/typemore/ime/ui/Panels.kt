@@ -169,6 +169,7 @@ class ResultPanel(ctx: Context, theme: Theme, private val insert: (String) -> Un
     fun start(text: String) {
         call?.cancel(); source = text; result = ""; src.text = text; dst.text = "正在翻译…"; dst.alpha = .6f; scroll.scrollTo(0, 0); val g = text
         call = Incoming.start(text, object : Llm.Listener {
+            override fun onSwitch(note: String) = Incoming.notice(context, note)
             override fun onText(soFar: String) { ui.post { if (source === g) { dst.alpha = 1f; dst.text = soFar } } }
             override fun onDone(text: String) { ui.post { if (source === g) { dst.alpha = 1f; result = text; dst.text = text } } }
             override fun onError(message: String) { ui.post { if (source === g) { dst.alpha = 1f; dst.text = message } } }

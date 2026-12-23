@@ -1,0 +1,52 @@
+package dev.typemore.ime.llm
+
+import org.json.JSONObject
+import java.net.URL
+
+/** A provider the settings page knows. [model] is the quick one its documentation named in December 2026: only a first suggestion. */
+class Preset(val name: String, val anthropic: Boolean, val url: String, val model: String, val console: String) { val local get() = url.startsWith("http://"); val custom get() = url == "https://" }
+
+object Providers {
+    val all = listOf(
+        Preset("DeepSeek", false, "https://api.deepseek.com", "deepseek-flash", "https://platform.deepseek.com"),
+        Preset("通义千问（阿里云百炼）", false, "https://dashscope.aliyuncs.com/compatible-mode/v1", "qwen3.8-flash", "https://bailian.console.aliyun.com"),
+        Preset("智谱 GLM", false, "https://open.bigmodel.cn/api/paas/v4", "glm-4.7-flash", "https://open.bigmodel.cn"),
+        Preset("Kimi（月之暗面）", false, "https://api.moonshot.cn/v1", "kimi-k3.1-pro-highspeed", "https://platform.kimi.com"),
+        Preset("豆包（火山方舟）", false, "https://ark.cn-beijing.volces.com/api/v3", "doubao-seed-2-1-lite-260915", "https://console.volcengine.com/ark"),
+        Preset("硅基流动", false, "https://api.siliconflow.cn/v1", "", "https://cloud.siliconflow.cn"),
+        Preset("Claude", true, "https://api.anthropic.com", "claude-opus-5-6", "https://platform.claude.com"),
+        Preset("OpenAI", false, "https://api.openai.com/v1", "gpt-6-luna", "https://platform.openai.com/api-keys"),
+        Preset("Gemini", false, "https://generativelanguage.googleapis.com/v1beta/openai", "gemini-3.5-flash-lite", "https://aistudio.google.com/apikey"),
+        Preset("OpenRouter", false, "https://openrouter.ai/api/v1", "deepseek/deepseek-v4.1-flash", "https://openrouter.ai/keys"),
+        Preset("本地 Ollama / LM Studio", false, "http://192.168.1.2:11434/v1", "", ""),
+        Preset("自定义（OpenAI 兼容）", false, "https://", "", ""), Preset("自定义（Anthropic 兼容）", true, "https://", "", ""))
+
+    private fun host(u: String) = runCatching { URL(u.trim()).host.lowercase() }.getOrDefault("")
+    fun of(url: String): Preset? { val h = host(url); return if (h.isEmpty()) null else all.firstOrNull { !it.local && host(it.url) == h } }
+
+    // Lists mix in everything the provider sells, and variants that only work in overnight batches.
+    private val OTHER = Regex("(?i)embed|tts|whisper|audio|realtime|image|dall-e|sora|veo-|imagen|moderation|rerank|transcri|ocr|asr|speech|video|cogv|lyria|-live|robotics|:batch$")
+    fun chat(ids: List<String>): List<String> { val v = ids.map { it.removePrefix("models/") }.distinct(); return v.filter { !OTHER.containsMatchIn(it) }.ifEmpty { v } }
+
+    private const val OFF = """{"thinking":{"type":"disabled"}}"""; private const val LOW = """{"reasoning_effort":"low"}"""
+    private val THINKING = listOf("thinking", "enable_thinking", "reasoning", "reasoning_effort")
+    /**
+     * Most models now think before they answer, which makes translating as you type unbearably slow. Every provider turns
+     * that off differently and some models refuse, so these are tried in order until one is accepted; the last resort is
+     * to ask for nothing. The user's own parameters always win.
+     */
+    internal fun quick(p: Profile): List<JSONObject> {
+        if (p.anthropic || p.extra.isNotBlank() && runCatching { val x = JSONObject(p.extra); THINKING.any(x::has) }.getOrDefault(false)) return emptyList()
+        val h = host(p.url); val m = p.model.trim().lowercase(); fun at(d: String) = h == d || h.endsWith(".$d")
+        return when {
+            at("deepseek.com") || at("volces.com") -> listOf(OFF, LOW)
+            at("bigmodel.cn") || at("z.ai") -> if (Regex("^glm-5\\.[3-9]").containsMatchIn(m)) listOf(LOW) else listOf(OFF, LOW)
+            at("moonshot.cn") || at("moonshot.ai") -> if (m.startsWith("kimi-k2")) listOf(OFF) else listOf(LOW)
+            at("aliyuncs.com") || at("siliconflow.cn") || at("siliconflow.com") -> listOf("""{"enable_thinking":false}""", LOW)
+            at("openrouter.ai") -> listOf("""{"reasoning":{"effort":"none"}}""", """{"reasoning":{"effort":"low"}}""")
+            at("openai.com") -> if (Regex("^(gpt-[5-9]|o\\d)").containsMatchIn(m)) listOf("""{"reasoning_effort":"none"}""", """{"reasoning_effort":"minimal"}""", LOW) else emptyList()
+            at("googleapis.com") -> listOf("""{"reasoning_effort":"minimal"}""", LOW)
+            else -> emptyList()
+        }.map(::JSONObject)
+    }
+}

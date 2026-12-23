@@ -14,6 +14,7 @@ import dev.typemore.ime.Mode
 import dev.typemore.ime.Posture
 import dev.typemore.ime.Prefs
 import dev.typemore.ime.R
+import dev.typemore.ime.settings.Page.Companion.watch
 import dev.typemore.ime.clip.ClipStore
 import dev.typemore.ime.ime.TypemoreService
 import dev.typemore.ime.layout.Layout
@@ -21,6 +22,7 @@ import dev.typemore.ime.layout.Layouts
 import dev.typemore.ime.llm.Llm
 import dev.typemore.ime.llm.Profile
 import dev.typemore.ime.llm.Profiles
+import dev.typemore.ime.llm.Providers
 import dev.typemore.ime.llm.Prompt
 import dev.typemore.ime.ui.Theme
 import org.json.JSONObject
@@ -51,7 +53,7 @@ class SettingsActivity : Activity() {
         if (!on) { p.note("第一步：在系统里启用“$name”。系统会提示“可能收集输入内容”，这是对所有第三方输入法的统一提示。本应用只有翻译功能会联网，而且只连你自己填的接口。"); p.button("启用$name") { startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS)) } }
         else if (!picked) { p.note("最后一步：切换到“$name”。"); p.button("切换输入法") { m.showInputMethodPicker() } }
         else { p.section("试一试"); p.field("在这里打字", "中文 / English / 日本語", "", lines = 2) }
-        p.section("设置"); p.row("语言与输入", "输入方案、模糊音、联想、纠错") { go("input") }; p.row("外观与手感", "主题、滑行输入、震动、高度") { go("feel") }; p.row("折叠屏与单手", "分体、单手、甩动换边、走路防抖") { go("hands") }; p.row("剪贴板", "图片、富文本、保留时间") { go("clip") }; p.row("翻译", "接口、目标语言、语气") { go("translate") }
+        p.section("设置"); p.row("语言与输入", "输入方案、模糊音、联想、纠错") { go("input") }; p.row("外观与手感", "主题、滑行输入、震动、高度") { go("feel") }; p.row("折叠屏与单手", "分体、单手、甩动换边、走路防抖") { go("hands") }; p.row("剪贴板", "图片、富文本、保留时间") { go("clip") }; p.row("翻译", "服务商、优先级、目标语言、语气") { go("translate") }
         p.section("高级"); p.row("自定义布局", "可视化编辑、导入导出") { go("layouts") }; p.row("关于与许可") { go("about") }
     }
 
@@ -92,9 +94,11 @@ class SettingsActivity : Activity() {
     }
 
     private fun translate(p: Page) {
-        p.section("翻译接口"); val all = Profiles.all(); for ((i, x) in all.withIndex()) p.row(x.name, if (x.ready) x.model else "还没填完", if (i == Prefs.trProfile.coerceIn(0, all.size - 1)) "使用中" else null) { AlertDialog.Builder(this).setItems(arrayOf("使用这个接口", "编辑", "删除")) { _, k -> when (k) { 0 -> { Prefs.trProfile = i; show() }; 1 -> { editing = x.copy(); go("profile") }; else -> p.confirm("删除「${x.name}」？", "保存的密钥也会一起删除。", "删除") { Profiles.store(all.filter { it !== x }); if (Prefs.trProfile >= i && Prefs.trProfile > 0) Prefs.trProfile--; show() } } }.show() }
-        p.row("添加接口", "Claude、OpenAI 兼容接口或本地模型") { AlertDialog.Builder(this).setTitle("选择类型").setItems(Profiles.presets.map { it.name }.toTypedArray()) { _, i -> val s = Profiles.presets[i]; editing = Profile(System.currentTimeMillis(), s.name, s.anthropic, s.url, s.model, "", ""); go("profile") }.show() }
-        if (all.isEmpty()) p.note("翻译需要你自己的大模型接口。边输边译会频繁请求，选响应快的小模型体验更好。")
+        p.section("服务商"); val all = Profiles.all()
+        for ((i, x) in all.withIndex()) { val bad = Llm.trouble(x)
+            p.entry(if (all.size > 1) i + 1 else 0, x.name, if (!x.ready) (if (x.model.isBlank()) "还没选模型" else "还没填密钥") else bad ?: x.model, bad != null || !x.ready, x.on, x.ready, if (i == 0) null else ({ Profiles.store(all.toMutableList().also { it.removeAt(i); it.add(i - 1, x) }); show() }), { on -> x.on = on; Profiles.store(all) }) { editing = x.copy(); go("profile") } }
+        p.row("添加服务商", "DeepSeek、通义千问、GLM、Kimi、豆包、Claude、OpenAI、Gemini 等") { AlertDialog.Builder(this).setTitle("选择服务商").setItems(Providers.all.map { it.name }.toTypedArray()) { _, i -> val s = Providers.all[i]; editing = Profile(System.currentTimeMillis(), s.name.substringBefore("（"), s.anthropic, s.url, s.model, "", ""); go("profile") }.show() }
+        p.note(if (all.isEmpty()) "翻译需要你自己的大模型密钥。可以添加几家，排好先后。" else "从上往下，用第一家启用的。它的模型下架、额度用完或连不上时，自动换下一家并提醒你。没启用的不会收到任何内容。")
         p.section("我说的话"); p.row("翻译成", "也可以在翻译条上随时切换", Prefs.trTarget) { pick("翻译成", Prefs.trTarget) { Prefs.trTarget = it; show() } }; p.slider("停顿多久开始翻译", 150, 1500, 50, Prefs.trDelay, { "$it 毫秒" }) { Prefs.trDelay = it }
         p.section("对方说的话"); p.row("翻译成", null, Prefs.trMine) { pick("翻译成", Prefs.trMine) { Prefs.trMine = it; show() } }; p.toggle("复制后自动翻译", "键盘打开时复制文字，直接显示译文", Prefs.trAutoClip) { Prefs.trAutoClip = it }; p.toggle("回复时参考对方的话", "译文的语气和用词会更贴合上下文", Prefs.trContext) { Prefs.trContext = it }
         p.section("语气与要求"); val e = p.field("附加要求", "例如：对方是朋友，用随意的口语", Prefs.trStyle, lines = 3); e.setOnFocusChangeListener { _, f -> if (!f) Prefs.trStyle = e.text.toString().trim() }; p.button("保存要求", false) { Prefs.trStyle = e.text.toString().trim(); toast("已保存") }
@@ -104,16 +108,38 @@ class SettingsActivity : Activity() {
 
     private fun profile(p: Page) {
         val x = editing ?: run { back(); return }
-        p.section(if (x.anthropic) "Anthropic 接口" else "OpenAI 兼容接口"); val name = p.field("名称", "", x.name); val url = p.field("地址", "https://…", x.url, uri = true); val key = p.field("API 密钥", if (x.anthropic) "sk-ant-…" else "本地模型可留空", x.key, secret = true); val model = p.field("模型", "模型名称", x.model); val extra = p.field("附加请求参数（可选）", "JSON，例如 {\"temperature\": 0.3}", x.extra)
+        val known = Providers.of(x.url); lateinit var url: EditText; lateinit var name: EditText
+        fun address() { url = p.field("地址", "https://…", x.url, uri = true) }
+        p.section(if (known != null) x.name else if (x.anthropic) "Anthropic 兼容接口" else "OpenAI 兼容接口"); if (known == null) address()
+        val key = p.field("API 密钥", if (known != null) "粘贴密钥" else "本地模型可留空", x.key, secret = true)
+        if (known != null) p.row("去获取密钥", Uri.parse(known.console).host) { try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(known.console))) } catch (_: android.content.ActivityNotFoundException) { toast("没有可以打开网页的应用") } }
+        val model = p.field("模型", "模型名称", x.model); var ids = emptyList<String>(); var asked = ""; var choose: () -> Unit = {}
+        val status = p.row("更换模型", "填好密钥后自动获取列表") { choose() }.findViewWithTag<android.widget.TextView>("sub")
+        p.section("更多"); name = p.field("名称", "", x.name); if (known != null) address(); val extra = p.field("附加请求参数（可选）", "JSON，例如 {\"temperature\": 0.3}", x.extra)
+        // The key goes only to the address shown, and never to one that is still being typed.
+        fun refresh(open: Boolean = false) {
+            val u = url.text.toString().trim(); val k = key.text.toString().trim(); val host = Uri.parse(u).host; if (host.isNullOrEmpty() || known != null && k.length < 8) { if (open) toast(if (host.isNullOrEmpty()) "先填好地址" else "先填好密钥"); return }
+            val q = "$u|$k"; if (!open && q == asked) return; asked = q; status.text = "正在获取模型列表…"
+            Llm.models(Profile(0, "", x.anthropic, u, "", k, "")) { l, e -> runOnUiThread { if (isDestroyed || asked != q || page !== p) return@runOnUiThread
+                val now = model.text.toString().trim()
+                if (l == null) { status.text = if (now.isEmpty() || e?.contains("密钥") == true) e ?: "获取失败" else "没拿到列表，先用上面这个也行（${e ?: "获取失败"}）"; return@runOnUiThread }
+                ids = l
+                status.text = when { now.isEmpty() -> "共 ${l.size} 个，点这里选一个"; now !in l -> "列表里没有 $now，可能已下架，点这里更换"; else -> "共 ${l.size} 个，点这里更换" }
+                if (open) choose() } }
+        }
+        choose = { if (ids.isEmpty()) refresh(true) else p.search("选择模型", ids) { model.setText(it); status.text = "共 ${ids.size} 个，点这里更换" } }
+        val later = Runnable { if (page === p) refresh() }; key.watch { key.removeCallbacks(later); key.postDelayed(later, 600) }; url.setOnFocusChangeListener { _, f -> if (!f && page === p) refresh() }
+        // A new local entry still shows the example address, which is not theirs to contact.
+        if (x.key.isNotEmpty() || x.model.isNotEmpty()) key.post(later)
         fun read(): Profile? { x.name = name.text.toString().trim().ifEmpty { "接口" }; x.url = url.text.toString().trim(); x.key = key.text.toString().trim(); x.model = model.text.toString().trim(); x.extra = extra.text.toString().trim()
             val u = Uri.parse(x.url); if (u.scheme !in listOf("http", "https") || u.host.isNullOrEmpty()) { toast("地址要以 http:// 或 https:// 开头"); return null }; if (x.extra.isNotEmpty() && runCatching { JSONObject(x.extra) }.isFailure) { toast("附加参数不是有效的 JSON"); return null }; return x }
-        p.row("从服务器获取模型列表") { val r = read() ?: return@row; toast("正在获取…"); Llm.models(r.copy()) { l, e -> runOnUiThread { if (isDestroyed) return@runOnUiThread; if (l == null) toast(e ?: "获取失败") else AlertDialog.Builder(this).setTitle("选择模型").setItems(l.toTypedArray()) { _, i -> model.setText(l[i]) }.show() } } }
         p.row("测试", "发送一句话，看能不能翻译") { val r = read() ?: return@row; if (!r.ready) { toast("先填好地址和模型"); return@row }; val t0 = System.currentTimeMillis(); var first = 0L; val d = AlertDialog.Builder(this).setTitle("测试").setMessage("正在请求…").setPositiveButton("好", null).show()
             val call = Llm.start(r.copy(), Prompt.system("日本語", null, null, false), Prompt.user("今天天气真好，要不要一起去秋叶原？"), object : Llm.Listener { override fun onText(soFar: String) { if (first == 0L) first = System.currentTimeMillis() - t0; runOnUiThread { d.setMessage(soFar) } }; override fun onDone(text: String) { val all = System.currentTimeMillis() - t0; runOnUiThread { d.setMessage("$text\n\n首字 ${if (first == 0L) all else first} 毫秒，完成 $all 毫秒") } }; override fun onError(message: String) { runOnUiThread { d.setMessage(message) } } }); d.setOnDismissListener { call.cancel() } }
         if (x.url.startsWith("http://")) p.note("注意：http:// 不加密，只建议用在自己的局域网里。")
         if (x.anthropic) p.note("默认用 claude-opus-5-6，翻译质量好；边输边译更看重速度，可以换成 claude-haiku-5-5。Opus 5.6 要求账号允许 30 天数据保留。")
         p.note("密钥用系统密钥库加密后保存在本机，不会备份，也只发给上面这个地址。")
-        p.button("保存") { val r = read() ?: return@button; val a = Profiles.all(); val i = a.indexOfFirst { it.id == r.id }; val n = if (i < 0) a + r else a.toMutableList().also { it[i] = r }; val ok = Profiles.store(n); if (i < 0) Prefs.trProfile = n.size - 1; toast(if (ok) "已保存" else "系统密钥库不可用，密钥没有写入存储，重启后要重新填写"); back() }
+        p.button("保存") { val r = read() ?: return@button; val a = Profiles.all(); val i = a.indexOfFirst { it.id == r.id }; val n = if (i < 0) a + r else a.toMutableList().also { it[i] = r }; val ok = Profiles.store(n); toast(if (ok) "已保存" else "系统密钥库不可用，密钥没有写入存储，重启后要重新填写"); back() }
+        if (Profiles.all().any { it.id == x.id }) p.button("删除", false) { p.confirm("删除「${x.name}」？", "保存的密钥也会一起删除。", "删除") { Profiles.store(Profiles.all().filter { it.id != x.id }); back() } }
     }
 
     private fun layouts(p: Page) {
@@ -133,7 +159,7 @@ class SettingsActivity : Activity() {
     private fun licenses(p: Page) { for (s in assets.open("LICENSES.txt").bufferedReader().use { it.readText() }.split("=".repeat(60) + "\n").filter { it.isNotBlank() }) p.note(s.trim()) }
 
     companion object {
-        private val titles = mapOf("input" to "语言与输入", "feel" to "外观与手感", "hands" to "折叠屏与单手", "clip" to "剪贴板", "translate" to "翻译", "profile" to "翻译接口", "layouts" to "自定义布局", "about" to "关于与许可", "licenses" to "许可证全文")
+        private val titles = mapOf("input" to "语言与输入", "feel" to "外观与手感", "hands" to "折叠屏与单手", "clip" to "剪贴板", "translate" to "翻译", "profile" to "翻译服务商", "layouts" to "自定义布局", "about" to "关于与许可", "licenses" to "许可证全文")
         private val SCHEMES = listOf("全拼", "小鹤双拼", "自然码双拼", "微软双拼", "搜狗双拼", "九宫格"); private val FUZZY = listOf("zh = z", "ch = c", "sh = s", "n = l", "f = h", "r = l", "ang = an", "eng = en", "ing = in")
     }
 }

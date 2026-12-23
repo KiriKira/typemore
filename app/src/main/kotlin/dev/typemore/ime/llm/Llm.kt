@@ -1,5 +1,6 @@
 package dev.typemore.ime.llm
 
+import android.os.SystemClock
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.BufferedReader
@@ -16,28 +17,56 @@ import java.util.concurrent.TimeUnit
  */
 object Llm {
     class Call { @Volatile var cancelled = false; @Volatile internal var conn: HttpURLConnection? = null; fun cancel() { cancelled = true; conn?.let { c -> pool.execute { runCatching { c.disconnect() } } } } }
-    class Failure(message: String, val retry: Boolean = false) : IOException(message)
-    interface Listener { fun onText(soFar: String); fun onDone(text: String); fun onError(message: String) }
+    class Failure(message: String, val retry: Boolean = false, val code: Int = 0, val gone: Boolean = false) : IOException(message)
+    /** [onSwitch] comes with the first text when another provider than usual had to answer. */
+    interface Listener { fun onSwitch(note: String) {}; fun onText(soFar: String); fun onDone(text: String); fun onError(message: String) }
 
     // Threads die after ten idle seconds; an unused translator costs nothing.
     internal val pool = ThreadPoolExecutor(0, 6, 10, TimeUnit.SECONDS, SynchronousQueue(), { Thread(it, "llm").apply { isDaemon = true } }, ThreadPoolExecutor.CallerRunsPolicy())
 
-    /** Listener methods run on a worker thread; none is called after [Call.cancel]. */
-    fun start(p: Profile, system: String, user: String, l: Listener): Call {
-        val call = Call()
-        pool.execute {
-            var attempt = 0
-            while (true) {
-                var got = false
-                try { val t = stream(p, system, user, call) { got = true; if (!call.cancelled) l.onText(it) }; if (!call.cancelled) l.onDone(t); break }
-                catch (e: Exception) {
-                    if (call.cancelled) break
-                    if (attempt++ == 0 && !got && (e is Failure && e.retry || e !is Failure && e is IOException)) { try { Thread.sleep(700) } catch (_: InterruptedException) { break }; continue }
-                    l.onError(explain(e)); break
-                } finally { runCatching { call.conn?.disconnect() }; call.conn = null }
-            }
-        }
+    /** Which of [Providers.quick] a model took last time, so that only the first request ever has to find out. */
+    private val accepted = java.util.concurrent.ConcurrentHashMap<String, Int>()
+
+    /** Providers that just failed and until when to pass them over. Changing the address, model or key starts afresh. */
+    private class Trouble(val until: Long, val why: String)
+    private val trouble = java.util.concurrent.ConcurrentHashMap<String, Trouble>(); private val told = java.util.concurrent.ConcurrentHashMap<String, Long>()
+    private fun id(p: Profile) = "${p.url}|${p.model}|${p.key.hashCode()}"
+    fun trouble(p: Profile): String? = trouble[id(p)]?.takeIf { it.until > SystemClock.elapsedRealtime() }?.why
+    private fun mark(p: Profile, e: Exception) { val f = e as? Failure; val (min, why) = when { f == null -> 1 to "连不上"; f.gone -> 24 * 60 to "模型 ${p.model} 可能已下架"; f.code == 401 || f.code == 403 -> 30 to "密钥无效或没有权限"; f.code == 402 -> 30 to "余额不足"; f.code == 429 -> 1 to "请求太频繁或额度用完"; f.code >= 500 -> 1 to "服务器出错"; else -> return }
+        trouble[id(p)] = Trouble(SystemClock.elapsedRealtime() + min * 60_000L, why) }
+
+    fun start(p: Profile, system: String, user: String, l: Listener) = start(listOf(p), system, user, l)
+    /**
+     * Asks the first of [all]; when it cannot answer (its model was retired, the credit is used up, it is down) the next one is asked.
+     * A model's refusal is an answer. Listener methods run on a worker thread; none is called after [Call.cancel].
+     */
+    fun start(all: List<Profile>, system: String, user: String, l: Listener): Call {
+        val call = Call(); val ps = all.filter { trouble(it) == null }.ifEmpty { all }
+        pool.execute { var note: String? = null; fun told() { note?.let { if (!call.cancelled) l.onSwitch(it) }; note = null }
+            for ((i, p) in ps.withIndex()) { val last = i == ps.lastIndex
+                val e = attempt(p, system, user, last, call, { told(); l.onText(it) }) { trouble.remove(id(p)); told(); l.onDone(it) } ?: return@execute
+                if (call.cancelled) return@execute
+                mark(p, e); if (last || e is Failure && e.code == 0 && !e.retry) { l.onError(if (all.size > 1) "${p.name}：${explain(e)}" else explain(e)); return@execute }
+                val now = SystemClock.elapsedRealtime(); val why = trouble(p) ?: "没能翻译"; val k = id(p) + why
+                if (now - (told[k] ?: -NOTICE) >= NOTICE) { told[k] = now; note = "${p.name}：$why，改用 ${ps[i + 1].name}" }
+            } }
         return call
+    }
+    private const val NOTICE = 10 * 60_000L
+    /** @return null when [p] answered or the call was cancelled, otherwise what went wrong. */
+    private fun attempt(p: Profile, system: String, user: String, last: Boolean, call: Call, onText: (String) -> Unit, onDone: (String) -> Unit): Exception? {
+        var tries = 0; val ways = Providers.quick(p); val id = "${p.url}|${p.model}"; var way = accepted[id] ?: 0
+        while (true) {
+            var got = false
+            try { val t = stream(p, system, user, ways.getOrNull(way), last, call) { got = true; if (!call.cancelled) onText(it) }; if (ways.isNotEmpty()) accepted[id] = way; if (!call.cancelled) onDone(t); return null }
+            catch (e: Exception) {
+                if (call.cancelled) return null
+                if (!got && e is Failure && (e.code == 400 || e.code == 422) && way < ways.size) { way++; continue }
+                // With someone else to ask, asking again only costs time.
+                if (last && tries++ == 0 && !got && (e is Failure && e.retry || e !is Failure && e is IOException)) { try { Thread.sleep(700) } catch (_: InterruptedException) { return e }; continue }
+                return e
+            } finally { runCatching { call.conn?.disconnect() }; call.conn = null }
+        }
     }
     private fun explain(e: Exception) = when (e) { is Failure -> e.message!!; is java.net.UnknownHostException -> "连不上服务器，检查网络或地址"; is java.net.SocketTimeoutException -> "服务器响应超时"; is javax.net.ssl.SSLException -> "安全连接失败：${e.message}"; is java.net.MalformedURLException -> "接口地址无效"; else -> e.message ?: e.javaClass.simpleName }
 
@@ -45,21 +74,22 @@ object Llm {
         for (x in listOf("/chat/completions", "/messages", "/models")) u = u.removeSuffix(x)
         return if (p.anthropic && !u.endsWith("/v1")) "$u/v1/$tail" else "$u/$tail" }
 
-    internal fun body(p: Profile, system: String, user: String): JSONObject {
+    internal fun body(p: Profile, system: String, user: String, way: JSONObject? = null): JSONObject {
         val b = JSONObject().put("model", p.model.trim()).put("stream", true)
         if (p.anthropic) {
             b.put("max_tokens", 16000).put("system", system).put("messages", JSONArray().put(JSONObject().put("role", "user").put("content", user)))
             // Compatible third-party endpoints may not know these, so only the official API gets them.
             if (official(p)) { if (EFFORT.containsMatchIn(p.model)) b.put("output_config", JSONObject().put("effort", "low")); if (FALLBACK.containsMatchIn(p.model)) b.put("fallbacks", "default") }
         } else b.put("messages", JSONArray().put(JSONObject().put("role", "system").put("content", system)).put(JSONObject().put("role", "user").put("content", user)))
+        if (way != null) for (k in way.keys()) b.put(k, way.get(k))
         if (p.extra.isNotBlank()) { val x = try { JSONObject(p.extra) } catch (_: Exception) { throw Failure("“附加参数”不是有效的 JSON") }; for (k in x.keys()) b.put(k, x.get(k)) }
         return b
     }
     private fun official(p: Profile) = runCatching { URL(p.url.trim()).host == "api.anthropic.com" }.getOrDefault(false)
     private val EFFORT = Regex("^claude-(opus-(4-[5-9]|[5-9])|sonnet-(4-6|[5-9])|haiku-[5-9]|fable|mythos)"); private val FALLBACK = Regex("^claude-(fable-5-[12]|opus-5(-[56])?$|sonnet-5-[56])")
 
-    private fun open(p: Profile, url: String): HttpURLConnection = (URL(url).openConnection() as HttpURLConnection).apply {
-        connectTimeout = 10_000; readTimeout = 90_000; instanceFollowRedirects = false; setRequestProperty("Content-Type", "application/json"); setRequestProperty("User-Agent", "Typemore")
+    private fun open(p: Profile, url: String, last: Boolean = true): HttpURLConnection = (URL(url).openConnection() as HttpURLConnection).apply {
+        connectTimeout = if (last) 10_000 else 5_000; readTimeout = if (last) 90_000 else 20_000; instanceFollowRedirects = false; setRequestProperty("Content-Type", "application/json"); setRequestProperty("User-Agent", "Typemore")
         val k = p.key.trim()
         if (p.anthropic) { if (k.isNotEmpty()) setRequestProperty("x-api-key", k); setRequestProperty("anthropic-version", if (official(p)) "2026-10-21" else "2023-06-01"); if (official(p) && FALLBACK.containsMatchIn(p.model)) setRequestProperty("anthropic-beta", "server-side-fallback-2026-07-01") }
         else if (k.isNotEmpty()) setRequestProperty("Authorization", "Bearer $k")
@@ -68,11 +98,13 @@ object Llm {
         val code = c.responseCode; if (code in 200..299) return
         val t = runCatching { c.errorStream?.bufferedReader()?.use { it.readText().take(4000) } }.getOrNull() ?: ""
         val m = runCatching { val o = JSONObject(t); (o.opt("error") as? JSONObject)?.optString("message") ?: o.optString("error").ifEmpty { o.optString("message") } }.getOrNull()?.takeIf { it.isNotBlank() }?.take(200)
-        throw Failure(when (code) { 401, 403 -> "密钥无效或没有权限（$code）"; 404 -> "接口地址或模型名不对（404）"; 429 -> "请求太频繁或额度用完（429）"; in 300..399 -> "接口返回了重定向（$code），请填写最终地址"; else -> "服务器错误 $code" } + if (m != null) "：$m" else "", code == 429 || code >= 500)
+        val gone = code == 404 || code == 410 || code in 400..422 && GONE.containsMatchIn(t)
+        throw Failure(if (gone) "模型可能已下架，或接口地址不对（$code）" + (if (m != null) "：$m" else "") else when (code) { 401, 403 -> "密钥无效或没有权限（$code）"; 402 -> "余额不足（402）"; 429 -> "请求太频繁或额度用完（429）"; in 300..399 -> "接口返回了重定向（$code），请填写最终地址"; else -> "服务器错误 $code" } + if (m != null) "：$m" else "", code == 429 || code >= 500, code, gone)
     }
+    private val GONE = Regex("(?i)model[^{}]{0,120}(not (exist|found|available)|deprecat|retired|decommission|no longer|discontinued)|not a valid model|model_not_found|模型[^{}]{0,60}(不存在|下线|下架|停用|弃用)")
 
-    private fun stream(p: Profile, system: String, user: String, call: Call, onText: (String) -> Unit): String {
-        val b = body(p, system, user).toString().toByteArray(); val c = open(p, endpoint(p, if (p.anthropic) "messages" else "chat/completions")); call.conn = c
+    private fun stream(p: Profile, system: String, user: String, way: JSONObject?, last: Boolean, call: Call, onText: (String) -> Unit): String {
+        val b = body(p, system, user, way).toString().toByteArray(); val c = open(p, endpoint(p, if (p.anthropic) "messages" else "chat/completions"), last); call.conn = c
         c.requestMethod = "POST"; c.doOutput = true; c.outputStream.use { it.write(b) }; check(c)
         val out = StringBuilder(); var stop: String? = null
         c.inputStream.bufferedReader().use { r ->
@@ -96,6 +128,6 @@ object Llm {
     internal fun visible(s: CharSequence): String { val t = s.toString(); if (!t.trimStart().startsWith("<think>")) return t; val e = t.indexOf("</think>"); return if (e < 0) "" else t.substring(e + 8).trimStart() }
 
     fun models(p: Profile, done: (List<String>?, String?) -> Unit) = pool.execute {
-        try { val c = open(p, endpoint(p, "models")); try { check(c); val a = JSONObject(c.inputStream.bufferedReader().use { it.readText() }).getJSONArray("data"); done(List(a.length()) { a.getJSONObject(it).getString("id") }, null) } finally { c.disconnect() } } catch (e: Exception) { done(null, explain(e)) }
+        try { val c = open(p, endpoint(p, "models")); try { check(c); val a = JSONObject(c.inputStream.bufferedReader().use { it.readText() }).getJSONArray("data"); done(Providers.chat(List(a.length()) { a.getJSONObject(it).getString("id") }), null) } finally { c.disconnect() } } catch (e: Exception) { done(null, if ((e as? Failure)?.code == 404) "这个接口没有提供模型列表" else explain(e)) }
     }
 }
