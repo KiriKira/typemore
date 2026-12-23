@@ -7,6 +7,7 @@ import dev.typemore.ime.layout.Arranges
 import dev.typemore.ime.layout.Extra
 import dev.typemore.ime.layout.K
 import dev.typemore.ime.layout.Key
+import dev.typemore.ime.ui.Mascot
 import dev.typemore.ime.ui.dp
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -56,6 +57,14 @@ class MascotTest {
         h.type(code); h.run(1500); val m = h.guest!!; assertTrue(m.centre > dp(z.l + 90) + dp(40f)); h.shot("egg_beside", 0); h.close() }
     @Test fun dark() { val h = open { theme = 2 }; h.type(code); h.run(1500); h.shot("egg_dark", 0); h.close() }
     @Test fun takesNoTouches() { val h = open(); h.type(code); h.run(1500); val m = h.guest!!; val e = MotionEvent.obtain(0, 0, MotionEvent.ACTION_DOWN, m.centre, m.standsOn - dp(40f), 0); assertTrue(!m.dispatchTouchEvent(e)); assertEquals(View.IMPORTANT_FOR_ACCESSIBILITY_NO, m.importantForAccessibility); h.close() }
+    /** Several keys in a row on one side turn her there; one on the other side, or a rest, turns her back. */
+    @Test fun turnsToTheTyping() { val h = open(); h.type(code); h.run(1500); val m = h.guest!!; for (k in "qwe") { h.tap(h.cell(k.toString())); assertEquals("only the eyes", 0, m.facing) }; h.tap(h.cell("r")); assertEquals(-1, m.facing); assertEquals(Mascot.LEFT, m.frame); h.shot("egg_facing", 0)
+        h.tap(h.cell("p")); assertEquals(0, m.facing); assertEquals(2, m.lookX); repeat(4) { h.tap(h.cell("o")) }; assertEquals(1, m.facing); assertEquals(Mascot.RIGHT, m.frame); h.run(2600); assertEquals(0, m.facing); assertTrue(m.frame <= 1); h.close() }
+    /** Lands, turns once around, and later does this and that, but not for ever, and never while someone types. */
+    @Test fun keepsBusy() { val h = open(); h.type(code); val m = h.guest!!; val seen = LinkedHashSet<Int>(); repeat(110) { h.settle(16); seen += m.frame }; assertTrue("$seen", seen.containsAll(listOf(Mascot.JUMP, Mascot.SQUASH, Mascot.LEFT, Mascot.BACK, Mascot.RIGHT))); assertEquals(-1, m.pose)
+        val home = m.centre; var far = 0f; val shots = HashSet<Int>(); seen.clear(); repeat(5000) { h.settle(16); if (m.pose >= 0) { seen += m.pose; if (shots.add(m.pose)) h.shot("egg_pose${m.pose}", 0) }; far = maxOf(far, kotlin.math.abs(m.centre - home)) }
+        assertTrue("$seen", seen.size >= 3); assertTrue("stays in the gap: $far", far < h.keys.width * .12f); assertEquals("and comes back", home, m.centre, 1f); h.run(2000); assertEquals("rests in the end", -1, m.pose)
+        h.tap(h.cell("q")); h.run(7000); var n = 0; while (m.pose < 0 && n++ < 900) h.settle(16); assertTrue(m.pose >= 0); h.tap(h.cell("p")); assertEquals("typing comes first", -1, m.pose); assertEquals(2, m.lookX); h.close() }
     /** Standing still costs a couple of drawings a second, not sixty. */
     @Test fun restsWhenIdle() { val h = open(); h.type(code); h.run(3000); var n = 0; val l = android.view.ViewTreeObserver.OnPreDrawListener { n++; true }; h.stage.viewTreeObserver.addOnPreDrawListener(l); h.run(3000); assertTrue("$n frames in 3 s", n <= 12); h.close() }
 }

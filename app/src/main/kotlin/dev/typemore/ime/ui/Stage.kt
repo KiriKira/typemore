@@ -85,7 +85,7 @@ class Stage(ctx: Context, var theme: Theme, kbHost: KeyboardView.Host, stripHost
         val z = a.zones(screen)[2]; val l = dp(z.l); val r = dp(z.r); val mid = (l + r) / 2; val bar = keyboard.geometry?.cells?.firstOrNull { !it.extra && it.l < mid && it.r > mid && it.t > 0f }; val floor = if (bar != null) keyboard.face(bar).top else dp(a.keysH(screen))
         val taken = a.placed(screen).map { it.second }.filter { it.common(z) > 0f && dp(it.t) < floor }.sortedBy { it.l }; var at = l; var best = l; var room = 0f
         for (t in taken) { if (dp(t.l) - at > room) { room = dp(t.l) - at; best = at }; at = maxOf(at, dp(t.r)) }; if (r - at > room) { room = r - at; best = at }
-        val scale = minOf(room * .94f / Mascot.W, (floor + stripH * .3f) / Mascot.H, dp(2.3f)).toInt(); if (scale < dp(.75f)) dismiss() else m.stand(best + room / 2, keyboard.top + floor, scale)
+        val scale = minOf(room * .94f / Mascot.W, (floor + stripH * .3f) / Mascot.H, dp(2.9f)).toInt(); if (scale < dp(.95f)) dismiss() else m.stand(best + room / 2, keyboard.top + floor, scale, room)
     }
 
     // While the keyboard is being adjusted its window fills the screen and the app underneath keeps the space it had, so that dragging moves nothing but keys.

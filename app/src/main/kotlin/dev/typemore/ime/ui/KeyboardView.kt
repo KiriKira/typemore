@@ -31,7 +31,7 @@ import kotlin.math.hypot
 @SuppressLint("ViewConstructor")
 class KeyboardView(ctx: Context, var theme: Theme, private val overlay: Overlay, private val host: Host) : View(ctx), Ticker.Anim {
     /** Told where the fingers are. */
-    interface Watcher { fun look(x: Float, y: Float) }
+    interface Watcher { fun look(x: Float, y: Float, down: Boolean) }
     var watcher: Watcher? = null
     interface Host {
         /** [near] packs up to four neighbouring letters: 8 bits letter + 8 bits cost (1/8 nat) each. */
@@ -216,8 +216,8 @@ class KeyboardView(ctx: Context, var theme: Theme, private val overlay: Overlay,
     @SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(e: MotionEvent): Boolean {
         when (e.actionMasked) {
-            MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> { val i = e.actionIndex; down(e.getPointerId(i), e.getX(i), e.getY(i)); host.onTouch(true); watcher?.look(left + e.getX(i), top + e.getY(i)) }
-            MotionEvent.ACTION_MOVE -> { watcher?.look(left + e.x, top + e.y); for (i in 0 until e.pointerCount) { val t = find(e.getPointerId(i)) ?: continue
+            MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> { val i = e.actionIndex; down(e.getPointerId(i), e.getX(i), e.getY(i)); host.onTouch(true); watcher?.look(left + e.getX(i), top + e.getY(i), true) }
+            MotionEvent.ACTION_MOVE -> { watcher?.look(left + e.x, top + e.y, false); for (i in 0 until e.pointerCount) { val t = find(e.getPointerId(i)) ?: continue
                 if (t.mode == M.GLIDE) for (h in 0 until e.historySize) add(e.getHistoricalX(i, h), e.getHistoricalY(i, h))
                 move(t, e.getX(i), e.getY(i)) } }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_POINTER_UP -> { val i = e.actionIndex; find(e.getPointerId(i))?.let { it.x = e.getX(i); it.y = e.getY(i); up(it) }; if (e.actionMasked == MotionEvent.ACTION_UP) { cancelTouches(); host.onTouch(false) } }
