@@ -45,6 +45,16 @@ class FrameTest {
         assertTrue("$name is too slow: ${p(.99)} us", p(.99) < 4000)
     }
 
+    /** The system throws recorded drawing away whenever the keyboard window is hidden; everything must be there again afterwards. */
+    @Test fun survivesLosingItsDrawing() {
+        val h = Harness(); h.type("shi"); h.service.onExpand(); h.settle(500); val root = RenderNode("frame").apply { setPosition(0, 0, h.stage.width, h.stage.height) }
+        fun nodes(v: Any): List<RenderNode> { val c = generateSequence<Class<*>>(v.javaClass) { it.superclass }.takeWhile { it.name.startsWith("dev.hayate") }; return c.flatMap { k -> k.declaredFields.asSequence() }.flatMap { f -> f.isAccessible = true
+            when (val x = f.get(v)) { is RenderNode -> listOf(x); is android.util.SparseArray<*> -> (0 until x.size()).mapNotNull { x.valueAt(it) as? RenderNode }; is dev.hayate.ime.layout.Geometry -> x.cells.map { it.node }; else -> emptyList() } }.toList() }
+        fun check(name: String, v: android.view.View) { val c = root.beginRecording(); v.draw(c); root.endRecording(); val all = nodes(v); assertTrue("$name caches drawing", all.isNotEmpty()); all.forEach { it.discardDisplayList() }
+            val d = root.beginRecording(); v.draw(d); root.endRecording(); assertTrue("$name is blank after coming back", nodes(v).all { it.hasDisplayList() }) }
+        check("keyboard", h.keys); check("strip", h.stage.strip); val list = generateSequence(listOf<android.view.View>(h.stage.panel!!)) { l -> l.flatMap { v -> (v as? android.view.ViewGroup)?.let { g -> (0 until g.childCount).map(g::getChildAt) } ?: emptyList() }.ifEmpty { null } }.flatten().first { it is dev.hayate.ime.ui.RowList }
+        check("candidate list", list); h.close()
+    }
     @Test fun keyPress() { val h = Harness(); val c = h.cell("g"); measure("key press", h) { h.touch(MotionEvent.ACTION_DOWN, c.cx, c.cy); h.touch(MotionEvent.ACTION_UP, c.cx, c.cy) }; h.close() }
     @Test fun handSwitch() { val h = Harness { setMode(Posture.OUTER_PORT, Mode.LEFT) }; measure("hand switch", h) { h.service.onHand(if (it % 2 == 0) Mode.RIGHT else Mode.LEFT) }; h.close() }
     @Test fun candidates() { val h = Harness(); h.type("shi"); measure("expand candidates", h) { h.service.onExpand() }; h.close() }

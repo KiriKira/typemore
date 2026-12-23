@@ -141,6 +141,8 @@ class KeyboardView(ctx: Context, var theme: Theme, private val overlay: Overlay,
     override fun onDraw(c: Canvas) {
         val g = geo ?: return
         if (!c.isHardwareAccelerated) { for (k in g.cells) { c.save(); c.translate(k.l, k.t); drawCell(c, k); c.restore() }; return }
+        // Hiding the window frees its drawing resources, and what was recorded in these nodes goes with them.
+        for (k in g.cells) if (!k.node.hasDisplayList()) record(k)
         val o = old
         if (o != null && fade < 1f) for (k in o.cells) { k.node.alpha = 1f - fade; c.drawRenderNode(k.node) }
         if (morph != 1f || mv != 0f) for (k in g.cells) { val q = 1f - morph; val n = k.node; n.translationX = k.l + k.fx * q; n.translationY = k.t + k.fy * q; n.scaleX = 1f + (k.fsx - 1f) * q; n.scaleY = 1f + (k.fsy - 1f) * q }

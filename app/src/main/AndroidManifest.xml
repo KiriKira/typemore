@@ -24,11 +24,11 @@
             <meta-data android:name="android.view.im" android:resource="@xml/method"/>
         </service>
         <provider android:name=".clip.ClipProvider" android:authorities="dev.hayate.ime.clips" android:exported="false" android:grantUriPermissions="true"/>
-        <activity android:name=".settings.SettingsActivity" android:exported="true" android:windowSoftInputMode="adjustResize">
+        <activity android:name=".settings.SettingsActivity" android:exported="true" android:windowSoftInputMode="adjustResize" android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden">
             <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
         </activity>
         <activity android:name=".settings.LayoutEditorActivity" android:exported="false" android:windowSoftInputMode="adjustPan" android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden"/>
-        <activity android:name=".settings.TranslateActivity" android:exported="true" android:label="@string/translate_action" android:theme="@style/Popup" android:excludeFromRecents="true" android:taskAffinity="">
+        <activity android:name=".settings.TranslateActivity" android:exported="true" android:label="@string/translate_action" android:theme="@style/Popup" android:excludeFromRecents="true" android:taskAffinity="" android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden">
             <intent-filter><action android:name="android.intent.action.PROCESS_TEXT"/><category android:name="android.intent.category.DEFAULT"/><data android:mimeType="text/plain"/></intent-filter>
             <intent-filter><action android:name="android.intent.action.SEND"/><category android:name="android.intent.category.DEFAULT"/><data android:mimeType="text/plain"/></intent-filter>
         </activity>

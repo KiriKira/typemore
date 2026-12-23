@@ -55,7 +55,7 @@ abstract class RowList(ctx: Context, var theme: Theme) : View(ctx), Ticker.Anim 
         if (hw) { var i = 0; while (i < live.size()) { val k = live.keyAt(i); if (k < a - 3 || k > b + 3) { pool += live.valueAt(i); live.removeAt(i) } else i++ } }
         for (i in a..b) { val y = tops[i] - off
             if (!hw) { c.save(); c.translate(0f, y); drawRow(c, i, width); c.restore(); continue }
-            var node = live.get(i); if (node == null) { node = if (pool.isEmpty()) RenderNode("row") else pool.removeAt(pool.size - 1); val h = tops[i + 1] - tops[i]; node.setPosition(0, 0, width, h); val cv = node.beginRecording(width, h); try { drawRow(cv, i, width) } finally { node.endRecording() }; live.put(i, node) }
+            var node = live.get(i); if (node == null || !node.hasDisplayList()) { if (node == null) node = if (pool.isEmpty()) RenderNode("row") else pool.removeAt(pool.size - 1); val h = tops[i + 1] - tops[i]; node.setPosition(0, 0, width, h); val cv = node.beginRecording(width, h); try { drawRow(cv, i, width) } finally { node.endRecording() }; live.put(i, node) }
             node.translationY = y; c.drawRenderNode(node) }
         val r = hotRect; if (r != null && hotA > 0f && downRow in 0 until n) { hotPaint.color = theme.press; hotPaint.alpha = (hotPaint.alpha * hotA).toInt(); val y = tops[downRow] - off; c.drawRoundRect(r.left, r.top + y, r.right, r.bottom + y, dp(10f), dp(10f), hotPaint) }
         onScrolled(a, b)

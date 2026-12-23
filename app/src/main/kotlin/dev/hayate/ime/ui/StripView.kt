@@ -47,8 +47,10 @@ class StripView(ctx: Context, var theme: Theme, private val host: Host) : View(c
     private fun lay() {
         val s = snap ?: return; n = s.cands.size; if (xs.size < n + 1) xs = FloatArray(n * 2 + 2); text.textSize = dp(20f); var x = 0f
         for (i in 0 until n) { xs[i] = x; x += maxOf(text.measureText(s.cands[i]) + dp(25f), dp(44f)) }; xs[n] = x
-        if (n == 0 || height == 0) return
-        node.setPosition(0, 0, x.toInt() + 1, height); val c = node.beginRecording(x.toInt() + 1, height); try { drawCands(c, s) } finally { node.endRecording() }
+        if (n == 0 || height == 0) node.discardDisplayList() else record(s)
+    }
+    private fun record(s: Snap) {
+        val x = xs[n]; node.setPosition(0, 0, x.toInt() + 1, height); val c = node.beginRecording(x.toInt() + 1, height); try { drawCands(c, s) } finally { node.endRecording() }
     }
     private fun drawCands(c: Canvas, s: Snap) {
         val cy = height / 2f; val pick = if (s.hl >= 0) s.hl else if (s.composing && (s.lang != dev.hayate.ime.Lang.EN || s.willFix)) 0 else -1
@@ -71,7 +73,7 @@ class StripView(ctx: Context, var theme: Theme, private val host: Host) : View(c
             val l = left; if (l > dp(10f)) Icons.draw(c, context, R.drawable.ic_grid_view, theme.textDim, l / 2, cy, dp(20f))
             c.save(); c.clipRect(l, 0f, right, height.toFloat()); c.translate(l - scroll, 0f)
             if (hot in 0 until n && hotA > 0f) { fill.color = theme.press; fill.alpha = (fill.alpha * hotA).toInt(); c.drawRoundRect(xs[hot] + dp(3f), dp(6f), xs[hot + 1] - dp(3f), height - dp(6f), dp(10f), dp(10f), fill) }
-            if (c.isHardwareAccelerated) { node.alpha = appear; c.drawRenderNode(node) } else snap?.let { drawCands(c, it) }
+            if (c.isHardwareAccelerated) { if (!node.hasDisplayList()) snap?.let { record(it) }; node.alpha = appear; c.drawRenderNode(node) } else snap?.let { drawCands(c, it) }
             c.restore(); c.save(); c.rotate(180f * turn.x, right + side / 2, cy); Icons.draw(c, context, R.drawable.ic_expand_more, theme.textDim, right + side / 2, cy, dp(24f)); c.restore()
         } else {
             val w = right / tools.size; for ((i, t) in tools.withIndex()) { val x = w * (i + .5f); if (hot == i && hotA > 0f) { fill.color = theme.press; fill.alpha = (fill.alpha * hotA).toInt(); c.drawCircle(x, cy, dp(18f), fill) }

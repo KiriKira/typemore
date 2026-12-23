@@ -29,8 +29,10 @@ class TranslateActivity : Activity(), Llm.Listener {
         root.addView(ScrollView(this).apply { addView(col) }, LinearLayout.LayoutParams(-1, 0, 1f)); val bar = LinearLayout(this).apply { gravity = Gravity.END }; fun act(s: String, f: () -> Unit) = bar.addView(tv(s, 15f, t.accent).apply { typeface = medium; gravity = Gravity.CENTER; setPadding(dp(16), 0, dp(16), 0); setOnClickListener { f() } }, LinearLayout.LayoutParams(-2, dp(48)))
         if (intent.action == Intent.ACTION_PROCESS_TEXT && !intent.getBooleanExtra(Intent.EXTRA_PROCESS_TEXT_READONLY, false)) act("替换原文") { if (result.isNotEmpty()) { setResult(RESULT_OK, Intent().putExtra(Intent.EXTRA_PROCESS_TEXT, result)); finish() } }
         act("复制") { if (result.isNotEmpty()) { getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("译文", result)); finish() } }; act("关闭") { finish() }; root.addView(bar)
-        setContentView(root); val m = resources.displayMetrics; window.setLayout(minOf(m.widthPixels - dp(32), dp(480)), minOf((m.heightPixels * .6f).toInt(), dp(420))); window.setGravity(Gravity.CENTER); (root.layoutParams as ViewGroup.LayoutParams).height = -1; call = Incoming.start(text, this)
+        setContentView(root); fit(); window.setGravity(Gravity.CENTER); (root.layoutParams as ViewGroup.LayoutParams).height = -1; call = Incoming.start(text, this)
     }
+    private fun fit() { val m = resources.displayMetrics; window.setLayout(minOf(m.widthPixels - dp(32), dp(480)), minOf((m.heightPixels * .6f).toInt(), dp(420))) }
+    override fun onConfigurationChanged(c: android.content.res.Configuration) { super.onConfigurationChanged(c); fit() }
     override fun onDestroy() { call?.cancel(); super.onDestroy() }
     override fun onText(soFar: String) = runOnUiThread { out.text = soFar }
     override fun onDone(text: String) = runOnUiThread { result = text; out.text = text }
