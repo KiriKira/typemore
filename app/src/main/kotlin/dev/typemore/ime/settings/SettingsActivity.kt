@@ -44,7 +44,7 @@ class SettingsActivity : Activity() {
     private fun show() {
         (page?.list?.parent as? android.view.View)?.let { scroll[shown] = it.scrollY }; val n = stack.last(); if (n != "profile") editing = null
         val p = Page(this, theme, titles[n] ?: name, if (stack.size > 1) ({ back() }) else null)
-        when (n) { "home" -> home(p); "input" -> input(p); "feel" -> feel(p); "hands" -> hands(p); "clip" -> clip(p); "translate" -> translate(p); "profile" -> profile(p); "layouts" -> layouts(p); "about" -> about(p); "licenses" -> licenses(p); else -> home(p) }
+        when (n) { "home" -> home(p); "input" -> input(p); "feel" -> feel(p); "hands" -> hands(p); "adjust" -> adjust(p); "clip" -> clip(p); "translate" -> translate(p); "profile" -> profile(p); "layouts" -> layouts(p); "about" -> about(p); "licenses" -> licenses(p); else -> home(p) }
         setContentView(p.root); page = p; shown = n; val y = scroll[n] ?: 0; if (y > 0) (p.list.parent as android.view.View).let { it.post { it.scrollY = y } }; @Suppress("DEPRECATION") p.root.requestApplyInsets()
     }
 
@@ -61,7 +61,8 @@ class SettingsActivity : Activity() {
         p.section("语言"); p.multi("启用的语言", "按语言键依次切换", Lang.names.toList(), Prefs.langs, true) { Prefs.langs = it; show() }
         p.section("中文"); p.choice("输入方案", null, SCHEMES, Prefs.scheme) { Prefs.scheme = it; show() }; p.multi("模糊音", null, FUZZY, Prefs.fuzzy, false) { Prefs.fuzzy = it; show() }
         p.toggle("自动纠正误触", "例如把 nihap 识别成 nihao", Prefs.typos) { Prefs.typos = it }; p.toggle("混输英文", "无需切换键盘即可输入英文单词", Prefs.mixEnglish) { Prefs.mixEnglish = it }
-        p.section("日本語"); p.choice("输入方式", null, listOf("五十音滑键", "罗马字"), if (Prefs.jaRomaji) 1 else 0) { Prefs.jaRomaji = it == 1; show() }
+        p.toggle("中英文之间自动加空格", "汉字与英文、数字之间自动插入空格", Prefs.pangu) { Prefs.pangu = it }
+        p.section("日本語"); p.choice("输入方式", null, listOf("罗马字（与拼音、英文同布局）", "五十音滑键"), if (Prefs.jaRomaji) 0 else 1) { Prefs.jaRomaji = it == 0; show() }
         p.section("English"); p.toggle("空格自动更正", "退格一次可撤回更正", Prefs.autocorrect) { Prefs.autocorrect = it }; p.toggle("句首自动大写", null, Prefs.autocap) { Prefs.autocap = it }
         p.section("通用"); p.toggle("联想下一个词", null, Prefs.predict) { Prefs.predict = it }; p.toggle("候选栏显示表情", null, Prefs.emojiCands) { Prefs.emojiCands = it }; p.toggle("双击空格输入句号", null, Prefs.doubleSpace) { Prefs.doubleSpace = it }; p.toggle("在输入框中显示拼写", "关闭后仅在候选栏显示", Prefs.inlinePreedit) { Prefs.inlinePreedit = it }
         p.section("个性化"); p.toggle("学习用词习惯", "仅保存在本机，密码框和无痕模式下不学习", Prefs.learn) { Prefs.learn = it }
@@ -71,7 +72,7 @@ class SettingsActivity : Activity() {
     private fun feel(p: Page) {
         p.section("外观"); p.choice("主题", null, listOf("跟随系统", "浅色", "深色", "纯黑"), Prefs.theme) { Prefs.theme = it; theme = Theme(this); Page.bars(this, theme); show() }; if (android.os.Build.VERSION.SDK_INT >= 31) p.toggle("使用壁纸配色", null, Prefs.dynamicColor) { Prefs.dynamicColor = it; theme = Theme(this); Page.bars(this, theme); show() }
         p.toggle("按键边框", null, Prefs.keyBorders) { Prefs.keyBorders = it }; p.toggle("显示按键角标", "长按按键可输入的字符", Prefs.hints) { Prefs.hints = it }; p.toggle("数字行", null, Prefs.numberRow) { Prefs.numberRow = it }
-        p.section("键盘高度"); for (x in Posture.entries) if (!x.inner || hasInner()) p.slider(x.title, 70, 150, 5, Prefs.height(x), { "$it%" }) { Prefs.setHeight(x, it) }
+        p.section("大小与位置"); p.row("调整键盘", "直接在键盘上拖动：高度、留空、键距，空白处还能多放几个键") { go("adjust") }
         p.section("手感"); p.toggle("滑行输入", "手指滑过字母即可输入，支持中文和英文", Prefs.glide) { Prefs.glide = it }; p.toggle("显示滑行轨迹", null, Prefs.trail) { Prefs.trail = it }; p.toggle("按键气泡", null, Prefs.preview) { Prefs.preview = it }
         p.choice("震动", null, listOf("关闭", "轻", "强"), Prefs.haptic) { Prefs.haptic = it; show() }; p.toggle("按键声音", null, Prefs.sound) { Prefs.sound = it }; p.slider("长按时间", 150, 600, 25, Prefs.longPressMs, { "$it 毫秒" }) { Prefs.longPressMs = it }
     }
@@ -79,10 +80,18 @@ class SettingsActivity : Activity() {
 
     private fun hands(p: Page) {
         p.section("默认键盘形态"); for (x in Posture.entries) if (!x.inner || hasInner()) p.choice(x.title, null, Mode.names.toList(), Prefs.mode(x)) { Prefs.setMode(x, it); show() }
-        p.section("分体键盘"); p.toggle("两侧重复中间按键", "G、V 等按键在左右两侧各显示一个", Prefs.dupKeys) { Prefs.dupKeys = it }; p.toggle("拆分空格键", "关闭时空格键横跨中缝", Prefs.splitSpace) { Prefs.splitSpace = it }; p.slider("中缝宽度", 8, 50, 2, Prefs.splitGap, { "$it%" }) { Prefs.splitGap = it }
-        p.section("单手键盘"); p.slider("键盘宽度", 65, 95, 1, Prefs.oneHandWidth(Posture.OUTER_PORT), { "$it%" }) { for (x in Posture.entries) Prefs.setOneHandWidth(x, it) }
+        p.section("分体键盘"); p.toggle("两侧重复中间按键", "G、V 等按键在左右两侧各显示一个", Prefs.dupKeys) { Prefs.dupKeys = it }; p.toggle("拆分空格键", "关闭时空格键横跨中缝", Prefs.splitSpace) { Prefs.splitSpace = it }; p.row("调整键盘", "中缝、两侧留空、键距，都能直接拖") { go("adjust") }
+        p.section("单手键盘"); p.row("调整键盘", "宽度、离屏幕边缘的距离，空出来的一侧还能放键") { go("adjust") }
         p.toggle("甩动换边", "向左或向右快速甩动手机，键盘移到对应一侧。与手机角度无关，打字过程中不触发", Prefs.flickHand) { Prefs.flickHand = it }; p.slider("甩动力度", 0, 2, 1, Prefs.flickForce, { listOf("轻", "中", "重")[it.coerceIn(0, 2)] }) { Prefs.flickForce = it }
         p.section("走路打字"); p.toggle("走路防抖", "检测到走动时放宽触摸判定，减少误触。仅在键盘显示时使用传感器", Prefs.walkAssist) { Prefs.walkAssist = it }
+    }
+
+    private fun adjust(p: Page) {
+        p.section("试一试"); val e = p.field("在这里打字", "点一下就会弹出键盘", "", lines = 2)
+        p.button("开始调整") { val m = getSystemService(InputMethodManager::class.java); val on = Settings.Secure.getString(contentResolver, Settings.Secure.DEFAULT_INPUT_METHOD)?.startsWith("$packageName/") == true
+            if (!on) toast("请先切换到$name") else { TypemoreService.adjustNext = true; e.requestFocus(); m.hideSoftInputFromWindow(e.windowToken, 0); e.postDelayed({ m.showSoftInput(e, 0) }, 250) } }
+        p.section("怎么调"); p.note("拖边框：改键的高度、底部和两侧留空、分体时的中缝、单手时的宽度。\n拖带圆点的键角：改键与键之间的距离。\n把任意键拖到空白处：多放一个。点空白处：放空格、退格、光标、复制粘贴等功能键。\n放好的键可以再拖动、拉大，拖回键盘上就去掉。\n\n每块屏幕、每种键盘形态各记各的；单手靠左和靠右是镜像的同一套。键盘上也能随时进入：工具栏 → 键盘模式 → 调整键盘。")
+        p.section("恢复"); p.row("全部恢复默认", "所有屏幕和形态的大小、留空和多放的键") { p.confirm("全部恢复默认？", "调整过的大小、留空和多放的键都会清除，且无法恢复。", "恢复") { dev.typemore.ime.layout.Arranges.clear(); toast("已恢复") } }
     }
 
     private fun clip(p: Page) {
@@ -165,7 +174,7 @@ class SettingsActivity : Activity() {
     private fun licenses(p: Page) { for (s in assets.open("LICENSES.txt").bufferedReader().use { it.readText() }.split("=".repeat(60) + "\n").filter { it.isNotBlank() }) p.note(s.trim()) }
 
     companion object {
-        private val titles = mapOf("input" to "语言与输入", "feel" to "外观与手感", "hands" to "折叠屏与单手", "clip" to "剪贴板", "translate" to "翻译", "profile" to "翻译服务商", "layouts" to "自定义布局", "about" to "关于与许可", "licenses" to "许可证全文")
+        private val titles = mapOf("input" to "语言与输入", "feel" to "外观与手感", "hands" to "折叠屏与单手", "adjust" to "调整键盘", "clip" to "剪贴板", "translate" to "翻译", "profile" to "翻译服务商", "layouts" to "自定义布局", "about" to "关于与许可", "licenses" to "许可证全文")
         private val SCHEMES = listOf("全拼", "小鹤双拼", "自然码双拼", "微软双拼", "搜狗双拼", "九宫格"); private val FUZZY = listOf("zh = z", "ch = c", "sh = s", "n = l", "f = h", "r = l", "ang = an", "eng = en", "ing = in")
     }
 }

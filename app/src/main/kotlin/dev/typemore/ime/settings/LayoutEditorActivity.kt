@@ -62,7 +62,7 @@ class LayoutEditorActivity : Activity() {
 
     private inner class Preview(ctx: Context) : View(ctx) {
         private var g: Geometry? = null; private val fill = Paint(Paint.ANTI_ALIAS_FLAG); private val text = textPaint(dp(15f)); private var from: Key? = null; private var dx = 0f; private var dy = 0f; private var x0 = 0f; private var y0 = 0f
-        fun rebuild() { if (width > 0) g = Geometry.build(layout(), width - dp(12f), height - dp(12f), split, width * .2f, true, false); invalidate() }
+        fun rebuild() { if (width > 0) g = Geometry.build(layout(), width - dp(12f), height - dp(12f), 0f, width - dp(12f), if (split) width * .2f else 0f, true, false); invalidate() }
         override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) = rebuild()
         override fun onDraw(c: Canvas) { val gg = g ?: return; val sel = key(); c.translate(dp(6f), dp(6f)); for (x in gg.cells) if (x.key !== from) cell(c, x.key, x.l, x.t, x.r, x.b, x.key === sel); val f = from; if (f != null) gg.cells.first { it.key === f }.let { cell(c, f, it.l + dx, it.t + dy, it.r + dx, it.b + dy, true) } }
         private fun cell(c: Canvas, k: Key, l: Float, t: Float, r: Float, b: Float, sel: Boolean) { val m = dp(1.8f); fill.color = if (sel) theme.accent else if (k.code == K.TEXT || k.code == K.SPACE) theme.key else theme.keyFn; c.drawRoundRect(l + m, t + m, r - m, b - m, dp(7f), dp(7f), fill); text.color = if (sel) theme.onAccent else theme.text; val s = k.label.ifEmpty { if (k.code == K.TEXT) k.text else K.names[k.code] ?: "" }; text.textSize = if (s.length > 2) dp(10f) else dp(15f); c.drawText(text.ellipsize(s, r - l - dp(4f)), (l + r) / 2, text.baseline((t + b) / 2), text) }

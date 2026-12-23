@@ -7,8 +7,8 @@ android {
         applicationId = "dev.typemore.ime"
         minSdk = 29
         targetSdk = 36
-        versionCode = 1
-        versionName = "0.0.1"
+        versionCode = 2
+        versionName = "0.0.2"
         ndk { abiFilters += (findProperty("abis") as String? ?: "arm64-v8a").split(",") }
     }
     signingConfigs {
@@ -34,7 +34,7 @@ android {
         // Tests drive the real engine: a host build of it, and the real dictionaries, unpacked by the app on the first run.
         it.jvmArgs("-Djava.library.path=$rootDir/engine/target/release"); it.systemProperty("typemore.dict", "$projectDir/build/dict"); it.systemProperty("typemore.shots", (project.findProperty("shots") ?: "") as String)
         (project.findProperty("robolectricDir") as String?)?.let { d -> it.systemProperty("robolectric.offline", "true"); it.systemProperty("robolectric.dependency.dir", d) }
-        it.maxParallelForks = 2; it.testLogging { exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL; showStandardStreams = true }
+        it.maxParallelForks = maxOf(2, Runtime.getRuntime().availableProcessors() - 1); it.testLogging { exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL; showStandardStreams = true }
     } } }
     lint { checkReleaseBuilds = false }
 }

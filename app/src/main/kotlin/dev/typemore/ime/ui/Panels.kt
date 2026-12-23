@@ -25,6 +25,7 @@ import dev.typemore.ime.Prefs
 import dev.typemore.ime.R
 import dev.typemore.ime.clip.Clip
 import dev.typemore.ime.clip.ClipStore
+import dev.typemore.ime.layout.Key
 import dev.typemore.ime.llm.Incoming
 import dev.typemore.ime.llm.Llm
 
@@ -33,20 +34,30 @@ import dev.typemore.ime.llm.Llm
 class CandPanel(ctx: Context, t: Theme, private val more: (Int) -> Unit, private val pick: (Int) -> Unit, private val hold: (Int, String) -> Unit) : RowList(ctx, t) {
     private var items = ArrayList<String>(); private var starts = IntArray(1); private var xs = FloatArray(0); private var size = 0; private var asked = 0
     private val p = textPaint(dp(20f)); private val line = Paint()
+    /** Empty space at the sides; on a split keyboard only the columns above the two halves are used. */
+    private var margin = 0f; private var hole = 0f
+    fun bounds(m: Float, gap: Float) { if (m != margin || gap != hole) { margin = m; hole = gap; reload(true) } }
+    private val parts get() = if (hole > 0f) 2 else 1
+    private val span get() = if (hole > 0f) (width - hole) / 2 - margin else width - margin * 2
+    private fun from(seg: Int) = if (hole > 0f) (if (seg % 2 == 0) margin else (width + hole) / 2) else margin
     fun set(all: Int) { items = ArrayList(); size = all; asked = 0; reload(); ask() }
     private fun ask() { if (items.size >= asked && items.size < size) { asked = items.size + 1; more(items.size) } }
     fun add(from: Int, a: Array<String>) { if (from != items.size) return; items.addAll(a); if (a.isEmpty()) size = items.size; reload(true) }
     override fun arrange(w: Int) {
         xs = FloatArray(items.size + 1); val st = ArrayList<Int>(); var x = 0f; st += 0
-        for (i in items.indices) { val cw = maxOf(p.measureText(items[i]) + dp(26f), dp(50f)).coerceAtMost(w.toFloat()); if (x + cw > w && x > 0) { st += i; x = 0f }; xs[i] = x; x += cw }
+        val span = span; for (i in items.indices) { val cw = wide(i); if (x + cw > span && x > 0) { st += i; x = 0f }; xs[i] = x; x += cw }
         st += items.size; starts = st.toIntArray(); if (items.isEmpty()) starts = IntArray(1)
     }
-    override fun rows() = starts.size - 1
+    override fun rows() = (starts.size - 1 + parts - 1) / parts
     override fun rowHeight(i: Int) = dp(46)
-    private fun x(i: Int, k: Int): Float { val a = starts[i]; val b = starts[i + 1]; val end = if (b - a == 0) 0f else xs[b - 1] + maxOf(p.measureText(items[b - 1]) + dp(26f), dp(50f)); val slack = if (i == rows() - 1) 0f else (width - end) / (b - a); return if (k == b) (if (i == rows() - 1) end else width.toFloat()) else xs[k] + slack * (k - a) }
-    override fun drawRow(c: Canvas, i: Int, w: Int) { p.color = theme.text; line.color = theme.divider; for (k in starts[i] until starts[i + 1]) { val l = x(i, k); val r = x(i, k + 1); val s = p.ellipsize(items[k], w - dp(20f)); c.drawText(s, (l + r) / 2, p.baseline(dp(23f)), p); if (k > starts[i]) c.drawRect(l, dp(14f), l + dp(.7f), dp(32f), line) }; c.drawRect(dp(8f), dp(46f) - dp(.7f), w - dp(8f), dp(46f), line) }
-    private fun at(i: Int, px: Float): Int { for (k in starts[i] until starts[i + 1]) if (px < x(i, k + 1)) return k; return -1 }
-    override fun hot(i: Int, x: Float, y: Float): RectF? { val k = at(i, x); return if (k < 0) null else RectF(x(i, k) + dp(2f), dp(3f), x(i, k + 1) - dp(2f), dp(43f)) }
+    private fun wide(i: Int) = maxOf(p.measureText(items[i]) + dp(if (hole > 0f) 34f else 26f), dp(50f)).coerceAtMost(span)
+    /** Left edge of candidate [k] in segment [g]; [k] may be one past the last. */
+    private fun x(g: Int, k: Int): Float { val a = starts[g]; val b = starts[g + 1]; val last = g == starts.size - 2; val end = if (b == a) 0f else xs[b - 1] + wide(b - 1); val slack = if (last) 0f else (span - end) / (b - a); return from(g) + if (k == b) (if (last) end else span) else xs[k] + slack * (k - a) }
+    private fun segments(i: Int) = i * parts until minOf((i + 1) * parts, starts.size - 1)
+    override fun drawRow(c: Canvas, i: Int, w: Int) { p.color = theme.text; line.color = theme.divider
+        for (g in segments(i)) { for (k in starts[g] until starts[g + 1]) { val l = x(g, k); val r = x(g, k + 1); val s = p.ellipsize(items[k], span - dp(20f)); c.drawText(s, (l + r) / 2, p.baseline(dp(23f)), p); if (k > starts[g]) c.drawRect(l, dp(14f), l + dp(.7f), dp(32f), line) }; c.drawRect(from(g) + dp(8f), dp(46f) - dp(.7f), from(g) + span - dp(8f), dp(46f), line) } }
+    private fun at(i: Int, px: Float): Int { for (g in segments(i)) for (k in starts[g] until starts[g + 1]) if (px >= x(g, k) && px < x(g, k + 1)) return k; return -1 }
+    override fun hot(i: Int, x: Float, y: Float): RectF? { val k = at(i, x); if (k < 0) return null; val g = segments(i).first { k < starts[it + 1] }; return RectF(x(g, k) + dp(2f), dp(3f), x(g, k + 1) - dp(2f), dp(43f)) }
     override fun onTap(i: Int, x: Float, y: Float) { val k = at(i, x); if (k >= 0) pick(k) }
     override fun onHold(i: Int, x: Float, y: Float): Boolean { val k = at(i, x); if (k >= 0) hold(k, items[k]); return k >= 0 }
     override fun onScrolled(first: Int, last: Int) { if (last > rows() - 4) ask() }
@@ -179,7 +190,23 @@ class ResultPanel(ctx: Context, theme: Theme, private val insert: (String) -> Un
 }
 
 /** Tiles for the mode panel. */
-fun modeTiles(p: Posture, set: (Int) -> Unit, toggle: (String) -> Unit, height: (Int) -> Unit, open: () -> Unit, incognito: Boolean): List<TilePanel.Tile> { val m = Prefs.mode(p); fun t(i: Int, l: String, on: Boolean, f: () -> Unit) = TilePanel.Tile(i, l, on, f)
+fun modeTiles(p: Posture, set: (Int) -> Unit, toggle: (String) -> Unit, adjust: () -> Unit, open: () -> Unit, incognito: Boolean): List<TilePanel.Tile> { val m = Prefs.mode(p); fun t(i: Int, l: String, on: Boolean, f: () -> Unit) = TilePanel.Tile(i, l, on, f)
     return listOf(t(R.drawable.ic_keyboard, "标准", m == Mode.FULL) { set(Mode.FULL) }, t(R.drawable.ic_splitscreen_right, "左右分体", m == Mode.SPLIT) { set(Mode.SPLIT) }, t(R.drawable.ic_dock_to_left, "单手靠左", m == Mode.LEFT) { set(Mode.LEFT) }, t(R.drawable.ic_dock_to_right, "单手靠右", m == Mode.RIGHT) { set(Mode.RIGHT) },
-        t(R.drawable.ic_picture_in_picture_alt, "悬浮", m == Mode.FLOAT) { set(Mode.FLOAT) }, t(R.drawable.ic_add, "调高", false) { height(5) }, t(R.drawable.ic_remove, "调矮", false) { height(-5) }, t(R.drawable.ic_swipe, "甩动换边", Prefs.flickHand) { toggle("flick") },
+        t(R.drawable.ic_picture_in_picture_alt, "悬浮", m == Mode.FLOAT) { set(Mode.FLOAT) }, t(R.drawable.ic_tune, "调整键盘", false) { adjust() }, t(R.drawable.ic_swipe, "甩动换边", Prefs.flickHand) { toggle("flick") },
         t(R.drawable.ic_gesture, "滑行输入", Prefs.glide) { toggle("glide") }, t(R.drawable.ic_grid_view, "数字行", Prefs.numberRow) { toggle("numrow") }, t(R.drawable.ic_history, "无痕输入", incognito) { toggle("incognito") }, t(R.drawable.ic_settings, "设置", false) { open() }) }
+
+/** Keys to put into empty space, drawn the way they will look. */
+@SuppressLint("ViewConstructor")
+class KeyPicker(ctx: Context, t: Theme, private val paint: (Canvas, Key, RectF) -> Unit) : RowList(ctx, t) {
+    private var groups: List<Pair<String, List<Key>>> = emptyList(); private var pick: (Key) -> Unit = {}; private var cols = 6; private val lines = ArrayList<Any>(); private val p = textPaint(dp(12.5f), medium, Paint.Align.LEFT)
+    fun set(g: List<Pair<String, List<Key>>>, f: (Key) -> Unit) { groups = g; pick = f; reload() }
+    override fun arrange(w: Int) { cols = maxOf(5, w / dp(64)); lines.clear(); for ((t, k) in groups) { lines += t; lines.addAll(k.chunked(cols)) } }
+    override fun rows() = lines.size
+    override fun rowHeight(i: Int) = dp(if (lines[i] is String) 30 else 52)
+    @Suppress("UNCHECKED_CAST") private fun keys(i: Int) = lines[i] as? List<Key> ?: emptyList()
+    private fun cell(k: Int): RectF { val m = dp(10f); val w = (width - m * 2) / cols; return RectF(m + w * k, 0f, m + w * (k + 1), dp(52f)) }
+    override fun drawRow(c: Canvas, i: Int, w: Int) { val s = lines[i]; if (s is String) { p.color = theme.textDim; c.drawText(s, dp(14f), p.baseline(dp(17f)), p) } else for ((k, x) in keys(i).withIndex()) paint(c, x, cell(k)) }
+    private fun at(x: Float) = ((x - dp(10f)) / ((width - dp(20f)) / cols)).toInt()
+    override fun hot(i: Int, x: Float, y: Float): RectF? = if (at(x) in keys(i).indices) cell(at(x)).apply { inset(dp(3f), dp(5f)) } else null
+    override fun onTap(i: Int, x: Float, y: Float) { keys(i).getOrNull(at(x))?.let(pick) }
+}

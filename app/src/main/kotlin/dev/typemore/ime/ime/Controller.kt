@@ -82,7 +82,7 @@ class Controller(private val ctx: Context, private val out: Out) {
     fun letters(xy: FloatArray) = handler.post { engine.keys(xy) }
 
     /** Leave whatever is being typed in place, as it is. */
-    private fun settle() { if (engine.lang < 0) return; if (shown.isNotEmpty()) { if (tr != null) tr!!.commit(shown) else ic?.finishComposingText() }; shown = ""; start = -1; hl = -1; engine.reset() }
+    private fun settle() { if (engine.lang < 0) return; if (shown.isNotEmpty()) { val s = spaced(shown); if (tr != null || s !== shown) commit(s) else ic?.finishComposingText() }; shown = ""; start = -1; hl = -1; engine.reset() }
     private fun wordContext() { if (engine.lang == Lang.EN && field?.compose == true) { val t = before(48); val m = WORD.find(t.trimEnd(' ')); engine.context(if (t.endsWith(" ") && m != null) m.value else null) } }
 
     // ---------------------------------------------------------------- editor
@@ -94,6 +94,16 @@ class Controller(private val ctx: Context, private val out: Out) {
         val at = if (start >= 0) start else if (cursor >= 0) cursor - selection else -1; ic?.commitText(s, 1); cursor = if (at >= 0) at + s.length else -1; selection = 0; shown = ""; start = -1
         handler.removeCallbacks(saver); handler.postDelayed(saver, 5000)
     }
+    /** Chinese typography: a space between Chinese characters and the Latin words or numbers beside them. Returns [s] itself when none is due. */
+    private fun spaced(s: String): String {
+        if (s.isEmpty() || !spacing()) return s; val h = han(s.codePointAt(0)); if (!h && !latin(s[0])) return s
+        val b = before(4 + shown.length); if (!b.endsWith(shown)) return s; val p = b.dropLast(shown.length); return if (if (h) word(p) else ideograph(p)) " $s" else s
+    }
+    /** English typed in the middle of Chinese follows the same rule; in the middle of Japanese it does not. */
+    private fun spacing(): Boolean { val f = field ?: return false; return Prefs.pangu && !f.raw && !f.latin && f.compose && (engine.lang == Lang.ZH || engine.lang == Lang.EN && east == Lang.ZH) }
+    private var east = -1
+    /** Length of the last character of [s], along with the space that is only there because of it. */
+    private fun last(s: String): Int { val n = lastCluster(s); if (s.length < n + 2 || s[s.length - n - 1] != ' ' || !spacing()) return n; val p = s.dropLast(n + 1); val c = s.codePointAt(s.length - n); return if (han(c) && word(p) || latin(c.toChar()) && c < 0x10000 && ideograph(p)) n + 1 else n }
     private val saver = Runnable { engine.save() }
     private fun compose(s: String) {
         val t = tr; if (t != null) { t.compose(s, engine.lang == Lang.EN); shown = s; return }
@@ -105,7 +115,7 @@ class Controller(private val ctx: Context, private val out: Out) {
     private inline fun batch(f: () -> Unit) { val c = if (tr == null) ic else null; c?.beginBatchEdit(); try { f() } finally { c?.endBatchEdit() } }
 
     /** Push engine output to the editor and the UI. */
-    private fun flush() { engine.read(0, PAGE); val c = engine.commit; batch { if (c.isNotEmpty()) commit(c); compose(engine.preedit) }; publish() }
+    private fun flush() { engine.read(0, PAGE); val c = engine.commit; batch { if (c.isNotEmpty()) commit(spaced(c)); compose(engine.preedit) }; if (c.isNotEmpty() && engine.lang != Lang.EN) east = engine.lang; publish() }
     private fun publish() { if (engine.lang < 0) return; if (field?.compose == false) { out.publish(Snap(engine.lang, false, false, "", 0, Engine.NONE, Engine.NONE, -1)); return }
         engine.read(0, PAGE); out.publish(Snap(engine.lang, engine.composing, engine.willFix && field?.fixes == true, engine.preedit, engine.total, engine.cands, engine.side, hl)) }
     private fun caps() { val f = field ?: return; out.caps(engine.lang == Lang.EN && Prefs.autocap && !f.latin && !engine.composing && (tr?.let { it.text.isEmpty() || END.containsMatchIn(it.text) } ?: ((ic?.getCursorCapsMode(f.info.inputType or if (f.info.inputType and InputType.TYPE_MASK_CLASS == InputType.TYPE_CLASS_TEXT) InputType.TYPE_TEXT_FLAG_CAP_SENTENCES else 0) ?: 0) != 0))) }
@@ -122,7 +132,7 @@ class Controller(private val ctx: Context, private val out: Out) {
         if (f0 != null) fix = null
     }
     private fun takeHighlighted() { if (hl >= 0) { val i = hl; hl = -1; engine.select(i); flushCommitOnly() } }
-    private fun flushCommitOnly() { engine.read(0, 1); val c = engine.commit; if (c.isNotEmpty()) commit(c) }
+    private fun flushCommitOnly() { engine.read(0, 1); val c = engine.commit; if (c.isNotEmpty()) { commit(spaced(c)); if (engine.lang != Lang.EN) east = engine.lang } }
 
     /** Punctuation, digits, emoji: finish the current word, then insert. */
     private fun other(text: String) {
@@ -132,7 +142,7 @@ class Controller(private val ctx: Context, private val out: Out) {
                 Lang.JA -> { engine.raw(); flushCommitOnly() }
                 else -> takeAll()
             } else if (autoSpace && text.length == 1 && text[0] in ".,!?;:)" && before(1) == " ") erase(1)
-            commit(text)
+            commit(spaced(text))
         }
         autoSpace = false; engine.other(); publish(); caps()
     }
@@ -142,7 +152,7 @@ class Controller(private val ctx: Context, private val out: Out) {
     /** Commit the English word being typed, corrected when the engine is sure. Returns the correction made. */
     private fun finishWord(allowFix: Boolean = true): Pair<String, String>? {
         engine.read(0, 1); val typed = engine.preedit; val fixing = allowFix && engine.willFix && field?.fixes == true
-        if (fixing) engine.select(0) else engine.raw(); engine.read(0, 1); val c = engine.commit; commit(c); return if (fixing && c != typed) typed to c else null
+        if (fixing) engine.select(0) else engine.raw(); engine.read(0, 1); val c = engine.commit; commit(spaced(c)); return if (fixing && c != typed) typed to c else null
     }
 
     fun space() = handler.post {
@@ -166,6 +176,8 @@ class Controller(private val ctx: Context, private val out: Out) {
     fun forget(i: Int) = handler.post { engine.forget(i); publish(); engine.save() }
     fun syllable(i: Int) = handler.post { engine.syllable(i); flush() }
     fun modify() = handler.post { if (engine.lang == Lang.JA && engine.modify()) flush() }
+    /** Drops what is being composed if it is just these [letters]. */
+    fun discard(letters: String) = handler.post { if (engine.composing && shown.filter { it.isLetter() }.equals(letters, true)) { engine.reset(); hl = -1; flush() } }
     fun clearComposing() = handler.post { if (engine.composing) { engine.reset(); hl = -1; flush() } }
 
     fun enter() = handler.post {
@@ -195,9 +207,9 @@ class Controller(private val ctx: Context, private val out: Out) {
         val x = fix; fix = null
         if (x != null && repeat == 0 && before(x.fixed.length + x.tail.length) == x.fixed + x.tail) { batch { erase(x.fixed.length + x.tail.length); commit(x.typed) }; engine.reverted(x.typed); engine.other(); publish(); return@post }
         autoSpace = false
-        val t = tr; if (t != null && t.text.isNotEmpty()) { t.erase(lastCluster(t.text)); engine.other(); publish(); caps(); return@post }
+        val t = tr; if (t != null && t.text.isNotEmpty()) { t.erase(last(t.text)); engine.other(); publish(); caps(); return@post }
         if (selection > 0) { val n = selection; ic?.commitText("", 1); cursor = if (cursor >= 0) cursor - n else -1; selection = 0 }
-        else { val b = ic?.getTextBeforeCursor(24, 0); if (b.isNullOrEmpty()) { if (f.raw || b == null || cursor != 0) key(KeyEvent.KEYCODE_DEL) } else if (repeat > 24) erase(wordLength(b.toString())) else erase(lastCluster(b.toString())) }
+        else { val b = ic?.getTextBeforeCursor(24, 0); if (b.isNullOrEmpty()) { if (f.raw || b == null || cursor != 0) key(KeyEvent.KEYCODE_DEL) } else if (repeat > 24) erase(wordLength(b.toString())) else erase(last(b.toString())) }
         engine.other(); if (engine.lang == Lang.EN && repeat == 0 && f.fixes) resume() else wordContext(); publish(); caps()
     }
     private fun erase(n: Int) { val t = tr; if (t != null) { t.erase(n); return }; ic?.deleteSurroundingText(n, 0); if (cursor >= 0) cursor = maxOf(0, cursor - n) }
@@ -273,5 +285,11 @@ class Controller(private val ctx: Context, private val out: Out) {
     fun clearLearned(done: () -> Unit) = handler.post { engine.use(maxOf(0, engine.lang)); engine.clearLearned(); done() }
     fun textNearCursor(n: Int, done: (String) -> Unit) = handler.post { done(ic?.getSelectedText(0)?.toString()?.takeIf { it.isNotEmpty() } ?: "") }
 
-    companion object { const val PAGE = 48; private val WORD = Regex("[A-Za-z][A-Za-z']*$"); private val END = Regex("[.!?。！？\\n]\\s*$"); private val DOUBLE = Regex("[\\p{L}\\p{N})] $") }
+    companion object {
+        private fun han(cp: Int) = Character.isIdeographic(cp)
+        private fun latin(c: Char) = c in '0'..'9' || c in 'a'..'z' || c in 'A'..'Z' || c in '\u00C0'..'\u024F' && c != '×' && c != '÷' || c in '\u0370'..'\u04FF'
+        private fun ideograph(s: String) = s.isNotEmpty() && han(s.codePointBefore(s.length))
+        /** Ends in a word or a number, 50% and C++ included. */
+        private fun word(s: String) = s.isNotEmpty() && (latin(s.last()) || s.length > 1 && (s.last() in "%℃" && s[s.length - 2].isDigit() || s.last() == '#' && s[s.length - 2].let { it.isLetter() && latin(it) } || s.endsWith("++")))
+        const val PAGE = 48; private val WORD = Regex("[A-Za-z][A-Za-z']*$"); private val END = Regex("[.!?。！？\\n]\\s*$"); private val DOUBLE = Regex("[\\p{L}\\p{N})] $") }
 }

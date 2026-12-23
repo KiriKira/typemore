@@ -56,8 +56,9 @@ class HandLogic(private val force: () -> Int) {
         if (sign != 0) {
             val v = sign * vx
             if (v > peak) { peak = v; start = max(start, if (sign > 0) toRight else toLeft); stop = 0f; sideways = v > 1.1f * max(abs(vy), abs(vz)) } else stop = max(stop, -sign * ax)
-            val f = force().coerceIn(0, 2); val w = if (walking) 1.25f else 1f; val a = START[f] * w
-            if (!spent && sideways && peak >= SPEED[f] * w && start >= a && stop >= a * .6f && v <= peak * .5f && t - born <= 500) {
+            // A wrist gets up to speed at once. An arm carrying the phone somewhere needs longer for the same speed, and has to be a lot rougher to count.
+            val f = force().coerceIn(0, 2); val w = if (walking) 1.4f else 1f; val a = START[f] * w; val quick = peak <= start * .085f
+            if (!spent && sideways && peak >= SPEED[f] * w && start >= (if (quick) a else a * 2.2f) && stop >= a * .6f && v <= peak * .5f && t - born <= 500) {
                 spent = true
                 // The hand swinging back, or shaking on, is part of the same gesture, unless it is clearly the stronger half: then the first was the run-up.
                 if (t - lastAt > 650 || sign != lastSign && peak > lastPeak * 1.35f) { lastSign = sign; lastPeak = peak; speed = peak; out = if (sign > 0) Side.RIGHT else Side.LEFT }
@@ -69,7 +70,7 @@ class HandLogic(private val force: () -> Int) {
     }
     private fun k(dt: Float, tau: Float) = dt / (tau + dt)
     /** Light, medium, strong: acceleration at the start (m/s²) and speed reached (m/s). */
-    companion object { private val START = floatArrayOf(5.5f, 8f, 12f); private val SPEED = floatArrayOf(.3f, .42f, .65f) }
+    companion object { private val START = floatArrayOf(3.4f, 4.2f, 7f); private val SPEED = floatArrayOf(.17f, .25f, .38f) }
 }
 
 /** Listens only while the keyboard is visible and something needs it: 50 times a second for flicks, 15 for walking alone. */

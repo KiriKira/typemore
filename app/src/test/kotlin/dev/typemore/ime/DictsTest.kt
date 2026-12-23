@@ -31,13 +31,13 @@ class DictsTest {
         println("unpacked in ${(System.nanoTime() - t) / 1000000} ms with hashing"); assertEquals(4, dir.list()!!.size)
     }
     @Test fun keysWaitForTheDictionary() {
-        val h = Harness { lang = Lang.EN }; Dicts.testDir = tmp.newFolder()
+        val h = Harness { lang = Lang.EN; jaRomaji = false }; Dicts.testDir = tmp.newFolder()
         TypingAccess.language(h, Lang.JA); val waiting = System.nanoTime(); while (prompt(h) == null && System.nanoTime() - waiting < 5e9) { Thread.sleep(2); shadowOf(android.os.Looper.getMainLooper()).idle() }
         assertTrue(prompt(h)?.text.orEmpty(), "准备词库" in prompt(h)!!.text); assertNull(Dicts.find(app, "ja")); for (k in listOf("あ", "か")) h.tap(h.cell(k)); h.settle()
         assertEquals("あか", h.text); assertNull(prompt(h)); assertTrue(h.stage.strip.showingCands); h.close()
     }
     @Test fun fullDisk() {
-        val h = Harness { lang = Lang.EN }; val blocked = tmp.newFile(); Dicts.testDir = File(blocked, "dict")
+        val h = Harness { lang = Lang.EN; jaRomaji = false }; val blocked = tmp.newFile(); Dicts.testDir = File(blocked, "dict")
         TypingAccess.language(h, Lang.JA); h.settle(); assertTrue(prompt(h)?.text.orEmpty(), "存储空间不足" in prompt(h)!!.text); h.shot("dict_full")
         h.tap(h.cell("あ")); h.settle(); assertEquals("あ", h.text) // still a keyboard, only without conversion
         TypingAccess.language(h, Lang.EN); h.settle(); TypingAccess.language(h, Lang.JA); h.settle(); blocked.delete(); prompt(h)!!.actions.single().second(); h.settle(); assertNull(prompt(h))

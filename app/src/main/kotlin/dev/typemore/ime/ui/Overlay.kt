@@ -34,18 +34,19 @@ class Overlay(ctx: Context, var theme: Theme) : View(ctx), Ticker.Anim {
     fun retext(token: Int, text: String) { for (b in bubbles) if (b.token == token && b.on) { if (b.text != text) { b.text = text; invalidate() }; return } }
     fun hide(token: Int) { for (b in bubbles) if (b.token == token) { b.on = false; Ticker.start(this) } }
 
-    /** @param half -1 or 1 opens the menu away from that screen edge; 0 centres it. */
+    /** The first item opens right above the key, where lifting the finger picks it; the others follow in order of distance. */
     fun openMenu(cx: Float, top: Float, keyW: Float, keyH: Float, list: List<String>): Boolean {
         if (list.isEmpty()) return false
-        items = list; cols = minOf(list.size, maxOf(4, minOf(8, (width / maxOf(keyW, dp(36f))).toInt()))); if (list.size > cols) cols = (list.size + 1) / 2
+        cols = minOf(list.size, maxOf(4, minOf(8, (width / maxOf(keyW, dp(36f))).toInt()))); if (list.size > cols) cols = (list.size + 1) / 2
         cw = minOf(maxOf(keyW, dp(38f)), width.toFloat() / cols); ch = minOf(keyH, dp(48f)); val rows = (list.size + cols - 1) / cols
         val start = if (cx > width / 2f) minOf(cols, list.size) - 1 else 0
         mx = (cx - cw * (start + .5f)).coerceIn(0f, maxOf(0f, width - cw * cols)); my = maxOf(top - ch * rows - dp(6f), 0f)
-        sel = ((cx - mx) / cw).toInt().coerceIn(0, minOf(cols, list.size) - 1) + (rows - 1) * cols; if (sel >= list.size) sel = list.size - 1
-        if (rows > 1) sel = sel.coerceAtMost(list.size - 1); menuOn = true; menuA = .4f; Ticker.start(this); invalidate(); return true
+        val key = ((cx - mx) / cw).toInt().coerceIn(0, cols - 1); val inward = if (start > 0) -1 else 1; val cells = arrayOfNulls<String>(rows * cols)
+        val order = cells.indices.sortedBy { i -> val d = (i % cols - key) * inward; (rows - 1 - i / cols) * 1000 + abs(d) * 2 + if (d < 0) 1 else 0 }; for ((n, s) in list.withIndex()) cells[order[n]] = s
+        items = cells.map { it ?: "" }; sel = order[0]; menuOn = true; menuA = .4f; Ticker.start(this); invalidate(); return true
     }
     fun moveMenu(x: Float, y: Float): Boolean { val rows = (items.size + cols - 1) / cols; val c = ((x - mx) / cw).toInt().coerceIn(0, cols - 1); val r = if (rows == 1) 0 else if (y < my + ch * rows + dp(10f)) ((y - my) / ch).toInt().coerceIn(0, rows - 1) else sel / cols
-        val s = (r * cols + c).coerceIn(0, items.size - 1); if (s != sel) { sel = s; invalidate(); return true }; return false }
+        val s = (r * cols + c).coerceIn(0, items.size - 1); if (s != sel && items[s].isNotEmpty()) { sel = s; invalidate(); return true }; return false }
     fun closeMenu(): String? { if (!menuOn) return null; menuOn = false; Ticker.start(this); return items.getOrNull(sel) }
 
     fun trailStart() { count = 0; trailing = true }

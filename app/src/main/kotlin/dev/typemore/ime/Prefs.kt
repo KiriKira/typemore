@@ -41,15 +41,15 @@ object Prefs {
     // languages
     var langs by I("langs", 7); var lang by I("lang", 0)
     var scheme by I("scheme", 0); var fuzzy by I("fuzzy", 0); var typos by B("typos", true)
-    var mixEnglish by B("mix_en", true); var emojiCands by B("emoji_cands", true); var predict by B("predict", true)
+    var mixEnglish by B("mix_en", true); var pangu by B("pangu", true); var emojiCands by B("emoji_cands", true); var predict by B("predict", true)
     var learn by B("learn", true); var autocorrect by B("autocorrect", true); var autocap by B("autocap", true); var doubleSpace by B("double_space", true)
-    var jaRomaji by B("ja_romaji", false); var inlinePreedit by B("inline_preedit", true)
+    var jaRomaji by B("ja_romaji", true); var inlinePreedit by B("inline_preedit", true)
     // feel
     var glide by B("glide", true); var trail by B("trail", true); var preview by B("preview", true); var hints by B("hints", true); var numberRow by B("number_row", false)
     var haptic by I("haptic", 1); var sound by B("sound", false); var longPressMs by I("long_press", 300)
     var theme by I("theme", 0); var dynamicColor by B("dynamic", true); var keyBorders by B("borders", true)
     // hands
-    var dupKeys by B("dup_keys", true); var splitSpace by B("split_space", false); var splitGap by I("split_gap", 24)
+    var dupKeys by B("dup_keys", true); var splitSpace by B("split_space", false)
     var flickHand by B("flick_hand", true); var flickForce by I("flick_force", 1); var walkAssist by B("walk_assist", true)
     // clipboard
     var clip by B("clip", true); var clipImages by B("clip_images", true); var clipSensitive by B("clip_sensitive", false); var clipDays by I("clip_days", 0); var clipSuggest by B("clip_suggest", true)
@@ -61,11 +61,9 @@ object Prefs {
     fun mode(p: Posture) = sp.getInt("mode_${p.id}", if (p.inner) Mode.SPLIT else if (foldable && !p.land) Mode.RIGHT else Mode.FULL)
     fun setMode(p: Posture, m: Int) { val e = sp.edit().putInt("mode_${p.id}", m); if (m == Mode.LEFT || m == Mode.RIGHT) e.putInt("hand", m); e.apply() }
     val lastHand get() = sp.getInt("hand", Mode.RIGHT)
-    /** Row height in percent of the default. */
+    /** Set by version 0.0.1; now only the starting point of an arrangement, see layout/Arrange. */
     fun height(p: Posture) = sp.getInt("height_${p.id}", 100)
-    fun setHeight(p: Posture, v: Int) = sp.edit().putInt("height_${p.id}", v).apply()
     fun oneHandWidth(p: Posture) = sp.getInt("hand_w_${p.id}", 82)
-    fun setOneHandWidth(p: Posture, v: Int) = sp.edit().putInt("hand_w_${p.id}", v).apply()
     fun layoutId(lang: Int, inner: Boolean) = sp.getString("layout_${lang}_${if (inner) "i" else "o"}", null)
     fun setLayoutId(lang: Int, inner: Boolean, id: String?) = sp.edit().apply { val k = "layout_${lang}_${if (inner) "i" else "o"}"; if (id == null) remove(k) else putString(k, id) }.apply()
 }

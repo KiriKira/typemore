@@ -1,0 +1,60 @@
+package dev.typemore.ime
+
+import android.content.Intent
+import android.text.InputType
+import android.view.MotionEvent
+import android.view.View
+import android.view.ViewGroup
+import android.widget.EditText
+import dev.typemore.ime.layout.K
+import dev.typemore.ime.settings.SettingsActivity
+import dev.typemore.ime.ui.dp
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+/** Things people ran into with version 0.0.1. */
+@RunWith(RobolectricTestRunner::class) @Config(sdk = [34], qualifiers = OUTER)
+class FeedbackTest {
+    private fun fields(v: View): List<EditText> = if (v is EditText) listOf(v) else if (v is ViewGroup) (0 until v.childCount).flatMap { fields(v.getChildAt(it)) } else emptyList()
+    /** Typing into the app's own settings, which store every change while the keyboard is still composing. */
+    @Test fun chineseInOwnSettings() { val h = Harness(); val a = Robolectric.buildActivity(SettingsActivity::class.java, Intent().putExtra("section", "translate")).setup().get()
+        val f = fields(a.window.decorView).filter { it.inputType and InputType.TYPE_MASK_VARIATION != InputType.TYPE_TEXT_VARIATION_PASSWORD && it.inputType and InputType.TYPE_MASK_VARIATION != InputType.TYPE_TEXT_VARIATION_URI }; assertTrue(f.isNotEmpty())
+        for (e in f) { h.focus(e); h.edit.setText(""); h.type("shiyongkouyu"); assertTrue("still composing: ${h.text}", h.text.replace("'", "").replace(" ", "") == "shiyongkouyu"); h.type(" "); assertEquals("使用口语", h.text) }; assertEquals("使用口语", Prefs.trStyle); h.close() }
+
+    private fun Harness.hold(c: dev.typemore.ime.layout.Cell, dx: Float = 0f) { touch(MotionEvent.ACTION_DOWN, c.cx, c.cy); settle(400); if (dx != 0f) { touch(MotionEvent.ACTION_MOVE, c.cx + dx, c.cy); }; touch(MotionEvent.ACTION_UP, c.cx + dx, c.cy); settle() }
+    @Test fun enumerationComma() { val h = Harness(); h.hold(h.cell("。")); assertEquals("just letting go", "、", h.text); h.tap(h.code(K.SYM)); h.settle(); h.tap(h.cell("、")); h.settle(); h.hold(h.cell("。")); assertEquals("、、、", h.text); h.close() }
+    @Test @Config(sdk = [34], qualifiers = INNER) fun enumerationCommaSplit() { val h = Harness(); h.hold(h.cell("。")); assertEquals("、", h.text); h.close() }
+    /** Whatever is first in a menu is what lifting the finger types, on either side of the keyboard. */
+    @Test fun menuStartsWithTheFirst() { val h = Harness(); for (s in listOf("。", "，", "q", "p", "a", "l")) { h.edit.setText(""); val c = h.cell(s); h.hold(c); assertEquals(s, c.key.more[0], h.text) }; h.close() }
+
+    @Test fun repeatedMarks() { val h = Harness(); h.type("hao "); h.tap(h.code(K.SYM)); h.settle(); repeat(3) { h.tap(h.cell("！")); h.settle() }; assertEquals("好！！！", h.text); h.tap(h.code(K.SPACE)); h.settle(); assertTrue("space goes back to the letters", h.keys.geometry!!.cells.any { it.key.text == "q" }); h.close() }
+
+    // ---- a space between Chinese and Latin
+    @Test fun spaceAroundEnglish() { val h = Harness(); h.type("wo "); val wo = h.text; h.type("android"); h.tap(h.code(K.ENTER)); h.settle(); assertEquals("$wo android", h.text); h.type("shiji "); assertTrue(h.text, h.text.startsWith("$wo android ") && h.text.length == "$wo android ".length + 2); h.close() }
+    @Test fun spaceAroundNumbers() { val h = Harness(); h.type("wo "); val wo = h.text; h.tap(h.code(K.SYM)); h.settle(); for (c in "12") { h.tap(h.cell("$c")); h.settle() }; assertEquals("$wo 12", h.text); h.tap(h.code(K.ABC)); h.settle(); h.type("sui "); assertEquals("$wo 12 岁", h.text); h.close() }
+    @Test fun noSpaceAtPunctuation() { val h = Harness(); h.type("nihao "); h.tap(h.cell("，")); h.settle(); h.type("ok"); h.tap(h.code(K.ENTER)); h.settle(); h.tap(h.cell("。")); h.settle(); assertEquals("你好，ok。", h.text); h.close() }
+    @Test fun spaceFromTheEnglishKeyboard() { val h = Harness { langs = 3 }; h.type("nihao "); h.tap(h.code(K.LANG)); h.settle(); h.type("hello"); h.tap(h.code(K.LANG)); h.settle(); assertEquals("你好 hello", h.text.trimEnd()); h.type("shijie "); assertEquals("你好 hello 世界", h.text); h.close() }
+    @Test fun deletingTakesTheSpaceToo() { val h = Harness(); h.type("nihao "); h.type("ok"); h.tap(h.code(K.ENTER)); h.settle(); assertEquals("你好 ok", h.text); repeat(2) { h.tap(h.code(K.DEL)); h.settle() }; assertEquals("你好", h.text); h.close() }
+    @Test fun canBeSwitchedOff() { val h = Harness { pangu = false }; h.type("nihao "); h.type("ok"); h.tap(h.code(K.ENTER)); h.settle(); assertEquals("你好ok", h.text); h.close() }
+    @Test fun noSpaceInUrlsAndPasswords() { val h = Harness(InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI); h.edit.setText("你好"); h.edit.setSelection(2); h.start(); h.type("ok"); h.settle(); assertEquals("你好ok", h.text); h.close() }
+
+    // ---- where things are
+    private fun bar(h: Harness) = h.code(K.LANG).let { it.l to it.r }
+    @Test fun languageKeyStaysPut() { for (m in listOf(Mode.FULL, Mode.LEFT, Mode.RIGHT)) for ((scheme, romaji) in listOf(0 to true, 5 to false)) samePlace("$m $scheme", Harness { setMode(Posture.OUTER_PORT, m); this.scheme = scheme; jaRomaji = romaji }) }
+    @Test @Config(sdk = [34], qualifiers = INNER) fun languageKeyStaysPutSplit() { for ((scheme, romaji) in listOf(0 to true, 0 to false, 5 to false)) samePlace("split $scheme", Harness { this.scheme = scheme; jaRomaji = romaji }) }
+    /** Japanese is typed on the same keyboard as the other two unless someone prefers kana. */
+    @Test fun japaneseUsesTheSameKeyboard() { val h = Harness(); val zh = h.keys.geometry!!.cells.filter { it.key.letter != 0 }.associate { it.key.text to it.t }; repeat(2) { h.tap(h.code(K.LANG)); h.settle() }; assertEquals(Lang.JA, Prefs.lang); val ja = h.keys.geometry!!.cells.filter { it.key.letter != 0 }.associate { it.key.text to it.t }; assertEquals(zh, ja); h.type("nihongo "); assertEquals("日本語", h.text); h.shot("outer_romaji"); h.close() }
+    private fun samePlace(name: String, h: Harness) { val at = bar(h); repeat(2) { h.tap(h.code(K.LANG)); h.settle(); val b = bar(h); val middle = (at.first + at.second) / 2; assertTrue("$name: $at then $b in ${Lang.names[Prefs.lang]}", b.first < middle && b.second > middle && kotlin.math.abs(b.first - at.first) < dp(3f)) }; h.close() }
+    @Test fun bottomRowLikeGboard() { val h = Harness(); val y = h.code(K.SPACE).cy; assertEquals(listOf("?123", "，", "", "", "。", ""), h.keys.geometry!!.cells.filter { it.t < y && it.b > y }.sortedBy { it.l }.map { it.key.label }); assertEquals(K.LANG, h.keys.geometry!!.cells.filter { it.t < y && it.b > y }.sortedBy { it.l }[2].key.code); h.close() }
+    @Test fun roomBelowTheKeys() { val h = Harness(); assertTrue(h.keys.height - h.code(K.SPACE).b >= dp(15f)); h.close() }
+
+    @Test @Config(sdk = [34], qualifiers = INNER) fun candidatesAboveTheHalves() {
+        val h = Harness(); h.type("shishi"); val g = h.keys.geometry!!; val l = g.cells.filter { it.half == 0 && it.key.letter != 0 }.maxOf { it.r }; val r = g.cells.filter { it.half == 1 && it.key.letter != 0 }.minOf { it.l }
+        val first = h.stripText(dp(75f)); assertTrue(first.isNotEmpty()); assertEquals("nothing in the middle", "", h.stripText((l + r) / 2)); assertTrue("nothing at the very edge", h.stripText(dp(20f)).isEmpty())
+        h.type("shi"); assertTrue(h.stripText(r + dp(40f)).isNotEmpty()); h.shot("inner_cands"); h.close() }
+}

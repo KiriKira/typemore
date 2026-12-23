@@ -32,11 +32,11 @@ class TypingTest {
     @Test fun english() { open(Lang.EN) { autocap = true }.run {
         type("helo"); type(" "); assertEquals("hello", text.trim().lowercase()); assertTrue(text, text.startsWith("H")); key(K.DEL); assertEquals("Helo", text.trim()) } }
     @Test fun englishDoubleSpace() { open(Lang.EN) { autocap = false }.run { type("good"); type("  "); assertEquals("good. ", text) } }
-    @Test fun kana() { open(Lang.JA).run {
+    @Test fun kana() { open(Lang.JA) { jaRomaji = false }.run {
         flick(cell("か"), -1f, 0f); tap(cell("や")); settle(); key(K.KANA); assertEquals("きゃ", text); key(K.DEL); key(K.DEL); assertEquals("", text)
         tap(cell("た")); settle(); flick(cell("な"), 0f, 0f.let { 1f }); settle(); assertEquals("たの", text) } }
-    @Test fun romaji() { open(Lang.JA) { jaRomaji = true }.run { type("toukyoueki"); assertEquals("とうきょうえき", text); type(" "); assertEquals("東京駅", text); key(K.ENTER); assertEquals("東京駅", text) } }
-    @Test fun languageKey() { open(Lang.ZH).run { type("nihao"); key(K.LANG); settle(); assertEquals(Lang.EN, Prefs.lang); assertEquals("English", Lang.names[Prefs.lang]); key(K.LANG); assertEquals(Lang.JA, Prefs.lang); assertTrue(keys.geometry!!.cells.any { it.key.text == "あ" }); key(K.LANG); assertEquals(Lang.ZH, Prefs.lang) } }
+    @Test fun romaji() { open(Lang.JA).run { type("toukyoueki"); assertEquals("とうきょうえき", text); type(" "); assertEquals("東京駅", text); key(K.ENTER); assertEquals("東京駅", text) } }
+    @Test fun languageKey() { open(Lang.ZH) { jaRomaji = false }.run { type("nihao"); key(K.LANG); settle(); assertEquals(Lang.EN, Prefs.lang); assertEquals("English", Lang.names[Prefs.lang]); key(K.LANG); assertEquals(Lang.JA, Prefs.lang); assertTrue(keys.geometry!!.cells.any { it.key.text == "あ" }); key(K.LANG); assertEquals(Lang.ZH, Prefs.lang) } }
     @Test fun password() { open(Lang.ZH, InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD).run { type("nihao1"); assertEquals("nihao1", text); assertEquals("language choice must survive", Lang.ZH, Prefs.lang) } }
     @Test fun number() { open(Lang.ZH, InputType.TYPE_CLASS_NUMBER).run { type("120"); assertEquals("120", text) } }
     @Test fun symbols() { open(Lang.ZH).run { key(K.SYM); tap(cell("1")); tap(cell("@")); settle(); key(K.SPACE); assertEquals("1@ ", text); assertTrue("space returns to letters", keys.geometry!!.cells.any { it.key.text == "q" }) } }

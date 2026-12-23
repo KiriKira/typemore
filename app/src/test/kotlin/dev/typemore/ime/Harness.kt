@@ -12,6 +12,7 @@ import dev.typemore.ime.ime.TypemoreService
 import dev.typemore.ime.layout.Cell
 import dev.typemore.ime.ui.KeyboardView
 import dev.typemore.ime.ui.Stage
+import dev.typemore.ime.ui.StripView
 import org.robolectric.Robolectric
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
@@ -21,10 +22,10 @@ import java.time.Duration
 /** The whole input method — service, views, real engine and dictionaries — against a real EditText. */
 class Harness(type: Int = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE, action: Int = EditorInfo.IME_ACTION_NONE, prefs: Prefs.() -> Unit = {}) {
     val app = RuntimeEnvironment.getApplication()
-    val edit: EditText; val service: TypemoreService; val stage: Stage; val info = EditorInfo()
+    var edit: EditText; val service: TypemoreService; val stage: Stage; val info = EditorInfo()
     val keys: KeyboardView get() = stage.keyboard
     val text get() = edit.text.toString()
-    private val ic: android.view.inputmethod.InputConnection
+    private var ic: android.view.inputmethod.InputConnection
 
     init {
         Prefs.init(app); Prefs.sp.edit().clear().commit(); Prefs.prefs()
@@ -34,6 +35,13 @@ class Harness(type: Int = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_
         val a = Robolectric.buildActivity(android.app.Activity::class.java).setup().get(); a.setContentView(android.widget.FrameLayout(a).apply { addView(stage, android.widget.FrameLayout.LayoutParams(-1, -2, android.view.Gravity.BOTTOM)) }); settle(); start()
     }
     fun start() { info.initialSelStart = edit.selectionStart; info.initialSelEnd = edit.selectionEnd; val f = android.inputmethodservice.InputMethodService::class.java.getDeclaredField("mStartedInputConnection").apply { isAccessible = true }; f.set(service, ic); service.onStartInputView(info, false); settle() }
+    /** Moves on to another field. */
+    fun focus(e: EditText) { service.onFinishInputView(false); settle(); edit = e; ic = e.onCreateInputConnection(info)!!; start() }
+    /** The candidate at [x], without choosing it. */
+    fun stripText(x: Float): String {
+        val s = stage.strip; val i = StripView::class.java.getDeclaredMethod("candAt", Float::class.javaPrimitiveType).apply { isAccessible = true }.invoke(s, x) as Int
+        return if (i < 0) "" else (StripView::class.java.getDeclaredField("snap").apply { isAccessible = true }.get(s) as dev.typemore.ime.ime.Snap).cands[i]
+    }
     /** Let the engine thread and the UI finish; [ms] of animation time pass. */
     fun settle(ms: Long = 0) {
         val ctl = TypemoreService::class.java.getDeclaredField("ctl").apply { isAccessible = true }.get(service) as dev.typemore.ime.ime.Controller
@@ -49,9 +57,9 @@ class Harness(type: Int = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_
     fun glide(w: String) = swipe(w.map { c -> cell(c.toString()).let { it.cx to it.cy } })
     fun flick(c: Cell, dx: Float, dy: Float) { swipe(listOf(c.cx to c.cy, c.cx + dx * c.w to c.cy + dy * c.h)) }
     fun stripTap(x: Float) { val s = stage.strip; for (a in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) { val t = SystemClock.uptimeMillis(); val e = MotionEvent.obtain(t, t, a, x, s.height / 2f, 0); s.dispatchTouchEvent(e); e.recycle() }; settle(5) }
-    fun shot(name: String) {
+    fun shot(name: String, wait: Long = 600) {
         val dir = System.getProperty("typemore.shots").orEmpty(); if (dir.isEmpty()) return
-        settle(600); val b = Bitmap.createBitmap(stage.width, stage.height, Bitmap.Config.ARGB_8888); val c = Canvas(b); c.drawColor(if (stage.theme.dark) 0xFF101114.toInt() else 0xFFF8F9FD.toInt())
+        settle(wait); val b = Bitmap.createBitmap(stage.width, stage.height, Bitmap.Config.ARGB_8888); val c = Canvas(b); c.drawColor(if (stage.theme.dark) 0xFF101114.toInt() else 0xFFF8F9FD.toInt())
         val p = android.graphics.Paint().apply { color = if (stage.theme.dark) -1 else 0xFF222222.toInt(); textSize = 40f; isAntiAlias = true }; c.drawText(text.ifEmpty { "（空）" }.replace("\n", "⏎"), 30f, 60f, p); stage.draw(c); File(dir).mkdirs(); File(dir, "$name.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
     fun close() { service.onFinishInputView(true); settle(); service.onDestroy() }
