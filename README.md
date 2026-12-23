@@ -18,7 +18,7 @@ Android 输入法，中文、英文、日文。引擎是 Rust，界面是 Kotlin
 
 ## 安装
 
-到 [Releases](https://github.com/KiriKira/typemore/releases) 下载 `typemore-*-arm64.apk`（约 150 MB，词库全内置），需要 Android 10 以上、64 位 ARM。装好后打开应用，按提示启用并切换输入法。
+到 [Releases](https://github.com/KiriKira/typemore/releases) 下载 `typemore-*-arm64.apk`（约 70 MB，词库全内置，第一次打开时解压，另占约 150 MB），需要 Android 10 以上、64 位 ARM。装好后打开应用，按提示启用并切换输入法。
 
 翻译要在“设置 → 翻译”里填自己的 API。除了你主动发起的翻译，和在设置里填好密钥后获取模型列表，应用不联网。
 
@@ -30,11 +30,7 @@ Android 输入法，中文、英文、日文。引擎是 Rust，界面是 Kotlin
 rustup target add aarch64-linux-android
 ```
 
-词典不在仓库里。最省事的办法是从发布页的 APK 里取出来：
-
-```bash
-unzip -j typemore-0.0.1-arm64.apk 'assets/dict/*' -d app/src/main/assets/dict
-```
+词典压缩后放在 `app/src/main/assets/dict/`，克隆下来就能编。
 
 想从原始数据重新生成，看 [data/README.md](data/README.md)。然后：
 
@@ -48,10 +44,17 @@ gradle :app:assembleRelease -Pkeystore=你的.jks -PkeystorePass=密码
 
 不给密钥库就用调试签名。密钥的别名要是 `typemore`。模拟器用 `-Pabis=x86_64`，原生库也要编对应的架构。
 
+## 发布
+
+每次推送，GitHub Actions 都会编译并跑完所有测试，产物是调试签名的测试包。
+
+发新版：改 `app/build.gradle.kts` 里的 `versionName` 和 `versionCode`，写好 `docs/releases/版本号.md`，然后在 Actions 页面运行“构建与发布”，或推送标签 `v版本号`。
+正式签名要用仓库的两个 Actions 密钥：`KEYSTORE_BASE64`（密钥库文件的 Base64）和 `KEYSTORE_PASSWORD`。
+
 ## 测试
 
 ```bash
-cd engine && TYPEMORE_DICT=$PWD/../app/src/main/assets/dict cargo test --release -p typemore-core
+scripts/dict.sh unpack /tmp/dict && cd engine && TYPEMORE_DICT=/tmp/dict cargo test --release -p typemore-core
 ```
 
 ```bash

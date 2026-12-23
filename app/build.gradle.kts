@@ -25,14 +25,14 @@ android {
             signingConfig = signingConfigs.getByName(if (findProperty("keystore") != null) "release" else "debug")
         }
     }
-    // Dictionaries are mapped straight out of the APK, so they must be stored, not compressed.
-    androidResources { noCompress += "bin" }
+    // Compressed already. Stored as they are, the app can map them while it unpacks them.
+    androidResources { noCompress += "xz" }
     packaging { resources.excludes += setOf("META-INF/**", "kotlin/**", "**/*.kotlin_*", "DebugProbesKt.bin") }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
     testOptions { unitTests { isIncludeAndroidResources = true; all {
         it.maxHeapSize = "2g"; it.systemProperty("robolectric.graphicsMode", "NATIVE")
-        // Tests drive the real engine: a host build of it, and the dictionaries straight from the assets folder.
-        it.jvmArgs("-Djava.library.path=$rootDir/engine/target/release"); it.systemProperty("typemore.dict", "$projectDir/src/main/assets/dict"); it.systemProperty("typemore.shots", (project.findProperty("shots") ?: "") as String)
+        // Tests drive the real engine: a host build of it, and the real dictionaries, unpacked by the app on the first run.
+        it.jvmArgs("-Djava.library.path=$rootDir/engine/target/release"); it.systemProperty("typemore.dict", "$projectDir/build/dict"); it.systemProperty("typemore.shots", (project.findProperty("shots") ?: "") as String)
         (project.findProperty("robolectricDir") as String?)?.let { d -> it.systemProperty("robolectric.offline", "true"); it.systemProperty("robolectric.dependency.dir", d) }
         it.maxParallelForks = 2; it.testLogging { exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL; showStandardStreams = true }
     } } }

@@ -30,7 +30,7 @@ import org.json.JSONObject
 class SettingsActivity : Activity() {
     private val name get() = getString(R.string.app_name)
     private val stack = ArrayList<String>(); private lateinit var theme: Theme; private var editing: Profile? = null; private var exporting: Layout? = null
-    override fun onCreate(b: Bundle?) { super.onCreate(b); Prefs.init(this); theme = Theme(this); Page.bars(this, theme); val s = b?.getStringArrayList("stack")?.filter { it != "profile" }; if (s.isNullOrEmpty()) { stack += "home"; intent.getStringExtra("section")?.let { stack += it } } else stack += s; show() }
+    override fun onCreate(b: Bundle?) { super.onCreate(b); Prefs.init(this); dev.typemore.ime.engine.Dicts.prepare(this); theme = Theme(this); Page.bars(this, theme); val s = b?.getStringArrayList("stack")?.filter { it != "profile" }; if (s.isNullOrEmpty()) { stack += "home"; intent.getStringExtra("section")?.let { stack += it } } else stack += s; show() }
     override fun onNewIntent(i: Intent) { super.onNewIntent(i); stack.clear(); stack += "home"; i.getStringExtra("section")?.let { stack += it }; show() }
     override fun onSaveInstanceState(o: Bundle) { super.onSaveInstanceState(o); o.putStringArrayList("stack", stack) }
     override fun onWindowFocusChanged(has: Boolean) { super.onWindowFocusChanged(has); if (has && stack.last() == "home") show() }

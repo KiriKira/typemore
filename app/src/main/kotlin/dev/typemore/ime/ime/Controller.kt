@@ -41,7 +41,7 @@ class Field(val ic: InputConnection?, val info: EditorInfo) {
  * slow app can never make the keyboard drop a frame. Requests are handled strictly in order.
  */
 class Controller(private val ctx: Context, private val out: Out) {
-    interface Out { fun publish(s: Snap); fun caps(on: Boolean); fun outgoing(text: String, state: Outgoing.State, message: String) ; fun language(l: Int) }
+    interface Out { fun publish(s: Snap); fun caps(on: Boolean); fun outgoing(text: String, state: Outgoing.State, message: String) ; fun language(l: Int); fun dictionary(waiting: Boolean, ready: Boolean) }
 
     private val thread = HandlerThread("typemore-engine", Process.THREAD_PRIORITY_URGENT_DISPLAY).apply { start() }
     val handler: Handler = Handler.createAsync(thread.looper)
@@ -69,14 +69,16 @@ class Controller(private val ctx: Context, private val out: Out) {
 
     fun begin(f: Field, lang: Int) = handler.post {
         field = f; shown = ""; start = -1; hl = -1; fix = null; autoSpace = false; stroke = false; cursor = f.info.initialSelEnd; selection = abs(f.info.initialSelEnd - f.info.initialSelStart)
-        engine.use(lang); engine.configure(mayLearn()); engine.reset(); wordContext(); publish(); caps()
+        use(lang); engine.configure(mayLearn()); engine.reset(); wordContext(); publish(); caps()
     }
+    /** Keys typed while a dictionary is being unpacked, right after installing, queue up behind this. */
+    private fun use(l: Int) { val wait = engine.waits(l); if (wait) out.dictionary(true, false); engine.use(l); if (wait) out.dictionary(false, engine.has(l)) }
     fun end() = handler.post { settle(); tr?.close(); tr = null; engine.reset(); field = null; engine.save(); engine.release() }
     private var hidden = false
     private fun mayLearn() = !hidden && field?.learn != false
     fun incognito(on: Boolean) = handler.post { hidden = on; if (engine.lang >= 0) engine.configure(mayLearn()) }
     fun reconfigure() = handler.post { if (engine.lang >= 0) { settle(); engine.configure(mayLearn()); engine.reset(); publish() } }
-    fun language(l: Int) = handler.post { settle(); engine.use(l); wordContext(); publish(); caps() }
+    fun language(l: Int) = handler.post { settle(); use(l); wordContext(); publish(); caps() }
     fun letters(xy: FloatArray) = handler.post { engine.keys(xy) }
 
     /** Leave whatever is being typed in place, as it is. */

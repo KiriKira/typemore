@@ -8,7 +8,6 @@ import android.text.InputType
 import android.view.MotionEvent
 import android.view.inputmethod.EditorInfo
 import android.widget.EditText
-import dev.typemore.ime.engine.Engine
 import dev.typemore.ime.ime.TypemoreService
 import dev.typemore.ime.layout.Cell
 import dev.typemore.ime.ui.KeyboardView
@@ -28,7 +27,7 @@ class Harness(type: Int = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_
     private val ic: android.view.inputmethod.InputConnection
 
     init {
-        Engine.testDicts = System.getProperty("typemore.dict"); Prefs.init(app); Prefs.sp.edit().clear().commit(); Prefs.prefs()
+        Prefs.init(app); Prefs.sp.edit().clear().commit(); Prefs.prefs()
         edit = EditText(app).apply { inputType = type; imeOptions = action }; ic = edit.onCreateInputConnection(info)!!
         service = Robolectric.buildService(TypemoreService::class.java).create().get(); stage = service.onCreateInputView() as Stage
         // Attach to a real window: View.post, layout passes and animations then behave as they do on a device.

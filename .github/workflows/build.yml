@@ -1,0 +1,117 @@
+name: 构建与发布
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: 测试通过后发布到 Releases
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+env:
+  PUBLISH: ${{ startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.publish) }}
+
+jobs:
+  # Everything that would stop a release is checked first, so that it shows within seconds.
+  preflight:
+    runs-on: ubuntu-latest
+    outputs:
+      publish: ${{ env.PUBLISH }}
+      version: ${{ steps.v.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: v
+        run: echo "version=$(sed -n 's/.*versionName = "\(.*\)".*/\1/p' app/build.gradle.kts)" >> "$GITHUB_OUTPUT"
+      - if: env.PUBLISH == 'true'
+        env:
+          V: ${{ steps.v.outputs.version }}
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          fail() { echo "::error::$1"; exit 1; }
+          [ -n "$KEYSTORE_BASE64" ] && [ -n "$KEYSTORE_PASSWORD" ] || fail "请先在 Settings → Secrets and variables → Actions 添加 KEYSTORE_BASE64 和 KEYSTORE_PASSWORD"
+          [ "$GITHUB_REF_TYPE" != tag ] || [ "$GITHUB_REF_NAME" = "v$V" ] || fail "标签 $GITHUB_REF_NAME 与 build.gradle.kts 里的版本 $V 不一致"
+          [ -f "docs/releases/$V.md" ] || fail "缺少发布说明 docs/releases/$V.md"
+          ! gh release view "v$V" > /dev/null 2>&1 || fail "v$V 已经发布过，请先改 versionName 和 versionCode"
+          echo "$KEYSTORE_BASE64" | base64 -di > "$RUNNER_TEMP/k.jks" || fail "KEYSTORE_BASE64 不是有效的 Base64"
+          keytool -list -keystore "$RUNNER_TEMP/k.jks" -storepass:env KEYSTORE_PASSWORD -alias typemore > /dev/null || fail "密钥库打不开：密码不对，或者 KEYSTORE_BASE64 没有粘贴完整"
+
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with: { distribution: temurin, java-version: 21 }
+      - uses: Swatinem/rust-cache@v2
+        with: { workspaces: engine }
+      - uses: gradle/actions/setup-gradle@v6
+        with: { gradle-version: 8.14.3 }
+      - name: 引擎测试
+        run: |
+          scripts/dict.sh unpack "$RUNNER_TEMP/dict"
+          cd engine && TYPEMORE_DICT="$RUNNER_TEMP/dict" cargo test --release --locked -p typemore-core
+      - name: 应用测试
+        run: |
+          (cd engine && cargo build --release --locked -p typemore-jni)
+          gradle --console=plain :app:testDebugUnitTest
+      - if: failure()
+        uses: actions/upload-artifact@v7
+        with: { name: test-report, path: app/build/reports/tests }
+
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with: { distribution: temurin, java-version: 21 }
+      - uses: Swatinem/rust-cache@v2
+        with: { workspaces: engine }
+      - uses: gradle/actions/setup-gradle@v6
+        with: { gradle-version: 8.14.3 }
+      - run: rustup target add aarch64-linux-android
+      - run: scripts/build-native.sh arm64-v8a
+      - run: gradle --console=plain :app:assembleRelease
+      # Signed with a throwaway debug key. The real key is only ever seen by the release job.
+      - uses: actions/upload-artifact@v7
+        with: { name: apk, path: app/build/outputs/apk/release/app-release.apk, compression-level: 0 }
+
+  release:
+    needs: [preflight, test, apk]
+    if: needs.preflight.outputs.publish == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      V: ${{ needs.preflight.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with: { name: apk }
+      - name: 签名
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          # The certificate of every release. Android refuses an update signed with any other.
+          CERT: 0949a31b5fde1b13ea45ef9a002976f341db177119ce4b5ec047a4458c3b43a4
+        run: |
+          T=$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1); APK=typemore-$V-arm64.apk
+          echo "$KEYSTORE_BASE64" | base64 -di > "$RUNNER_TEMP/k.jks"
+          "$T/apksigner" sign --ks "$RUNNER_TEMP/k.jks" --ks-pass env:KEYSTORE_PASSWORD --ks-key-alias typemore --out "$APK" app-release.apk
+          rm -f "$RUNNER_TEMP/k.jks"
+          "$T/apksigner" verify --print-certs "$APK" | tee certs.txt; grep -q "SHA-256 digest: $CERT" certs.txt
+          "$T/zipalign" -c -P 16 4 "$APK"
+      - name: 发布
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          APK=typemore-$V-arm64.apk; N=docs/releases/$V.md
+          { tail -n +2 "$N"; printf '\nSHA-256 `%s`\n' "$(sha256sum "$APK" | cut -d' ' -f1)"; } > notes.md
+          gh release create "v$V" "$APK" --target "$GITHUB_SHA" --title "$(head -1 "$N" | sed 's/^# //')" --notes-file notes.md

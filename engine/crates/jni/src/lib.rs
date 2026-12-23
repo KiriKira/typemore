@@ -2,7 +2,7 @@
 //! shared direct buffer.
 use typemore_core::{bin::Container, pinyin::Scheme, session::{Lang, Session}};
 use jni::{objects::{JByteBuffer, JClass, JFloatArray, JString}, sys::{jboolean, jint, jlong}, JNIEnv};
-use std::{fs::File, os::fd::{FromRawFd, IntoRawFd}, path::PathBuf};
+use std::{fs::File, io::Read, os::unix::fs::FileExt, path::{Path, PathBuf}};
 
 struct Host { s: Session, buf: *mut u16, cap: usize, near: Vec<(u8, f32)> }
 
@@ -15,12 +15,21 @@ pub extern "system" fn Java_dev_typemore_ime_engine_Native_create(mut env: JNIEn
     let (Ok(p), Ok(n)) = (env.get_direct_buffer_address(&buf), env.get_direct_buffer_capacity(&buf)) else { return 0 };
     Box::into_raw(Box::new(Host { s: Session::new(&PathBuf::from(d)), buf: p as *mut u16, cap: n / 2, near: Vec::new() })) as jlong
 }
-/// The fd stays owned by the caller; the mapping outlives it.
 #[no_mangle]
-pub extern "system" fn Java_dev_typemore_ime_engine_Native_load(_: JNIEnv, _: JClass, h: jlong, lang: jint, fd: jint, off: jlong, len: jlong) -> jboolean {
-    let h = unsafe { host(h) }; let f = unsafe { File::from_raw_fd(fd) };
-    let r = Container::map(&f, off as u64, len as usize); let _ = f.into_raw_fd();
-    r.and_then(|c| if lang == 3 { h.s.add_pack(c); Ok(()) } else { h.s.load(Lang::from_u8(lang as u8), c) }).is_ok() as jboolean
+pub extern "system" fn Java_dev_typemore_ime_engine_Native_unpack(mut env: JNIEnv, _: JClass, xz: JByteBuffer, path: JString, at: jlong) -> jlong {
+    let (Ok(p), Ok(n)) = (env.get_direct_buffer_address(&xz), env.get_direct_buffer_capacity(&xz)) else { return -1 };
+    let Ok(path) = env.get_string(&path) else { return -1 }; let path: String = path.into();
+    // SAFETY: the caller holds on to the buffer, a mapping of an immutable asset, until this returns.
+    unpack(unsafe { std::slice::from_raw_parts(p, n) }, Path::new(&path), at as u64).map_or(-1, |n| n as jlong)
+}
+fn unpack(xz: &[u8], path: &Path, at: u64) -> std::io::Result<u64> {
+    let f = File::options().write(true).open(path)?; let mut r = lzma_rust2::XzReader::new(xz, false); let mut b = vec![0u8; 1 << 18]; let mut n = 0u64;
+    loop { let k = r.read(&mut b)?; if k == 0 { return Ok(n); } f.write_all_at(&b[..k], at + n)?; n += k as u64; }
+}
+#[no_mangle]
+pub extern "system" fn Java_dev_typemore_ime_engine_Native_load(mut env: JNIEnv, _: JClass, h: jlong, lang: jint, path: JString) -> jboolean {
+    let h = unsafe { host(h) }; let Ok(p) = env.get_string(&path) else { return 0 }; let p: String = p.into();
+    Container::open(Path::new(&p)).and_then(|c| if lang == 3 { h.s.add_pack(c); Ok(()) } else { h.s.load(Lang::from_u8(lang as u8), c) }).is_ok() as jboolean
 }
 #[no_mangle]
 pub extern "system" fn Java_dev_typemore_ime_engine_Native_prefetch(_: JNIEnv, _: JClass, h: jlong, lang: jint) {

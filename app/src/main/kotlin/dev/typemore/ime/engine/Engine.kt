@@ -3,8 +3,6 @@ package dev.typemore.ime.engine
 import android.content.Context
 import dev.typemore.ime.Lang
 import dev.typemore.ime.Prefs
-import java.io.File
-import java.io.RandomAccessFile
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.TimeZone
@@ -22,18 +20,17 @@ class Engine(private val ctx: Context) {
     var side: Array<String> = NONE; private set
     var cands: Array<String> = NONE; private set
 
-    fun open() { System.loadLibrary("typemore"); h = Native.create(ctx.filesDir.path, buf) }
+    fun open() { h = Native.create(ctx.filesDir.path, buf) }
+    fun has(l: Int) = loaded shr l and 1 == 1
+    /** True when using [l] has to wait for its dictionary to be unpacked. */
+    fun waits(l: Int) = !has(l) && Dicts.find(ctx, NAMES[l]) == null
 
     private fun ensure(l: Int) {
-        if (loaded shr l and 1 == 1) return
-        if (l == Lang.ZH) runCatching { read("moe.bin", PACK) } // optional
-        if (read(arrayOf("zh.bin", "en.bin", "ja.bin")[l], l)) { loaded = loaded or (1 shl l); Native.prefetch(h, l); configure(learning) }
+        if (has(l)) return
+        if (l == Lang.ZH) read("moe", PACK) // optional
+        if (read(NAMES[l], l)) { loaded = loaded or (1 shl l); Native.prefetch(h, l); configure(learning) }
     }
-    private fun read(name: String, l: Int): Boolean {
-        val dir = testDicts
-        return if (dir != null) RandomAccessFile(File(dir, name), "r").use { f -> val fd = java.io.FileDescriptor::class.java.getDeclaredField("fd").apply { isAccessible = true }.getInt(f.fd); Native.load(h, l, fd, 0, f.length()) }
-        else ctx.assets.openFd("dict/$name").use { Native.load(h, l, it.parcelFileDescriptor.fd, it.startOffset, it.length) }
-    }
+    private fun read(name: String, l: Int) = Dicts.await(ctx, name)?.let { Native.load(h, l, it.path) } ?: false
     private var learning = true
     fun configure(learn: Boolean) {
         learning = learn; val f = (if (Prefs.typos) 1 else 0) or (if (Prefs.emojiCands) 2 else 0) or (if (Prefs.mixEnglish) 4 else 0) or (if (learn && Prefs.learn) 8 else 0) or (if (Prefs.predict) 16 else 0) or (if (Prefs.autocorrect) 32 else 0)
@@ -68,5 +65,5 @@ class Engine(private val ctx: Context) {
     private fun u() = chars.get(pos++).code
     private fun s(): String { val n = u(); if (n == 0) return ""; if (n > tmp.size) { val a = CharArray(n); for (i in 0 until n) a[i] = chars.get(pos + i); pos += n; return String(a) }; chars.position(pos); chars.get(tmp, 0, n); pos += n; return String(tmp, 0, n) }
 
-    companion object { private const val PACK = 3; val NONE = emptyArray<String>(); /** Host tests map dictionaries from a directory instead of the APK. */ @JvmStatic var testDicts: String? = null }
+    companion object { private const val PACK = 3; private val NAMES = arrayOf("zh", "en", "ja"); val NONE = emptyArray<String>() }
 }

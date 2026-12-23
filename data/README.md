@@ -1,6 +1,12 @@
 # 词典怎么来的
 
-词典（`app/src/main/assets/dict/{zh,moe,en,ja}.bin`）不进 git：中文那个超过 GitHub 单文件 100 MB 的上限。
+词典压缩后放在 `app/src/main/assets/dict/`：每个切成 26 MB 一段再用 xz 压，手机上可以几段一起解。`index` 记着原始大小和校验值，内容没变的词典在应用更新后不会重新解压。
+
+```bash
+scripts/dict.sh unpack 目录   # 得到 zh.bin moe.bin en.bin ja.bin
+scripts/dict.sh pack 目录     # 重新生成之后压回应用里
+```
+
 下面是从原始数据重新生成它们的步骤。以下命令假定 `$W` 是工作目录，`T=engine/target/release/typemore-tools`（`cd engine && cargo build --release -p typemore-tools`）。
 
 ## 1. 原始数据

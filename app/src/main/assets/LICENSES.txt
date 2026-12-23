@@ -911,7 +911,7 @@ Public Domain Dataです。使用・変更・配布に関しては一切の制�
 
 
 ============================================================
-AOSP LatinIME word list, Material Symbols, AndroidX ProfileInstaller, Rust crates offered under it
+AOSP LatinIME word list, Material Symbols, AndroidX ProfileInstaller, lzma-rust2, Rust crates offered under it
 Apache License 2.0
 ============================================================
 

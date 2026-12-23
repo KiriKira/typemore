@@ -60,7 +60,7 @@ class TypemoreService : InputMethodService(), KeyboardView.Host, StripView.Host,
 
     override fun onCreate() {
         super.onCreate(); live = this; Prefs.init(this); posture = Posture.of(resources.configuration); lang = Prefs.lang.takeIf { Prefs.langs shr it and 1 == 1 } ?: nextLang(Prefs.lang); theme = Theme(this)
-        ctl = Controller(this, this); store = ClipStore.get(this); store.onCopied = ::copied; store.onChanged = { if (stage?.panel === clips) clips?.load(true) }; store.listen()
+        dev.typemore.ime.engine.Dicts.prepare(this); ctl = Controller(this, this); store = ClipStore.get(this); store.onCopied = ::copied; store.onChanged = { if (stage?.panel === clips) clips?.load(true) }; store.listen()
         hands = HandDetector(this, ::flicked) { w -> stage?.keyboard?.walking = w }; Prefs.sp.registerOnSharedPreferenceChangeListener(this)
     }
     override fun onDestroy() { live = null; Prefs.sp.unregisterOnSharedPreferenceChangeListener(this); hands.set(false, false); store.unlisten(); store.onCopied = null; store.onChanged = null; ctl.shutdown(); super.onDestroy() }
@@ -151,6 +151,8 @@ class TypemoreService : InputMethodService(), KeyboardView.Host, StripView.Host,
         if (st.panel === cands && cands != null) { if (s.total == 0 || !s.composing && s.cands.isEmpty()) closePanel() else cands!!.set(s.total) } }
     override fun publish(s: Snap) { latest = s; ui.removeCallbacks(showLatest); ui.post(showLatest) }
     override fun caps(on: Boolean) { ui.post { stage?.keyboard?.let { if (it.shift != 2) it.shift = if (on) 1 else 0 } } }
+    override fun dictionary(waiting: Boolean, ready: Boolean) { ui.post { val s = stage?.strip ?: return@post; clipPrompt = false
+        s.prompt(if (waiting) StripView.Prompt(R.drawable.ic_history, "首次使用，正在准备词库…", null, emptyList()) else if (ready) null else StripView.Prompt(R.drawable.ic_info, "存储空间不足，词库无法使用", null, listOf("重试" to { ctl.language(lang) }))) } }
     override fun outgoing(text: String, state: Outgoing.State, message: String) { ui.post { stage?.translate?.set(text, state, message) } }
 
     // ---------------------------------------------------------------- strip and panels
