@@ -20,7 +20,13 @@ Android 输入法，中文、英文、日文。引擎是 Rust，界面是 Kotlin
 rustup target add aarch64-linux-android
 ```
 
-先按 [data/README.md](data/README.md) 生成三个词典，放进 `app/src/main/assets/dict/`。然后：
+三个词典不在仓库里。最省事的办法是从发布的 APK 里取出来：
+
+```bash
+unzip -j hayate-arm64.apk 'assets/dict/*' -d app/src/main/assets/dict
+```
+
+想从原始数据重新生成，看 [data/README.md](data/README.md)。然后：
 
 ```bash
 scripts/build-native.sh arm64-v8a
