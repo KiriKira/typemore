@@ -29,7 +29,13 @@ android {
     androidResources { noCompress += "bin" }
     packaging { resources.excludes += setOf("META-INF/**", "kotlin/**", "**/*.kotlin_*", "DebugProbesKt.bin") }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
-    testOptions { unitTests { isIncludeAndroidResources = true; all { it.maxHeapSize = "2g"; it.systemProperty("robolectric.graphicsMode", "NATIVE") } } }
+    testOptions { unitTests { isIncludeAndroidResources = true; all {
+        it.maxHeapSize = "2g"; it.systemProperty("robolectric.graphicsMode", "NATIVE")
+        // Tests drive the real engine: a host build of it, and the dictionaries straight from the assets folder.
+        it.jvmArgs("-Djava.library.path=$rootDir/engine/target/release"); it.systemProperty("hayate.dict", "$projectDir/src/main/assets/dict"); it.systemProperty("hayate.shots", (project.findProperty("shots") ?: "") as String)
+        (project.findProperty("robolectricDir") as String?)?.let { d -> it.systemProperty("robolectric.offline", "true"); it.systemProperty("robolectric.dependency.dir", d) }
+        it.maxParallelForks = 2; it.testLogging { exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL; showStandardStreams = true }
+    } } }
     lint { checkReleaseBuilds = false }
 }
 kotlin { compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17); freeCompilerArgs.addAll("-Xno-param-assertions", "-Xno-call-assertions", "-Xno-receiver-assertions") } }

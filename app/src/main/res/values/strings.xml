@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">疾风输入法</string>
+    <string name="subtype">中文 · English · 日本語</string>
+    <string name="translate_action">疾风翻译</string>
+</resources>
