@@ -32,8 +32,12 @@ object Llm {
     private val trouble = java.util.concurrent.ConcurrentHashMap<String, Trouble>(); private val told = java.util.concurrent.ConcurrentHashMap<String, Long>()
     private fun id(p: Profile) = "${p.url}|${p.model}|${p.key.hashCode()}"
     fun trouble(p: Profile): String? = trouble[id(p)]?.takeIf { it.until > SystemClock.elapsedRealtime() }?.why
-    private fun mark(p: Profile, e: Exception) { val f = e as? Failure; val (min, why) = when { f == null -> 1 to "连不上"; f.gone -> 24 * 60 to "模型 ${p.model} 可能已下架"; f.code == 401 || f.code == 403 -> 30 to "密钥无效或没有权限"; f.code == 402 -> 30 to "余额不足"; f.code == 429 -> 1 to "请求太频繁或额度用完"; f.code >= 500 -> 1 to "服务器出错"; else -> return }
+    private fun mark(p: Profile, e: Exception) { val f = e as? Failure; if (f != null && f.code == 0 && !f.retry) return
+        val (min, why) = when { f == null -> 1 to if (e is IOException) "连不上" else "回复看不懂"; f.gone -> 24 * 60 to "模型 ${p.model} 可能已下架"; f.code == 401 || f.code == 403 -> 30 to "密钥无效或没有权限"; f.code == 402 -> 30 to "余额不足"; f.code == 429 -> 1 to "请求太频繁或额度用完"; f.code == 0 || f.code >= 500 -> 1 to "服务器出错"; else -> 1 to "没能翻译（${f.code}）" }
         trouble[id(p)] = Trouble(SystemClock.elapsedRealtime() + min * 60_000L, why) }
+    /** Why [p] had to answer instead of those before it, unless the user has just been told. The request that ran into the trouble may itself have been cancelled by more typing. */
+    private fun stoodIn(p: Profile, all: List<Profile>): String? { val now = SystemClock.elapsedRealtime()
+        return all.takeWhile { it !== p }.mapNotNull { q -> trouble(q)?.takeIf { why -> val k = id(q) + why; (now - (told[k] ?: -NOTICE) >= NOTICE).also { if (it) told[k] = now } }?.let { "${q.name}：$it" } }.ifEmpty { return null }.joinToString("；") + "，改用 ${p.name}" }
 
     fun start(p: Profile, system: String, user: String, l: Listener) = start(listOf(p), system, user, l)
     /**
@@ -42,13 +46,11 @@ object Llm {
      */
     fun start(all: List<Profile>, system: String, user: String, l: Listener): Call {
         val call = Call(); val ps = all.filter { trouble(it) == null }.ifEmpty { all }
-        pool.execute { var note: String? = null; fun told() { note?.let { if (!call.cancelled) l.onSwitch(it) }; note = null }
-            for ((i, p) in ps.withIndex()) { val last = i == ps.lastIndex
-                val e = attempt(p, system, user, last, call, { told(); l.onText(it) }) { trouble.remove(id(p)); told(); l.onDone(it) } ?: return@execute
+        pool.execute { var first = true
+            for ((i, p) in ps.withIndex()) { val last = i == ps.lastIndex; val answers = { if (first && !call.cancelled) { first = false; stoodIn(p, all)?.let(l::onSwitch) } }
+                val e = attempt(p, system, user, last, call, { answers(); l.onText(it) }) { trouble.remove(id(p)); answers(); l.onDone(it) } ?: return@execute
                 if (call.cancelled) return@execute
                 mark(p, e); if (last || e is Failure && e.code == 0 && !e.retry) { l.onError(if (all.size > 1) "${p.name}：${explain(e)}" else explain(e)); return@execute }
-                val now = SystemClock.elapsedRealtime(); val why = trouble(p) ?: "没能翻译"; val k = id(p) + why
-                if (now - (told[k] ?: -NOTICE) >= NOTICE) { told[k] = now; note = "${p.name}：$why，改用 ${ps[i + 1].name}" }
             } }
         return call
     }
