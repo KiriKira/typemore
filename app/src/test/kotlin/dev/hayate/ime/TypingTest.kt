@@ -41,6 +41,9 @@ class TypingTest {
     @Test fun number() { open(Lang.ZH, InputType.TYPE_CLASS_NUMBER).run { type("120"); assertEquals("120", text) } }
     @Test fun symbols() { open(Lang.ZH).run { key(K.SYM); tap(cell("1")); tap(cell("@")); settle(); key(K.SPACE); assertEquals("1@ ", text); assertTrue("space returns to letters", keys.geometry!!.cells.any { it.key.text == "q" }) } }
     @Test fun nineKey() { open(Lang.ZH) { scheme = 5 }.run { type("64426"); assertTrue(text, text.isNotEmpty()); type(" "); assertEquals("你好", text) } }
+    @Test fun microsoftDoublePinyin() { open(Lang.ZH) { scheme = 3 }.run { type("m"); tap(cell(";")); settle(1); type("tm"); type(" "); assertEquals("明天", text); tap(cell(";")); settle(1); assertEquals("明天；", text) } }
+    @Test fun singleLettersAreLeftAlone() { open(Lang.EN) { autocap = false }.run { type("plan b i "); assertEquals("plan b I ", text) } }
+    @Test fun hidingKeepsWorking() { open(Lang.ZH).run { type("nihao "); service.onFinishInputView(false); settle(); start(); type("shijie "); assertEquals("你好世界", text) } }
     @Test fun glideChinese() { open(Lang.ZH).run { glide("women"); type(" "); assertEquals("我们", text) } }
     @Test fun glideEnglish() { open(Lang.EN) { autocap = false }.run { glide("keyboard"); glide("hello"); settle(); assertEquals("keyboard hello", text.trim()) } }
     @Test fun touchesBetweenKeys() { open(Lang.ZH).run { for (c in "nihao") { tap(cell(c.toString()), .35f, .3f); settle(1) }; type(" "); assertEquals("你好", text) } }

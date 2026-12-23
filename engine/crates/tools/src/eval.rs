@@ -5,14 +5,14 @@ use std::{fs, path::Path, sync::Arc, time::Instant};
 pub fn zh(bin: &str, test: &str, scheme: &str) {
     let d = Arc::new(ZhDict::new(Container::open(Path::new(bin)).unwrap()).unwrap());
     let mut z = Zh::new(d, User::default()); z.learn = false; z.predict = false; z.emoji = false;
-    let sc = match scheme { "t9" => Scheme::T9, "flypy" => Scheme::Flypy, _ => Scheme::Full };
+    let sc = match scheme { "t9" => Scheme::T9, "flypy" => Scheme::Flypy, "zrm" => Scheme::Zrm, "mspy" => Scheme::Mspy, "sogou" => Scheme::Sogou, _ => Scheme::Full }; let pin = hayate_core::pinyin::Pinyin::new(sc, 0); let mut unspelled = std::collections::BTreeSet::new();
     z.configure(sc, 0, true);
     let t9 = |c: u8| b"22233344455566677778889999"[(c - b'a') as usize];
     let show = std::env::var("SHOW").is_ok();
     let (mut n, mut ok, mut top3, mut ch, mut chok) = (0, 0, 0, 0, 0); let mut lat: Vec<u32> = vec![];
     for l in fs::read_to_string(test).unwrap().lines() {
         let (text, py) = l.split_once('\t').unwrap();
-        let keys: Vec<u8> = if scheme == "abbr" { py.split(' ').map(|s| s.as_bytes()[0]).collect() } else { py.bytes().filter(|c| *c != b' ').map(|c| if sc == Scheme::T9 { t9(c) } else { c }).collect() };
+        let keys: Vec<u8> = if scheme == "abbr" { py.split(' ').map(|s| s.as_bytes()[0]).collect() } else if sc.is_double() { py.split(' ').flat_map(|y| pin.double_keys(y).unwrap_or_else(|| { unspelled.insert(y.to_string()); [b'a', b'a'] })).collect() } else { py.bytes().filter(|c| *c != b' ').map(|c| if sc == Scheme::T9 { t9(c) } else { c }).collect() };
         z.committed_other();
         for k in keys { let t = Instant::now(); z.push(k, &[]); lat.push(t.elapsed().as_nanos() as u32); }
         let got = z.text(0).unwrap_or_default(); n += 1;
@@ -22,6 +22,7 @@ pub fn zh(bin: &str, test: &str, scheme: &str) {
     }
     lat.sort_unstable(); let p = |q: f64| lat[((lat.len() - 1) as f64 * q) as usize] as f64 / 1000.0;
     println!("{scheme:>6}  sentences {n}  exact {:.1}%  top3 {:.1}%  char {:.2}%   per key: p50 {:.0}us p95 {:.0}us p99 {:.0}us max {:.0}us", 100.0 * ok as f64 / n as f64, 100.0 * top3 as f64 / n as f64, 100.0 * chok as f64 / ch as f64, p(0.5), p(0.95), p(0.99), p(1.0));
+    if !unspelled.is_empty() { println!("  no keys for {unspelled:?}"); }
     #[cfg(feature = "prof")] prof();
 }
 #[cfg(feature = "prof")] pub fn prof() { let p = unsafe { hayate_core::zh::PROF }; println!("  lattice {}us  collect {}us  cands {}  states {}", p.0 / p.4 / 1000, p.1 / p.4 / 1000, p.2 / p.4, p.3 / p.4); }

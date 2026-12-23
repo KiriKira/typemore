@@ -45,6 +45,8 @@ impl Session {
 
     pub fn is_composing(&self) -> bool { match self.lang { Lang::Zh => self.zh.as_ref().is_some_and(Zh::is_composing), Lang::En => self.en.as_ref().is_some_and(En::is_composing), Lang::Ja => self.ja.as_ref().is_some_and(Ja::is_composing) } }
 
+    /// The keyboard was hidden: stop occupying memory, keep everything learned.
+    pub fn release(&mut self) { if let Some(z) = &self.zh { z.dict().release(); } if let Some(e) = &self.en { e.dict().release(); } if let Some(j) = &self.ja { j.dict().release(); } }
     /// Returns false when the key is not something the engine composes with.
     pub fn key(&mut self, c: char, near: &[(u8, f32)]) -> bool {
         match self.lang {

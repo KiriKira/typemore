@@ -71,7 +71,7 @@ class Controller(private val ctx: Context, private val out: Out) {
         field = f; shown = ""; start = -1; hl = -1; fix = null; autoSpace = false; stroke = false; cursor = f.info.initialSelEnd; selection = abs(f.info.initialSelEnd - f.info.initialSelStart)
         engine.use(lang); engine.configure(mayLearn()); engine.reset(); wordContext(); publish(); caps()
     }
-    fun end() = handler.post { settle(); tr?.close(); tr = null; engine.reset(); field = null; engine.save() }
+    fun end() = handler.post { settle(); tr?.close(); tr = null; engine.reset(); field = null; engine.save(); engine.release() }
     private var hidden = false
     private fun mayLearn() = !hidden && field?.learn != false
     fun incognito(on: Boolean) = handler.post { hidden = on; if (engine.lang >= 0) engine.configure(mayLearn()) }
@@ -116,7 +116,7 @@ class Controller(private val ctx: Context, private val out: Out) {
         val f = field ?: return@post; val f0 = fix; fix = null; lastSpace = 0
         if (!f.compose && tr == null) { commit(text); caps(); return@post }
         if (hl >= 0) takeHighlighted()
-        if (text.length == 1 && engine.key(text[0].code, near)) { if (autoSpace) autoSpace = false; flush() } else { fix = null; other(text) }
+        if (text.length == 1 && engine.key(text[0].code, near)) { if (autoSpace) autoSpace = false; flush() } else { fix = null; other(if (text == ";" && engine.lang == Lang.ZH) "；" else text) }
         if (f0 != null) fix = null
     }
     private fun takeHighlighted() { if (hl >= 0) { val i = hl; hl = -1; engine.select(i); flushCommitOnly() } }

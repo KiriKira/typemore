@@ -44,6 +44,7 @@ impl ZhDict {
             emo_key: c.sec(b"EKEY")?, emo_val: c.sec(b"EVAL")?, astral: c.sec(b"ASTR")?, glide: GlideIndex::load(&c, COST_STEP)?, c,
         })
     }
+    pub fn release(&self) { self.c.release(); }
     pub fn prefetch(&self) { self.c.prefetch(&[b"NLAB", b"NCHB", b"NCHD", b"NWOB", b"NWOD", b"NMAX", b"WCST", b"LEVL", b"LHAS", b"LRNK", b"LMID", b"BROW", b"BBOF"]); }
     pub fn build_id(&self) -> u32 { self.level[1] }
     pub fn words(&self) -> usize { self.cost.len() }

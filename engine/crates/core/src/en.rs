@@ -13,6 +13,7 @@ const C_APOS: f32 = 0.7; const C_USER: f32 = 14.0;
 pub struct EnDict { label: Sec<u8>, child: Mono, word: Mono, best: Sec<u8>, cost: Sec<u8>, toff: Mono, text: Sec<u8>, row: Sec<u32>, bi: Sec<u32>, bo: Sec<u8>, pub glide: GlideIndex, c: Container }
 impl EnDict {
     pub fn new(c: Container) -> io::Result<Self> { Ok(Self { label: c.sec(b"NLAB")?, child: Mono::load(&c, b"NCHB", b"NCHD")?, word: Mono::load(&c, b"NWOB", b"NWOD")?, best: c.sec(b"NMAX")?, cost: c.sec(b"WCST")?, toff: Mono::load(&c, b"WTXB", b"WTXD")?, text: c.sec(b"WTXT")?, row: c.sec(b"BROW")?, bi: c.sec(b"BIGR")?, bo: c.sec(b"BBOF")?, glide: GlideIndex::load(&c, STEP)?, c }) }
+    pub fn release(&self) { self.c.release(); }
     pub fn prefetch(&self) { self.c.prefetch(&[b"NLAB", b"NCHB", b"NCHD", b"NWOB", b"NWOD", b"NMAX", b"WCST"]); }
     pub fn build_id(&self) -> u32 { self.cost.len() as u32 ^ (self.bi.len() as u32) << 8 }
     #[inline] fn children(&self, n: u32) -> std::ops::Range<u32> { let r = self.child.range(n as usize); r.start as u32..r.end as u32 }

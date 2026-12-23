@@ -124,6 +124,8 @@ impl Pinyin {
         self.t9_prefix.sort_unstable();
     }
 
+    /// The two keys that spell a syllable in this double-pinyin scheme.
+    pub fn double_keys(&self, syl: &str) -> Option<[u8; 2]> { let id = SYL.iter().position(|s| *s == syl)? as u16; self.double.iter().find(|e| e.1 == id).map(|e| e.0) }
     fn build_double(&mut self, sc: Scheme) {
         const FLYPY: &[(&str, &str)] = &[("iu", "q"), ("ei", "w"), ("uan", "r"), ("ue", "t"), ("ve", "t"), ("un", "y"), ("uo", "o"), ("ie", "p"), ("ong", "s"), ("iong", "s"), ("ing", "k"), ("uai", "k"), ("ai", "d"), ("en", "f"), ("eng", "g"), ("iang", "l"), ("uang", "l"), ("ang", "h"), ("ian", "m"), ("an", "j"), ("ou", "z"), ("ia", "x"), ("ua", "x"), ("iao", "n"), ("ao", "c"), ("ui", "v"), ("in", "b")];
         const ZRM: &[(&str, &str)] = &[("iu", "q"), ("ia", "w"), ("ua", "w"), ("uan", "r"), ("ue", "t"), ("ve", "t"), ("ing", "y"), ("uai", "y"), ("uo", "o"), ("un", "p"), ("ong", "s"), ("iong", "s"), ("iang", "d"), ("uang", "d"), ("en", "f"), ("eng", "g"), ("ang", "h"), ("ian", "m"), ("an", "j"), ("iao", "c"), ("ao", "k"), ("ai", "l"), ("ei", "z"), ("ie", "x"), ("ui", "v"), ("ou", "b"), ("in", "n")];

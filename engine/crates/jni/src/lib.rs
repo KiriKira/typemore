@@ -61,7 +61,7 @@ pub extern "system" fn Java_dev_hayate_ime_engine_Native_op(_: JNIEnv, _: JClass
         0 => s.backspace(), 1 => s.select(i), 2 => s.commit_raw(), 3 => { s.reset(); true } 4 => { s.committed_other(); true } 5 => { s.forget(i); true }
         6 => s.modify(), 7 => { s.clear_learned(); s.save().is_ok() } 8 => s.save().is_ok(),
         9 => match &mut s.zh { Some(z) => match z.head_syllables().get(i).copied() { Some((t, n)) => { let mut v = t.as_bytes().to_vec(); v.push(b'\''); z.replace_head(n, &v); true } None => false }, None => false },
-        10 => { s.end_glide(); true }
+        10 => { s.end_glide(); true } 11 => { s.release(); true }
         _ => false,
     }) as jboolean
 }

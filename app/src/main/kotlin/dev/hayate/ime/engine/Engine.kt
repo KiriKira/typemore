@@ -52,6 +52,8 @@ class Engine(private val ctx: Context) {
     fun save() = Native.op(h, 8, 0)
     fun syllable(i: Int) = Native.op(h, 9, i)
     fun endStroke() = Native.op(h, 10, 0)
+    /** Give dictionary pages back to the system while nobody types. */
+    fun release() = Native.op(h, 11, 0)
     fun context(word: String?) = Native.context(h, word)
     fun reverted(word: String) = Native.reverted(h, word)
     fun close() { if (h != 0L) { save(); Native.destroy(h); h = 0; loaded = 0; lang = -1 } }

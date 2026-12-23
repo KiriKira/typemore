@@ -19,6 +19,7 @@ impl JaDict {
         Ok(Self { chars: c.sec(b"CHRS")?, label: c.sec(b"NLAB")?, child: Mono::load(&c, b"NCHB", b"NCHD")?, ent: Mono::load(&c, b"NENB", b"NEND")?, best: c.sec(b"NMAX")?,
             pos: c.sec(b"EPOS")?, cost: c.sec(b"ECST")?, val: Mono::load(&c, b"EVLB", b"EVLD")?, text: c.sec(b"ETXT")?, pair: c.sec(b"PAIR")?, crow, conn: c.sec(b"CONN")?, n, meta: c.sec(b"META")?, c })
     }
+    pub fn release(&self) { self.c.release(); }
     pub fn prefetch(&self) { self.c.prefetch(&[b"NLAB", b"NCHB", b"NCHD", b"NENB", b"NEND", b"EPOS", b"ECST", b"CROW", b"CONN", b"PAIR"]); }
     pub fn build_id(&self) -> u32 { self.meta[0] }
     pub fn code(&self, c: char) -> Option<u8> { let c = u16::try_from(c as u32).ok()?; self.chars.binary_search(&c).ok().map(|i| i as u8) }
