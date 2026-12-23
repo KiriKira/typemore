@@ -1,0 +1,76 @@
+//! Accuracy and latency on held-out text: `text \t pin yin` per line.
+use hayate_core::{bin::Container, pinyin::Scheme, user::User, zh::Zh, zhdict::ZhDict};
+use std::{fs, path::Path, sync::Arc, time::Instant};
+
+pub fn zh(bin: &str, test: &str, scheme: &str) {
+    let d = Arc::new(ZhDict::new(Container::open(Path::new(bin)).unwrap()).unwrap());
+    let mut z = Zh::new(d, User::default()); z.learn = false; z.predict = false; z.emoji = false;
+    let sc = match scheme { "t9" => Scheme::T9, "flypy" => Scheme::Flypy, _ => Scheme::Full };
+    z.configure(sc, 0, true);
+    let t9 = |c: u8| b"22233344455566677778889999"[(c - b'a') as usize];
+    let show = std::env::var("SHOW").is_ok();
+    let (mut n, mut ok, mut top3, mut ch, mut chok) = (0, 0, 0, 0, 0); let mut lat: Vec<u32> = vec![];
+    for l in fs::read_to_string(test).unwrap().lines() {
+        let (text, py) = l.split_once('\t').unwrap();
+        let keys: Vec<u8> = if scheme == "abbr" { py.split(' ').map(|s| s.as_bytes()[0]).collect() } else { py.bytes().filter(|c| *c != b' ').map(|c| if sc == Scheme::T9 { t9(c) } else { c }).collect() };
+        z.committed_other();
+        for k in keys { let t = Instant::now(); z.push(k, &[]); lat.push(t.elapsed().as_nanos() as u32); }
+        let got = z.text(0).unwrap_or_default(); n += 1;
+        if got == text { ok += 1; } else if show { println!("{text}\t{got}"); }
+        if (0..3).any(|i| z.text(i).as_deref() == Some(text)) { top3 += 1; }
+        ch += text.chars().count(); chok += text.chars().zip(got.chars()).filter(|(a, b)| a == b).count();
+    }
+    lat.sort_unstable(); let p = |q: f64| lat[((lat.len() - 1) as f64 * q) as usize] as f64 / 1000.0;
+    println!("{scheme:>6}  sentences {n}  exact {:.1}%  top3 {:.1}%  char {:.2}%   per key: p50 {:.0}us p95 {:.0}us p99 {:.0}us max {:.0}us", 100.0 * ok as f64 / n as f64, 100.0 * top3 as f64 / n as f64, 100.0 * chok as f64 / ch as f64, p(0.5), p(0.95), p(0.99), p(1.0));
+    #[cfg(feature = "prof")] prof();
+}
+#[cfg(feature = "prof")] pub fn prof() { let p = unsafe { hayate_core::zh::PROF }; println!("  lattice {}us  collect {}us  cands {}  states {}", p.0 / p.4 / 1000, p.1 / p.4 / 1000, p.2 / p.4, p.3 / p.4); }
+/// Interactive-ish: print candidates for each input.
+pub fn show(bin: &str, inputs: &[&str]) {
+    let d = Arc::new(ZhDict::new(Container::open(Path::new(bin)).unwrap()).unwrap());
+    let mut z = Zh::new(d, User::default());
+    for i in inputs {
+        z.committed_other(); if i.bytes().next().is_some_and(|c| c.is_ascii_digit()) { z.configure(Scheme::T9, 0, true) } else if z.scheme() == Scheme::T9 { z.configure(Scheme::Full, 0, true) }
+        for c in i.bytes() { z.push(c, &[]); }
+        println!("{i} [{}] ({}) {}", z.preedit(), z.count(), (0..12).filter_map(|k| z.text(k)).collect::<Vec<_>>().join(" "));
+    }
+}
+
+pub fn show_ja(bin: &str, inputs: &[&str]) {
+    use hayate_core::{ja::Ja, jadict::JaDict};
+    let d = Arc::new(JaDict::new(Container::open(Path::new(bin)).unwrap()).unwrap()); let mut j = Ja::new(d, User::default()); let mut worst = 0;
+    for i in inputs {
+        j.committed_other(); let mut us = vec![]; for c in i.chars() { let t = Instant::now(); j.push(c); us.push(t.elapsed().as_micros()); }
+        worst = worst.max(*us.iter().max().unwrap()); println!("{i} [{}] ({}) {}", j.preedit(), j.count(), (0..12).filter_map(|k| j.text(k)).collect::<Vec<_>>().join(" "));
+    }
+    println!("slowest key {worst}us");
+}
+
+pub fn show_en(bin: &str, inputs: &[&str]) {
+    use hayate_core::en::{En, EnDict};
+    let d = Arc::new(EnDict::new(Container::open(Path::new(bin)).unwrap()).unwrap()); let mut e = En::new(d, User::default()); let mut worst = 0; e.learn = false;
+    const ADJ: [&str; 26] = ["qwsz", "vghn", "xdfv", "serfcx", "wsdr", "drtgvc", "ftyhbv", "gyujnb", "ujko", "huikmn", "jiolm", "kop", "njk", "bhjm", "iklp", "ol", "wa", "edft", "awedxz", "rfgy", "yhji", "cfgb", "qase", "zsdc", "tghu", "asx"];
+    for i in inputs { e.committed_other(); for w in i.split(' ') { for c in w.chars() { let near: Vec<(u8, f32)> = if c.is_ascii_lowercase() { ADJ[(c as u8 - b'a') as usize].bytes().map(|b| (b, 3.5)).collect() } else { vec![] }; let t = Instant::now(); e.push(c, &near); worst = worst.max(t.elapsed().as_micros()); }
+        println!("{w} fix={} {}", e.will_fix(), e.cands().iter().take(8).map(|c| c.text.as_str()).collect::<Vec<_>>().join(" ")); let t = e.text(0).unwrap_or(w).to_string(); e.commit_word(&t, 1.0); println!("   next: {}", e.cands().iter().map(|c| c.text.as_str()).collect::<Vec<_>>().join(" ")); } }
+    println!("slowest key {worst}us");
+}
+
+/// Synthetic strokes: jittered key centres, rounded corners, hand tremor. `sigma` in key widths.
+pub fn glide(dir: &str, test: &str, sigma: f32) {
+    use hayate_core::{glide::qwerty, session::{Lang, Session}};
+    let mut s = Session::new(Path::new("/nonexistent")); s.load(Lang::Zh, Container::open(&Path::new(dir).join("zh.bin")).unwrap()).unwrap(); s.load(Lang::En, Container::open(&Path::new(dir).join("en.bin")).unwrap()).unwrap(); s.set_learning(false); s.set_predict(false);
+    let keys = qwerty(); let mut r = 88172645463325252u64; let mut un = move || { r ^= r << 13; r ^= r >> 7; r ^= r << 17; (r % 1_000_003) as f32 / 1_000_003.0 }; let mut g = move || { let (a, b) = (un().max(1e-6), un()); (-2.0 * a.ln()).sqrt() * (6.2831853 * b).cos() };
+    let mut stroke = |w: &str| { let mut c: Vec<(f32, f32)> = vec![]; for b in w.bytes() { let k = keys[(b - b'a') as usize]; if c.last().is_some() && w.as_bytes()[c.len() - 1] == b { let l = *c.last().unwrap(); c.push(l); continue; } c.push((k.0 + g() * sigma, k.1 + g() * sigma * 0.8)); }
+        let mut p = vec![]; for i in 0..c.len().max(2) - 1 { let q = |k: isize| c[k.clamp(0, c.len() as isize - 1) as usize]; let i = i as isize; for t in 0..12 { let t = t as f32 / 12.0; let (a, b, d) = (q(i), q(i + 1), 0); let _ = d; p.push((a.0 + (b.0 - a.0) * t, a.1 + (b.1 - a.1) * t)); } } p.push(*c.last().unwrap());
+        for _ in 0..3 { let o = p.clone(); for i in 1..p.len() - 1 { p[i] = ((o[i - 1].0 + o[i].0 * 2.0 + o[i + 1].0) / 4.0, (o[i - 1].1 + o[i].1 * 2.0 + o[i + 1].1) / 4.0); } } for x in &mut p { x.0 += g() * 0.02; x.1 += g() * 0.02; } p };
+    let mut lat = vec![]; let en = "the you that this what have with know your just like want think about there really people because going something never would could should right where little thing before those again always maybe better morning tomorrow happy friend together birthday beautiful question problem keyboard language translate weather dinner train station phone message".split(' ').collect::<Vec<_>>();
+    s.set_lang(Lang::En); let (mut a, mut b) = (0, 0); let reps = 8; for _ in 0..reps { for w in &en { let p = stroke(w); let t = Instant::now(); s.committed_other(); s.glide(&p, false); lat.push(t.elapsed().as_micros()); a += (s.text(0).as_deref() == Some(w)) as usize; b += (0..4).any(|i| s.text(i).as_deref() == Some(w)) as usize; } } let n = en.len() * reps;
+    println!("en words  sigma {sigma}  top1 {:.1}%  top4 {:.1}%", 100.0 * a as f64 / n as f64, 100.0 * b as f64 / n as f64);
+    s.set_lang(Lang::Zh); let (mut n, mut a, mut b, mut sn, mut so) = (0, 0, 0, 0, 0); let z = "你好 我们 今天 明天 喜欢 知道 什么 怎么 可以 现在 时候 朋友 谢谢 晚上 早上 吃饭 回家 电车 车站 便利店 不好意思 没关系 为什么 东京 日本 中国 学校 公司 下班 地铁 天气 下雨 手机 翻译 输入法 秋叶原 一起 周末 动漫 游戏".split(' ').collect::<Vec<_>>();
+    let py: std::collections::HashMap<String, String> = fs::read_to_string(test).unwrap().lines().filter_map(|l| l.split_once('\t')).map(|(a, b)| (a.into(), b.into())).collect();
+    for _ in 0..reps { for w in &z { let Some(k) = py.get(*w) else { continue }; let p = stroke(&k.replace(' ', "")); let t = Instant::now(); s.reset(); s.glide(&p, false); lat.push(t.elapsed().as_micros()); n += 1; a += (s.text(0).as_deref() == Some(w)) as usize; b += (0..6).any(|i| s.text(i).as_deref() == Some(w)) as usize; } }
+    println!("zh words  sigma {sigma}  top1 {:.1}%  top6 {:.1}%  (n={n})", 100.0 * a as f64 / n.max(1) as f64, 100.0 * b as f64 / n.max(1) as f64);
+    for sent in [["今天", "天气", "怎么样"], ["我们", "一起", "回家"], ["明天", "晚上", "吃饭"], ["现在", "可以", "下班"], ["为什么", "喜欢", "日本"]] { for _ in 0..20 { s.reset(); let mut ok = true; for w in sent { let Some(k) = py.get(w) else { ok = false; break }; let p = stroke(&k.replace(' ', "")); s.glide(&p, false); s.end_glide(); } if ok { sn += 1; so += (s.text(0).unwrap_or_default() == sent.concat()) as usize; } } }
+    let el = lat[..en.len() * reps].to_vec(); let mut el = el; el.sort_unstable(); println!("en stroke p50 {}us p99 {}us", el[el.len() / 2], el[el.len() * 99 / 100]); lat.drain(..en.len() * reps);
+    lat.sort_unstable(); println!("zh 3-word sentences exact {:.1}% (n={sn})   per stroke p50 {}us p99 {}us", 100.0 * so as f64 / sn.max(1) as f64, lat[lat.len() / 2], lat[lat.len() * 99 / 100]);
+}

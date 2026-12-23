@@ -1,0 +1,12 @@
+[package]
+name = "hayate-tools"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+hayate-core = { path = "../core" }
+memmap2 = "0.9"
+
+[features]
+prof = ["hayate-core/prof"]

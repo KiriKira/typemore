@@ -1,0 +1,55 @@
+#!/usr/bin/env python3
+"""Raw corpora -> plain UTF-8 text, one utterance/paragraph per line.
+usage: extract_corpus.py KIND INPUT OUTPUT"""
+import sys, re, gzip, json
+kind, src, dst = sys.argv[1:4]
+out = open(dst, 'w', encoding='utf-8', buffering=1 << 20)
+
+def lccc():
+    with gzip.open(src, 'rt', encoding='utf-8') as f:
+        for line in f:
+            try: turns = json.loads(line)
+            except ValueError: continue
+            if isinstance(turns, dict): turns = turns.get('dialog', [])
+            for t in turns: out.write(t.replace(' ', '') + '\n')
+
+def subs():
+    f = gzip.open(src, 'rt', encoding='utf-8', errors='ignore')
+    try:
+        for line in f:
+            out.write(line)
+    except (EOFError, OSError):   # a ranged download ends mid-stream
+        pass
+
+def parquet():
+    import pyarrow.parquet as pq
+    pf = pq.ParquetFile(src)
+    cols = [c for c in ('INSTRUCTION', 'RESPONSE', 'text') if c in pf.schema_arrow.names]
+    for b in pf.iter_batches(batch_size=2000, columns=cols):
+        for c in cols:
+            for v in b.column(c).to_pylist():
+                if v: out.write(v.replace('\r', '') + '\n')
+
+def moe():
+    import tarfile
+    pats = [(re.compile(r'(?s)<!--.*?-->|<ref[^>]*?/>|<ref.*?</ref>|<(?:style|script|gallery|nowiki).*?</(?:style|script|gallery|nowiki)>'), ''),
+            (re.compile(r"'{2,}"), ''), (re.compile(r'-\{(?:[^{}|]*\|)?([^{}]*)\}-'), r'\1')]
+    tpl = re.compile(r'\{\{[^{}]*\}\}'); tbl = re.compile(r'(?m)^[ :]*[{|!].*$')
+    file_ = re.compile(r'\[\[(?:File|文件|Image|图片|Category|分类):[^\[\]]*\]\]', re.I)
+    link = re.compile(r'\[\[(?:[^\[\]|]*\|)?([^\[\]|]*)\]\]'); tag = re.compile(r'<[^<>]{0,300}>')
+    ext = re.compile(r'\[?https?://\S+')
+    with tarfile.open(src, 'r|gz') as t:
+        for m in t:
+            if not m.isfile() or m.size > 2_000_000: continue
+            s = t.extractfile(m).read().decode('utf-8', 'ignore')
+            if s.startswith('#') or len(s) < 200: continue
+            for p, r in pats: s = p.sub(r, s)
+            for _ in range(4):
+                n = tpl.sub('', s)
+                if n == s: break
+                s = n
+            s = link.sub(r'\1', file_.sub('', s)); s = tag.sub('', ext.sub('', tbl.sub('', s)))
+            out.write('\n'.join(l for l in s.split('\n') if len(l) > 4) + '\n')
+
+{'lccc': lccc, 'subs': subs, 'parquet': parquet, 'moe': moe}[kind]()
+out.close()

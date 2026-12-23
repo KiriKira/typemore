@@ -1,0 +1,21 @@
+mod lm;
+mod build_en;
+mod build_ja;
+mod build_zh;
+mod eval;
+fn main() {
+    let a: Vec<String> = std::env::args().skip(1).collect();
+    let r: Vec<&str> = a.iter().map(|s| s.as_str()).collect();
+    match r.as_slice() {
+        ["lm", lex, t2s, out, corpora @ ..] => lm::train(lex, t2s, out, corpora),
+        ["build-zh", lex, counts, bigrams, emoji, out] => build_zh::build(lex, counts, bigrams, emoji, out),
+        ["build-ja", dir, out] => build_ja::build(dir, out),
+        ["show-ja", bin, inputs @ ..] => eval::show_ja(bin, inputs),
+        ["build-en", aosp, corpus, out, extra @ ..] => build_en::build(aosp, corpus, extra, out),
+        ["show-en", bin, inputs @ ..] => eval::show_en(bin, inputs),
+        ["eval-glide", dir, test, sigma] => eval::glide(dir, test, sigma.parse().unwrap()),
+        ["eval-zh", bin, test, scheme] => eval::zh(bin, test, scheme),
+        ["show-zh", bin, inputs @ ..] => eval::show(bin, inputs),
+        _ => { eprintln!("usage: hayate-tools lm LEX T2S OUT_PREFIX file:weight...\n       hayate-tools build-zh LEX COUNTS BIGRAMS EMOJI OUT"); std::process::exit(2) }
+    }
+}

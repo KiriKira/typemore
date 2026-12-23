@@ -1,0 +1,513 @@
+//! Chinese decoder. A column per typed key holds the partial words (trie states) and the best
+//! sentences (hypotheses) ending there; typing one key computes one column, deleting one pops it.
+use crate::{pinyin::{Edge, Kind, Pinyin, Scheme, SYL}, user::{Fx, FxMap, User, NONE}, zhdict::{ZhDict, LM_BOS, LM_NONE, MAX_SYL}};
+use std::{hash::Hasher, sync::Arc};
+
+const BEAM: usize = 10;
+const WORDS_PER_STATE: usize = 32;
+const MAX_STATES: usize = 320;
+const MAX_INPUT: usize = 96;
+/// A pair seen in training may beat its unigram estimate by this much before we stop looking.
+const MARGIN: f32 = 7.0;
+/// Partial words whose optimistic score trails the best one by more than this are dropped at birth.
+const STATE_CUT: f32 = 13.0;
+const STATE_CUT_T9: f32 = 9.5;
+const C_ABBR_START: f32 = 4.5;
+const MAX_GROUP: usize = 420;
+const MAX_CANDS: usize = 1600;
+const USER_BIT: u32 = 1 << 31;
+/// Cache-model weights: static / user word / user pair.
+const W_S: f32 = 0.72; const W_U: f32 = 0.10; const W_B: f32 = 0.18;
+/// Static cost given to phrases only the user knows.
+const C_USER_ONLY: f32 = 17.0;
+
+#[derive(Clone, Copy, Debug)]
+struct State { node: u32, user: (u32, u32), parent: u32, start: u16, end: u16, syl: u16, depth: u8, kind: Kind, cost: f32 }
+#[derive(Clone, Copy, Debug)]
+struct Hyp { word: u32, uidx: u32, lm: u32, state: u32, prev: u32, score: f32 }
+#[derive(Clone, Copy, Default)]
+struct Col { s0: u32, s1: u32, h0: u32, h1: u32, base: f32, arg: u32 }
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Ref { Sentence(u32), Word { word: u32, state: u32 }, Predict(u32), Text(u32), Alt(u32) }
+#[derive(Clone, Copy, Debug)]
+pub struct Cand { r: Ref, pub consumed: u16, pub cost: f32 }
+
+/// A piece of the composition the user already settled.
+#[derive(Clone, Debug)]
+struct Fixed { text: String, input: Vec<u8>, segs: Vec<Seg> }
+#[derive(Clone, Debug)]
+struct Seg { text: String, key: Vec<u16>, sid: u32, lm: u32 }
+
+pub struct Commit { pub text: String }
+
+pub struct Zh {
+    d: Arc<ZhDict>, pub user: User, py: Pinyin,
+    input: Vec<u8>, near: Vec<[(u8, f32); 2]>, fixed: Vec<Fixed>,
+    /// Input length before the last glide, and what else that glide may have meant.
+    glide_at: Option<usize>, glide_open: bool, alts: Vec<(Vec<u8>, String)>,
+    st: Vec<State>, hy: Vec<Hyp>, cols: Vec<Col>, tail: Col,
+    edges: Vec<Edge>, scratch: Vec<State>,
+    cands: Vec<Cand>, extra: Vec<String>, seen: FxMap<u64, ()>,
+    ctx: (u32, u32), last_seg: Option<Seg>, manual: bool,
+    pub emoji: bool, pub learn: bool, pub predict: bool,
+}
+
+impl Zh {
+    pub fn new(d: Arc<ZhDict>, user: User) -> Self {
+        let mut z = Self { d, user, py: Pinyin::default(), input: vec![], near: vec![], glide_at: None, glide_open: false, alts: vec![], fixed: vec![], st: vec![], hy: vec![], cols: vec![], tail: Col::default(), edges: vec![], scratch: vec![], cands: vec![], extra: vec![], seen: Default::default(), ctx: (LM_BOS, NONE), last_seg: None, manual: false, emoji: true, learn: true, predict: true };
+        z.reset_lattice(); z
+    }
+    pub fn configure(&mut self, scheme: Scheme, fuzzy: u32, typos: bool) { self.py = Pinyin::new(scheme, fuzzy); self.py.correct_typos = typos; self.clear(); }
+    pub fn scheme(&self) -> Scheme { self.py.scheme() }
+    pub fn dict(&self) -> &Arc<ZhDict> { &self.d }
+
+    // ---------------------------------------------------------------- lattice
+
+    fn reset_lattice(&mut self) {
+        self.st.clear(); self.hy.clear(); self.cols.clear();
+        let (lm, u) = self.fixed.last().and_then(|f| f.segs.last()).map_or(self.ctx, |s| (s.lm, self.user_idx(s)));
+        self.hy.push(Hyp { word: NONE, uidx: u, lm, state: NONE, prev: NONE, score: 0.0 });
+        self.cols.push(Col { s0: 0, s1: 0, h0: 0, h1: 1, base: self.d.row(lm).bo, arg: 0 });
+        self.tail = Col { h0: 1, h1: 1, ..Col::default() };
+    }
+    fn user_idx(&self, s: &Seg) -> u32 { self.user.find(&s.key, &s.text) }
+
+    fn drop_tail(&mut self) { let c = *self.cols.last().unwrap(); self.st.truncate(c.s1 as usize); self.hy.truncate(c.h1 as usize); }
+    fn pop_col(&mut self) { self.cols.pop(); self.drop_tail(); }
+
+    /// Add the next column. `spelled`: syllables are known to end at separators, so nothing in between matters.
+    fn grow(&mut self, spelled: bool) {
+        let j = self.cols.len(); let mut e = std::mem::take(&mut self.edges); e.clear();
+        if !spelled || self.input[j - 1] == b'\'' {
+            self.py.edges(&self.input, j, &mut e); self.py.near_edges(&self.input, &self.near, j, &mut e);
+            if spelled { let inp = &self.input; e.retain(|e| e.kind == Kind::Exact && (e.start == 0 || inp[e.start as usize - 1] == b'\'')); }
+        }
+        let c = self.column(j, &e, BEAM); self.cols.push(c); self.edges = e;
+    }
+    fn sync(&mut self) {
+        while self.cols.len() <= self.input.len() { self.grow(false); }
+        let mut e = std::mem::take(&mut self.edges);
+        self.py.tail_edges(&self.input, &mut e);
+        self.tail = if e.is_empty() { let c = self.cols[self.input.len()]; Col { s0: c.s1, s1: c.s1, h0: c.h1, h1: c.h1, base: f32::MAX, arg: 0 } } else { self.column(self.input.len(), &e, BEAM) };
+        self.edges = e;
+    }
+
+    fn column(&mut self, j: usize, edges: &[Edge], beam: usize) -> Col {
+        let d = self.d.clone(); let (s0, h0) = (self.st.len() as u32, self.hy.len() as u32);
+        let mut new = std::mem::take(&mut self.scratch); new.clear(); let mut cut = f32::MAX;
+        let root = State { node: 0, user: self.user.root(), parent: NONE, start: 0, end: 0, syl: 0, depth: 0, kind: Kind::Exact, cost: 0.0 };
+        for e in edges {
+            let i = e.start as usize; let c = self.cols[i];
+            // Initials stand for whole words far more often than for a string of short ones.
+            let cost = if i > 0 && e.kind == Kind::Abbr { C_ABBR_START } else { 0.0 };
+            if c.h0 < c.h1 { self.extend(&d, &State { start: i as u16, cost, ..root }, NONE, e, j, &mut new, &mut cut); }
+            for k in c.s0..c.s1 { let s = self.st[k as usize]; if (s.depth as usize) < MAX_SYL { self.extend(&d, &s, k, e, j, &mut new, &mut cut); } }
+        }
+        // Best first, so that the beam fills up with good sentences and the rest is cut off early.
+        let key = |s: &State| self.cols[s.start as usize].base + s.cost + if s.node != NONE { d.node_best(s.node) } else { 6.0 };
+        let max = if self.py.scheme() == Scheme::T9 { MAX_STATES / 2 } else { MAX_STATES };
+        if new.len() > max { new.select_nth_unstable_by(max, |a, b| key(a).total_cmp(&key(b))); new.truncate(max); }
+        if new.len() > 8 { new.sort_unstable_by(|a, b| key(a).total_cmp(&key(b))); }
+        self.st.extend_from_slice(&new); self.scratch = new;
+        let s1 = self.st.len() as u32;
+
+        // Viterbi over last words. `top` is a tiny insertion-sorted beam of distinct words.
+        let mut top: [Hyp; 16] = [Hyp { word: NONE, uidx: NONE, lm: LM_NONE, state: NONE, prev: NONE, score: f32::MAX }; 16];
+        let mut n = 0usize; let beam = beam.min(16);
+        for si in s0..s1 {
+            let s = self.st[si as usize]; let c = self.cols[s.start as usize]; let cached = (0, c.base, c.arg);
+            let limit = if n == beam { top[n - 1].score + MARGIN } else { f32::MAX };
+            if s.node != NONE && s.user.0 >= s.user.1 && c.base + s.cost + d.node_best(s.node) > limit { continue; }
+            let mut offer = |hyp: Hyp| {
+                if n == beam && hyp.score >= top[n - 1].score { return; }
+                if let Some(p) = top[..n].iter().position(|t| t.word == hyp.word) { if top[p].score <= hyp.score { return; } top.copy_within(p + 1..n, p); n -= 1; }
+                let at = top[..n].partition_point(|t| t.score <= hyp.score);
+                if n < beam { n += 1; }
+                top.copy_within(at..n - 1, at + 1); top[at] = hyp;
+            };
+            if s.node != NONE {
+                let ws = d.node_words(s.node);
+                for w in ws.clone().take(WORDS_PER_STATE) {
+                    let uni = d.cost(w); let (lm, share) = d.lm_of(w); let u = if self.user.is_empty() { NONE } else { self.user.by_sid(w) };
+                    if u == NONE && cached.1 + uni + s.cost > limit { break; }
+                    let (mut best, mut arg) = (cached.1 + uni, cached.2);
+                    if u != NONE {
+                        best = f32::MAX;
+                        for h in c.h0..c.h1 { let hy = self.hy[h as usize]; let v = hy.score + self.mixed(&d, &hy, (lm, share), uni, u); if v < best { best = v; arg = h; } }
+                    } else if lm != LM_NONE {
+                        for h in c.h0..c.h1 { let hy = self.hy[h as usize]; if hy.score >= best { continue; } if let Some(p) = d.row(hy.lm).find(lm) { let v = hy.score + p + share; if v < best { best = v; arg = h; } } }
+                    }
+                    offer(Hyp { word: w, uidx: u, lm, state: si, prev: arg, score: best + s.cost });
+                }
+            }
+            for o in s.user.0..s.user.1 {
+                let u = self.user.at(o); let uw = self.user.word(u);
+                if uw.key.len() != s.depth as usize { break; }
+                if uw.sid != NONE { if s.node != NONE && { let r = d.node_words(s.node); uw.sid >= r.start && uw.sid < r.end.min(r.start + WORDS_PER_STATE as u32) } { continue; } }
+                let (lm, uni) = if uw.sid != NONE { (d.lm_of(uw.sid), d.cost(uw.sid)) } else { ((LM_NONE, 0.0), C_USER_ONLY) };
+                let (mut best, mut arg) = (f32::MAX, 0);
+                for h in c.h0..c.h1 { let hy = self.hy[h as usize]; let v = hy.score + self.mixed(&d, &hy, lm, uni, u); if v < best { best = v; arg = h; } }
+                offer(Hyp { word: if uw.sid != NONE { uw.sid } else { u | USER_BIT }, uidx: u, lm: lm.0, state: si, prev: arg, score: best + s.cost });
+            }
+        }
+        self.hy.extend_from_slice(&top[..n]);
+        let (mut base, mut arg) = (f32::MAX, h0);
+        for h in h0..self.hy.len() as u32 { let hy = self.hy[h as usize]; let v = hy.score + d.row(hy.lm).bo; if v < base { base = v; arg = h; } }
+        Col { s0, s1, h0, h1: self.hy.len() as u32, base, arg }
+    }
+
+    #[inline]
+    fn mixed(&self, d: &ZhDict, h: &Hyp, lm: (u32, f32), uni: f32, u: u32) -> f32 {
+        let r = d.row(h.lm); let st = r.find(lm.0).map_or(r.bo + uni, |p| p + lm.1);
+        if u == NONE { return st; }
+        let p = W_S * (-st).exp() + W_U * self.user.p_uni(u) + W_B * self.user.p_bi(h.uidx, u);
+        -p.max(1e-12).ln()
+    }
+
+    #[inline]
+    fn extend(&self, d: &ZhDict, s: &State, parent: u32, e: &Edge, j: usize, out: &mut Vec<State>, cut: &mut f32) {
+        let head = self.cols[s.start as usize].base + s.cost + e.cost;
+        // Optimistic score of a node; words the user knows always get through.
+        let slack = if self.py.scheme() == Scheme::T9 { STATE_CUT_T9 } else { STATE_CUT };
+        let mut pass = |node: u32| { let k = head + d.node_best(node); if k > *cut + slack { return false; } if k < *cut { *cut = k; } true };
+        let base = State { parent, end: j as u16, depth: s.depth + 1, kind: e.kind, cost: s.cost + e.cost, ..*s };
+        if e.hi == e.lo + 1 {
+            let node = if s.node != NONE { d.step(s.node, e.lo, e.hi).next().unwrap_or(NONE) } else { NONE };
+            let user = self.user.step(s.user, s.depth as usize, e.lo, e.hi);
+            if user.0 < user.1 || (node != NONE && pass(node)) { out.push(State { node, user, syl: e.lo, ..base }); }
+            return;
+        }
+        if s.node != NONE && !(e.kind == Kind::Abbr && s.cost > 13.0 && self.py.scheme() == Scheme::T9) { for c in d.step(s.node, e.lo, e.hi) { if !pass(c) { continue; } out.push(State { node: c, user: (0, 0), syl: d.label(c), ..base }); } }
+        let mut u = self.user.step(s.user, s.depth as usize, e.lo, e.hi);
+        while u.0 < u.1 { let k = self.user.key_at(u.0, s.depth as usize).unwrap(); let r = self.user.step(u, s.depth as usize, k, k + 1); out.push(State { node: NONE, user: r, syl: k, ..base }); u.0 = r.1.max(u.0 + 1); }
+    }
+
+    // ---------------------------------------------------------------- editing
+
+    pub fn is_composing(&self) -> bool { !self.input.is_empty() || !self.fixed.is_empty() }
+    pub fn input(&self) -> &[u8] { &self.input }
+    pub fn push(&mut self, c: u8, near: &[(u8, f32)]) -> bool {
+        self.glide_at = None; self.alts.clear();
+        self.near.resize(self.input.len(), [(0, 0.0); 2]);
+        let mut nb = [(0u8, 0f32); 2]; for (o, n) in nb.iter_mut().zip(near.iter().filter(|n| n.1 < 4.5)) { *o = *n; }
+        if self.input.len() < MAX_INPUT { self.near.push(nb); }
+        if self.input.len() >= MAX_INPUT { return false; }
+        if c == b'\'' && (self.input.is_empty() || self.input.last() == Some(&b'\'')) { return false; }
+        self.drop_tail();
+        self.input.push(c);
+        // The column before the new key gains "bare initial" readings now that something follows it.
+        let j = self.cols.len() - 1;
+        if j > 0 {
+            let mut e = std::mem::take(&mut self.edges); self.py.abbr_edges(&self.input, j, &mut e);
+            if !e.is_empty() { let old = self.cols[j]; let c = self.column(j, &e, BEAM / 2); self.cols[j] = Col { s0: old.s0, h0: old.h0, s1: c.s1, h1: c.h1, base: old.base.min(c.base), arg: if old.base <= c.base { old.arg } else { c.arg } }; }
+            self.edges = e;
+        }
+        self.refresh(); true
+    }
+    pub fn backspace(&mut self) -> bool {
+        if let Some(at) = self.glide_at.take() { self.alts.clear(); if at > 0 || self.fixed.is_empty() { self.input.truncate(at); self.reset_lattice(); self.refresh(); return true; } }
+        if self.input.pop().is_some() {
+            self.pop_col(); if self.cols.len() > 1 { self.pop_col(); }
+            if self.input.is_empty() && !self.fixed.is_empty() { return self.unfix(); }
+            self.refresh(); return true;
+        }
+        self.unfix()
+    }
+    fn unfix(&mut self) -> bool {
+        let Some(f) = self.fixed.pop() else { return false };
+        let mut i = f.input; i.append(&mut self.input); self.input = i; self.reset_lattice(); self.refresh(); true
+    }
+    /// One stroke = the pinyin of a word. Called repeatedly while the finger moves; each call replaces the last.
+    pub fn glide(&mut self, path: &[(f32, f32)], keys: &crate::glide::Keys) -> bool {
+        if self.py.scheme() != Scheme::Full { return false; }
+        let at = if self.glide_open { self.glide_at.unwrap_or(self.input.len()) } else { self.input.len() }; self.glide_open = true; let d = self.d.clone(); let hits = d.glide.decode(path, keys, 9);
+        self.alts.clear(); self.input.truncate(at); self.near.clear(); self.glide_at = Some(at);
+        if at > 0 && self.input.last() != Some(&b'\'') { self.input.push(b'\''); }
+        let base = self.input.len(); if hits.is_empty() { self.reset_lattice(); self.refresh(); return false; }
+        // Every guess shares the columns before the stroke, and needs only the columns at its own syllable ends.
+        if self.cols.len() > base { while self.cols.len() > base.max(1) { self.cols.pop(); } self.drop_tail(); }
+        while self.cols.len() < base { self.grow(false); }
+        let mut tried: Vec<(f32, Vec<u8>, String)> = vec![];
+        for h in &hits {
+            let mut p: Vec<u8> = d.node_key(h.id).iter().map(|&s| SYL[s as usize]).collect::<Vec<_>>().join("'").into_bytes(); p.push(b'\'');
+            self.input.truncate(base); self.input.extend(&p); if self.input.len() > MAX_INPUT { break; }
+            while self.cols.len() <= self.input.len() { self.grow(self.cols.len() > base); }
+            let c = self.cols[self.input.len()]; let b = (c.h0..c.h1).min_by(|&a, &b| self.hy[a as usize].score.total_cmp(&self.hy[b as usize].score));
+            if let Some(b) = b { let mut t = String::new(); for x in self.chain(b) { self.word_text(self.hy[x as usize].word, &mut t); } tried.push((h.shape + crate::glide::W_LM * self.hy[b as usize].score, p, t)); }
+            while self.cols.len() > base.max(1) { self.cols.pop(); } self.drop_tail();
+        }
+        tried.sort_by(|a, b| a.0.total_cmp(&b.0)); self.input.truncate(base); if tried.is_empty() { return false; }
+        let first = tried.remove(0); self.input.extend(first.1); self.refresh();
+        tried.truncate(6); for (i, t) in tried.into_iter().enumerate() { self.alts.push((t.1, t.2)); let c = Cand { r: Ref::Alt(i as u32), consumed: self.input.len() as u16, cost: 0.0 }; let at = (1 + i * 2).min(self.cands.len()); self.cands.insert(at, c); }
+        true
+    }
+    pub fn end_glide(&mut self) { self.glide_open = false; }
+    /// Replace the first `n` keys (nine-key: the user picked a concrete syllable).
+    pub fn replace_head(&mut self, n: usize, with: &[u8]) { let mut i = with.to_vec(); i.extend_from_slice(&self.input[n.min(self.input.len())..]); self.input = i; self.reset_lattice(); self.refresh(); }
+    pub fn clear(&mut self) { self.input.clear(); self.near.clear(); self.glide_at = None; self.alts.clear(); self.fixed.clear(); self.manual = false; self.cands.clear(); self.extra.clear(); self.reset_lattice(); }
+    /// The cursor moved or the field changed: what we committed last is no longer the context.
+    pub fn forget_context(&mut self) { self.ctx = (LM_BOS, NONE); self.last_seg = None; if !self.is_composing() { self.clear(); } }
+    pub fn raw(&self) -> String { let mut s: String = self.fixed.iter().map(|f| f.text.as_str()).collect(); s.extend(self.input.iter().filter(|c| **c != b'\'').map(|&c| c as char)); s }
+
+    fn refresh(&mut self) {
+        if self.input.is_empty() { self.cands.clear(); self.extra.clear(); self.reset_lattice(); return; }
+        #[cfg(feature = "prof")] let t = std::time::Instant::now();
+        self.sync();
+        #[cfg(feature = "prof")] let u = std::time::Instant::now();
+        self.collect();
+        #[cfg(feature = "prof")] unsafe { PROF.0 += (u - t).as_nanos() as u64; PROF.1 += u.elapsed().as_nanos() as u64; PROF.2 += self.cands.len() as u64; PROF.3 += self.st.len() as u64; PROF.4 += 1; }
+    }
+
+    // ---------------------------------------------------------------- candidates
+
+    fn best_final(&self) -> Option<u32> {
+        let c = self.cols[self.input.len()];
+        (c.h0..c.h1).chain(self.tail.h0..self.tail.h1).min_by(|&a, &b| self.hy[a as usize].score.total_cmp(&self.hy[b as usize].score))
+    }
+    fn chain(&self, mut h: u32) -> Vec<u32> { let mut v = vec![]; while h != NONE && self.hy[h as usize].word != NONE { v.push(h); h = self.hy[h as usize].prev; } v.reverse(); v }
+    fn word_text(&self, w: u32, out: &mut String) { if w & USER_BIT != 0 { out.push_str(&self.user.word(w & !USER_BIT).text) } else { self.d.push_text(w, out) } }
+
+    fn collect(&mut self) {
+        let n = self.input.len(); let mut cands = std::mem::take(&mut self.cands); cands.clear(); self.extra.clear();
+        let d = self.d.clone(); let ctx = self.hy[0]; let row = d.row(ctx.lm);
+        let t9 = self.py.scheme() == Scheme::T9; let cap = if t9 { 160 } else { MAX_GROUP };
+        // `low` is the best plain cost seen in the group; words are sorted, so a hopeless tail is skipped whole.
+        let push = |me: &Self, j: usize, si: u32, group: &mut Vec<Cand>, low: &mut f32| {
+            let s = me.st[si as usize]; if s.start != 0 { return; }
+            if s.node != NONE { let reach = if s.depth == 1 && !t9 { 99.0 } else { 14.0 }; *low = low.min(d.node_best(s.node) + s.cost); for w in d.node_words(s.node) {
+                if d.cost(w) + s.cost > *low + reach { break; }
+                let u = me.user.by_sid(w);
+                let c = if u != NONE { me.mixed(&d, &ctx, d.lm_of(w), d.cost(w), u) } else { let lm = d.lm_of(w); row.find(lm.0).map_or(row.bo + d.cost(w), |p| p + lm.1) };
+                group.push(Cand { r: Ref::Word { word: w, state: si }, consumed: j as u16, cost: c + s.cost });
+            } }
+            for o in s.user.0..s.user.1 { let u = me.user.at(o); let uw = me.user.word(u); if uw.key.len() != s.depth as usize { break; } if uw.sid != NONE && s.node != NONE { continue; }
+                let (lm, uni) = if uw.sid != NONE { (d.lm_of(uw.sid), d.cost(uw.sid)) } else { ((LM_NONE, 0.0), C_USER_ONLY) };
+                group.push(Cand { r: Ref::Word { word: if uw.sid != NONE { uw.sid } else { u | USER_BIT }, state: si }, consumed: j as u16, cost: me.mixed(&d, &ctx, lm, uni, u) + s.cost }); }
+        };
+        // When the input reads cleanly, corrected and abbreviated words are only noise further down.
+        let clean = self.strain() < 3.4; let scost = |c: &Cand| match c.r { Ref::Word { state, .. } => self.st[state as usize].cost, _ => 0.0 };
+        let mut group: Vec<Cand> = vec![];
+        for j in (1..=n).rev() {
+            group.clear(); let mut low = f32::MAX;
+            if j == n { for si in self.tail.s0..self.tail.s1 { push(self, j, si, &mut group, &mut low); } }
+            let c = self.cols[j]; for si in c.s0..c.s1 { push(self, j, si, &mut group, &mut low); }
+            if j == n { self.complete(&d, &mut group); }
+            if clean { let b = group.iter().filter(|c| scost(c) < 3.4).map(|c| c.cost).fold(f32::MAX, f32::min); group.retain(|c| scost(c) < 3.4 || (j == n && c.cost < b)); }
+            if let Some(b) = group.iter().map(|c| c.cost).min_by(f32::total_cmp) { group.retain(|c| c.cost < b + 14.0 || (!t9 && scost(c) < 1.6)); }
+            if group.len() > cap { group.select_nth_unstable_by(cap, |a, b| a.cost.total_cmp(&b.cost)); group.truncate(cap); }
+            group.sort_unstable_by(|a, b| a.cost.total_cmp(&b.cost));
+            cands.extend_from_slice(&group); if cands.len() > MAX_CANDS { break; }
+        }
+        // Whole-sentence results first, then the runner-up when it is a close call.
+        if let Some(b) = self.best_final() {
+            let ch = self.chain(b);
+            let bs = self.hy[b as usize].score;
+            let c = self.cols[n]; let mut alt: Vec<u32> = (c.h0..c.h1).chain(self.tail.h0..self.tail.h1).filter(|&h| h != b && self.hy[h as usize].score < bs + 2.5).collect();
+            alt.sort_by(|&x, &y| self.hy[x as usize].score.total_cmp(&self.hy[y as usize].score));
+            let mut lead = vec![Cand { r: Ref::Sentence(b), consumed: n as u16, cost: bs }];
+            if ch.len() > 1 { lead.extend(alt.iter().take(2).filter(|&&h| self.chain(h).len() > 1).map(|&h| Cand { r: Ref::Sentence(h), consumed: n as u16, cost: self.hy[h as usize].score })); }
+            cands.splice(0..0, lead);
+        }
+        // Dedupe by text; blocked words vanish here.
+        let mut seen = std::mem::take(&mut self.seen); seen.clear();
+        let mut buf = String::new(); let blocking = self.user.has_blocked();
+        self.cands = cands; let mut k = 0;
+        for i in 0..self.cands.len() {
+            let c = self.cands[i];
+            if blocking && !matches!(c.r, Ref::Text(_)) { buf.clear(); self.ref_text(&c.r, &mut buf); if self.user.is_blocked(&buf) && buf.chars().count() > 1 { continue; } }
+            if seen.insert(self.ref_hash(&c.r), ()).is_none() { self.cands[k] = c; k += 1; }
+        }
+        self.seen = seen;
+        self.cands.truncate(k);
+        if self.emoji { self.add_emoji(); }
+    }
+
+    /// "zhonghuaren" -> 中华人民共和国
+    fn complete(&self, d: &ZhDict, group: &mut Vec<Cand>) {
+        let n = self.input.len(); let c = self.cols[n]; let mut found: Vec<Cand> = vec![];
+        for si in (self.tail.s0..self.tail.s1).chain(c.s0..c.s1) {
+            let s = self.st[si as usize]; if s.start != 0 || s.depth < 2 || s.node == NONE || s.cost > 6.0 { continue; }
+            let mut stack = vec![(s.node, 0u8)]; let mut budget = 200;
+            while let Some((nd, extra)) = stack.pop() {
+                for ch in d.children(nd) {
+                    budget -= 1; if budget < 0 { break; }
+                    let pen = s.cost + 4.0 + extra as f32;
+                    let lim = if found.len() >= 3 { found[2].cost } else { 19.0 };
+                    if d.node_best(ch) + pen >= lim { continue; }
+                    if let Some(w) = d.node_words(ch).next() { let v = d.cost(w) + pen; if v < lim { found.push(Cand { r: Ref::Word { word: w, state: si }, consumed: n as u16, cost: v }); found.sort_by(|a, b| a.cost.total_cmp(&b.cost)); found.truncate(3); } }
+                    if extra < 4 { stack.push((ch, extra + 1)); }
+                }
+            }
+        }
+        group.extend(found);
+    }
+
+    fn add_emoji(&mut self) {
+        let mut out: Vec<String> = vec![];
+        for c in self.cands.iter().take(4) {
+            if c.consumed as usize != self.input.len() { break; }
+            let w = match c.r { Ref::Word { word, .. } => word, Ref::Sentence(h) if self.hy[self.hy[h as usize].prev as usize].word == NONE => self.hy[h as usize].word, _ => continue };
+            if w & USER_BIT == 0 { out.extend(self.d.emoji(w)); }
+        }
+        out.dedup(); out.truncate(3);
+        let at = self.cands.len().min(4);
+        for (i, e) in out.into_iter().enumerate() { self.extra.push(e); let id = self.extra.len() as u32 - 1; self.cands.insert((at + i).min(self.cands.len()), Cand { r: Ref::Text(id), consumed: self.input.len() as u16, cost: 0.0 }); }
+    }
+
+    fn ref_text(&self, r: &Ref, out: &mut String) {
+        match *r {
+            Ref::Sentence(h) => for x in self.chain(h) { self.word_text(self.hy[x as usize].word, out) },
+            Ref::Word { word, .. } | Ref::Predict(word) => self.word_text(word, out),
+            Ref::Text(i) => out.push_str(&self.extra[i as usize]), Ref::Alt(i) => out.push_str(&self.alts[i as usize].1),
+        }
+    }
+    /// Same text, same hash; never builds a string for the common case.
+    fn ref_hash(&self, r: &Ref) -> u64 {
+        let mut h = Fx::default(); let mut word = |w: u32| if w & USER_BIT != 0 { for u in self.user.word(w & !USER_BIT).text.encode_utf16() { h.write_u32(u as u32); } } else { for &u in self.d.text(w) { h.write_u32(u as u32); } };
+        match *r { Ref::Sentence(x) => for x in self.chain(x) { word(self.hy[x as usize].word) }, Ref::Word { word: w, .. } | Ref::Predict(w) => word(w), Ref::Text(i) => for u in self.extra[i as usize].encode_utf16() { h.write_u32(u as u32) }, Ref::Alt(i) => for u in self.alts[i as usize].1.encode_utf16() { h.write_u32(u as u32) } }
+        h.finish()
+    }
+    pub fn count(&self) -> usize { self.cands.len() }
+    pub fn text(&self, i: usize) -> Option<String> { let mut s = String::new(); self.ref_text(&self.cands.get(i)?.r, &mut s); Some(s) }
+    pub fn is_whole(&self, i: usize) -> bool { self.cands.get(i).is_some_and(|c| c.consumed as usize >= self.input.len()) }
+    /// Insert a candidate produced elsewhere (e.g. an English word) that consumes all input.
+    pub fn insert_extra(&mut self, at: usize, text: String) {
+        if (0..self.cands.len().min(12)).any(|i| self.text(i).as_deref() == Some(&text)) { return; }
+        self.extra.push(text); let c = Cand { r: Ref::Text(self.extra.len() as u32 - 1), consumed: self.input.len() as u16, cost: 0.0 };
+        self.cands.insert(at.min(self.cands.len()), c);
+    }
+    /// How forced the best reading is: 0 = clean pinyin, large = corrections and abbreviations.
+    pub fn strain(&self) -> f32 {
+        let Some(b) = self.best_final() else { return 99.0 };
+        self.chain(b).iter().map(|&h| self.st[self.hy[h as usize].state as usize].cost).sum()
+    }
+
+    fn state_syls(&self, si: u32) -> Vec<(u16, u16, u16)> {
+        let mut v = vec![]; let mut k = si;
+        while k != NONE { let s = self.st[k as usize]; let from = if s.parent == NONE { s.start } else { self.st[s.parent as usize].end }; v.push((s.syl, from, s.end)); k = s.parent; }
+        v.reverse(); v
+    }
+    /// What to show inline: settled text, then the reading split into syllables.
+    pub fn preedit(&self) -> String {
+        let mut s: String = self.fixed.iter().map(|f| f.text.as_str()).collect();
+        let Some(b) = self.best_final() else { s.extend(self.input.iter().map(|&c| c as char)); return s };
+        let t9 = self.py.scheme() == Scheme::T9; let mut first = true;
+        for h in self.chain(b) { for (syl, a, e) in self.state_syls(self.hy[h as usize].state) {
+            if !first { s.push('\''); } first = false;
+            let raw = &self.input[a as usize..e as usize]; let len = raw.iter().filter(|c| **c != b'\'').count();
+            if t9 { s.push_str(self.py.shown(syl, len)); } else { s.extend(raw.iter().filter(|c| **c != b'\'').map(|&c| c as char)); }
+        } }
+        if self.input.last() == Some(&b'\'') && self.glide_at.is_none() { s.push('\''); }
+        s
+    }
+    /// Nine-key side bar: possible spellings of the first syllable, with how many keys each covers.
+    pub fn head_syllables(&self) -> Vec<(&'static str, usize)> {
+        if self.py.scheme() != Scheme::T9 || !self.input.first().is_some_and(u8::is_ascii_digit) { return vec![]; }
+        let mut v: Vec<(usize, f32, &'static str)> = vec![]; let n = self.input.len();
+        let mut add = |s: &State, len: usize| if s.depth == 1 && s.start == 0 && s.node != NONE { let t = self.py.shown(s.syl, len); let c = self.d.node_best(s.node); match v.iter_mut().find(|x| x.2 == t) { Some(x) => x.1 = x.1.min(c), None => v.push((len, c, t)) } };
+        for si in self.tail.s0..self.tail.s1 { add(&self.st[si as usize], n); }
+        for j in 1..=n.min(6) { let c = self.cols[j]; for si in c.s0..c.s1 { add(&self.st[si as usize], j); } }
+        v.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.total_cmp(&b.1))); v.truncate(24);
+        v.into_iter().map(|(l, _, t)| (t, l)).collect()
+    }
+
+    // ---------------------------------------------------------------- committing
+
+    fn seg(&self, word: u32, state: u32) -> Seg {
+        let mut text = String::new(); self.word_text(word, &mut text);
+        if word & USER_BIT != 0 { return Seg { text, key: self.user.word(word & !USER_BIT).key.to_vec(), sid: NONE, lm: LM_NONE }; }
+        let mut key: Vec<u16> = self.state_syls(state).iter().map(|x| x.0).collect();
+        let want = self.d.depth_of(word);
+        if key.len() < want { key = self.key_below(self.st[state as usize].node, word, key, want); }
+        Seg { text, key, sid: word, lm: self.d.lm_of(word).0 }
+    }
+    fn key_below(&self, node: u32, word: u32, key: Vec<u16>, want: usize) -> Vec<u16> {
+        let mut stack = vec![(node, key)];
+        while let Some((n, k)) = stack.pop() {
+            if k.len() == want { if self.d.node_words(n).contains(&word) { return k; } continue; }
+            for c in self.d.children(n) { let mut k = k.clone(); k.push(self.d.label(c)); stack.push((c, k)); }
+        }
+        vec![]
+    }
+
+    /// Choose candidate `i`. Returns the text to commit once all input is used up.
+    pub fn select(&mut self, i: usize) -> Option<Commit> {
+        let mut c = *self.cands.get(i)?;
+        if let Ref::Alt(a) = c.r { let t = self.alts[a as usize].0.clone(); self.input.truncate(self.glide_at.unwrap_or(0)); self.input.extend(t); self.alts.clear(); self.reset_lattice(); self.refresh(); c = *self.cands.first()?; }
+        self.glide_at = None; self.alts.clear();
+        if let Ref::Predict(w) = c.r { let s = self.predicted_seg(w); let t = s.text.clone(); self.finish(vec![s], i); return Some(Commit { text: t }); }
+        let segs = match c.r {
+            Ref::Sentence(h) => self.chain(h).into_iter().map(|h| { let h = self.hy[h as usize]; self.seg(h.word, h.state) }).collect(),
+            Ref::Word { word, state } => vec![self.seg(word, state)],
+            Ref::Text(t) => vec![Seg { text: self.extra[t as usize].clone(), key: vec![], sid: NONE, lm: LM_NONE }],
+            Ref::Predict(_) | Ref::Alt(_) => return None,
+        };
+        if i > 0 { self.manual = true; }
+        let used: Vec<u8> = self.input.drain(..c.consumed as usize).collect(); self.near.clear();
+        while self.input.first() == Some(&b'\'') { self.input.remove(0); }
+        self.fixed.push(Fixed { text: segs.iter().map(|s| s.text.as_str()).collect(), input: used, segs });
+        if !self.input.is_empty() { self.reset_lattice(); self.refresh(); return None; }
+        let text = self.fixed.iter().map(|f| f.text.as_str()).collect();
+        let segs = std::mem::take(&mut self.fixed).into_iter().flat_map(|f| f.segs).collect();
+        self.finish(segs, i);
+        Some(Commit { text })
+    }
+
+    fn finish(&mut self, segs: Vec<Seg>, picked: usize) {
+        let pieces = segs.len();
+        if self.learn {
+            let mut prev = self.ctx.1;
+            for s in &segs {
+                if s.key.is_empty() { prev = NONE; continue; }
+                // Going past the first candidate is a correction: weigh it so it leads next time.
+                let w = if picked > 0 && pieces <= 2 { 4.0 } else { 1.0 };
+                prev = self.user.observe(prev, &s.key, &s.text, s.sid, w);
+            }
+            let syl: usize = segs.iter().map(|s| s.key.len()).sum();
+            if pieces >= 2 && syl <= 8 && self.manual && segs.iter().all(|s| !s.key.is_empty()) { self.learn_phrase(&segs); }
+            if let (1, Some(l)) = (pieces, self.last_seg.take()) {
+                let s = &segs[0];
+                if !s.key.is_empty() && l.key.len() + s.key.len() <= 4 && (l.key.len() == 1 || s.key.len() == 1) {
+                    let (a, b) = (self.user_idx(&l), self.user_idx(s));
+                    if a != NONE && b != NONE && self.user.nexts(a).iter().any(|x| x.0 == b && x.1 >= 1.9) { self.learn_phrase(&[l, s.clone()]); }
+                }
+            }
+            self.ctx = segs.last().map_or((LM_BOS, NONE), |s| (s.lm, self.user_idx(s)));
+        } else { self.ctx = segs.last().map_or((LM_BOS, NONE), |s| (s.lm, NONE)); }
+        self.last_seg = segs.last().cloned();
+        if self.user.needs_compaction() { self.user.compact(); self.ctx.1 = self.last_seg.as_ref().map_or(NONE, |s| self.user_idx(s)); }
+        self.clear(); if self.predict { self.predictions(); }
+    }
+    fn learn_phrase(&mut self, segs: &[Seg]) {
+        let key: Vec<u16> = segs.iter().flat_map(|s| s.key.iter().copied()).collect(); let text: String = segs.iter().map(|s| s.text.as_str()).collect();
+        let sid = self.d.find(&key, &text).unwrap_or(NONE); self.user.observe(NONE, &key, &text, sid, 2.0);
+    }
+    /// Punctuation or other text went in: sentence start for the model.
+    pub fn committed_other(&mut self) { self.ctx = (LM_BOS, NONE); self.last_seg = None; self.clear(); }
+    /// Remove a candidate for good.
+    pub fn forget(&mut self, i: usize) { if let Some(t) = self.text(i) { self.user.forget(&t); self.ctx.1 = NONE; self.last_seg = None; let inp = std::mem::take(&mut self.input); if self.fixed.is_empty() { self.clear(); self.input = inp; self.refresh(); } else { self.input = inp; self.reset_lattice(); self.refresh(); } } }
+
+    fn predictions(&mut self) {
+        let (lm, u) = self.ctx; let mut v: Vec<(f32, u32)> = vec![];
+        if u != NONE { for (w, c) in self.user.nexts(u).into_iter().take(8) { let sid = self.user.word(w).sid; v.push((-3.0 - c.ln_1p(), if sid != NONE { sid } else { w | USER_BIT })); } }
+        if lm != LM_BOS && lm != LM_NONE {
+            let r = self.d.row(lm); let mut top: Vec<(u32, u32)> = r.e.iter().map(|&e| (e & 0xfff, e >> 12)).collect();
+            let k = 24.min(top.len()); if k > 0 { top.select_nth_unstable(k - 1); top.truncate(k); }
+            v.extend(top.into_iter().filter(|t| t.1 != LM_BOS).map(|(c, l)| (c as f32 * crate::zhdict::BI_STEP, self.d.word_of_lm(l))));
+        }
+        v.sort_by(|a, b| a.0.total_cmp(&b.0));
+        let mut seen = std::collections::HashSet::new();
+        for (c, w) in v { if self.cands.len() >= 20 || !seen.insert(w) { continue; } self.cands.push(Cand { r: Ref::Predict(w), consumed: 0, cost: c }); }
+    }
+    fn predicted_seg(&self, w: u32) -> Seg {
+        let mut text = String::new(); self.word_text(w, &mut text);
+        if w & USER_BIT != 0 { return Seg { text, key: self.user.word(w & !USER_BIT).key.to_vec(), sid: NONE, lm: LM_NONE }; }
+        let key = { let u = self.user.by_sid(w); if u != NONE { self.user.word(u).key.to_vec() } else { self.d.key_of(w) } };
+        Seg { text, key, sid: w, lm: self.d.lm_of(w).0 }
+    }
+}
+
+pub fn syllable(id: u16) -> &'static str { SYL[id as usize] }
+
+#[cfg(feature = "prof")] pub static mut PROF: (u64, u64, u64, u64, u64) = (0, 0, 0, 0, 0);

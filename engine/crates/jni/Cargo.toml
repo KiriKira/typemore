@@ -1,0 +1,13 @@
+[package]
+name = "hayate-jni"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+name = "hayate"
+crate-type = ["cdylib"]
+
+[dependencies]
+hayate-core = { path = "../core" }
+jni = { version = "0.21", default-features = false }

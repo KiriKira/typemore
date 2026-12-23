@@ -1,0 +1,13 @@
+target/
+build/
+.gradle/
+local.properties
+*.apk
+*.keystore
+data/out/
+.gradle/
+build/
+local.properties
+app/src/main/assets/dict/
+app/src/main/jniLibs/
+*.keystore

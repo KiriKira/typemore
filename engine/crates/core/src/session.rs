@@ -1,0 +1,127 @@
+//! One object the host talks to: routes keys to the active language, mixes English and dates into
+//! Chinese candidates, and serialises results into a flat UTF-16 buffer (no per-candidate objects).
+use crate::{bin::Container, en::{En, EnDict}, ja::Ja, jadict::JaDict, pinyin::Scheme, user::{User, NONE}, zh::Zh, zhdict::ZhDict};
+use std::{io, path::{Path, PathBuf}, sync::Arc, time::{SystemTime, UNIX_EPOCH}};
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Lang { Zh, En, Ja }
+impl Lang { pub fn from_u8(v: u8) -> Self { match v { 1 => Self::En, 2 => Self::Ja, _ => Self::Zh } } }
+
+pub struct Session {
+    pub zh: Option<Zh>, pub en: Option<En>, pub ja: Option<Ja>, lang: Lang, dir: PathBuf,
+    pub tz_minutes: i32, pub mix_english: bool, commit: String, now: Option<i64>, pub keys: crate::glide::Keys,
+}
+
+fn civil(days: i64) -> (i64, u32, u32) { let z = days + 719468; let era = z.div_euclid(146097); let doe = z.rem_euclid(146097); let yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365; let doy = doe - (365 * yoe + yoe / 4 - yoe / 100); let mp = (5 * doy + 2) / 153; let m = if mp < 10 { mp + 3 } else { mp - 9 }; (yoe + era * 400 + (m <= 2) as i64, m as u32, (doy - (153 * mp + 2) / 5 + 1) as u32) }
+
+impl Session {
+    pub fn new(dir: &Path) -> Self { Self { zh: None, en: None, ja: None, lang: Lang::Zh, dir: dir.to_path_buf(), tz_minutes: 0, mix_english: true, commit: String::new(), now: None, keys: crate::glide::qwerty() } }
+    fn path(&self, n: &str) -> PathBuf { self.dir.join(n) }
+    /// A damaged user file must never stop the keyboard: set it aside and start fresh.
+    fn user(&self, n: &str, id: u32, resolve: impl Fn(&[u16], &str) -> u32) -> User {
+        let p = self.path(n); match User::load(&p, id, resolve) { Ok(u) => u, Err(e) => { if e.kind() != io::ErrorKind::NotFound { let _ = std::fs::rename(&p, p.with_extension("damaged")); } User::default() } }
+    }
+    pub fn load(&mut self, lang: Lang, c: Container) -> io::Result<()> {
+        match lang {
+            Lang::Zh => { let d = Arc::new(ZhDict::new(c)?); let u = self.user("zh.user", d.build_id(), |k, t| d.find(k, t).unwrap_or(NONE)); self.zh = Some(Zh::new(d, u)); }
+            Lang::En => { let d = Arc::new(EnDict::new(c)?); let u = self.user("en.user", d.build_id(), |_, t| d.find(t).unwrap_or(NONE)); self.en = Some(En::new(d, u)); }
+            Lang::Ja => { let d = Arc::new(JaDict::new(c)?); let u = self.user("ja.user", d.build_id(), |k, t| { let k: Vec<char> = k.iter().map(|&x| crate::ja::unit_char(x)).collect(); d.find(&k, t).unwrap_or(NONE) }); self.ja = Some(Ja::new(d, u)); }
+        }
+        Ok(())
+    }
+    pub fn loaded(&self, l: Lang) -> bool { match l { Lang::Zh => self.zh.is_some(), Lang::En => self.en.is_some(), Lang::Ja => self.ja.is_some() } }
+    pub fn save(&mut self) -> io::Result<()> {
+        let (a, b, c) = (self.path("zh.user"), self.path("en.user"), self.path("ja.user"));
+        if let Some(z) = &mut self.zh { if z.user.is_dirty() { let id = z.dict().build_id(); z.user.save(&a, id)?; } }
+        if let Some(z) = &mut self.en { if z.user.is_dirty() { let id = z.dict().build_id(); z.user.save(&b, id)?; } }
+        if let Some(z) = &mut self.ja { if z.user.is_dirty() { let id = z.dict().build_id(); z.user.save(&c, id)?; } }
+        Ok(())
+    }
+    pub fn clear_learned(&mut self) { if let Some(z) = &mut self.zh { z.clear(); z.user.clear(); z.forget_context(); } if let Some(e) = &mut self.en { e.committed_other(); e.user.clear(); } if let Some(j) = &mut self.ja { j.clear(); j.user.clear(); j.forget_context(); } }
+    pub fn set_learning(&mut self, on: bool) { if let Some(z) = &mut self.zh { z.learn = on; } if let Some(z) = &mut self.en { z.learn = on; } if let Some(z) = &mut self.ja { z.learn = on; } }
+    pub fn set_predict(&mut self, on: bool) { if let Some(z) = &mut self.zh { z.predict = on; } if let Some(z) = &mut self.en { z.predict = on; } if let Some(z) = &mut self.ja { z.predict = on; } }
+    pub fn lang(&self) -> Lang { self.lang }
+    pub fn set_lang(&mut self, l: Lang) { self.reset(); self.lang = l; }
+
+    pub fn is_composing(&self) -> bool { match self.lang { Lang::Zh => self.zh.as_ref().is_some_and(Zh::is_composing), Lang::En => self.en.as_ref().is_some_and(En::is_composing), Lang::Ja => self.ja.as_ref().is_some_and(Ja::is_composing) } }
+
+    /// Returns false when the key is not something the engine composes with.
+    pub fn key(&mut self, c: char, near: &[(u8, f32)]) -> bool {
+        match self.lang {
+            Lang::Zh => { let Some(z) = &mut self.zh else { return false };
+                let ok = c.is_ascii_lowercase() || (c == '\'' && z.is_composing()) || (c == ';' && z.is_composing() && matches!(z.scheme(), Scheme::Mspy | Scheme::Sogou)) || (z.scheme() == Scheme::T9 && ('2'..='9').contains(&c));
+                if !ok { return false; } z.push(c as u8, near); self.mix(); true }
+            Lang::En => { let Some(e) = &mut self.en else { return false }; if !(c.is_alphabetic() || (c == '\'' && e.is_composing())) { return false; } e.push(c, near) }
+            Lang::Ja => { let Some(j) = &mut self.ja else { return false }; let ok = c.is_ascii_lowercase() || ('ぁ'..='ー').contains(&c) || (j.is_composing() && (c == '-' || c == '\'' || c.is_ascii_digit())); if !ok { return false; } j.push(c); self.dates_ja(); true }
+        }
+    }
+    /// Path in key units (1.0 = one key wide / one row high), same space as `keys`.
+    pub fn glide(&mut self, path: &[(f32, f32)], caps: bool) -> bool { let k = self.keys; match self.lang { Lang::Zh => self.zh.as_mut().is_some_and(|z| z.glide(path, &k)), Lang::En => self.en.as_mut().is_some_and(|e| e.glide(path, &k, caps)), Lang::Ja => false } }
+    /// Finger lifted: the next stroke is a new word.
+    pub fn end_glide(&mut self) { if let Some(z) = &mut self.zh { z.end_glide(); } }
+    fn mix(&mut self) {
+        let Some(z) = &mut self.zh else { return }; if z.scheme() == Scheme::T9 { return; }
+        let s: String = z.input().iter().map(|&c| c as char).collect();
+        if let Some(v) = Self::date_words(&s, self.now.unwrap_or_else(|| SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs() as i64)) + self.tz_minutes as i64 * 60, false) { for (i, t) in v.into_iter().enumerate() { z.insert_extra(1 + i, t); } }
+        let Some(e) = &self.en else { return }; if !self.mix_english || s.len() < 2 || s.contains('\'') || z.scheme() != Scheme::Full && s.len() < 3 { return; }
+        let strain = z.strain(); let forced = strain >= 3.4; let mut at = if forced { 1 } else { 3 };
+        for (t, cost, exact) in e.dict().prefix(&s, if forced { 3 } else { 1 }) {
+            if exact { if cost > 17.0 && !forced { continue; } let clearly = strain >= 7.0 || (forced && cost < 11.0 && s.len() >= 4); z.insert_extra(if clearly { 0 } else { at }, t); at += 1; }
+            else if forced && s.len() >= 3 && cost < 16.0 { z.insert_extra(at, t); at += 1; }
+        }
+    }
+    fn dates_ja(&mut self) { let Some(j) = &mut self.ja else { return }; let r = j.reading(); let now = self.now.unwrap_or_else(|| SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs() as i64)) + self.tz_minutes as i64 * 60; if let Some(v) = Self::date_words(&r, now, true) { for (i, t) in v.into_iter().enumerate() { j.insert_extra(2 + i, t); } } }
+    fn date_words(s: &str, local: i64, ja: bool) -> Option<Vec<String>> {
+        let day = match s { "riqi" | "jintian" | "きょう" | "ひづけ" => 0, "mingtian" | "あした" | "あす" => 1, "houtian" | "あさって" => 2, "zuotian" | "きのう" => -1, "xingqi" | "xingqiji" => 10, "shijian" | "xianzai" | "いま" | "じこく" => 20, _ => return None };
+        let days = local.div_euclid(86400); let sec = local.rem_euclid(86400); let (h, m) = (sec / 3600, sec % 3600 / 60);
+        if day == 20 { return Some(if ja { vec![format!("{h}時{m}分"), format!("{h:02}:{m:02}")] } else { vec![format!("{h:02}:{m:02}"), format!("{h}点{m}分")] }); }
+        let d = days + if day == 10 { 0 } else { day }; let w = (d + 4).rem_euclid(7) as usize;
+        if day == 10 { return Some(vec![format!("星期{}", ["日", "一", "二", "三", "四", "五", "六"][w])]); }
+        let (y, mo, da) = civil(d); let mut v = vec![format!("{mo}月{da}日"), format!("{y}-{mo:02}-{da:02}")]; if ja { v[1] = format!("{y}/{mo:02}/{da:02}"); v.push(format!("{mo}月{da}日({})", ["日", "月", "火", "水", "木", "金", "土"][w])); } else { v.insert(1, format!("{y}年{mo}月{da}日")); } Some(v)
+    }
+
+    pub fn backspace(&mut self) -> bool { let r = match self.lang { Lang::Zh => self.zh.as_mut().is_some_and(|z| z.is_composing() && z.backspace()), Lang::En => self.en.as_mut().is_some_and(|z| z.backspace()), Lang::Ja => self.ja.as_mut().is_some_and(|z| z.is_composing() && z.backspace()) }; if r { match self.lang { Lang::Zh => self.mix(), Lang::Ja => self.dates_ja(), _ => {} } } r }
+    pub fn modify(&mut self) -> bool { self.lang == Lang::Ja && self.ja.as_mut().is_some_and(Ja::modify_last) }
+    pub fn select(&mut self, i: usize) -> bool {
+        let t = match self.lang { Lang::Zh => self.zh.as_mut().and_then(|z| z.select(i)).map(|c| c.text), Lang::En => self.en.as_mut().and_then(|z| z.select(i)), Lang::Ja => self.ja.as_mut().and_then(|z| z.select(i)) };
+        match t { Some(t) => { self.commit.push_str(&t); true } None => { if self.lang == Lang::Zh { self.mix(); } false } }
+    }
+    /// Commit exactly what was typed.
+    pub fn commit_raw(&mut self) -> bool {
+        if !self.is_composing() { return false; }
+        match self.lang {
+            Lang::Zh => { let z = self.zh.as_mut().unwrap(); let r = z.raw(); self.commit.push_str(&r); z.committed_other(); }
+            Lang::En => { let e = self.en.as_mut().unwrap(); let t = e.typed().to_string(); self.commit.push_str(&t); e.commit_word(&t, 1.0); }
+            Lang::Ja => { let j = self.ja.as_mut().unwrap(); let r = j.raw(); self.commit.push_str(&r); j.committed_other(); }
+        }
+        true
+    }
+    pub fn reset(&mut self) { if let Some(z) = &mut self.zh { z.clear(); z.forget_context(); } if let Some(z) = &mut self.en { z.committed_other(); } if let Some(z) = &mut self.ja { z.clear(); z.forget_context(); } }
+    /// Punctuation, emoji, pasted text...: context is gone, nothing is composing.
+    pub fn committed_other(&mut self) { match self.lang { Lang::Zh => { if let Some(z) = &mut self.zh { z.committed_other(); } } Lang::En => { if let Some(z) = &mut self.en { z.committed_other(); } } Lang::Ja => { if let Some(z) = &mut self.ja { z.committed_other(); } } } }
+    pub fn forget(&mut self, i: usize) { match self.lang { Lang::Zh => { if let Some(z) = &mut self.zh { z.forget(i); } } Lang::En => { if let Some(z) = &mut self.en { z.forget(i); } } Lang::Ja => { if let Some(z) = &mut self.ja { z.forget(i); } } } }
+    pub fn count(&self) -> usize { match self.lang { Lang::Zh => self.zh.as_ref().map_or(0, Zh::count), Lang::En => self.en.as_ref().map_or(0, En::count), Lang::Ja => self.ja.as_ref().map_or(0, Ja::count) } }
+    pub fn text(&self, i: usize) -> Option<String> { match self.lang { Lang::Zh => self.zh.as_ref()?.text(i), Lang::En => self.en.as_ref()?.text(i).map(str::to_string), Lang::Ja => self.ja.as_ref()?.text(i) } }
+    pub fn preedit(&self) -> String { match self.lang { Lang::Zh => self.zh.as_ref().map_or(String::new(), Zh::preedit), Lang::En => self.en.as_ref().map_or(String::new(), |e| e.typed().to_string()), Lang::Ja => self.ja.as_ref().map_or(String::new(), Ja::preedit) } }
+    pub fn will_fix(&self) -> bool { self.lang == Lang::En && self.en.as_ref().is_some_and(En::will_fix) }
+
+    /// flags | total | commit | preedit | side list | page of candidates. Strings are length-prefixed.
+    /// Returns the number of u16 written.
+    pub fn write(&mut self, from: usize, max: usize, out: &mut [u16]) -> usize {
+        let total = self.count(); let n = total.saturating_sub(from).min(max);
+        let mut w = Out { o: out, p: 0 };
+        w.u(self.is_composing() as u16 | (self.will_fix() as u16) << 1); w.u(total.min(65535) as u16);
+        let c = std::mem::take(&mut self.commit); w.s(&c); w.s(&self.preedit());
+        let side = if self.lang == Lang::Zh { self.zh.as_ref().map_or(vec![], Zh::head_syllables) } else { vec![] };
+        w.u(side.len() as u16); for (t, l) in &side { w.u(*l as u16); w.s(t); }
+        let at = w.p; w.u(0); let mut k = 0u16;
+        for i in from..from + n { let Some(t) = self.text(i) else { break }; if !w.s(&t) { break; } k += 1; }
+        w.o[at] = k; w.p
+    }
+    #[doc(hidden)] pub fn set_now(&mut self, t: i64) { self.now = Some(t); }
+}
+struct Out<'a> { o: &'a mut [u16], p: usize }
+impl Out<'_> {
+    fn u(&mut self, v: u16) { if self.p < self.o.len() { self.o[self.p] = v; self.p += 1; } }
+    fn s(&mut self, s: &str) -> bool { let l = s.encode_utf16().count(); if self.p + 1 + l > self.o.len() { return false; } self.u(l as u16); for c in s.encode_utf16() { self.o[self.p] = c; self.p += 1; } true }
+}

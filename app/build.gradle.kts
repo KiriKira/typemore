@@ -1,0 +1,39 @@
+plugins { id("com.android.application"); id("org.jetbrains.kotlin.android") }
+
+android {
+    namespace = "dev.hayate.ime"
+    compileSdk = 36
+    defaultConfig {
+        applicationId = "dev.hayate.ime"
+        minSdk = 29
+        targetSdk = 36
+        versionCode = 1
+        versionName = "0.1.0"
+        ndk { abiFilters += (findProperty("abis") as String? ?: "arm64-v8a").split(",") }
+    }
+    signingConfigs {
+        create("release") {
+            // Supply your own with -Pkeystore=... -PkeystorePass=...; otherwise the debug key is used.
+            (findProperty("keystore") as String?)?.let { storeFile = file(it); storePassword = findProperty("keystorePass") as String; keyAlias = "hayate"; keyPassword = findProperty("keystorePass") as String }
+        }
+    }
+    buildTypes {
+        release {
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            signingConfig = signingConfigs.getByName(if (findProperty("keystore") != null) "release" else "debug")
+        }
+    }
+    // Dictionaries are mapped straight out of the APK, so they must be stored, not compressed.
+    androidResources { noCompress += "bin" }
+    packaging { resources.excludes += setOf("META-INF/**", "kotlin/**", "**/*.kotlin_*", "DebugProbesKt.bin") }
+    compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
+    testOptions { unitTests { isIncludeAndroidResources = true; all { it.maxHeapSize = "2g"; it.systemProperty("robolectric.graphicsMode", "NATIVE") } } }
+    lint { checkReleaseBuilds = false }
+}
+kotlin { compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17); freeCompilerArgs.addAll("-Xno-param-assertions", "-Xno-call-assertions", "-Xno-receiver-assertions") } }
+dependencies {
+    testImplementation("junit:junit:4.13.2")
+    testImplementation("org.robolectric:robolectric:4.15.1")
+}
