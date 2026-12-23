@@ -42,11 +42,11 @@ class MascotTest {
     @Test fun comesOutOfTheSpaceBar() {
         val h = open(); h.type("nihao "); h.type(code.dropLast(1)); assertNull(h.guest); h.type("x"); assertNull("not the code", h.guest); repeat(12) { h.tap(h.code(K.DEL)); h.run(16) }; h.edit.setText("你好"); h.edit.setSelection(2); h.settle()
         h.type(code); val m = h.guest!!; assertTrue(m.airborne); assertEquals("the code itself is not typed", "你好", h.text); h.run(150); h.shot("egg_rising", 0); h.run(1500); assertTrue(!m.airborne); assertEquals(0f, m.lift, 0f)
-        val space = h.code(K.SPACE); assertEquals("on the space bar", h.keys.top + space.t, m.standsOn, dp(8f)); assertEquals("in the middle", h.keys.width / 2f, m.centre, 2f); h.shot("egg_standing", 0)
+        val space = h.code(K.SPACE); assertEquals("on the space bar", h.keys.top + space.t, m.standsOn, dp(8f)); assertEquals("in the middle", h.keys.width / 2f, m.centre, 2f); val key = h.keys.face(h.cell("q")).height(); assertTrue("the size of a key: ${m.tall} for $key", m.tall in key * .9f..key * 1.6f); h.shot("egg_standing", 0)
         // Eyes go with the keys, and forward again after a while.
-        h.tap(h.cell("q")); assertEquals(-2, m.lookX); assertEquals(-1, m.lookY); h.shot("egg_left", 0); h.tap(h.cell("p")); assertEquals(2, m.lookX); h.tap(h.cell("m")); assertTrue(m.lookX > 0 && m.lookY == 1); h.run(3000); assertEquals(0, m.lookX); assertEquals(0, m.lookY)
+        h.tap(h.cell("q")); assertEquals(-2, m.lookX); assertEquals(-1, m.lookY); h.shot("egg_left", 0); h.tap(h.cell("p")); assertEquals(2, m.lookX); h.tap(h.cell("m")); assertTrue("level with the row beside her", m.lookX > 0 && m.lookY == 0); m.look(m.centre - dp(90f), m.standsOn + dp(20f), false); assertTrue(m.lookX < 0 && m.lookY == 1); h.run(3000); assertEquals(0, m.lookX); assertEquals(0, m.lookY)
         // Every space is a hop, and typing goes on as always.
-        repeat(3) { h.tap(h.code(K.DEL)); h.settle() }; h.edit.setText(""); h.edit.setSelection(0); h.settle(); h.type("nihao"); h.tap(h.code(K.SPACE)); assertTrue("hops ${h.guest === m} ${m.lift}", m.airborne); h.run(200); assertTrue("${m.lift}", m.lift > dp(15f)); h.shot("egg_hop", 0); h.run(800); assertTrue("back down ${m.lift}", !m.airborne); assertEquals("你好", h.text)
+        repeat(3) { h.tap(h.code(K.DEL)); h.settle() }; h.edit.setText(""); h.edit.setSelection(0); h.settle(); h.type("nihao"); h.tap(h.code(K.SPACE)); assertTrue("hops ${h.guest === m} ${m.lift}", m.airborne); h.run(200); assertTrue("${m.lift}", m.lift > dp(10f)); h.shot("egg_hop", 0); h.run(800); assertTrue("back down ${m.lift}", !m.airborne); assertEquals("你好", h.text)
         // A swipe across the figure's own place and other pages change nothing about it.
         h.tap(h.code(K.SYM)); h.settle(); assertNotNull(h.guest); h.tap(h.code(K.ABC)); h.settle(); h.service.onFinishInputView(false); h.settle(); assertNull("gone with the keyboard", h.guest); h.start(); assertNull(h.guest); h.close() }
 

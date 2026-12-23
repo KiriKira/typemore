@@ -45,7 +45,7 @@ class Mascot(ctx: Context, var theme: Theme) : View(ctx), Ticker.Anim, KeyboardV
     /** The side she has turned to, after several keys in a row there: -1 left, 1 right. */
     var facing = 0; private set
     private var side = 0; private var streak = 0
-    val standsOn get() = ground; val centre get() = left + (W / 2f + away) * px; val lift get() = y
+    val standsOn get() = ground; val centre get() = left + (W / 2f + away) * px; val lift get() = y; val tall get() = H * px.toFloat()
     // Sparks: x, y, vx, vy, seconds left, colour.
     private val sparks = FloatArray(6 * 18)
 
@@ -62,14 +62,14 @@ class Mascot(ctx: Context, var theme: Theme) : View(ctx), Ticker.Anim, KeyboardV
     private fun cancel() { if (script == null) return; removeCallbacks(turnPage); script = null; pose = -1; invalidate() }
     /** A few steps to one side, a look around, and back; or only back, when something interrupted the last walk. */
     private fun stroll(): IntArray {
-        val n = if (away != 0) abs(away) / 2 else minOf(reach / 2, 5 + Random.nextInt(5)); val dir = if (away > 0) -1 else if (away < 0) 1 else if (Random.nextBoolean()) 1 else -1
-        val out = ArrayList<Int>(); fun walk(d: Int) { val f = if (d < 0) LEFT else RIGHT; for (i in 0 until n) { out += f + 1 - (i and 1); out += 2 * d; out += 130 }; out += f; out += 0; out += 200 }
+        val n = if (away != 0) (abs(away) + 2) / 3 else minOf(reach / 3, 8 + Random.nextInt(12)); val dir = if (away > 0) -1 else if (away < 0) 1 else if (Random.nextBoolean()) 1 else -1
+        val out = ArrayList<Int>(); fun walk(d: Int) { val f = if (d < 0) LEFT else RIGHT; for (i in 0 until n) { out += f + 1 - (i and 1); out += 3 * d; out += 110 }; out += f; out += 0; out += 200 }
         val back = away != 0; walk(dir); if (!back) { out += FRONT; out += 0; out += 900; walk(-dir) }; return out.toIntArray()
     }
 
     /** Stands at [cx] on [floor], [scale] screen pixels per pixel, with [room] around. The first time that is an entrance; later a changed floor means a fall. */
     fun stand(cx: Float, floor: Float, scale: Int, room: Float) {
-        reach = ((room - W * scale) / 2 / scale).toInt().coerceIn(0, 40); away = away.coerceIn(-reach, reach)
+        reach = ((room - W * scale) / 2 / scale).toInt().coerceIn(0, 80); away = away.coerceIn(-reach, reach)
         val first = px == 0; if (scale == px && floor == ground && (cx - W * scale / 2f).roundToInt() == left) return
         if (!first) y = maxOf(0f, y + (floor - ground)); px = scale; left = (cx - W * scale / 2f).roundToInt(); ground = floor; cancel()
         if (first) { y = -H * px.toFloat(); v = sqrt(2 * G * px * H * px * 1.3f); airborne = true; entering = true; lookedAt = SystemClock.uptimeMillis(); burst(18, 1f); Ticker.start(this) } else if (y > 0f && !airborne) { v = 0f; airborne = true; Ticker.start(this) }
@@ -85,7 +85,7 @@ class Mascot(ctx: Context, var theme: Theme) : View(ctx), Ticker.Anim, KeyboardV
     private fun spark(x: Float, y: Float, vx: Float, vy: Float) { for (i in 0 until sparks.size / 6) { val k = i * 6; if (sparks[k + 4] > 0f) continue; sparks[k] = x; sparks[k + 1] = y; sparks[k + 2] = vx; sparks[k + 3] = vy; sparks[k + 4] = .5f + Random.nextFloat() * .35f; sparks[k + 5] = Random.nextInt(COLORS.size).toFloat(); return } }
     private fun burst(n: Int, power: Float) { repeat(n) { val x = Random.nextFloat() * 32 - 16; spark(W / 2f + away + x, 0f, x * 3.2f * power, (70f + Random.nextFloat() * 90f) * power) } }
     /** From the tip of the pen. */
-    private fun spray() { repeat(10) { spark(W - 2f + away, H - 15f, Random.nextFloat() * 50 - 25, 10f + Random.nextFloat() * 50f) }; Ticker.start(this) }
+    private fun spray() { repeat(10) { spark(W - 3f + away, H - 15f, Random.nextFloat() * 50 - 25, 10f + Random.nextFloat() * 50f) }; Ticker.start(this) }
     override fun tick(dt: Float): Boolean {
         var run = false
         if (airborne) { run = true; v -= G * px * dt; y += v * dt; if (v < 0f && y <= 0f) { y = 0f; airborne = false; squash = 2; squashed = 0f; if (again) { again = false; jump() } } }
@@ -112,20 +112,20 @@ class Mascot(ctx: Context, var theme: Theme) : View(ctx), Ticker.Anim, KeyboardV
         if (theme.dark) { if (rim.colorFilter == null) rim.colorFilter = PorterDuffColorFilter(0xFF7779A8.toInt(), PorterDuff.Mode.SRC_IN); draw(c, f, true) }
         draw(c, f, false)
         // Plain ovals, as on the icon, that slide over the face. Only seen from the front; the head sinks a pixel per frame there.
-        if (f <= SQUASH) for (e in EYE) { if (shut) box(c, e - 1, EYES + f, 4, 1, INK) else { box(c, e + lookX, EYES - 2 + f + lookY, 2, 2, INK); box(c, e + lookX, EYES + f + lookY, 2, 3, INK2) } }
+        if (f <= SQUASH) for (e in EYE) { if (shut) box(c, e - 1, EYES + f, 4, 1, INK) else { box(c, e + lookX, EYES - 2 + f + lookY, 2, 3, INK); box(c, e + lookX, EYES + 1 + f + lookY, 2, 2, INK2) } }
         c.restore()
         c.save(); c.clipRect(0f, 0f, width.toFloat(), ground); c.translate(left.toFloat(), ground); for (i in 0 until sparks.size / 6) { val k = i * 6; if (sparks[k + 4] <= 0f || sparks[k + 1] <= 0f) continue; dot.color = COLORS[sparks[k + 5].toInt()]; val x = sparks[k].roundToInt() * px.toFloat(); val b = -sparks[k + 1].roundToInt() * px.toFloat(); c.drawRect(x, b - px, x + px, b, dot) }; c.restore()
     }
 
     companion object {
         /** Size of a frame in its own pixels, and the row of the eyes in it. */
-        const val W = 57; const val H = 58; private const val EYES = 26
+        const val W = 63; const val H = 64; private const val EYES = 29
         /** Frames of the sheet: from the front (also breathing out, and landing), the back, each side standing and in mid-step, a hop, a wave of the pen. */
         const val FRONT = 0; const val SQUASH = 2; const val BACK = 3; const val LEFT = 4; const val RIGHT = 6; const val JUMP = 8; const val CAST = 9
         private val SPIN = intArrayOf(LEFT, 0, 130, BACK, 0, 150, RIGHT, 0, 130); private val WAVE = intArrayOf(CAST, 0, 1100)
         /** Pull and height of a hop, in pixels of the artwork. */
-        private const val G = 680f; private const val HOP = 15f
-        private val EYE = intArrayOf(23, 32); private const val INK = 0xFF2A2230.toInt(); private const val INK2 = 0xFF3B3341.toInt()
+        private const val G = 680f; private const val HOP = 21f
+        private val EYE = intArrayOf(26, 35); private const val INK = 0xFF2A2230.toInt(); private const val INK2 = 0xFF40384A.toInt()
         private val COLORS = intArrayOf(0xFFE8B84A.toInt(), 0xFFB02C42.toInt(), 0xFFA287CB.toInt(), 0xFFF3D089.toInt())
     }
 }
