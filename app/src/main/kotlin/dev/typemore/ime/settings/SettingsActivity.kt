@@ -126,7 +126,7 @@ class SettingsActivity : Activity() {
         try { if (req == 1) { val t = contentResolver.openInputStream(u)!!.use { val b = it.readNBytesCompat(1 shl 20); String(b) }; val l = Layouts.import(this, t); toast("已导入「${l.name}」"); show() } else if (req == 2) { val x = exporting ?: return; contentResolver.openOutputStream(u, "wt")!!.use { it.write(x.toJson().toString(2).toByteArray()) }; toast("已导出") } } catch (e: Exception) { toast("失败：${e.message ?: "文件无法读取"}") } }
     private fun java.io.InputStream.readNBytesCompat(max: Int): ByteArray { val o = java.io.ByteArrayOutputStream(); val b = ByteArray(8192); while (o.size() <= max) { val n = read(b); if (n < 0) return o.toByteArray(); o.write(b, 0, n) }; throw java.io.IOException("文件太大") }
 
-    private fun about(p: Page) { p.section("Typemore"); val v = packageManager.getPackageInfo(packageName, 0).versionName; p.row("版本", null, v) {}
+    private fun about(p: Page) { p.section("Typemore"); val v = packageManager.getPackageInfo(packageName, 0).versionName; p.row("版本", null, v) {}; p.row("源代码", "github.com/KiriKira/typemore") { try { startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://github.com/KiriKira/typemore"))) } catch (_: android.content.ActivityNotFoundException) { toast("没有可以打开网页的应用") } }
         p.section("词库与数据"); p.note(assets.open("NOTICE.txt").bufferedReader().use { it.readText() }); p.row("许可证全文", "GPL-3.0 与各数据、组件的许可证") { go("licenses") } }
     private fun licenses(p: Page) { for (s in assets.open("LICENSES.txt").bufferedReader().use { it.readText() }.split("=".repeat(60) + "\n").filter { it.isNotBlank() }) p.note(s.trim()) }
 

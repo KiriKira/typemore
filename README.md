@@ -14,6 +14,12 @@ Android 输入法，中文、英文、日文。引擎是 Rust，界面是 Kotlin
 - **翻译**：填自己的接口（Anthropic 或 OpenAI 兼容格式）。边输边译，也能翻译剪贴板和选中的文字。
 - **布局编辑器**：设置 → 高级 → 自定义布局，可以导入导出。
 
+## 安装
+
+到 [Releases](https://github.com/KiriKira/typemore/releases) 下载 `typemore-*-arm64.apk`（约 150 MB，词库全内置），需要 Android 10 以上、64 位 ARM。装好后打开应用，按提示启用并切换输入法。
+
+翻译要在“设置 → 翻译”里填自己的 API。除了你主动发起的翻译，应用不联网。
+
 ## 构建
 
 需要 JDK 17、Android SDK 36、NDK、Rust。
