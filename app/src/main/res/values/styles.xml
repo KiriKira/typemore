@@ -2,5 +2,5 @@
 <resources>
     <style name="App" parent="android:Theme.DeviceDefault.DayNight"><item name="android:windowActionBar">false</item><item name="android:windowNoTitle">true</item></style>
     <style name="Popup" parent="android:Theme.DeviceDefault.Dialog.NoActionBar"><item name="android:windowCloseOnTouchOutside">true</item></style>
-    <color name="ic_bg">#2F5BD0</color>
+    <color name="ic_bg">#FFF6E3</color>
 </resources>
