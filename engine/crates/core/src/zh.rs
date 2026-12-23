@@ -22,7 +22,7 @@ const W_S: f32 = 0.72; const W_U: f32 = 0.10; const W_B: f32 = 0.18;
 const C_USER_ONLY: f32 = 17.0;
 
 #[derive(Clone, Copy, Debug)]
-struct State { node: u32, user: (u32, u32), parent: u32, start: u16, end: u16, syl: u16, depth: u8, kind: Kind, cost: f32 }
+struct State { node: u32, user: (u32, u32), parent: u32, start: u16, end: u16, syl: u16, depth: u8, cost: f32 }
 #[derive(Clone, Copy, Debug)]
 struct Hyp { word: u32, uidx: u32, lm: u32, state: u32, prev: u32, score: f32 }
 #[derive(Clone, Copy, Default)]
@@ -96,7 +96,7 @@ impl Zh {
     fn column(&mut self, j: usize, edges: &[Edge], beam: usize) -> Col {
         let d = self.d.clone(); let (s0, h0) = (self.st.len() as u32, self.hy.len() as u32);
         let mut new = std::mem::take(&mut self.scratch); new.clear(); let mut cut = f32::MAX;
-        let root = State { node: 0, user: self.user.root(), parent: NONE, start: 0, end: 0, syl: 0, depth: 0, kind: Kind::Exact, cost: 0.0 };
+        let root = State { node: 0, user: self.user.root(), parent: NONE, start: 0, end: 0, syl: 0, depth: 0, cost: 0.0 };
         for e in edges {
             let i = e.start as usize; let c = self.cols[i];
             // Initials stand for whole words far more often than for a string of short ones.
@@ -171,7 +171,7 @@ impl Zh {
         // Optimistic score of a node; words the user knows always get through.
         let slack = if self.py.scheme() == Scheme::T9 { STATE_CUT_T9 } else { STATE_CUT };
         let mut pass = |node: u32| { let k = head + d.node_best(node); if k > *cut + slack { return false; } if k < *cut { *cut = k; } true };
-        let base = State { parent, end: j as u16, depth: s.depth + 1, kind: e.kind, cost: s.cost + e.cost, ..*s };
+        let base = State { parent, end: j as u16, depth: s.depth + 1, cost: s.cost + e.cost, ..*s };
         if e.hi == e.lo + 1 {
             let node = if s.node != NONE { d.step(s.node, e.lo, e.hi).next().unwrap_or(NONE) } else { NONE };
             let user = self.user.step(s.user, s.depth as usize, e.lo, e.hi);

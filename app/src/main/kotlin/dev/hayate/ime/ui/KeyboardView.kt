@@ -111,7 +111,7 @@ class KeyboardView(ctx: Context, var theme: Theme, private val overlay: Overlay,
         val icon = when (k.code) {
             K.SHIFT -> if (shift == 2) R.drawable.ic_shift_lock else R.drawable.ic_shift; K.DEL -> R.drawable.ic_backspace; K.ENTER -> if (enterText.isEmpty()) enterIcon else 0; K.EMOJI -> R.drawable.ic_star; K.CLIP -> R.drawable.ic_content_paste
             K.TRANSLATE -> R.drawable.ic_translate; K.LEFT -> R.drawable.ic_chevron_left; K.RIGHT -> R.drawable.ic_chevron_right; K.UNDO -> R.drawable.ic_undo; K.REDO -> R.drawable.ic_redo; K.SETTINGS -> R.drawable.ic_settings; K.HIDE -> R.drawable.ic_keyboard_hide; K.HAND -> R.drawable.ic_swap_horiz; else -> 0 }
-        if (k.code == K.EMOJI) { text.textSize = dp(21f); text.color = fg; cv.drawText("☺", cx, text.baseline(cy), text); return }
+        if (k.code == K.EMOJI) { Icons.draw(cv, context, R.drawable.ic_emoji, fg, cx, cy, dp(21f)); return }
         if (k.code == K.SIDE) { drawSide(cv, c, ix, iy); return }
         if (icon != 0 && k.label.isEmpty()) { Icons.draw(cv, context, icon, if (k.code == K.SHIFT && shift == 1) theme.accent else fg, cx, cy, dp(22f)); return }
         if (k.code == K.LANG && k.label.isEmpty()) { fn.color = fg; fn.textSize = dp(15f); cv.drawText(Lang.short[lang], cx - dp(3f), fn.baseline(cy), fn); small.color = theme.textDim; val nx = nextLang(lang); if (nx != lang) cv.drawText(Lang.short[nx], cx + dp(9f), small.baseline(cy + dp(5f)), small); return }

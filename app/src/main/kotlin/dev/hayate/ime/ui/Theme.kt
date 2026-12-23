@@ -24,14 +24,14 @@ class Theme(ctx: Context) {
             } else {
                 bg = mix(sys(android.R.color.system_neutral1_50, 0), sys(android.R.color.system_accent1_100, 0), .35f); key = sys(android.R.color.system_neutral1_10, 0)
                 keyFn = sys(android.R.color.system_accent2_200, 0); accent = sys(android.R.color.system_accent1_600, 0); onAccent = Color.WHITE
-                text = sys(android.R.color.system_neutral1_900, 0); textDim = sys(android.R.color.system_neutral2_600, 0); bubble = sys(android.R.color.system_neutral1_10, 0); chip = sys(android.R.color.system_accent2_100, 0)
+                text = sys(android.R.color.system_neutral1_900, 0); textDim = sys(android.R.color.system_neutral2_600, 0); bubble = sys(android.R.color.system_neutral1_10, 0); chip = mix(bg, sys(android.R.color.system_accent1_300, 0), .42f)
             }
         } else if (dark) {
             bg = if (black) Color.BLACK else 0xFF1B1C20.toInt(); key = if (black) 0xFF1C1D21.toInt() else 0xFF33353B.toInt(); keyFn = if (black) 0xFF2A2F3A.toInt() else 0xFF434A5C.toInt(); accent = 0xFFADC6FF.toInt(); onAccent = 0xFF102F60.toInt()
             text = 0xFFE4E2E6.toInt(); textDim = 0xFFA9ABB4.toInt(); bubble = 0xFF44474F.toInt(); chip = 0xFF3B4358.toInt()
         } else {
             bg = 0xFFE9EBF3.toInt(); key = Color.WHITE; keyFn = 0xFFCBD3E8.toInt(); accent = 0xFF3F5F92.toInt(); onAccent = Color.WHITE
-            text = 0xFF1B1B1F.toInt(); textDim = 0xFF5D5F67.toInt(); bubble = Color.WHITE; chip = 0xFFD9E1F6.toInt()
+            text = 0xFF1B1B1F.toInt(); textDim = 0xFF5D5F67.toInt(); bubble = Color.WHITE; chip = 0xFFC9D6F5.toInt()
         }
         press = text and 0xFFFFFF or (if (dark) 0x2E000000 else 0x1F000000)
         card = key; divider = text and 0xFFFFFF or 0x1A000000; trail = accent; danger = if (dark) 0xFFFFB4AB.toInt() else 0xFFBA1A1A.toInt()

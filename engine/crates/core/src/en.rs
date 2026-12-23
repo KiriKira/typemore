@@ -4,7 +4,6 @@ use crate::{bin::{Container, Mono, Sec}, glide::{GlideIndex, Keys, W_LM}, user::
 use std::{collections::BinaryHeap, cmp::Reverse, io, sync::Arc};
 
 pub const STEP: f32 = 0.08;
-const USER_BIT: u32 = 1 << 31;
 const BEAM: usize = 220;
 const C_INSERT: f32 = 5.5; const C_OMIT: f32 = 5.0; const C_DOUBLE: f32 = 3.0; const C_SWAP: f32 = 4.0; const C_APOS: f32 = 0.7; const C_USER: f32 = 14.0;
 
@@ -35,7 +34,7 @@ impl EnDict {
 }
 
 #[derive(Clone, Copy)] struct St { node: u32, cost: f32, last: u8, swap: u8 }
-#[derive(Clone)] pub struct Cand { pub text: String, w: u32, cost: f32, pub literal: bool }
+#[derive(Clone)] pub struct Cand { pub text: String, cost: f32, pub literal: bool }
 pub struct En { d: Arc<EnDict>, pub user: User, typed: String, cols: Vec<Vec<St>>, cands: Vec<Cand>, prev: (u32, u32), pub autocorrect: bool, fix: bool, glided: bool, pub learn: bool, pub predict: bool }
 
 fn key(s: &str) -> Vec<u16> { s.to_lowercase().encode_utf16().collect() }
@@ -80,7 +79,7 @@ impl En {
     pub fn is_glided(&self) -> bool { self.glided }
     /// The whole word in one stroke; may be called repeatedly while the finger is still moving.
     pub fn glide(&mut self, path: &[(f32, f32)], keys: &Keys, caps: bool) -> bool {
-        let d = self.d.clone(); let mut v: Vec<Cand> = d.glide.decode(path, keys, 12).into_iter().map(|h| { let t = d.text(h.id); Cand { text: t.into(), w: h.id, cost: h.shape + W_LM * self.score(h.id, t), literal: false } }).filter(|c| !self.user.is_blocked(&c.text)).collect();
+        let d = self.d.clone(); let mut v: Vec<Cand> = d.glide.decode(path, keys, 12).into_iter().map(|h| { let t = d.text(h.id); Cand { text: t.into(), cost: h.shape + W_LM * self.score(h.id, t), literal: false } }).filter(|c| !self.user.is_blocked(&c.text)).collect();
         v.sort_by(|a, b| a.cost.total_cmp(&b.cost)); let mut seen = std::collections::HashSet::new(); v.retain(|c| seen.insert(c.text.clone())); self.clear(); if v.is_empty() { return false; }
         if caps { for c in &mut v { let mut x = c.text.chars(); if let Some(f) = x.next() { c.text = f.to_uppercase().chain(x).collect(); } } }
         self.typed = v[0].text.clone(); self.cands = v; self.glided = true; true
@@ -95,14 +94,14 @@ impl En {
     fn refresh(&mut self) {
         let d = self.d.clone(); let low = self.typed.to_lowercase(); let mut v: Vec<Cand> = vec![]; let n = self.typed.chars().count();
         for s in self.cols.last().unwrap().iter().filter(|s| s.swap == 0) {
-            for w in d.words(s.node).take(3) { let t = d.text(w); let c = s.cost + self.score(w, t) * 0.9; v.push(Cand { text: t.into(), w, cost: c, literal: false }); }
+            for w in d.words(s.node).take(3) { let t = d.text(w); let c = s.cost + self.score(w, t) * 0.9; v.push(Cand { text: t.into(), cost: c, literal: false }); }
         }
         // Completions from the most promising prefixes.
         let mut tops: Vec<&St> = self.cols.last().unwrap().iter().filter(|s| s.swap == 0).collect(); tops.sort_by(|a, b| (a.cost + d.best[a.node as usize] as f32 * STEP).total_cmp(&(b.cost + d.best[b.node as usize] as f32 * STEP))); tops.truncate(6);
         for s in tops { let mut h = BinaryHeap::new(); h.push(Reverse((0u32, s.node, 0u8))); let mut k = 0;
-            while let Some(Reverse((_, nd, e))) = h.pop() { k += 1; if k > 60 { break; } if e > 0 { for w in d.words(nd).take(1) { let t = d.text(w); v.push(Cand { text: t.into(), w, cost: s.cost * 1.3 + self.score(w, t) * 0.9 + 1.6 + 0.35 * e as f32, literal: false }); } } if e < 14 { for c in d.children(nd) { h.push(Reverse((d.best[c as usize] as u32 + 4 * e as u32, c, e + 1))); } } } }
+            while let Some(Reverse((_, nd, e))) = h.pop() { k += 1; if k > 60 { break; } if e > 0 { for w in d.words(nd).take(1) { let t = d.text(w); v.push(Cand { text: t.into(), cost: s.cost * 1.3 + self.score(w, t) * 0.9 + 1.6 + 0.35 * e as f32, literal: false }); } } if e < 14 { for c in d.children(nd) { h.push(Reverse((d.best[c as usize] as u32 + 4 * e as u32, c, e + 1))); } } } }
         let ku: Vec<u16> = key(&low); let mut r = self.user.root(); for (i, &x) in ku.iter().enumerate() { r = self.user.step(r, i, x, x + 1); }
-        for o in r.0..r.1.min(r.0 + 64) { let u = self.user.at(o); let w = self.user.word(u); if w.sid != NONE || self.user.eff(u) < 1.5 { continue; } let st = C_USER; let c = -(0.75 * f32::exp(-st) + 0.10 * self.user.p_uni(u) + 0.15 * self.user.p_bi(self.prev.1, u)).ln(); v.push(Cand { text: w.text.to_string(), w: u | USER_BIT, cost: c * 0.9 + if w.key.len() > ku.len() { 1.6 } else { 0.0 }, literal: false }); }
+        for o in r.0..r.1.min(r.0 + 64) { let u = self.user.at(o); let w = self.user.word(u); if w.sid != NONE || self.user.eff(u) < 1.5 { continue; } let st = C_USER; let c = -(0.75 * f32::exp(-st) + 0.10 * self.user.p_uni(u) + 0.15 * self.user.p_bi(self.prev.1, u)).ln(); v.push(Cand { text: w.text.to_string(), cost: c * 0.9 + if w.key.len() > ku.len() { 1.6 } else { 0.0 }, literal: false }); }
         v.sort_by(|a, b| a.cost.total_cmp(&b.cost));
         let caps = self.typed.chars().next().is_some_and(char::is_uppercase); let all = n > 1 && self.typed.chars().all(|c| !c.is_lowercase());
         for c in &mut v { if all { c.text = c.text.to_uppercase(); } else if caps { let mut x = c.text.chars(); if let Some(f) = x.next() { c.text = f.to_uppercase().chain(x).collect(); } } }
@@ -115,7 +114,7 @@ impl En {
             Some(i) if known => { let same = v[0].text.to_lowercase().replace('\'', "") == low; if same && v[0].cost + 1.5 < v[i].cost && v[0].text.chars().count() <= n + 1 { self.fix = true; } else { let l = v.remove(i); v.insert(0, l); } }
             _ => {
                 let l = lit.map(|i| v.remove(i)); self.fix = !known && v.first().is_some_and(|c| c.cost < 9.0 + n as f32 * 1.1 && c.text.chars().count() <= n + 2);
-                let l = l.unwrap_or(Cand { text: self.typed.clone(), w: NONE, cost: 99.0, literal: true }); v.insert(if self.fix { 1.min(v.len()) } else { 0 }, l);
+                let l = l.unwrap_or(Cand { text: self.typed.clone(), cost: 99.0, literal: true }); v.insert(if self.fix { 1.min(v.len()) } else { 0 }, l);
             }
         }
         if let Some(c) = v.iter_mut().find(|c| c.text == self.typed) { c.literal = true; }
@@ -138,8 +137,8 @@ impl En {
     }
     pub fn unlearn_fix(&mut self, typed: &str) { if self.learn { self.user.observe(NONE, &key(typed), typed, self.d.find(typed).unwrap_or(NONE), 3.0); } }
     fn predictions(&mut self) {
-        let mut v: Vec<Cand> = self.user.nexts(self.prev.1).into_iter().take(6).map(|(w, c)| Cand { text: self.user.word(w).text.to_string(), w, cost: -c, literal: false }).collect();
-        for (c, w) in self.d.next(self.prev.0) { let t = self.d.text(w); if !v.iter().any(|x| x.text == t) { v.push(Cand { text: t.into(), w, cost: c, literal: false }); } }
+        let mut v: Vec<Cand> = self.user.nexts(self.prev.1).into_iter().take(6).map(|(w, c)| Cand { text: self.user.word(w).text.to_string(), cost: -c, literal: false }).collect();
+        for (c, w) in self.d.next(self.prev.0) { let t = self.d.text(w); if !v.iter().any(|x| x.text == t) { v.push(Cand { text: t.into(), cost: c, literal: false }); } }
         v.truncate(8); self.cands = v;
     }
     pub fn committed_other(&mut self) { self.clear(); self.prev = (NONE, NONE); }

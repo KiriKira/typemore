@@ -19,7 +19,7 @@ import kotlin.math.abs
 @SuppressLint("ViewConstructor")
 class StripView(ctx: Context, var theme: Theme, private val host: Host) : View(ctx), Ticker.Anim {
     interface Host { fun onPick(i: Int); fun onCandHold(i: Int, text: String); fun onTool(t: Tool); fun onExpand() }
-    enum class Tool(val icon: Int, val title: String) { EMOJI(R.drawable.ic_star, "表情"), CLIP(R.drawable.ic_content_paste, "剪贴板"), TRANSLATE(R.drawable.ic_translate, "翻译"), HAND(R.drawable.ic_back_hand, "单手"), MODES(R.drawable.ic_grid_view, "键盘模式"), SETTINGS(R.drawable.ic_settings, "设置"), HIDE(R.drawable.ic_keyboard_hide, "收起") }
+    enum class Tool(val icon: Int, val title: String) { EMOJI(R.drawable.ic_emoji, "表情"), CLIP(R.drawable.ic_content_paste, "剪贴板"), TRANSLATE(R.drawable.ic_translate, "翻译"), HAND(R.drawable.ic_back_hand, "单手"), MODES(R.drawable.ic_grid_view, "键盘模式"), SETTINGS(R.drawable.ic_settings, "设置"), HIDE(R.drawable.ic_keyboard_hide, "收起") }
     class Prompt(val icon: Int, val text: String, val onText: (() -> Unit)?, val actions: List<Pair<String, () -> Unit>>)
 
     private var snap: Snap? = null; private var prompt: Prompt? = null; private var toolsForced = false
@@ -60,7 +60,7 @@ class StripView(ctx: Context, var theme: Theme, private val host: Host) : View(c
     override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) { lay() }
 
     override fun onDraw(c: Canvas) {
-        val cy = height / 2f; val p = prompt; val a = (appear * 255).toInt()
+        val cy = height / 2f; val p = prompt
         if (p != null) {
             var x = width - side; label.textAlign = Paint.Align.CENTER; Icons.draw(c, context, R.drawable.ic_close, theme.textDim, width - side / 2, cy, dp(20f))
             for ((i, act) in p.actions.withIndex().reversed()) { val w = label.measureText(act.first) + dp(26f); fill.color = if (i == 0) theme.accent else theme.chip; c.drawRoundRect(x - w, dp(7f), x - dp(4f), height - dp(7f), dp(16f), dp(16f), fill); label.color = if (i == 0) theme.onAccent else theme.text; c.drawText(act.first, x - w / 2 - dp(2f), label.baseline(cy), label); x -= w }
@@ -75,7 +75,7 @@ class StripView(ctx: Context, var theme: Theme, private val host: Host) : View(c
             c.restore(); c.save(); c.rotate(180f * turn.x, right + side / 2, cy); Icons.draw(c, context, R.drawable.ic_expand_more, theme.textDim, right + side / 2, cy, dp(24f)); c.restore()
         } else {
             val w = right / tools.size; for ((i, t) in tools.withIndex()) { val x = w * (i + .5f); if (hot == i && hotA > 0f) { fill.color = theme.press; fill.alpha = (fill.alpha * hotA).toInt(); c.drawCircle(x, cy, dp(18f), fill) }
-                if (t == Tool.EMOJI) { label.color = theme.textDim; label.textSize = dp(22f); label.alpha = a; label.textAlign = Paint.Align.CENTER; c.drawText("☺", x, label.baseline(cy), label); label.textSize = dp(14.5f) } else Icons.draw(c, context, t.icon, theme.textDim, x, cy, dp(21f)) }
+                Icons.draw(c, context, t.icon, theme.textDim, x, cy, dp(21f)) }
             Icons.draw(c, context, R.drawable.ic_keyboard_hide, theme.textDim, right + side / 2, cy, dp(21f))
         }
     }

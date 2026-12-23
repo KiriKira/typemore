@@ -62,11 +62,12 @@ impl Session {
     fn mix(&mut self) {
         let Some(z) = &mut self.zh else { return }; if z.scheme() == Scheme::T9 { return; }
         let s: String = z.input().iter().map(|&c| c as char).collect();
-        if let Some(v) = Self::date_words(&s, self.now.unwrap_or_else(|| SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs() as i64)) + self.tz_minutes as i64 * 60, false) { for (i, t) in v.into_iter().enumerate() { z.insert_extra(1 + i, t); } }
+        if let Some(v) = Self::date_words(&s, self.now.unwrap_or_else(|| SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs() as i64)) + self.tz_minutes as i64 * 60, false) { for (i, t) in v.into_iter().enumerate() { z.insert_extra(3 + i, t); } }
         let Some(e) = &self.en else { return }; if !self.mix_english || s.len() < 2 || s.contains('\'') || z.scheme() != Scheme::Full && s.len() < 3 { return; }
         let strain = z.strain(); let forced = strain >= 3.4; let mut at = if forced { 1 } else { 3 };
+        // A clean syllable is pinyin unless the English word is really common.
         for (t, cost, exact) in e.dict().prefix(&s, if forced { 3 } else { 1 }) {
-            if exact { if cost > 17.0 && !forced { continue; } let clearly = strain >= 7.0 || (forced && cost < 11.0 && s.len() >= 4); z.insert_extra(if clearly { 0 } else { at }, t); at += 1; }
+            if exact { if !forced && cost > if strain < 0.1 { 11.0 } else { 17.0 } { continue; } let clearly = strain >= 7.0 || (forced && cost < 11.0 && s.len() >= 4); z.insert_extra(if clearly { 0 } else { at }, t); at += 1; }
             else if forced && s.len() >= 3 && cost < 16.0 { z.insert_extra(at, t); at += 1; }
         }
     }

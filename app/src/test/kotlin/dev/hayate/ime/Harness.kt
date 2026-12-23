@@ -29,7 +29,7 @@ class Harness(type: Int = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_
     private val ic: android.view.inputmethod.InputConnection
 
     init {
-        Engine.testDicts = System.getProperty("hayate.dict"); Prefs.init(app); Prefs.prefs()
+        Engine.testDicts = System.getProperty("hayate.dict"); Prefs.init(app); Prefs.sp.edit().clear().commit(); Prefs.prefs()
         edit = EditText(app).apply { inputType = type; imeOptions = action }; ic = edit.onCreateInputConnection(info)!!
         service = Robolectric.buildService(HayateService::class.java).create().get(); stage = service.onCreateInputView() as Stage
         val m = app.resources.displayMetrics; relayout(m.widthPixels, m.heightPixels); start()

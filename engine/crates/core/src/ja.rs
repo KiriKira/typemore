@@ -227,7 +227,6 @@ impl Ja {
         if !whole { self.reset(); self.refresh(); return None; }
         let segs: Vec<Seg> = std::mem::take(&mut self.fixed).into_iter().flat_map(|f| f.segs).collect();
         let text: String = segs.iter().map(|s| s.text.as_str()).collect();
-        self.ctx = NONE.min(self.ctx);
         if self.learn {
             let mut prev = self.ctx;
             for s in &segs { if s.key.is_empty() { prev = NONE; continue; } let sid = if s.sid != NONE { s.sid } else { self.d.find(&s.key, &s.text).unwrap_or(NONE) }; prev = self.user.observe(prev, &key_units(&s.key), &s.text, sid, if i > 0 && segs.len() <= 2 { 4.0 } else { 1.0 }); }
