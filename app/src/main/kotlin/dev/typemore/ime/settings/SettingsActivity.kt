@@ -116,7 +116,7 @@ class SettingsActivity : Activity() {
         fun address() { url = p.field("地址", "https://…", x.url, uri = true) }
         p.section(if (known != null) x.name else if (x.anthropic) "Anthropic 兼容接口" else "OpenAI 兼容接口"); if (known == null) address()
         val key = p.field("API 密钥", if (known != null) "粘贴密钥" else "本地模型可留空", x.key, secret = true)
-        if (known != null) p.row("获取 API 密钥", Uri.parse(known.console).host) { try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(known.console))) } catch (_: android.content.ActivityNotFoundException) { toast("未找到可打开网页的应用") } }
+        if (known != null) p.row("获取 API 密钥", Uri.parse(known.console).host) { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(known.console))) }
         val model = p.field("模型", "模型名称", x.model); var ids = emptyList<String>(); var asked = ""; var choose: () -> Unit = {}
         val status = p.row("选择模型", "填写密钥后自动获取可用模型") { choose() }.findViewWithTag<android.widget.TextView>("sub")
         p.section("高级"); name = p.field("名称", "", x.name); if (known != null) address(); val extra = p.field("附加请求参数（可选）", "JSON，例如 {\"temperature\": 0.3}", x.extra)
@@ -154,6 +154,8 @@ class SettingsActivity : Activity() {
         p.note("内屏和外屏可以使用不同的布局。左右分体时，标记为“两侧重复”的按键会在左右各显示一次。")
     }
     private fun edit(id: String) = startActivity(Intent(this, LayoutEditorActivity::class.java).putExtra("id", id))
+    /** Every way of opening another app ends up here; some devices lack the one asked for. */
+    @Suppress("OVERRIDE_DEPRECATION", "DEPRECATION") override fun startActivityForResult(i: Intent, req: Int, o: Bundle?) { try { super.startActivityForResult(i, req, o) } catch (_: android.content.ActivityNotFoundException) { toast(if (i.action == Settings.ACTION_INPUT_METHOD_SETTINGS) "请在系统设置中启用“$name”" else "未找到可执行此操作的应用") } }
     @Suppress("OVERRIDE_DEPRECATION") override fun onActivityResult(req: Int, res: Int, d: Intent?) { @Suppress("DEPRECATION") super.onActivityResult(req, res, d); val u = d?.data ?: return; if (res != RESULT_OK) return
         try { if (req == 1) { val t = contentResolver.openInputStream(u)!!.use { val b = it.readNBytesCompat(1 shl 20); String(b) }; val l = Layouts.import(this, t); toast("已导入「${l.name}」"); show() } else if (req == 2) { val x = exporting ?: return; contentResolver.openOutputStream(u, "wt")!!.use { it.write(x.toJson().toString(2).toByteArray()) }; toast("已导出") } } catch (e: Exception) { toast("失败：${e.message ?: "文件无法读取"}") } }
     private fun java.io.InputStream.readNBytesCompat(max: Int): ByteArray { val o = java.io.ByteArrayOutputStream(); val b = ByteArray(8192); while (o.size() <= max) { val n = read(b); if (n < 0) return o.toByteArray(); o.write(b, 0, n) }; throw java.io.IOException("文件太大") }
