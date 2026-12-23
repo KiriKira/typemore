@@ -33,7 +33,9 @@ class Stage(ctx: Context, var theme: Theme, kbHost: KeyboardView.Host, stripHost
     private var kbH = 0; private var share = 100; private var bottom = 0; private var trOn = false
     private val headroom = dp(64); private val stripH = dp(46); private val trH = dp(50)
     private var handX = 0f
-    private val slide = Spring(430f, .86f, .3f) { handX = it; card.translationX = it; rail.invalidate(); invalidate() }
+    private val slide = Spring(430f, .86f, .3f) { handX = it; card.translationX = it; railSide(); invalidate() }
+    /** The rail lives on whichever side the keyboard is not. */
+    private fun railSide() { val span = width - card.width; val x = if (handX > span / 2f) 0f else card.width.toFloat(); if (rail.translationX != x) rail.translationX = x; rail.invalidate() }
     private val trSlide = Spring(620f, .92f) { val y = trH * (1 - it); translate.translationY = y; translate.alpha = it.coerceIn(0f, 1f); invalidate() }
     private val panelIn = Spring(560f, .95f) { v -> panel?.let { it.translationY = (1 - v) * dp(28f); it.alpha = v.coerceIn(0f, 1f) } }
     private val panelOut = Spring(900f, 1f) { v -> leaving?.let { it.alpha = v.coerceIn(0f, 1f); if (v <= .01f) { card.removeView(it); leaving = null } } }
@@ -76,7 +78,7 @@ class Stage(ctx: Context, var theme: Theme, kbHost: KeyboardView.Host, stripHost
     override fun onLayout(c: Boolean, l: Int, t: Int, r: Int, b: Int) {
         val w = r - l; val h = b - t; val cw = card.measuredWidth
         if (float(mode)) { card.layout(0, 0, cw, card.measuredHeight); if (fx < 0) { fx = (w - cw) / 2f; fy = h - card.measuredHeight - dp(60f) }; moveFloat(0f, 0f) }
-        else { card.layout(0, 0, cw, h); card.translationY = 0f; val x = if (mode == Mode.RIGHT) (w - cw).toFloat() else 0f; if (slide.target != x || c) slide.snap(x); val y = h - bottom - kbH; rail.layout(0, y, w - cw, y + kbH) }
+        else { card.layout(0, 0, cw, h); card.translationY = 0f; val x = if (mode == Mode.RIGHT) (w - cw).toFloat() else 0f; if (slide.target != x || c) slide.snap(x); val y = h - bottom - kbH; rail.layout(0, y, w - cw, y + kbH); railSide() }
         host.onInsetsChanged()
     }
     private fun place(w: Int, h: Int) { val b = if (float(mode)) h - dp(18) else h - bottom; val k = b - kbH; keyboard.layout(0, k, w, b); panel?.layout(0, k, w, b); leaving?.layout(0, k, w, b); strip.layout(0, k - stripH, w, k); translate.layout(0, k - stripH - trH, w, k - stripH); overlay.layout(0, 0, w, h) }
@@ -104,8 +106,7 @@ class Stage(ctx: Context, var theme: Theme, kbHost: KeyboardView.Host, stripHost
     @SuppressLint("ViewConstructor")
     private inner class Rail(ctx: Context) : View(ctx) {
         override fun onDraw(c: Canvas) {
-            // The rail is on whichever side the keyboard is not; it follows the slide.
-            val span = (this@Stage.width - card.width).toFloat(); if (span <= 0) return; translationX = if (handX > span / 2) 0f else card.width.toFloat()
+            val span = (this@Stage.width - card.width).toFloat(); if (span <= 0) return
             Icons.draw(c, context, if (handX > span / 2) R.drawable.ic_chevron_left else R.drawable.ic_chevron_right, theme.textDim, width / 2f, height * .5f, dp(30f)); Icons.draw(c, context, R.drawable.ic_open_in_full, theme.textDim, width / 2f, height * .18f, dp(20f))
         }
         @SuppressLint("ClickableViewAccessibility")

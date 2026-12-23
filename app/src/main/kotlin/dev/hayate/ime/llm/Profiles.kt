@@ -31,7 +31,8 @@ object Vault {
 object Profiles {
     private var cache: List<Profile>? = null
     @Synchronized fun all(): List<Profile> = cache ?: runCatching { val a = JSONArray(Prefs.sp.getString("llm_profiles", "[]")); List(a.length()) { val o = a.getJSONObject(it); Profile(o.getLong("id"), o.getString("name"), o.getBoolean("anthropic"), o.getString("url"), o.getString("model"), Vault.open(o.optString("key")), o.optString("extra")) } }.getOrDefault(emptyList()).also { cache = it }
-    @Synchronized fun store(v: List<Profile>) { cache = v; Prefs.sp.edit().putString("llm_profiles", JSONArray(v.map { JSONObject().put("id", it.id).put("name", it.name).put("anthropic", it.anthropic).put("url", it.url).put("model", it.model).put("key", Vault.seal(it.key)).put("extra", it.extra) }).toString()).apply() }
+    /** @return false when the system key store refused: the keys then work until the keyboard restarts, but are never written in the clear. */
+    @Synchronized fun store(v: List<Profile>): Boolean { cache = v; var ok = true; Prefs.sp.edit().putString("llm_profiles", JSONArray(v.map { JSONObject().put("id", it.id).put("name", it.name).put("anthropic", it.anthropic).put("url", it.url).put("model", it.model).put("key", runCatching { Vault.seal(it.key) }.getOrElse { ok = false; "" }).put("extra", it.extra) }).toString()).apply(); return ok }
     fun current(): Profile? { val a = all(); return a.getOrNull(Prefs.trProfile) ?: a.firstOrNull() }
     val presets = listOf(
         Profile(0, "Claude", true, "https://api.anthropic.com", "claude-opus-5-6", "", ""), Profile(0, "OpenAI", false, "https://api.openai.com/v1", "", "", ""), Profile(0, "DeepSeek", false, "https://api.deepseek.com/v1", "", "", ""),

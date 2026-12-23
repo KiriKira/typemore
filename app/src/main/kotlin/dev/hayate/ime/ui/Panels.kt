@@ -60,7 +60,7 @@ class EmojiPanel(ctx: Context, private var theme: Theme, private val overlay: Ov
     private fun load(ctx: Context): List<Group> {
         val p = Paint(); val out = ArrayList<Group>(); val recent = Prefs.emojiRecent.split('\n').filter { it.isNotEmpty() }; out += Group("🕘", recent, false)
         ctx.assets.open("emoji.txt").bufferedReader().useLines { ls -> var icon = ""; var list = ArrayList<String>(); fun flush() { if (icon.isNotEmpty()) out += Group(icon, list, icon == "(^^)"); list = ArrayList() }
-            for (l in ls) if (l.startsWith("#")) { flush(); icon = l.substring(1) } else if (l.isNotEmpty() && (icon == "(^^)" || p.hasGlyph(l.substringBefore('\t')))) list += l; flush() }
+            for (l in ls) if (l.startsWith("@@")) { flush(); icon = l.substring(2) } else if (l.isNotEmpty() && (icon == "(^^)" || p.hasGlyph(l.substringBefore('\t')))) list += l; flush() }
         return out
     }
     private val grid: RowList = object : RowList(ctx, theme) {
@@ -158,6 +158,7 @@ class TilePanel(ctx: Context, t: Theme) : RowList(ctx, t) {
 @SuppressLint("ViewConstructor")
 class ResultPanel(ctx: Context, theme: Theme, private val insert: (String) -> Unit, private val copy: (String) -> Unit, private val reply: () -> Unit, private val close: () -> Unit) : LinearLayout(ctx) {
     private val src = TextView(ctx); private val dst = TextView(ctx); private val bar = LinearLayout(ctx); private val scroll = ScrollView(ctx); private var call: Llm.Call? = null; private var result = ""; private var source = ""
+    private val ui = android.os.Handler.createAsync(android.os.Looper.getMainLooper())
     init {
         orientation = VERTICAL; val col = LinearLayout(ctx).apply { orientation = VERTICAL; setPadding(dp(16), dp(8), dp(16), dp(8)) }
         src.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13f); src.maxLines = 3; src.ellipsize = TextUtils.TruncateAt.END; dst.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 17f); dst.setPadding(0, dp(8), 0, 0); dst.setLineSpacing(0f, 1.15f)
@@ -168,9 +169,9 @@ class ResultPanel(ctx: Context, theme: Theme, private val insert: (String) -> Un
     fun start(text: String) {
         call?.cancel(); source = text; result = ""; src.text = text; dst.text = "正在翻译…"; dst.alpha = .6f; scroll.scrollTo(0, 0); val g = text
         call = Incoming.start(text, object : Llm.Listener {
-            override fun onText(soFar: String) { post { if (source === g) { dst.alpha = 1f; dst.text = soFar } } }
-            override fun onDone(text: String) { post { if (source === g) { dst.alpha = 1f; result = text; dst.text = text } } }
-            override fun onError(message: String) { post { if (source === g) { dst.alpha = 1f; dst.text = message } } }
+            override fun onText(soFar: String) { ui.post { if (source === g) { dst.alpha = 1f; dst.text = soFar } } }
+            override fun onDone(text: String) { ui.post { if (source === g) { dst.alpha = 1f; result = text; dst.text = text } } }
+            override fun onError(message: String) { ui.post { if (source === g) { dst.alpha = 1f; dst.text = message } } }
         })
     }
     fun closed() { call?.cancel(); call = null }

@@ -40,7 +40,7 @@ object Layouts {
             Row(listOf(Key(K.EMOJI), k("あいうえお"), k("かきくけこ"), k("さしすせそ"), Key(K.DEL))),
             Row(listOf(Key(K.LEFT), k("たちつてと"), k("なにぬねの"), k("はひふへほ"), Key(K.RIGHT))),
             Row(listOf(Key(K.SYM, label = "?123"), k("まみむめも"), Key(text = "や", w = 1.25f, flick = listOf("（", "ゆ", "）", "よ"), more = listOf("や", "ゆ", "よ", "（", "）")), k("らりるれろ"), Key(K.SPACE, label = "空白"))),
-            Row(listOf(Key(K.LANG), Key(K.KANA, label = "゛゜小", w = 1.25f), Key(text = "わ", w = 1.25f, flick = listOf("を", "ん", "ー", "〜"), more = listOf("わ", "を", "ん", "ー", "〜")), Key(text = "、", label = "、。?!", w = 1.25f, flick = listOf("。", "？", "！", "…"), more = listOf("、", "。", "？", "！", "…", "・")), Key(K.ENTER)))), 5.75f) }
+            Row(listOf(Key(K.LANG), Key(K.KANA, label = "゛゜小", w = 1.25f), Key(text = "わ", w = 1.25f, flick = listOf("を", "ん", "ー", "〜"), more = listOf("わ", "を", "ん", "ー", "〜")), Key(text = "、", w = 1.25f, flick = listOf("。", "？", "！", "…"), more = listOf("、", "。", "？", "！", "…", "・")), Key(K.ENTER)))), 5.75f) }
 
     private fun syms(s: String, d: Key? = null, last: Key? = null) = listOfNotNull(d) + s.split(' ').map { Key(text = it, more = pairs[it] ?: emptyList()) } + listOfNotNull(last)
     private val pairs = mapOf("$" to listOf("¢", "£", "€", "¥", "₩"), "￥" to listOf("$", "€", "£", "円"), "%" to listOf("‰"), "-" to listOf("–", "—", "·"), "+" to listOf("±"), "?" to listOf("¿"), "!" to listOf("¡"), "1" to listOf("¹", "½", "①"), "2" to listOf("²", "②"), "3" to listOf("³", "③"), "0" to listOf("∅", "〇"), "=" to listOf("≠", "≈", "≡"), "<" to listOf("≤", "«"), ">" to listOf("≥", "»"), "（" to listOf("【", "《", "「"), "）" to listOf("】", "》", "」"))

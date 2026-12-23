@@ -73,7 +73,7 @@ object Llm {
 
     private fun stream(p: Profile, system: String, user: String, call: Call, onText: (String) -> Unit): String {
         val b = body(p, system, user).toString().toByteArray(); val c = open(p, endpoint(p, if (p.anthropic) "messages" else "chat/completions")); call.conn = c
-        c.requestMethod = "POST"; c.doOutput = true; c.setFixedLengthStreamingMode(b.size); c.outputStream.use { it.write(b) }; check(c)
+        c.requestMethod = "POST"; c.doOutput = true; c.outputStream.use { it.write(b) }; check(c)
         val out = StringBuilder(); var stop: String? = null
         c.inputStream.bufferedReader().use { r ->
             if (c.contentType?.contains("event-stream") != true) { val o = JSONObject(r.readText()); out.append(whole(o, p.anthropic)) }

@@ -65,7 +65,7 @@ class ClipStore private constructor(private val ctx: Context) {
         return put(t.toString().take(MAX_TEXT), html?.takeIf { h -> h.length < MAX_TEXT * 2 }, null, null, 0, 0, sha(("t" + t + "\u0000" + (html ?: "")).toByteArray()))
     }
     private fun image(uri: Uri, mime: String): Clip? {
-        val tmp = File.createTempFile("in", null, dir); val md = MessageDigest.getInstance("SHA-256")
+        val tmp = File.createTempFile("new", null, dir); val md = MessageDigest.getInstance("SHA-256")
         try {
             ctx.contentResolver.openInputStream(uri)!!.use { s -> tmp.outputStream().use { o -> val b = ByteArray(65536); var total = 0L; while (true) { val n = s.read(b); if (n < 0) break; total += n; if (total > MAX_IMAGE) return null; md.update(b, 0, n); o.write(b, 0, n) } } }
             val h = md.digest().joinToString("") { "%02x".format(it) }; val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }; BitmapFactory.decodeFile(tmp.path, o); if (o.outWidth <= 0) return null

@@ -6,7 +6,6 @@ import android.os.Looper
 import android.os.SystemClock
 import android.text.InputType
 import android.view.MotionEvent
-import android.view.View
 import android.view.inputmethod.EditorInfo
 import android.widget.EditText
 import dev.hayate.ime.engine.Engine
@@ -32,15 +31,15 @@ class Harness(type: Int = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_
         Engine.testDicts = System.getProperty("hayate.dict"); Prefs.init(app); Prefs.sp.edit().clear().commit(); Prefs.prefs()
         edit = EditText(app).apply { inputType = type; imeOptions = action }; ic = edit.onCreateInputConnection(info)!!
         service = Robolectric.buildService(HayateService::class.java).create().get(); stage = service.onCreateInputView() as Stage
-        val m = app.resources.displayMetrics; relayout(m.widthPixels, m.heightPixels); start()
+        // Attach to a real window: View.post, layout passes and animations then behave as they do on a device.
+        val a = Robolectric.buildActivity(android.app.Activity::class.java).setup().get(); a.setContentView(android.widget.FrameLayout(a).apply { addView(stage, android.widget.FrameLayout.LayoutParams(-1, -2, android.view.Gravity.BOTTOM)) }); settle(); start()
     }
-    fun relayout(w: Int, h: Int) { stage.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.AT_MOST)); stage.layout(0, 0, stage.measuredWidth, stage.measuredHeight) }
     fun start() { info.initialSelStart = edit.selectionStart; info.initialSelEnd = edit.selectionEnd; val f = android.inputmethodservice.InputMethodService::class.java.getDeclaredField("mStartedInputConnection").apply { isAccessible = true }; f.set(service, ic); service.onStartInputView(info, false); settle() }
     /** Let the engine thread and the UI finish; [ms] of animation time pass. */
     fun settle(ms: Long = 0) {
         val ctl = HayateService::class.java.getDeclaredField("ctl").apply { isAccessible = true }.get(service) as dev.hayate.ime.ime.Controller
         repeat(3) { val l = java.util.concurrent.CountDownLatch(1); ctl.handler.post { l.countDown() }; check(l.await(20, java.util.concurrent.TimeUnit.SECONDS)) { "engine thread stuck" }; shadowOf(Looper.getMainLooper()).idle() }
-        if (ms > 0) shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ms)); if (stage.isLayoutRequested) relayout(stage.width, app.resources.displayMetrics.heightPixels)
+        if (ms > 0) shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ms))
     }
     fun cell(label: String): Cell = keys.geometry!!.cells.firstOrNull { it.key.text == label || it.key.label == label } ?: error("no key $label in ${keys.geometry!!.cells.map { it.key.text + it.key.label }}")
     fun code(c: Int): Cell = keys.geometry!!.cells.first { it.key.code == c }

@@ -111,7 +111,7 @@ class SettingsActivity : Activity() {
         if (x.url.startsWith("http://")) p.note("注意：http:// 不加密，只建议用在自己的局域网里。")
         if (x.anthropic) p.note("默认用 claude-opus-5-6，翻译质量好；边输边译更看重速度，可以换成 claude-haiku-5-5。Opus 5.6 要求账号允许 30 天数据保留。")
         p.note("密钥用系统密钥库加密后保存在本机，不会备份，也只发给上面这个地址。")
-        p.button("保存") { val r = read() ?: return@button; val a = Profiles.all(); val i = a.indexOfFirst { it.id == r.id }; val n = if (i < 0) a + r else a.toMutableList().also { it[i] = r }; Profiles.store(n); if (i < 0) Prefs.trProfile = n.size - 1; toast("已保存"); back() }
+        p.button("保存") { val r = read() ?: return@button; val a = Profiles.all(); val i = a.indexOfFirst { it.id == r.id }; val n = if (i < 0) a + r else a.toMutableList().also { it[i] = r }; val ok = Profiles.store(n); if (i < 0) Prefs.trProfile = n.size - 1; toast(if (ok) "已保存" else "系统密钥库不可用，密钥没有写入存储，重启后要重新填写"); back() }
     }
 
     private fun layouts(p: Page) {

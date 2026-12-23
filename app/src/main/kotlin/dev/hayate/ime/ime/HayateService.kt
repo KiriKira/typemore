@@ -53,7 +53,7 @@ class HayateService : InputMethodService(), KeyboardView.Host, StripView.Host, S
     private var posture = Posture.OUTER_PORT; private var field: Field? = null
     private enum class Page { MAIN, SYM1, SYM2, NUM }
     private var page = Page.MAIN; private var lang = 0; private var incognito = false; private var lastKey = 0L; private var layoutVersion = 0; private var translating = false
-    private val visible get() = isInputViewShown
+    private var visible = false
 
     // panels are built on first use and dropped when memory gets tight
     private var emoji: EmojiPanel? = null; private var clips: ClipPanel? = null; private var cands: CandPanel? = null; private var tiles: TilePanel? = null; private var result: ResultPanel? = null
@@ -78,13 +78,13 @@ class HayateService : InputMethodService(), KeyboardView.Host, StripView.Host, S
     override fun onEvaluateFullscreenMode() = false
 
     override fun onStartInputView(info: EditorInfo, restarting: Boolean) {
-        super.onStartInputView(info, restarting); val f = Field(currentInputConnection, info).also { field = it }
+        super.onStartInputView(info, restarting); visible = true; val f = Field(currentInputConnection, info).also { field = it }
         if (Layouts.version != layoutVersion) layoutVersion = Layouts.version
         if (!restarting) { page = if (f.numeric) Page.NUM else Page.MAIN; stage?.closePanel(); if (translating) translate(false) }
         val l = if (f.latin && lang != Lang.EN) Lang.EN else lang; ctl.begin(f, l); shownLang = l; posture = Posture.of(resources.configuration); arrange(false); enterKey(f); stage?.keyboard?.canGlide = f.compose; sense()
     }
     private var shownLang = 0
-    override fun onFinishInputView(finishing: Boolean) { super.onFinishInputView(finishing); if (translating) translate(false); ctl.end(); hands.set(false, false); stage?.run { keyboard.cancelTouches(); keyboard.touches.save(); overlay.reset(); if (panel === clips) clips?.closed(); closePanel() } }
+    override fun onFinishInputView(finishing: Boolean) { super.onFinishInputView(finishing); visible = false; if (translating) translate(false); ctl.end(); hands.set(false, false); stage?.run { keyboard.cancelTouches(); keyboard.touches.save(); overlay.reset(); if (panel === clips) clips?.closed(); closePanel() } }
     override fun onUpdateSelection(os: Int, oe: Int, ns: Int, ne: Int, cs: Int, ce: Int) { super.onUpdateSelection(os, oe, ns, ne, cs, ce); ctl.selectionChanged(os, oe, ns, ne, cs, ce) }
     override fun onConfigurationChanged(c: Configuration) { posture = Posture.of(c); Icons.clear(); super.onConfigurationChanged(c) }
     override fun onTrimMemory(level: Int) { super.onTrimMemory(level); if (level >= TRIM_MEMORY_UI_HIDDEN) { val p = stage?.panel; if (p !== emoji) emoji = null; if (p !== clips) clips = null; if (p !== cands) cands = null; if (p !== tiles) tiles = null; if (p !== result) result = null } }
