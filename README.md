@@ -48,6 +48,8 @@ cd engine && HAYATE_DICT=$PWD/../app/src/main/assets/dict cargo test --release -
 cd engine && cargo build --release -p hayate-jni && cd .. && scripts/ut.sh 'dev.hayate.ime.*Test'
 ```
 
+`tests/chaos.rs` 用随机操作压引擎，`ROUNDS=2000000` 可以跑久一点。
+
 第二条在电脑上跑真的输入法服务和真的引擎（Robolectric），往真的输入框里打字。加一个目录参数会把各种布局的截图存进去。
 
 ## 结构
