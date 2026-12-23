@@ -7,7 +7,7 @@ Android 输入法，中文、英文、日文。引擎是 Rust，界面是 Kotlin
 - **英文**：自动更正、下一词预测。
 - **滑动输入**：中文和英文。
 - **折叠屏**：外屏和内屏各记各的布局和高度；内屏可以分体，左右两半都有 G、V 等重复键；也可以悬浮。
-- **单手**：外屏靠左或靠右，倾斜手机自动换边；走路时放宽误触容错。
+- **单手**：外屏靠左或靠右，往哪边甩一下手机，键盘就被甩到哪边（与手机角度无关，躺着也能用）；走路时放宽误触容错。
 - **剪贴板**：文字、富文本、图片，存在本机，可以置顶。
 - **翻译**：填自己的接口（Anthropic 或 OpenAI 兼容格式）。边输边译，也能翻译剪贴板和选中的文字。
 - **布局编辑器**：设置 → 高级 → 自定义布局，可以导入导出。
@@ -61,7 +61,7 @@ cd engine && cargo build --release -p hayate-jni && cd .. && scripts/ut.sh 'dev.
 | `engine/crates/tools` | 生成词典、评测 |
 | `app/src/main/kotlin/…/ime` | 输入法服务。引擎和输入框操作都在一条单独的线程上 |
 | `app/src/main/kotlin/…/ui` | 键盘、候选栏、面板、弹簧动画 |
-| `app/src/main/kotlin/…/{clip,llm,sensor,settings}` | 剪贴板、翻译、换手检测、设置 |
+| `app/src/main/kotlin/…/{clip,llm,sensor,settings}` | 剪贴板、翻译、甩动检测、设置 |
 
 ## 许可证
 

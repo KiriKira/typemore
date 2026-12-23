@@ -49,7 +49,7 @@ class SettingsActivity : Activity() {
         if (!on) { p.note("第一步：在系统里启用疾风输入法。系统会提示“可能收集输入内容”，这是对所有第三方输入法的统一提示。本应用只有翻译功能会联网，而且只连你自己填的接口。"); p.button("启用疾风输入法") { startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS)) } }
         else if (!picked) { p.note("最后一步：切换到疾风输入法。"); p.button("切换输入法") { m.showInputMethodPicker() } }
         else { p.section("试一试"); p.field("在这里打字", "中文 / English / 日本語", "", lines = 2) }
-        p.section("设置"); p.row("语言与输入", "输入方案、模糊音、联想、纠错") { go("input") }; p.row("外观与手感", "主题、滑行输入、震动、高度") { go("feel") }; p.row("折叠屏与单手", "分体、单手、倾斜换手、走路防抖") { go("hands") }; p.row("剪贴板", "图片、富文本、保留时间") { go("clip") }; p.row("翻译", "接口、目标语言、语气") { go("translate") }
+        p.section("设置"); p.row("语言与输入", "输入方案、模糊音、联想、纠错") { go("input") }; p.row("外观与手感", "主题、滑行输入、震动、高度") { go("feel") }; p.row("折叠屏与单手", "分体、单手、甩动换边、走路防抖") { go("hands") }; p.row("剪贴板", "图片、富文本、保留时间") { go("clip") }; p.row("翻译", "接口、目标语言、语气") { go("translate") }
         p.section("高级"); p.row("自定义布局", "可视化编辑、导入导出") { go("layouts") }; p.row("关于与许可") { go("about") }
     }
 
@@ -77,7 +77,7 @@ class SettingsActivity : Activity() {
         p.section("每种屏幕的默认形态"); for (x in Posture.entries) if (!x.inner || hasInner()) p.choice(x.title, null, Mode.names.toList(), Prefs.mode(x)) { Prefs.setMode(x, it); show() }
         p.section("分体键盘"); p.toggle("左右两边都有中间的键", "G、V 等键在两半各有一个", Prefs.dupKeys) { Prefs.dupKeys = it }; p.toggle("空格也分成两个", "关闭时空格横跨中缝", Prefs.splitSpace) { Prefs.splitSpace = it }; p.slider("中缝宽度", 8, 50, 2, Prefs.splitGap, { "$it%" }) { Prefs.splitGap = it }
         p.section("单手键盘"); p.slider("键盘宽度", 65, 95, 1, Prefs.oneHandWidth(Posture.OUTER_PORT), { "$it%" }) { for (x in Posture.entries) Prefs.setOneHandWidth(x, it) }
-        p.toggle("倾斜手机自动换手", "把手机往一侧倾一下，键盘就滑到那一侧。打字过程中不会移动", Prefs.tiltHand) { Prefs.tiltHand = it }; p.slider("倾斜角度", 12, 40, 1, Prefs.tiltAngle, { "$it°" }) { Prefs.tiltAngle = it }; p.toggle("反转方向", "往左倾时键盘靠右", Prefs.tiltReverse) { Prefs.tiltReverse = it }
+        p.toggle("甩动换边", "往右一甩，键盘就被甩到右边；往左同理。只认快甩急停，与手机角度无关，躺着也能用。打字过程中不会移动", Prefs.flickHand) { Prefs.flickHand = it }; p.slider("甩动力度", 0, 2, 1, Prefs.flickForce, { listOf("轻", "中", "重")[it.coerceIn(0, 2)] }) { Prefs.flickForce = it }
         p.section("走路打字"); p.toggle("走路防抖", "检测到走动时放宽触摸判定，减少误触。传感器只在键盘显示时工作", Prefs.walkAssist) { Prefs.walkAssist = it }
     }
 

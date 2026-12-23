@@ -61,7 +61,7 @@ class HayateService : InputMethodService(), KeyboardView.Host, StripView.Host, S
     override fun onCreate() {
         super.onCreate(); live = this; Prefs.init(this); posture = Posture.of(resources.configuration); lang = Prefs.lang.takeIf { Prefs.langs shr it and 1 == 1 } ?: nextLang(Prefs.lang); theme = Theme(this)
         ctl = Controller(this, this); store = ClipStore.get(this); store.onCopied = ::copied; store.onChanged = { if (stage?.panel === clips) clips?.load(true) }; store.listen()
-        hands = HandDetector(this, ::tilted) { w -> stage?.keyboard?.walking = w }; Prefs.sp.registerOnSharedPreferenceChangeListener(this)
+        hands = HandDetector(this, ::flicked) { w -> stage?.keyboard?.walking = w }; Prefs.sp.registerOnSharedPreferenceChangeListener(this)
     }
     override fun onDestroy() { live = null; Prefs.sp.unregisterOnSharedPreferenceChangeListener(this); hands.set(false, false); store.unlisten(); store.onCopied = null; store.onChanged = null; ctl.shutdown(); super.onDestroy() }
 
@@ -110,8 +110,8 @@ class HayateService : InputMethodService(), KeyboardView.Host, StripView.Host, S
     private fun setLang(l: Int) { if (l != shownLang) { ctl.language(l); shownLang = l }; if (field?.latin != true) { lang = l; Prefs.lang = l }; page = Page.MAIN; stage?.keyboard?.shift = 0; arrange(true) }
     override fun language(l: Int) { ui.post { setLang(l) } }
     private fun setMode(m: Int) { Prefs.setMode(posture, m); arrange(true); sense(); if (stage?.panel === tiles) fillTiles() }
-    private fun sense() { val m = Prefs.mode(posture); val one = m == Mode.LEFT || m == Mode.RIGHT; hands.set(one && Prefs.tiltHand || Prefs.walkAssist && !posture.inner, one && Prefs.tiltHand) }
-    private fun tilted(side: HandLogic.Side) { val s = stage ?: return; if (!visible || s.keyboard.isTouched || SystemClock.uptimeMillis() - lastKey < 350) return; val to = if (side == HandLogic.Side.LEFT) Mode.LEFT else Mode.RIGHT; if (Prefs.mode(posture) != to) { s.performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK); setMode(to) } }
+    private fun sense() { val m = Prefs.mode(posture); val one = m == Mode.LEFT || m == Mode.RIGHT; hands.set(one && Prefs.flickHand || Prefs.walkAssist && !posture.inner, one && Prefs.flickHand) }
+    private fun flicked(side: HandLogic.Side, speed: Float) { val s = stage ?: return; if (!visible || s.keyboard.isTouched || SystemClock.uptimeMillis() - lastKey < 350) return; val to = if (side == HandLogic.Side.LEFT) Mode.LEFT else Mode.RIGHT; if (Prefs.mode(posture) != to) { s.performHapticFeedback(if (Build.VERSION.SDK_INT >= 30) android.view.HapticFeedbackConstants.CONFIRM else android.view.HapticFeedbackConstants.CLOCK_TICK); s.push = (if (to == Mode.RIGHT) 1 else -1) * dp(900).toFloat() * minOf(speed, 1.5f); setMode(to) } }
     override fun onHand(mode: Int) = setMode(mode)
     override fun onLeaveOneHand() = setMode(Mode.FULL)
 
@@ -168,7 +168,7 @@ class HayateService : InputMethodService(), KeyboardView.Host, StripView.Host, S
     private fun openEmoji() { val p = emoji ?: EmojiPanel(this, theme, stage!!.overlay, { ctl.insert(it) }, { ctl.delete() }, { closePanel() }).also { emoji = it }; p.restyle(theme); show(p); p.post { p.opened() } }
     private fun openClips() { val p = clips ?: ClipPanel(this, theme, store, this).also { clips = it }; p.restyle(theme); show(p); p.opened() }
     private fun openModes() { val p = tiles ?: TilePanel(this, theme).also { tiles = it }; p.theme = theme; show(p); fillTiles() }
-    private fun fillTiles() { tiles?.set(modeTiles(posture, ::setMode, { k -> when (k) { "tilt" -> { Prefs.tiltHand = !Prefs.tiltHand; sense() }; "glide" -> Prefs.glide = !Prefs.glide; "numrow" -> Prefs.numberRow = !Prefs.numberRow; "incognito" -> { incognito = !incognito; ctl.incognito(incognito) } }; tiles?.post { fillTiles() } }, { d -> Prefs.setHeight(posture, (Prefs.height(posture) + d).coerceIn(70, 150)) }, { openSettings(null) }, incognito), true) }
+    private fun fillTiles() { tiles?.set(modeTiles(posture, ::setMode, { k -> when (k) { "flick" -> { Prefs.flickHand = !Prefs.flickHand; sense() }; "glide" -> Prefs.glide = !Prefs.glide; "numrow" -> Prefs.numberRow = !Prefs.numberRow; "incognito" -> { incognito = !incognito; ctl.incognito(incognito) } }; tiles?.post { fillTiles() } }, { d -> Prefs.setHeight(posture, (Prefs.height(posture) + d).coerceIn(70, 150)) }, { openSettings(null) }, incognito), true) }
     private fun openSettings(section: String?) { requestHideSelf(0); startActivity(Intent(this, SettingsActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP).putExtra("section", section)) }
 
     // ---------------------------------------------------------------- clipboard

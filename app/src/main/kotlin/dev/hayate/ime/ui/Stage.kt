@@ -58,7 +58,9 @@ class Stage(ctx: Context, var theme: Theme, kbHost: KeyboardView.Host, stripHost
     private fun one(m: Int) = m == Mode.LEFT || m == Mode.RIGHT
     private fun float(m: Int) = m == Mode.FLOAT
     private fun cardWidth(w: Int) = if (one(mode)) w * share / 100 else if (float(mode)) minOf(w, dp(380)) else w
-    private fun slideTo(animate: Boolean) { val x = if (mode == Mode.RIGHT) (width - cardWidth(width)).toFloat() else 0f; if (animate) slide.to(x) else slide.snap(x) }
+    private fun slideTo(animate: Boolean) { val x = if (mode == Mode.RIGHT) (width - cardWidth(width)).toFloat() else 0f; if (animate) { if (push != 0f) slide.v = push; slide.to(x) } else slide.snap(x); push = 0f }
+    /** Speed in px/s that the next change of sides starts with: a flicked keyboard flies, a tapped one glides. */
+    var push = 0f
 
     fun setBottomInset(px: Int) { if (px != bottom) { bottom = px; requestLayout(); host.onInsetsChanged() } }
     fun showTranslate(on: Boolean) { if (on == trOn) return; trOn = on; translate.visibility = VISIBLE; trSlide.to(if (on) 1f else 0f); host.onInsetsChanged(); if (!on) translate.postDelayed({ if (!trOn) translate.visibility = GONE }, 260) }
