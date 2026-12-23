@@ -17,6 +17,9 @@ class FrameTest {
     private val bean = Class.forName("java.lang.management.ManagementFactory").getMethod("getThreadMXBean").invoke(null)
     private val counter = Class.forName("com.sun.management.ThreadMXBean").getMethod("getThreadAllocatedBytes", Long::class.javaPrimitiveType)
     private val me: Any = Thread.currentThread().id
+    private val clock = Class.forName("java.lang.management.ThreadMXBean").getMethod("getCurrentThreadCpuTime")
+    /** CPU time of this thread, so that whatever else the machine is doing does not count. */
+    private fun cpu() = clock.invoke(bean) as Long
     private fun allocated() = counter.invoke(bean, me) as Long
     /** What reading the counter allocates by itself. */
     private val own by lazy { var m = Long.MAX_VALUE; repeat(20000) { val a = allocated(); m = minOf(m, allocated() - a) }; m }
@@ -29,9 +32,9 @@ class FrameTest {
         for (round in 0 until 60) {
             kick(round); var f = 0
             while (f++ < 40 && list.isNotEmpty()) {
-                val t0 = System.nanoTime(); val b0 = allocated()
+                val t0 = cpu(); val b0 = allocated()
                 var i = 0; while (i < list.size) { val a = list[i]; if (a.tick(1 / 120f)) i++ else if (i < list.size && list[i] === a) list.removeAt(i) }
-                val b1 = allocated(); val c = node.beginRecording(); h.stage.draw(c); node.endRecording(); val t1 = System.nanoTime()
+                val b1 = allocated(); val c = node.beginRecording(); h.stage.draw(c); node.endRecording(); val t1 = cpu()
                 if (round >= 40) { time += t1 - t0; tickBytes += b1 - b0 - own; ticks++ }
             }
             h.settle(700)
