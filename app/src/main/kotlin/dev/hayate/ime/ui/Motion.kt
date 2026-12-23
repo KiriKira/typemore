@@ -30,7 +30,9 @@ object Ticker : Choreographer.FrameCallback {
 }
 
 /** Interruptible spring: retargeting keeps the velocity. Integrated exactly enough with fixed substeps. */
-class Spring(private val stiffness: Float = 700f, dampingRatio: Float = 0.9f, private val rest: Float = 0.004f, private val onChange: (Float) -> Unit) : Ticker.Anim {
+class Spring(private val stiffness: Float = 700f, dampingRatio: Float = 0.9f, private val rest: Float = 0.004f, private val onChange: OnValue) : Ticker.Anim {
+    /** A plain (Float) -> Unit would box the value on every frame. */
+    fun interface OnValue { operator fun invoke(v: Float) }
     private val damping = 2f * dampingRatio * kotlin.math.sqrt(stiffness)
     var x = 0f; private set
     var target = 0f; private set

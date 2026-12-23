@@ -1,0 +1,49 @@
+package dev.hayate.ime
+
+import android.graphics.RenderNode
+import android.view.MotionEvent
+import dev.hayate.ime.ui.StripView
+import dev.hayate.ime.ui.Ticker
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+/** What a frame costs the UI thread while things move: time to advance the animations and record the drawing commands, and garbage made on the way. */
+@RunWith(RobolectricTestRunner::class) @Config(sdk = [34], qualifiers = OUTER)
+class FrameTest {
+    // The Android class path hides java.lang.management, so ask for the counter by name.
+    private val bean = Class.forName("java.lang.management.ManagementFactory").getMethod("getThreadMXBean").invoke(null)
+    private val counter = Class.forName("com.sun.management.ThreadMXBean").getMethod("getThreadAllocatedBytes", Long::class.javaPrimitiveType)
+    private val me: Any = Thread.currentThread().id
+    private fun allocated() = counter.invoke(bean, me) as Long
+    /** What reading the counter allocates by itself. */
+    private val own by lazy { var m = Long.MAX_VALUE; repeat(20000) { val a = allocated(); m = minOf(m, allocated() - a) }; m }
+    private val active = Ticker::class.java.getDeclaredField("active").apply { isAccessible = true }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun measure(name: String, h: Harness, kick: (Int) -> Unit) {
+        val list = active.get(Ticker) as ArrayList<Ticker.Anim>; val node = RenderNode("frame").apply { setPosition(0, 0, h.stage.width, h.stage.height) }; own
+        val time = ArrayList<Long>(); var tickBytes = 0L; var ticks = 0
+        for (round in 0 until 60) {
+            kick(round); var f = 0
+            while (f++ < 40 && list.isNotEmpty()) {
+                val t0 = System.nanoTime(); val b0 = allocated()
+                var i = 0; while (i < list.size) { val a = list[i]; if (a.tick(1 / 120f)) i++ else if (i < list.size && list[i] === a) list.removeAt(i) }
+                val b1 = allocated(); val c = node.beginRecording(); h.stage.draw(c); node.endRecording(); val t1 = System.nanoTime()
+                if (round >= 40) { time += t1 - t0; tickBytes += b1 - b0 - own; ticks++ }
+            }
+            h.settle(700)
+        }
+        time.sort(); val p = { q: Double -> time[((time.size - 1) * q).toInt()] / 1000 }
+        println("FRAME %-22s frames %4d  p50 %5d us  p99 %5d us  tick garbage %d B/frame".format(name, time.size, p(.5), p(.99), tickBytes / maxOf(1, ticks)))
+        // A 120 Hz frame lasts 8333 us. The desktop is faster than a phone, so ask for a wide margin.
+        assertTrue("$name is too slow: ${p(.99)} us", p(.99) < 4000)
+    }
+
+    @Test fun keyPress() { val h = Harness(); val c = h.cell("g"); measure("key press", h) { h.touch(MotionEvent.ACTION_DOWN, c.cx, c.cy); h.touch(MotionEvent.ACTION_UP, c.cx, c.cy) }; h.close() }
+    @Test fun handSwitch() { val h = Harness { setMode(Posture.OUTER_PORT, Mode.LEFT) }; measure("hand switch", h) { h.service.onHand(if (it % 2 == 0) Mode.RIGHT else Mode.LEFT) }; h.close() }
+    @Test fun candidates() { val h = Harness(); h.type("shi"); measure("expand candidates", h) { h.service.onExpand() }; h.close() }
+    @Test fun emoji() { val h = Harness(); measure("emoji panel", h) { h.service.onTool(StripView.Tool.EMOJI) }; h.close() }
+}
