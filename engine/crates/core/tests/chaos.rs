@@ -1,0 +1,38 @@
+//! Random operations in random order. A panic here would take the keyboard down with it.
+use hayate_core::{bin::Container, session::{Lang, Session}};
+use std::path::Path;
+#[test]
+fn never_panics() {
+    let Ok(dict) = std::env::var("HAYATE_DICT") else { return }; let rounds: usize = std::env::var("ROUNDS").ok().and_then(|r| r.parse().ok()).unwrap_or(30_000);
+    std::thread::scope(|sc| for seed in 1..=3u64 { let dict = &dict; sc.spawn(move || {
+        let dir = std::env::temp_dir().join(format!("hayate-chaos-{}-{seed}", std::process::id())); std::fs::create_dir_all(&dir).unwrap();
+        let mut s = Session::new(&dir); for (l, f) in [(Lang::Zh, "zh.bin"), (Lang::En, "en.bin"), (Lang::Ja, "ja.bin")] { s.load(l, Container::open(&Path::new(dict).join(f)).unwrap()).unwrap(); }
+        let mut r = seed.wrapping_mul(0x9E3779B97F4A7C15); let mut rnd = move |n: usize| { r ^= r << 13; r ^= r >> 7; r ^= r << 17; (r >> 11) as usize % n }; let mut buf = vec![0u16; 65536];
+        for _ in 0..rounds {
+            match rnd(100) {
+                0 => s.set_lang([Lang::Zh, Lang::En, Lang::Ja][rnd(3)]),
+                1..=9 => { s.backspace(); } 10..=17 => { s.select(rnd(20)); } 18 => { s.commit_raw(); } 19 => { s.reset(); } 20 => { s.committed_other(); } 21 => { s.forget(rnd(8)); } 22 => { s.modify(); } 23 => { s.save().unwrap(); s.release(); }
+                24..=26 => { let c = ['\'', ';', '2', '9', 'あ', 'ー', 'é', '한', '😀', '\0'][rnd(10)]; s.key(c, &[]); }
+                27 => { let n = rnd(40); let path: Vec<(f32, f32)> = (0..n).map(|_| (rnd(1300) as f32 / 100.0 - 1.5, rnd(500) as f32 / 100.0 - 1.0)).collect(); s.glide(&path, rnd(2) == 0); if rnd(2) == 0 { s.end_glide(); } }
+                _ => { let near: Vec<(u8, f32)> = (0..rnd(5)).map(|_| (b'a' + rnd(26) as u8, 0.25 + rnd(100) as f32 / 10.0)).collect(); s.key((b'a' + rnd(26) as u8) as char, &near); }
+            }
+            s.write(rnd(4) * rnd(30), 1 + rnd(60), &mut buf);
+        }
+        let _ = std::fs::remove_dir_all(dir);
+    }); });
+}
+#[test]
+fn stroke_after_nonsense() {
+    let Ok(dict) = std::env::var("HAYATE_DICT") else { return }; let dir = std::env::temp_dir().join(format!("hayate-nonsense-{}", std::process::id())); std::fs::create_dir_all(&dir).unwrap();
+    let mut s = Session::new(&dir); s.load(Lang::Zh, Container::open(&Path::new(&dict).join("zh.bin")).unwrap()).unwrap(); let k = hayate_core::glide::qwerty(); let path: Vec<(f32, f32)> = "nihao".bytes().map(|c| k[(c - b'a') as usize]).collect();
+    for junk in ["v", "vv", "uuu", "ivu", "nihaov"] { s.reset(); for c in junk.chars() { s.key(c, &[]); } s.glide(&path, false); s.end_glide(); let _ = (s.preedit(), s.text(0)); s.key('a', &[]); while s.backspace() {} assert!(!s.is_composing(), "{junk}"); }
+    s.reset(); assert!(s.glide(&path, false)); s.end_glide(); assert_eq!(s.text(0).as_deref(), Some("你好"));
+    let before: Vec<_> = (0..12).map(|i| s.text(i)).collect(); s.key('\'', &[]); assert_eq!(before, (0..12).map(|i| s.text(i)).collect::<Vec<_>>()); let _ = std::fs::remove_dir_all(dir);
+}
+#[test]
+fn letters_after_an_english_stroke() {
+    let Ok(dict) = std::env::var("HAYATE_DICT") else { return }; let dir = std::env::temp_dir().join(format!("hayate-suffix-{}", std::process::id())); std::fs::create_dir_all(&dir).unwrap();
+    let mut s = Session::new(&dir); s.load(Lang::En, Container::open(&Path::new(&dict).join("en.bin")).unwrap()).unwrap(); s.set_lang(Lang::En); let k = hayate_core::glide::qwerty(); let path: Vec<(f32, f32)> = "keyboard".bytes().map(|c| k[(c - b'a') as usize]).collect();
+    assert!(s.glide(&path, false)); s.end_glide(); assert_eq!(s.text(0).as_deref(), Some("keyboard")); s.key('s', &[]); assert_eq!(s.text(0).as_deref(), Some("keyboards"));
+    let mut n = 0; while s.backspace() { n += 1; } assert_eq!(n, 9); assert!(!s.is_composing()); let _ = std::fs::remove_dir_all(dir);
+}

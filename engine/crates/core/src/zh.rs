@@ -188,12 +188,13 @@ impl Zh {
     pub fn is_composing(&self) -> bool { !self.input.is_empty() || !self.fixed.is_empty() }
     pub fn input(&self) -> &[u8] { &self.input }
     pub fn push(&mut self, c: u8, near: &[(u8, f32)]) -> bool {
+        // A key that is ignored must not disturb the candidates on screen.
+        if self.input.len() >= MAX_INPUT { return false; }
+        if c == b'\'' && (self.input.is_empty() || self.input.last() == Some(&b'\'')) { return false; }
         self.glide_at = None; self.alts.clear();
         self.near.resize(self.input.len(), [(0, 0.0); NEAR]);
         let mut nb = [(0u8, 0f32); NEAR]; for (o, n) in nb.iter_mut().zip(near.iter().filter(|n| n.1 < NEAR_MAX)) { *o = *n; }
-        if self.input.len() < MAX_INPUT { self.near.push(nb); }
-        if self.input.len() >= MAX_INPUT { return false; }
-        if c == b'\'' && (self.input.is_empty() || self.input.last() == Some(&b'\'')) { return false; }
+        self.near.push(nb);
         self.drop_tail();
         self.input.push(c);
         // The column before the new key gains "bare initial" readings now that something follows it.
@@ -224,7 +225,7 @@ impl Zh {
         let at = if self.glide_open { self.glide_at.unwrap_or(self.input.len()) } else { self.input.len() }; self.glide_open = true; let d = self.d.clone(); let hits = d.glide.decode(path, keys, 9);
         self.alts.clear(); self.input.truncate(at); self.near.clear(); self.glide_at = Some(at);
         if at > 0 && self.input.last() != Some(&b'\'') { self.input.push(b'\''); }
-        let base = self.input.len(); if hits.is_empty() { self.reset_lattice(); self.refresh(); return false; }
+        let base = self.input.len(); if hits.is_empty() { return self.glide_failed(at); }
         // Every guess shares the columns before the stroke, and needs only the columns at its own syllable ends.
         if self.cols.len() > base { while self.cols.len() > base.max(1) { self.cols.pop(); } self.drop_tail(); }
         while self.cols.len() < base { self.grow(false); }
@@ -237,11 +238,13 @@ impl Zh {
             if let Some(b) = b { let mut t = String::new(); for x in self.chain(b) { self.word_text(self.hy[x as usize].word, &mut t); } tried.push((h.shape + crate::glide::W_LM * self.hy[b as usize].score, p, t)); }
             while self.cols.len() > base.max(1) { self.cols.pop(); } self.drop_tail();
         }
-        tried.sort_by(|a, b| a.0.total_cmp(&b.0)); self.input.truncate(base); if tried.is_empty() { return false; }
+        tried.sort_by(|a, b| a.0.total_cmp(&b.0)); self.input.truncate(base); if tried.is_empty() { return self.glide_failed(at); }
         let first = tried.remove(0); self.input.extend(first.1); self.refresh();
         tried.truncate(6); for (i, t) in tried.into_iter().enumerate() { self.alts.push((t.1, t.2)); let c = Cand { r: Ref::Alt(i as u32), consumed: self.input.len() as u16, cost: 0.0 }; let at = (1 + i * 2).min(self.cands.len()); self.cands.insert(at, c); }
         true
     }
+    /// Nothing fits the stroke, or nothing connects to what was typed before it: leave everything as it was.
+    fn glide_failed(&mut self, at: usize) -> bool { self.input.truncate(at); self.glide_at = None; self.reset_lattice(); self.refresh(); false }
     pub fn end_glide(&mut self) { self.glide_open = false; }
     /// Replace the first `n` keys (nine-key: the user picked a concrete syllable).
     pub fn replace_head(&mut self, n: usize, with: &[u8]) { let mut i = with.to_vec(); i.extend_from_slice(&self.input[n.min(self.input.len())..]); self.input = i; self.reset_lattice(); self.refresh(); }

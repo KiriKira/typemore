@@ -51,7 +51,8 @@ impl En {
     /// `near`: keys around the touch point with their cost in nats (the typed key itself is implied).
     pub fn push(&mut self, c: char, near: &[(u8, f32)]) -> bool {
         if self.typed.len() >= 48 { return false; }
-        self.glided = false;
+        // Letters after a stroke extend its word, so from here on it has to look as if it had been typed.
+        if self.glided { let w = std::mem::take(&mut self.typed); self.clear(); for x in w.chars() { self.push(x, &[]); } }
         self.typed.push(c); let lc = c.to_lowercase().next().unwrap_or(c); let b = if lc.is_ascii() { lc as u8 } else { 0 };
         let mut out: Vec<St> = Vec::with_capacity(512); let d = &self.d;
         let hit = |s: &St, node: u32, cost: f32, last: u8, out: &mut Vec<St>| {
