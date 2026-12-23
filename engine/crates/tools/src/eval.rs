@@ -74,3 +74,41 @@ pub fn glide(dir: &str, test: &str, sigma: f32) {
     let el = lat[..en.len() * reps].to_vec(); let mut el = el; el.sort_unstable(); println!("en stroke p50 {}us p99 {}us", el[el.len() / 2], el[el.len() * 99 / 100]); lat.drain(..en.len() * reps);
     lat.sort_unstable(); println!("zh 3-word sentences exact {:.1}% (n={sn})   per stroke p50 {}us p99 {}us", 100.0 * so as f64 / sn.max(1) as f64, lat[lat.len() / 2], lat[lat.len() * 99 / 100]);
 }
+/// Sloppy tapping: every tap lands at a random distance from its key. `tol` is the assumed spread the keyboard
+/// uses to weigh neighbours (0 = only the key that was hit counts). SIGMA is in key widths.
+pub fn tap(bin: &str, test: &str, sigma: f32, tol: f32) {
+    use hayate_core::glide::qwerty; let d = Arc::new(ZhDict::new(Container::open(Path::new(bin)).unwrap()).unwrap()); let mut z = Zh::new(d, User::default()); z.learn = false; z.predict = false; z.emoji = false; z.configure(Scheme::Full, 0, true);
+    let walk = std::env::var("WALK").is_ok(); let (lim, cap) = if walk { (7.0, 4) } else { (5.0, 2) }; let base: f32 = std::env::var("BASE").ok().and_then(|v| v.parse().ok()).unwrap_or(0.3); let keys = qwerty(); let mut r = 88172645463325252u64; let mut un = move || { r ^= r << 13; r ^= r >> 7; r ^= r << 17; (r % 1_000_003) as f32 / 1_000_003.0 }; let mut g = move || { let (a, b) = (un().max(1e-6), un()); (-2.0 * a.ln()).sqrt() * (6.2831853 * b).cos() };
+    let (mut n, mut ok, mut ch, mut chok, mut taps, mut miss) = (0, 0, 0, 0, 0, 0); let mut lat: Vec<u32> = vec![];
+    for l in fs::read_to_string(test).unwrap().lines() {
+        let (text, py) = l.split_once('\t').unwrap(); z.committed_other();
+        for c in py.bytes().filter(|c| *c != b' ') {
+            let k = keys[(c - b'a') as usize]; let (x, y) = (k.0 + g() * sigma, k.1 + g() * sigma * 0.76); let dist = |i: usize| { let q = keys[i]; (q.0 - x) * (q.0 - x) + (q.1 - y) * (q.1 - y) };
+            let mut o: Vec<usize> = (0..26).collect(); o.sort_by(|a, b| dist(*a).total_cmp(&dist(*b))); let hit = o[0]; taps += 1; miss += (hit as u8 + b'a' != c) as usize;
+            let near: Vec<(u8, f32)> = if tol > 0.0 { o[1..5].iter().map(|&i| (i as u8 + b'a', (base + (dist(i) - dist(hit)) / (2.0 * tol * tol)).clamp(0.25, 31.0))).filter(|n| n.1 < lim).take(cap).collect() } else { vec![] };
+            let t = Instant::now(); z.push(hit as u8 + b'a', &near); lat.push(t.elapsed().as_nanos() as u32);
+        }
+        let got = z.text(0).unwrap_or_default(); n += 1; ok += (got == text) as usize; ch += text.chars().count(); chok += text.chars().zip(got.chars()).filter(|(a, b)| a == b).count();
+    }
+    lat.sort_unstable(); let p = |q: f64| lat[((lat.len() - 1) as f64 * q) as usize] as f64 / 1000.0;
+    println!("sigma {sigma} tol {tol}: wrong key {:.1}%  exact {:.1}%  char {:.1}%  p50 {:.0}us p99 {:.0}us", 100.0 * miss as f64 / taps as f64, 100.0 * ok as f64 / n as f64, 100.0 * chok as f64 / ch as f64, p(0.5), p(0.99));
+}
+/// English words typed with sloppy taps, then space: how often does the right word come out, and how often is a correctly typed word spoiled?
+pub fn tap_en(dir: &str, test: &str, sigma: f32, base: f32) {
+    use hayate_core::{glide::qwerty, session::{Lang, Session}}; let mut s = Session::new(Path::new("/nonexistent")); s.load(Lang::En, Container::open(&Path::new(dir).join("en.bin")).unwrap()).unwrap(); s.set_learning(false); s.set_lang(Lang::En);
+    let keys = qwerty(); let mut r = 88172645463325252u64; let mut un = move || { r ^= r << 13; r ^= r >> 7; r ^= r << 17; (r % 1_000_003) as f32 / 1_000_003.0 }; let mut g = move || { let (a, b) = (un().max(1e-6), un()); (-2.0 * a.ln()).sqrt() * (6.2831853 * b).cos() };
+    let (mut n, mut raw, mut ok, mut spoiled) = (0, 0, 0, 0); let mut lat: Vec<u32> = vec![]; let show = std::env::var("SHOW").is_ok();
+    for l in fs::read_to_string(test).unwrap().lines() {
+        s.committed_other();
+        for w in l.split(|c: char| !(c.is_ascii_alphabetic() || c == '\'')).filter(|w| !w.is_empty() && !w.contains('\'')) {
+            let mut typed = String::new();
+            for c in w.to_lowercase().bytes() {
+                let k = keys[(c - b'a') as usize]; let (x, y) = (k.0 + g() * sigma, k.1 + g() * sigma * 0.76); let dist = |i: usize| { let q = keys[i]; (q.0 - x) * (q.0 - x) + (q.1 - y) * (q.1 - y) }; let mut o: Vec<usize> = (0..26).collect(); o.sort_by(|a, b| dist(*a).total_cmp(&dist(*b))); let hit = o[0];
+                let near: Vec<(u8, f32)> = o[1..5].iter().map(|&i| (i as u8 + b'a', (base + (dist(i) - dist(hit)) / (2.0 * 0.38 * 0.38)).clamp(0.25, 31.0))).collect(); typed.push((hit as u8 + b'a') as char); let t = Instant::now(); s.key((hit as u8 + b'a') as char, &near); lat.push(t.elapsed().as_nanos() as u32);
+            }
+            let got = if s.will_fix() { s.text(0).unwrap_or_default().to_string() } else { typed.clone() }; let good = got.eq_ignore_ascii_case(w); let clean = typed.eq_ignore_ascii_case(w); n += 1; ok += good as usize; raw += clean as usize; spoiled += (clean && !good) as usize; if show && !good { println!("{w}\t{typed}\t{got}"); }
+            let i = (0..12).find(|&i| s.text(i).is_some_and(|t| t.eq_ignore_ascii_case(w))); match i { Some(i) => { s.select(i); } None => { s.reset(); s.committed_other(); } }
+        }
+    }
+    lat.sort_unstable(); println!("sigma {sigma} base {base}: words {n}  typed right {:.1}%  after space {:.1}%  spoiled {:.2}%  p50 {}us p99 {}us", 100.0 * raw as f64 / n as f64, 100.0 * ok as f64 / n as f64, 100.0 * spoiled as f64 / n as f64, lat[lat.len() / 2] / 1000, lat[lat.len() * 99 / 100] / 1000);
+}

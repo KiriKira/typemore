@@ -47,6 +47,8 @@ class KeyboardView(ctx: Context, var theme: Theme, private val overlay: Overlay,
     var side: Array<String> = emptyArray(); set(v) { if (!field.contentEquals(v)) { field = v; sideScroll = 0f; relabel(true) } }
     private var sideScroll = 0f
     var walking = false
+    /** Assumed scatter of touches in key widths, tuned with `hayate-tools eval-tap`. */
+    private companion object { const val SPREAD = .38f }
     val touches = TouchModel()
 
     private val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG); private val text = textPaint(dp(23f)); private val small = textPaint(dp(10.5f)); private val fn = textPaint(dp(14.5f), medium)
@@ -263,11 +265,12 @@ class KeyboardView(ctx: Context, var theme: Theme, private val overlay: Overlay,
 
     /** How plausible it is that a neighbouring key was meant, given where the finger landed. */
     private fun near(hit: Cell, x: Float, y: Float): Long {
-        val g = geo ?: return 0; val s = if (walking) .5f else .38f; val inv = 1f / (2 * s * s); val d0 = touches.dist(hit, x, y); var out = 0L; var n = 0
-        val best = FloatArray(4) { 99f }; val who = IntArray(4)
+        val g = geo ?: return 0; val inv = 1f / (2 * SPREAD * SPREAD); val d0 = touches.dist(hit, x, y); var out = 0L; var n = 0
+        // Chinese weighs every reading of every touch, so standing still it only gets the plausible ones; while walking it gets them all.
+        val tight = lang == Lang.ZH && !walking; val limit = if (tight) 5f else 31f; val cap = if (tight) 2 else 4; val best = FloatArray(4) { 99f }; val who = IntArray(4)
         for (c in g.cells) { if (c === hit || c.key.letter == 0 || c.key.letter == hit.key.letter || abs(c.cx - x) > c.w * 1.6f || abs(c.cy - y) > c.h * 1.6f) continue
-            val cost = (1f + (touches.dist(c, x, y) - d0) * inv).coerceIn(.25f, 31f); var i = 3; if (cost >= best[3]) continue; while (i > 0 && best[i - 1] > cost) { best[i] = best[i - 1]; who[i] = who[i - 1]; i-- }; best[i] = cost; who[i] = c.key.letter }
-        while (n < 4 && who[n] != 0) { out = out or ((who[n].toLong() or ((best[n] * 8).toLong() shl 8)) shl (n * 16)); n++ }
+            val cost = (.3f + (touches.dist(c, x, y) - d0) * inv).coerceIn(.25f, 31f); if (cost > limit) continue; var i = 3; if (cost >= best[3]) continue; while (i > 0 && best[i - 1] > cost) { best[i] = best[i - 1]; who[i] = who[i - 1]; i-- }; best[i] = cost; who[i] = c.key.letter }
+        while (n < cap && who[n] != 0) { out = out or ((who[n].toLong() or ((best[n] * 8).toLong() shl 8)) shl (n * 16)); n++ }
         return out
     }
 }

@@ -3,14 +3,17 @@ use std::{collections::HashMap, fs, path::Path};
 
 fn toks(l: &str, f: &mut impl FnMut(Option<&str>)) { f(None); for t in l.split(|c: char| !(c.is_ascii_alphabetic() || c == '\'')) { let t = t.trim_matches('\''); if t.is_empty() { continue; } f(Some(t)); } }
 
+/// Common misspellings that word lists carry along. In the dictionary they would never be corrected.
+const WRONG: &[&str] = &["definately", "seperate", "seperately", "occured", "untill", "wierd", "alot", "recieve", "beleive", "tommorow", "tomorow", "goverment", "neccessary", "acheive", "wich", "thier"];
+
 pub fn build(aosp: &str, corpus: &str, extra: &[&str], out: &str) {
     let mut words: HashMap<String, f64> = HashMap::new(); // display form -> prior
     for l in fs::read_to_string(aosp).unwrap().lines() {
         let l = l.trim(); if !l.starts_with("word=") { continue; } let g = |k: &str| l.split(',').find_map(|p| p.strip_prefix(k)); let w = g("word=").unwrap(); let f: f64 = g("f=").unwrap_or("0").parse().unwrap();
-        if f < 1.0 || l.contains("not_a_word=true") || !w.is_ascii() || w.len() > 24 || ["definately", "seperate", "seperately", "occured", "untill", "wierd", "alot", "recieve", "beleive", "tommorow", "tomorow", "goverment", "neccessary", "acheive", "wich", "thier"].contains(&w) || w.ends_with("'s") && !matches!(w, "it's" | "that's" | "what's" | "he's" | "she's" | "there's" | "let's" | "who's" | "here's" | "where's" | "how's") { continue; }
+        if f < 1.0 || l.contains("not_a_word=true") || !w.is_ascii() || w.len() > 24 || WRONG.contains(&w) || w.ends_with("'s") && !matches!(w, "it's" | "that's" | "what's" | "he's" | "she's" | "there's" | "let's" | "who's" | "here's" | "where's" | "how's") { continue; }
         words.insert(w.into(), (f / 255.0 * 11.0).exp());
     }
-    for e in extra { for l in fs::read_to_string(e).unwrap().lines() { if l.starts_with('#') || !l.contains('\t') { continue; } let w = l.split('\t').next().unwrap(); if w.len() >= 2 && w.len() <= 24 && w.bytes().all(|b| b.is_ascii_alphanumeric() || b"+-.".contains(&b)) { let has = words.contains_key(&w.to_lowercase()) || words.contains_key(w); if !has { words.insert(w.into(), 40.0); } } } }
+    for e in extra { for l in fs::read_to_string(e).unwrap().lines() { if l.starts_with('#') || !l.contains('\t') { continue; } let w = l.split('\t').next().unwrap(); if w.len() >= 2 && w.len() <= 24 && w.bytes().all(|b| b.is_ascii_alphanumeric() || b"+-.".contains(&b)) { let has = WRONG.contains(&w.to_lowercase().as_str()) || words.contains_key(&w.to_lowercase()) || words.contains_key(w); if !has { words.insert(w.into(), 40.0); } } } }
     let mut list: Vec<String> = words.keys().cloned().collect(); list.sort();
     let mut low: HashMap<&str, Vec<u32>> = HashMap::new(); let lows: Vec<String> = list.iter().map(|w| w.to_ascii_lowercase()).collect(); for (i, l) in lows.iter().enumerate() { low.entry(l).or_default().push(i as u32); }
     let exact: HashMap<&str, u32> = list.iter().enumerate().map(|(i, w)| (w.as_str(), i as u32)).collect();

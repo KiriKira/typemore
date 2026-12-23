@@ -15,6 +15,8 @@ fn main() {
         ["show-en", bin, inputs @ ..] => eval::show_en(bin, inputs),
         ["eval-glide", dir, test, sigma] => eval::glide(dir, test, sigma.parse().unwrap()),
         ["eval-zh", bin, test, scheme] => eval::zh(bin, test, scheme),
+        ["eval-tap", bin, test, sigma, tol] => eval::tap(bin, test, sigma.parse().unwrap(), tol.parse().unwrap()),
+        ["eval-tap-en", dir, test, sigma, base] => eval::tap_en(dir, test, sigma.parse().unwrap(), base.parse().unwrap()),
         ["show-zh", bin, inputs @ ..] => eval::show(bin, inputs),
         _ => { eprintln!("usage: hayate-tools lm LEX T2S OUT_PREFIX file:weight...\n       hayate-tools build-zh LEX COUNTS BIGRAMS EMOJI OUT"); std::process::exit(2) }
     }

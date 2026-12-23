@@ -15,6 +15,9 @@ pub mod fuzzy {
     pub const FH: u32 = 16; pub const RL: u32 = 32; pub const ANG: u32 = 64; pub const ENG: u32 = 128; pub const ING: u32 = 256;
 }
 
+/// Neighbouring keys remembered per touch, the dearest one still considered, and the budget for two slips in a syllable.
+pub const NEAR: usize = 4; pub const NEAR_MAX: f32 = 7.0; const NEAR_PAIR: f32 = 7.0;
+
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Kind { Exact, Fuzzy, Abbr, Tail, Typo }
 
@@ -200,12 +203,20 @@ impl Pinyin {
         }
     }
     /// Readings where one touch landed on the wrong side of a key border. `near[k]` lists likely keys for position k.
-    pub fn near_edges(&self, input: &[u8], near: &[[(u8, f32); 2]], j: usize, out: &mut Vec<Edge>) {
+    pub fn near_edges(&self, input: &[u8], near: &[[(u8, f32); NEAR]], j: usize, out: &mut Vec<Edge>) {
         if self.scheme != Scheme::Full || near.len() < j { return; }
         for i in (0..j).rev().take(MAX_LEN) {
             if !input[i].is_ascii_lowercase() { break; }
-            let mut b = [0u8; MAX_LEN]; let l = j - i; b[..l].copy_from_slice(&input[i..j]);
-            for k in i..j { for &(c, cost) in &near[k] { if c == 0 { continue; } b[k - i] = c; if let Some(id) = self.exact(&b[..l]) { out.push(Edge { start: i as u16, lo: id, hi: id + 1, cost, kind: Kind::Typo }); } } b[k - i] = input[k]; }
+            let l = j - i; let mut b = [0u8; MAX_LEN]; b[..l].copy_from_slice(&input[i..j]);
+            for k in 0..l {
+                for &(c, cost) in &near[i + k] {
+                    if c == 0 { break; } b[k] = c;
+                    if let Some(id) = self.exact(&b[..l]) { out.push(Edge { start: i as u16, lo: id, hi: id + 1, cost, kind: Kind::Typo }); }
+                    // Two slips in one syllable happen when walking; only cheap pairs are worth the search.
+                    for m in k + 1..l { for &(c2, cost2) in &near[i + m] { if c2 == 0 || cost + cost2 > NEAR_PAIR { break; } b[m] = c2; if let Some(id) = self.exact(&b[..l]) { out.push(Edge { start: i as u16, lo: id, hi: id + 1, cost: cost + cost2, kind: Kind::Typo }); } } b[m] = input[i + m]; }
+                }
+                b[k] = input[i + k];
+            }
         }
     }
     /// "ha": the vowel obviously belongs to the initial, so "h" alone is not an abbreviation there.

@@ -1,6 +1,6 @@
 //! Chinese decoder. A column per typed key holds the partial words (trie states) and the best
 //! sentences (hypotheses) ending there; typing one key computes one column, deleting one pops it.
-use crate::{pinyin::{Edge, Kind, Pinyin, Scheme, SYL}, user::{Fx, FxMap, User, NONE}, zhdict::{ZhDict, LM_BOS, LM_NONE, MAX_SYL}};
+use crate::{pinyin::{NEAR, NEAR_MAX, Edge, Kind, Pinyin, Scheme, SYL}, user::{Fx, FxMap, User, NONE}, zhdict::{ZhDict, LM_BOS, LM_NONE, MAX_SYL}};
 use std::{hash::Hasher, sync::Arc};
 
 const BEAM: usize = 10;
@@ -43,7 +43,7 @@ pub struct Commit { pub text: String }
 
 pub struct Zh {
     d: Arc<ZhDict>, pub user: User, py: Pinyin,
-    input: Vec<u8>, near: Vec<[(u8, f32); 2]>, fixed: Vec<Fixed>,
+    input: Vec<u8>, near: Vec<[(u8, f32); NEAR]>, fixed: Vec<Fixed>,
     /// Input length before the last glide, and what else that glide may have meant.
     glide_at: Option<usize>, glide_open: bool, alts: Vec<(Vec<u8>, String)>,
     st: Vec<State>, hy: Vec<Hyp>, cols: Vec<Col>, tail: Col,
@@ -189,8 +189,8 @@ impl Zh {
     pub fn input(&self) -> &[u8] { &self.input }
     pub fn push(&mut self, c: u8, near: &[(u8, f32)]) -> bool {
         self.glide_at = None; self.alts.clear();
-        self.near.resize(self.input.len(), [(0, 0.0); 2]);
-        let mut nb = [(0u8, 0f32); 2]; for (o, n) in nb.iter_mut().zip(near.iter().filter(|n| n.1 < 4.5)) { *o = *n; }
+        self.near.resize(self.input.len(), [(0, 0.0); NEAR]);
+        let mut nb = [(0u8, 0f32); NEAR]; for (o, n) in nb.iter_mut().zip(near.iter().filter(|n| n.1 < NEAR_MAX)) { *o = *n; }
         if self.input.len() < MAX_INPUT { self.near.push(nb); }
         if self.input.len() >= MAX_INPUT { return false; }
         if c == b'\'' && (self.input.is_empty() || self.input.last() == Some(&b'\'')) { return false; }

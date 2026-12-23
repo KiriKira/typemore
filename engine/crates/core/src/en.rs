@@ -5,7 +5,10 @@ use std::{collections::BinaryHeap, cmp::Reverse, io, sync::Arc};
 
 pub const STEP: f32 = 0.08;
 const BEAM: usize = 220;
-const C_INSERT: f32 = 5.5; const C_OMIT: f32 = 5.0; const C_DOUBLE: f32 = 3.0; const C_SWAP: f32 = 4.0; const C_APOS: f32 = 0.7; const C_USER: f32 = 14.0;
+const C_INSERT: f32 = 5.5; const C_OMIT: f32 = 5.0; const C_DOUBLE: f32 = 3.0; const C_SWAP: f32 = 4.0; /// Spelling by ear mixes up vowels (seperate, definatly) no matter where the keys are.
+const C_VOWEL: f32 = 5.0;
+fn vowel(c: u8) -> bool { matches!(c, b'a' | b'e' | b'i' | b'o' | b'u') }
+const C_APOS: f32 = 0.7; const C_USER: f32 = 14.0;
 
 pub struct EnDict { label: Sec<u8>, child: Mono, word: Mono, best: Sec<u8>, cost: Sec<u8>, toff: Mono, text: Sec<u8>, row: Sec<u32>, bi: Sec<u32>, bo: Sec<u8>, pub glide: GlideIndex, c: Container }
 impl EnDict {
@@ -53,7 +56,7 @@ impl En {
         let hit = |s: &St, node: u32, cost: f32, last: u8, out: &mut Vec<St>| {
             for ch in d.children(node) {
                 let l = d.label[ch as usize];
-                let k = if l == b { 0.0 } else { near.iter().find(|n| n.0 == l).map_or(f32::MAX, |n| n.1) };
+                let k = if l == b { 0.0 } else { near.iter().find(|n| n.0 == l).map_or(f32::MAX, |n| n.1).min(if vowel(l) && vowel(b) { C_VOWEL } else { f32::MAX }) };
                 if k < 20.0 { out.push(St { node: ch, cost: s.cost + cost + k, last: l, swap: 0 }); }
                 if l == b'\'' && b != b'\'' && cost == 0.0 { if let Some(x) = d.step(ch, b) { out.push(St { node: x, cost: s.cost + C_APOS, last: b, swap: 0 }); } }
             }
@@ -109,11 +112,13 @@ impl En {
         let exact = d.find(&low); let known = exact.is_some_and(|w| d.cost(w) < 15.5) || self.user.find(&ku, &self.typed) != NONE || self.typed.chars().any(|c| !c.is_ascii_alphabetic() && c != '\'') || (n > 1 && self.typed.chars().skip(1).any(char::is_uppercase));
         let lit = v.iter().position(|c| c.text == self.typed);
         self.fix = false;
+        if self.typed == "i" { if let Some(k) = v.iter().position(|c| c.text == "I") { let c = v.remove(k); v.insert(0, c); self.fix = true; } }
         match lit {
+            _ if self.fix => {}
             Some(0) => {}
             Some(i) if known => { let same = v[0].text.to_lowercase().replace('\'', "") == low; if same && v[0].cost + 1.5 < v[i].cost && v[0].text.chars().count() <= n + 1 { self.fix = true; } else { let l = v.remove(i); v.insert(0, l); } }
             _ => {
-                let l = lit.map(|i| v.remove(i)); self.fix = !known && v.first().is_some_and(|c| c.cost < 9.0 + n as f32 * 1.1 && c.text.chars().count() <= n + 2);
+                let l = lit.map(|i| v.remove(i)); self.fix = !known && v.first().is_some_and(|c| c.cost < 9.0 + n as f32 * 1.1 && { let m = c.text.chars().filter(|&x| x != '\'').count(); n > 1 && m <= n + match n { 2 => 0, 3..=5 => 1, _ => 2 } || c.text.to_lowercase() == low });
                 let l = l.unwrap_or(Cand { text: self.typed.clone(), cost: 99.0, literal: true }); v.insert(if self.fix { 1.min(v.len()) } else { 0 }, l);
             }
         }
