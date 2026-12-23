@@ -2,10 +2,13 @@
 
 中文词库：雾凇拼音 rime-ice（GPL-3.0）
 二次元词库：萌娘百科词条，来自 mw2fcitx 整理的数据（CC BY-NC-SA 3.0，仅限非商业使用）
+网络用语：中文维基百科词条，来自 fcitx5-pinyin-zhwiki（CC BY-SA 4.0）
 日本地名、店名、人名、作品名：Wikidata（CC0）
 日语词典：Mozc（BSD-3-Clause）及其所含的 IPAdic 等数据
 英语词表：Android Open Source Project（Apache-2.0）
 图标：Material Symbols（Apache-2.0）
 表情数据：Unicode（Unicode License v3）
 
-如果要商业使用，需要先去掉萌娘百科词库。
+词频统计用到的语料：LCCC、OpenSubtitles 2018、Zhihu-KOL、中文维基百科、萌娘百科。只取统计数字，不含原文。
+
+如果要商业使用，需要先去掉萌娘百科词库和用它统计的词频。

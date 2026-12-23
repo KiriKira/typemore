@@ -1,0 +1,9 @@
+lccc_large.jsonl.gz https://huggingface.co/datasets/silver/lccc/resolve/main/lccc_large.jsonl.gz
+lccc_base.jsonl.gz https://huggingface.co/datasets/silver/lccc/resolve/main/lccc_base_train.jsonl.gz
+subs_zh.txt.gz https://object.pouta.csc.fi/OPUS-OpenSubtitles/v2018/mono/zh_cn.txt.gz
+subs_ja.txt.gz https://object.pouta.csc.fi/OPUS-OpenSubtitles/v2018/mono/ja.txt.gz
+zhihu0.parquet https://huggingface.co/datasets/wangrui6/Zhihu-KOL/resolve/main/data/train-00000-of-00005-a1278ede4e8c5cdb.parquet
+zhihu1.parquet https://huggingface.co/datasets/wangrui6/Zhihu-KOL/resolve/main/data/train-00001-of-00005-1fc2da944397e9c2.parquet
+wiki_zh3.parquet https://huggingface.co/datasets/wikimedia/wikipedia/resolve/main/20231101.zh/train-00003-of-00006.parquet
+moe.tar.gz https://huggingface.co/datasets/milashkaarshif/MoeGirlPedia_wikitext_raw_archive/resolve/main/mgp_archive_2505.tar.gz
+subs_en.txt.gz https://object.pouta.csc.fi/OPUS-OpenSubtitles/v2018/mono/en.txt.gz

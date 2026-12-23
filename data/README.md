@@ -1,0 +1,56 @@
+# 词典怎么来的
+
+三个词典（`app/src/main/assets/dict/{zh,en,ja}.bin`）不进 git：中文那个超过 GitHub 单文件 100 MB 的上限。
+下面是从原始数据重新生成它们的步骤。以下命令假定 `$W` 是工作目录，`T=engine/target/release/hayate-tools`（`cd engine && cargo build --release -p hayate-tools`）。
+
+## 1. 原始数据
+
+| 放到 | 来源 | 许可证 | 用途 |
+|---|---|---|---|
+| `$W/raw/rime-ice/` | https://github.com/iDvel/rime-ice （main 分支） | GPL-3.0 | 中文主词库、读音、表情对应、中英混输词 |
+| `$W/raw/moe/moegirl.txt` | `fcitx5-pinyin-moegirl` 包里的 `moegirl.dict`，用 `libime_pinyindict -d` 转成文本 | CC BY-NC-SA 3.0 | 二次元词库 |
+| `$W/raw/arch/x_zhwiki/` | Arch 的 `rime-pinyin-zhwiki` 包，只用其中的 `web-slang` | CC BY-SA 4.0 / GFDL | 网络用语 |
+| `$W/raw/wd/*.tsv` | 在该目录里运行 `data/scripts/wikidata_places.sh`、`wikidata_kinds.sh` | CC0 | 日本地名、车站、市町村、店名、企业、人名、作品 |
+| `data/curated/japan_life_zh.txt` | 手工整理（在本仓库里） | GPL-3.0-or-later | 在日本生活常用词 |
+| `$W/raw/mozc/` | https://github.com/google/mozc 的 `src/data/dictionary_oss/` 等 | BSD-3-Clause 等 | 日语词典、连接代价 |
+| `$W/raw/en/aosp.txt` | AOSP LatinIME 的 `en_US_wordlist.combined.gz` | Apache-2.0 | 英语词表 |
+
+语料只用来统计词频和相邻词频，原文不进词典：LCCC（对话）、OpenSubtitles 2018（中、英）、Zhihu-KOL 前两份、中文维基百科 20231101 第 4 份、萌娘百科 2505 存档。
+地址都在 `data/corpus_urls.txt`。
+
+## 2. 中文
+
+```bash
+pip install OpenCC==1.4.2 pypinyin==0.56.0 pyarrow==27.0.0
+data/scripts/extract_corpus.py lccc   $W/raw/corpus/lccc_large.jsonl.gz $W/txt/lccc.txt
+data/scripts/extract_corpus.py subs   $W/raw/corpus/subs_zh.txt.gz      $W/txt/subs.txt
+data/scripts/extract_corpus.py parquet $W/raw/corpus/zhihu0.parquet     $W/txt/zhihu0.txt
+data/scripts/extract_corpus.py parquet $W/raw/corpus/zhihu1.parquet     $W/txt/zhihu1.txt
+data/scripts/extract_corpus.py parquet $W/raw/corpus/wiki_zh3.parquet   $W/txt/wiki.txt
+data/scripts/extract_corpus.py moe    $W/raw/corpus/moe.tar.gz          $W/txt/moe.txt
+data/scripts/make_t2s.py $W/t2s.tsv
+data/scripts/prep_zh.py $W/raw data/curated $W/zh_lex.tsv
+(cd $W/txt && $T lm $W/zh_lex.tsv $W/t2s.tsv $W/lm/zh lccc.txt:3 subs.txt:4 zhihu0.txt:2 zhihu1.txt:2 wiki.txt:1 moe.txt:1)
+MIN_TENCENT=0 PRUNE=24 $T build-zh $W/zh_lex.tsv $W/lm/zh.uni.tsv $W/lm/zh.bi.bin $W/raw/rime-ice/opencc/emoji.txt zh.bin
+```
+
+`PRUNE` 越大词典越小：24 是 106 MB，80 是 52 MB，200 是 41 MB。打字时常驻的内存几乎不变，变的是整句的准确率。
+
+`lm` 会把约三千分之一的句子留出来不参与统计（`zh.held.txt`），`data/scripts/make_eval.py` 用它们生成评测集。
+
+## 3. 英文和日文
+
+```bash
+data/scripts/extract_corpus.py subs $W/raw/corpus/subs_en.txt.gz $W/txt/subs_en.txt
+$T build-en $W/raw/en/aosp.txt $W/txt/subs_en.txt en.bin $W/raw/rime-ice/en_dicts/en.dict.yaml $W/raw/rime-ice/en_dicts/en_ext.dict.yaml
+$T build-ja $W/raw/mozc ja.bin
+```
+
+## 4. 评测
+
+```bash
+$T eval-zh zh.bin $W/eval/chat.tsv full        # full t9 flypy zrm mspy sogou abbr
+$T eval-tap zh.bin $W/eval/chat.tsv 0.3 0.38   # 落点散布 0.3 个键宽；加 WALK=1 用走路时的容错
+$T eval-glide DICTDIR WORDS.tsv 0.2            # 合成的滑动轨迹
+cargo run --release -p hayate-core --example footprint -- DICTDIR $W/eval/chat.tsv
+```
