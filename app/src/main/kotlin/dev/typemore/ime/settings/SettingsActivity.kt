@@ -13,6 +13,7 @@ import dev.typemore.ime.Lang
 import dev.typemore.ime.Mode
 import dev.typemore.ime.Posture
 import dev.typemore.ime.Prefs
+import dev.typemore.ime.R
 import dev.typemore.ime.clip.ClipStore
 import dev.typemore.ime.ime.TypemoreService
 import dev.typemore.ime.layout.Layout
@@ -25,6 +26,7 @@ import dev.typemore.ime.ui.Theme
 import org.json.JSONObject
 
 class SettingsActivity : Activity() {
+    private val name get() = getString(R.string.app_name)
     private val stack = ArrayList<String>(); private lateinit var theme: Theme; private var editing: Profile? = null; private var exporting: Layout? = null
     override fun onCreate(b: Bundle?) { super.onCreate(b); Prefs.init(this); theme = Theme(this); Page.bars(this, theme); val s = b?.getStringArrayList("stack")?.filter { it != "profile" }; if (s.isNullOrEmpty()) { stack += "home"; intent.getStringExtra("section")?.let { stack += it } } else stack += s; show() }
     override fun onNewIntent(i: Intent) { super.onNewIntent(i); stack.clear(); stack += "home"; i.getStringExtra("section")?.let { stack += it }; show() }
@@ -39,15 +41,15 @@ class SettingsActivity : Activity() {
 
     private fun show() {
         (page?.list?.parent as? android.view.View)?.let { scroll[shown] = it.scrollY }; val n = stack.last(); if (n != "profile") editing = null
-        val p = Page(this, theme, titles[n] ?: "Typemore", if (stack.size > 1) ({ back() }) else null)
+        val p = Page(this, theme, titles[n] ?: name, if (stack.size > 1) ({ back() }) else null)
         when (n) { "home" -> home(p); "input" -> input(p); "feel" -> feel(p); "hands" -> hands(p); "clip" -> clip(p); "translate" -> translate(p); "profile" -> profile(p); "layouts" -> layouts(p); "about" -> about(p); "licenses" -> licenses(p); else -> home(p) }
         setContentView(p.root); page = p; shown = n; val y = scroll[n] ?: 0; if (y > 0) (p.list.parent as android.view.View).let { it.post { it.scrollY = y } }; @Suppress("DEPRECATION") p.root.requestApplyInsets()
     }
 
     private fun home(p: Page) {
         val m = getSystemService(InputMethodManager::class.java); val on = m.enabledInputMethodList.any { it.packageName == packageName }; val picked = Settings.Secure.getString(contentResolver, Settings.Secure.DEFAULT_INPUT_METHOD)?.startsWith("$packageName/") == true
-        if (!on) { p.note("第一步：在系统里启用 Typemore。系统会提示“可能收集输入内容”，这是对所有第三方输入法的统一提示。本应用只有翻译功能会联网，而且只连你自己填的接口。"); p.button("启用 Typemore") { startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS)) } }
-        else if (!picked) { p.note("最后一步：切换到 Typemore。"); p.button("切换输入法") { m.showInputMethodPicker() } }
+        if (!on) { p.note("第一步：在系统里启用“$name”。系统会提示“可能收集输入内容”，这是对所有第三方输入法的统一提示。本应用只有翻译功能会联网，而且只连你自己填的接口。"); p.button("启用$name") { startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS)) } }
+        else if (!picked) { p.note("最后一步：切换到“$name”。"); p.button("切换输入法") { m.showInputMethodPicker() } }
         else { p.section("试一试"); p.field("在这里打字", "中文 / English / 日本語", "", lines = 2) }
         p.section("设置"); p.row("语言与输入", "输入方案、模糊音、联想、纠错") { go("input") }; p.row("外观与手感", "主题、滑行输入、震动、高度") { go("feel") }; p.row("折叠屏与单手", "分体、单手、甩动换边、走路防抖") { go("hands") }; p.row("剪贴板", "图片、富文本、保留时间") { go("clip") }; p.row("翻译", "接口、目标语言、语气") { go("translate") }
         p.section("高级"); p.row("自定义布局", "可视化编辑、导入导出") { go("layouts") }; p.row("关于与许可") { go("about") }
@@ -86,7 +88,7 @@ class SettingsActivity : Activity() {
         val days = listOf(0, 1, 7, 30, 90, 365); p.choice("保留时间", "固定的条目永久保留", days.map { if (it == 0) "永久" else "$it 天" }, days.indexOf(Prefs.clipDays).coerceAtLeast(0)) { Prefs.clipDays = days[it]; show() }
         p.toggle("也保存敏感内容", "密码管理器等标记为敏感的内容，默认跳过", Prefs.clipSensitive) { Prefs.clipSensitive = it }
         p.row("清空未固定的内容") { p.confirm("清空剪贴板历史？", "固定的条目会保留，其他条目不能恢复。", "清空") { ClipStore.get(this).clearUnpinned(); toast("已清空") } }
-        p.note("Android 只允许当前输入法读取剪贴板，所以要把 Typemore 设为正在使用的输入法，历史才会记录。")
+        p.note("Android 只允许当前输入法读取剪贴板，所以要把“$name”设为正在使用的输入法，历史才会记录。")
     }
 
     private fun translate(p: Page) {
@@ -96,7 +98,7 @@ class SettingsActivity : Activity() {
         p.section("我说的话"); p.row("翻译成", "也可以在翻译条上随时切换", Prefs.trTarget) { pick("翻译成", Prefs.trTarget) { Prefs.trTarget = it; show() } }; p.slider("停顿多久开始翻译", 150, 1500, 50, Prefs.trDelay, { "$it 毫秒" }) { Prefs.trDelay = it }
         p.section("对方说的话"); p.row("翻译成", null, Prefs.trMine) { pick("翻译成", Prefs.trMine) { Prefs.trMine = it; show() } }; p.toggle("复制后自动翻译", "键盘打开时复制文字，直接显示译文", Prefs.trAutoClip) { Prefs.trAutoClip = it }; p.toggle("回复时参考对方的话", "译文的语气和用词会更贴合上下文", Prefs.trContext) { Prefs.trContext = it }
         p.section("语气与要求"); val e = p.field("附加要求", "例如：对方是朋友，用随意的口语", Prefs.trStyle, lines = 3); e.setOnFocusChangeListener { _, f -> if (!f) Prefs.trStyle = e.text.toString().trim() }; p.button("保存要求", false) { Prefs.trStyle = e.text.toString().trim(); toast("已保存") }
-        p.note("在别的应用里选中文字，菜单里也有“Typemore 翻译”。")
+        p.note("在别的应用里选中文字，菜单里也有“${getString(R.string.translate_action)}”。")
     }
     private fun pick(title: String, now: String, set: (String) -> Unit) { val l = TypemoreService.TARGETS; AlertDialog.Builder(this).setTitle(title).setSingleChoiceItems(l.toTypedArray(), l.indexOf(now)) { d, i -> d.dismiss(); set(l[i]) }.setNeutralButton("其他语言…") { _, _ -> val e = EditText(this).apply { setText(now) }; AlertDialog.Builder(this).setTitle("输入语言名称").setView(e).setPositiveButton("确定") { _, _ -> e.text.toString().trim().take(40).takeIf { it.isNotEmpty() }?.let(set) }.show() }.show() }
 
@@ -126,12 +128,12 @@ class SettingsActivity : Activity() {
         try { if (req == 1) { val t = contentResolver.openInputStream(u)!!.use { val b = it.readNBytesCompat(1 shl 20); String(b) }; val l = Layouts.import(this, t); toast("已导入「${l.name}」"); show() } else if (req == 2) { val x = exporting ?: return; contentResolver.openOutputStream(u, "wt")!!.use { it.write(x.toJson().toString(2).toByteArray()) }; toast("已导出") } } catch (e: Exception) { toast("失败：${e.message ?: "文件无法读取"}") } }
     private fun java.io.InputStream.readNBytesCompat(max: Int): ByteArray { val o = java.io.ByteArrayOutputStream(); val b = ByteArray(8192); while (o.size() <= max) { val n = read(b); if (n < 0) return o.toByteArray(); o.write(b, 0, n) }; throw java.io.IOException("文件太大") }
 
-    private fun about(p: Page) { p.section("Typemore"); val v = packageManager.getPackageInfo(packageName, 0).versionName; p.row("版本", null, v) {}; p.row("源代码", "github.com/KiriKira/typemore") { try { startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://github.com/KiriKira/typemore"))) } catch (_: android.content.ActivityNotFoundException) { toast("没有可以打开网页的应用") } }
+    private fun about(p: Page) { p.section(if (name == "Typemore") name else "$name · Typemore"); val v = packageManager.getPackageInfo(packageName, 0).versionName; p.row("版本", null, v) {}; p.row("源代码", "github.com/KiriKira/typemore") { try { startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://github.com/KiriKira/typemore"))) } catch (_: android.content.ActivityNotFoundException) { toast("没有可以打开网页的应用") } }
         p.section("词库与数据"); p.note(assets.open("NOTICE.txt").bufferedReader().use { it.readText() }); p.row("许可证全文", "GPL-3.0 与各数据、组件的许可证") { go("licenses") } }
     private fun licenses(p: Page) { for (s in assets.open("LICENSES.txt").bufferedReader().use { it.readText() }.split("=".repeat(60) + "\n").filter { it.isNotBlank() }) p.note(s.trim()) }
 
     companion object {
-        private val titles = mapOf("home" to "Typemore", "input" to "语言与输入", "feel" to "外观与手感", "hands" to "折叠屏与单手", "clip" to "剪贴板", "translate" to "翻译", "profile" to "翻译接口", "layouts" to "自定义布局", "about" to "关于与许可", "licenses" to "许可证全文")
+        private val titles = mapOf("input" to "语言与输入", "feel" to "外观与手感", "hands" to "折叠屏与单手", "clip" to "剪贴板", "translate" to "翻译", "profile" to "翻译接口", "layouts" to "自定义布局", "about" to "关于与许可", "licenses" to "许可证全文")
         private val SCHEMES = listOf("全拼", "小鹤双拼", "自然码双拼", "微软双拼", "搜狗双拼", "九宫格"); private val FUZZY = listOf("zh = z", "ch = c", "sh = s", "n = l", "f = h", "r = l", "ang = an", "eng = en", "ing = in")
     }
 }

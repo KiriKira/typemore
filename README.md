@@ -1,4 +1,6 @@
-# Typemore
+# Typemore · 文乃输入法
+
+> 文，乃输入法。　もっと、綴る。
 
 A fast Android keyboard for Chinese, English and Japanese, made for foldables and one-handed typing. Rust engine, hand-drawn Kotlin UI.
 
