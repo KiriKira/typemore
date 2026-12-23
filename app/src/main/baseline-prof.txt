@@ -1,2 +1,2 @@
-HSPLdev/hayate/ime/**->**(**)**
-Ldev/hayate/ime/**;
+HSPLdev/typemore/ime/**->**(**)**
+Ldev/typemore/ime/**;

@@ -1,11 +1,11 @@
 //! Accuracy and latency on held-out text: `text \t pin yin` per line.
-use hayate_core::{bin::Container, pinyin::Scheme, user::User, zh::Zh, zhdict::ZhDict};
+use typemore_core::{bin::Container, pinyin::Scheme, user::User, zh::Zh, zhdict::ZhDict};
 use std::{fs, path::Path, sync::Arc, time::Instant};
 
 pub fn zh(bin: &str, test: &str, scheme: &str) {
-    let d = Arc::new(ZhDict::new(Container::open(Path::new(bin)).unwrap()).unwrap());
+    let d = Arc::new(ZhDict::open(Path::new(bin)).unwrap());
     let mut z = Zh::new(d, User::default()); z.learn = false; z.predict = false; z.emoji = false;
-    let sc = match scheme { "t9" => Scheme::T9, "flypy" => Scheme::Flypy, "zrm" => Scheme::Zrm, "mspy" => Scheme::Mspy, "sogou" => Scheme::Sogou, _ => Scheme::Full }; let pin = hayate_core::pinyin::Pinyin::new(sc, 0); let mut unspelled = std::collections::BTreeSet::new();
+    let sc = match scheme { "t9" => Scheme::T9, "flypy" => Scheme::Flypy, "zrm" => Scheme::Zrm, "mspy" => Scheme::Mspy, "sogou" => Scheme::Sogou, _ => Scheme::Full }; let pin = typemore_core::pinyin::Pinyin::new(sc, 0); let mut unspelled = std::collections::BTreeSet::new();
     z.configure(sc, 0, true);
     let t9 = |c: u8| b"22233344455566677778889999"[(c - b'a') as usize];
     let show = std::env::var("SHOW").is_ok();
@@ -25,10 +25,10 @@ pub fn zh(bin: &str, test: &str, scheme: &str) {
     if !unspelled.is_empty() { println!("  no keys for {unspelled:?}"); }
     #[cfg(feature = "prof")] prof();
 }
-#[cfg(feature = "prof")] pub fn prof() { let p = unsafe { hayate_core::zh::PROF }; println!("  lattice {}us  collect {}us  cands {}  states {}", p.0 / p.4 / 1000, p.1 / p.4 / 1000, p.2 / p.4, p.3 / p.4); }
+#[cfg(feature = "prof")] pub fn prof() { let p = unsafe { typemore_core::zh::PROF }; println!("  lattice {}us  collect {}us  cands {}  states {}", p.0 / p.4 / 1000, p.1 / p.4 / 1000, p.2 / p.4, p.3 / p.4); }
 /// Interactive-ish: print candidates for each input.
 pub fn show(bin: &str, inputs: &[&str]) {
-    let d = Arc::new(ZhDict::new(Container::open(Path::new(bin)).unwrap()).unwrap());
+    let d = Arc::new(ZhDict::open(Path::new(bin)).unwrap());
     let mut z = Zh::new(d, User::default());
     for i in inputs {
         z.committed_other(); if i.bytes().next().is_some_and(|c| c.is_ascii_digit()) { z.configure(Scheme::T9, 0, true) } else if z.scheme() == Scheme::T9 { z.configure(Scheme::Full, 0, true) }
@@ -38,7 +38,7 @@ pub fn show(bin: &str, inputs: &[&str]) {
 }
 
 pub fn show_ja(bin: &str, inputs: &[&str]) {
-    use hayate_core::{ja::Ja, jadict::JaDict};
+    use typemore_core::{ja::Ja, jadict::JaDict};
     let d = Arc::new(JaDict::new(Container::open(Path::new(bin)).unwrap()).unwrap()); let mut j = Ja::new(d, User::default()); let mut worst = 0;
     for i in inputs {
         j.committed_other(); let mut us = vec![]; for c in i.chars() { let t = Instant::now(); j.push(c); us.push(t.elapsed().as_micros()); }
@@ -48,7 +48,7 @@ pub fn show_ja(bin: &str, inputs: &[&str]) {
 }
 
 pub fn show_en(bin: &str, inputs: &[&str]) {
-    use hayate_core::en::{En, EnDict};
+    use typemore_core::en::{En, EnDict};
     let d = Arc::new(EnDict::new(Container::open(Path::new(bin)).unwrap()).unwrap()); let mut e = En::new(d, User::default()); let mut worst = 0; e.learn = false;
     const ADJ: [&str; 26] = ["qwsz", "vghn", "xdfv", "serfcx", "wsdr", "drtgvc", "ftyhbv", "gyujnb", "ujko", "huikmn", "jiolm", "kop", "njk", "bhjm", "iklp", "ol", "wa", "edft", "awedxz", "rfgy", "yhji", "cfgb", "qase", "zsdc", "tghu", "asx"];
     for i in inputs { e.committed_other(); for w in i.split(' ') { for c in w.chars() { let near: Vec<(u8, f32)> = if c.is_ascii_lowercase() { ADJ[(c as u8 - b'a') as usize].bytes().map(|b| (b, 3.5)).collect() } else { vec![] }; let t = Instant::now(); e.push(c, &near); worst = worst.max(t.elapsed().as_micros()); }
@@ -58,7 +58,7 @@ pub fn show_en(bin: &str, inputs: &[&str]) {
 
 /// Synthetic strokes: jittered key centres, rounded corners, hand tremor. `sigma` in key widths.
 pub fn glide(dir: &str, test: &str, sigma: f32) {
-    use hayate_core::{glide::qwerty, session::{Lang, Session}};
+    use typemore_core::{glide::qwerty, session::{Lang, Session}};
     let mut s = Session::new(Path::new("/nonexistent")); s.load(Lang::Zh, Container::open(&Path::new(dir).join("zh.bin")).unwrap()).unwrap(); s.load(Lang::En, Container::open(&Path::new(dir).join("en.bin")).unwrap()).unwrap(); s.set_learning(false); s.set_predict(false);
     let keys = qwerty(); let mut r = 88172645463325252u64; let mut un = move || { r ^= r << 13; r ^= r >> 7; r ^= r << 17; (r % 1_000_003) as f32 / 1_000_003.0 }; let mut g = move || { let (a, b) = (un().max(1e-6), un()); (-2.0 * a.ln()).sqrt() * (6.2831853 * b).cos() };
     let mut stroke = |w: &str| { let mut c: Vec<(f32, f32)> = vec![]; for b in w.bytes() { let k = keys[(b - b'a') as usize]; if c.last().is_some() && w.as_bytes()[c.len() - 1] == b { let l = *c.last().unwrap(); c.push(l); continue; } c.push((k.0 + g() * sigma, k.1 + g() * sigma * 0.8)); }
@@ -78,7 +78,7 @@ pub fn glide(dir: &str, test: &str, sigma: f32) {
 /// Sloppy tapping: every tap lands at a random distance from its key. `tol` is the assumed spread the keyboard
 /// uses to weigh neighbours (0 = only the key that was hit counts). SIGMA is in key widths.
 pub fn tap(bin: &str, test: &str, sigma: f32, tol: f32) {
-    use hayate_core::glide::qwerty; let d = Arc::new(ZhDict::new(Container::open(Path::new(bin)).unwrap()).unwrap()); let mut z = Zh::new(d, User::default()); z.learn = false; z.predict = false; z.emoji = false; z.configure(Scheme::Full, 0, true);
+    use typemore_core::glide::qwerty; let d = Arc::new(ZhDict::open(Path::new(bin)).unwrap()); let mut z = Zh::new(d, User::default()); z.learn = false; z.predict = false; z.emoji = false; z.configure(Scheme::Full, 0, true);
     let walk = std::env::var("WALK").is_ok(); let (lim, cap) = if walk { (7.0, 4) } else { (5.0, 2) }; let base: f32 = std::env::var("BASE").ok().and_then(|v| v.parse().ok()).unwrap_or(0.3); let keys = qwerty(); let mut r = 88172645463325252u64; let mut un = move || { r ^= r << 13; r ^= r >> 7; r ^= r << 17; (r % 1_000_003) as f32 / 1_000_003.0 }; let mut g = move || { let (a, b) = (un().max(1e-6), un()); (-2.0 * a.ln()).sqrt() * (6.2831853 * b).cos() };
     let (mut n, mut ok, mut ch, mut chok, mut taps, mut miss) = (0, 0, 0, 0, 0, 0); let mut lat: Vec<u32> = vec![];
     for l in fs::read_to_string(test).unwrap().lines() {
@@ -96,7 +96,7 @@ pub fn tap(bin: &str, test: &str, sigma: f32, tol: f32) {
 }
 /// English words typed with sloppy taps, then space: how often does the right word come out, and how often is a correctly typed word spoiled?
 pub fn tap_en(dir: &str, test: &str, sigma: f32, base: f32) {
-    use hayate_core::{glide::qwerty, session::{Lang, Session}}; let mut s = Session::new(Path::new("/nonexistent")); s.load(Lang::En, Container::open(&Path::new(dir).join("en.bin")).unwrap()).unwrap(); s.set_learning(false); s.set_lang(Lang::En);
+    use typemore_core::{glide::qwerty, session::{Lang, Session}}; let mut s = Session::new(Path::new("/nonexistent")); s.load(Lang::En, Container::open(&Path::new(dir).join("en.bin")).unwrap()).unwrap(); s.set_learning(false); s.set_lang(Lang::En);
     let keys = qwerty(); let mut r = 88172645463325252u64; let mut un = move || { r ^= r << 13; r ^= r >> 7; r ^= r << 17; (r % 1_000_003) as f32 / 1_000_003.0 }; let mut g = move || { let (a, b) = (un().max(1e-6), un()); (-2.0 * a.ln()).sqrt() * (6.2831853 * b).cos() };
     let (mut n, mut raw, mut ok, mut spoiled) = (0, 0, 0, 0); let mut lat: Vec<u32> = vec![]; let show = std::env::var("SHOW").is_ok();
     for l in fs::read_to_string(test).unwrap().lines() {

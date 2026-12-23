@@ -41,7 +41,7 @@ def simp(s): return t2s.convert(s)
 def ja_to_zh(s): return t2s.convert(jp2t.convert(s))
 
 entries = {}                                 # (text, pinyin) -> (weight, source)
-PRI = {s: i for i, s in enumerate(['char', 'base', 'ext', 'others', 'moe', 'jp', 'slang', 'tencent', 'rare'])}
+PRI = {s: i for i, s in enumerate(['char', 'base', 'ext', 'others', 'jp', 'moe', 'slang', 'tencent', 'rare'])}
 def add(w, py, wt, src):
     k = (w, py); o = entries.get(k)
     if o is None: entries[k] = (wt, src)
@@ -114,7 +114,9 @@ with Pool(4) as pool:
         if py: add(w, py, 60, 'jp')
     n2 = len(entries)
     for w, py in zip(ten, pool.map(annotate, ten, 5000)):
-        if py: add(w, py, 0, 'tencent')
+        # Known to both Moegirlpedia and rime-ice: build-zh decides which file it belongs in.
+        if py and entries.get((w, py), (0, ''))[1] == 'moe': entries[(w, py)] = (0, 'moet')
+        elif py: add(w, py, 0, 'tencent')
 
 with open(OUT, 'w', encoding='utf-8') as o:
     for (w, py), (wt, src) in entries.items(): o.write(f'{w}\t{py}\t{wt}\t{src}\n')

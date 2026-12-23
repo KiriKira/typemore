@@ -31,29 +31,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "hayate-core"
-version = "0.1.0"
-dependencies = [
- "memmap2",
-]
-
-[[package]]
-name = "hayate-jni"
-version = "0.1.0"
-dependencies = [
- "hayate-core",
- "jni",
-]
-
-[[package]]
-name = "hayate-tools"
-version = "0.1.0"
-dependencies = [
- "hayate-core",
- "memmap2",
-]
-
-[[package]]
 name = "jni"
 version = "0.21.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -180,6 +157,29 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn",
+]
+
+[[package]]
+name = "typemore-core"
+version = "0.0.1"
+dependencies = [
+ "memmap2",
+]
+
+[[package]]
+name = "typemore-jni"
+version = "0.0.1"
+dependencies = [
+ "jni",
+ "typemore-core",
+]
+
+[[package]]
+name = "typemore-tools"
+version = "0.0.1"
+dependencies = [
+ "memmap2",
+ "typemore-core",
 ]
 
 [[package]]

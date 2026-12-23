@@ -1,8 +1,10 @@
-# 疾风输入法
+# Typemore
+
+A fast Android keyboard for Chinese, English and Japanese, made for foldables and one-handed typing. Rust engine, hand-drawn Kotlin UI.
 
 Android 输入法，中文、英文、日文。引擎是 Rust，界面是 Kotlin 自绘，没有用任何第三方界面库。
 
-- **中文**：全拼、九宫格、小鹤/自然码/微软/搜狗双拼，模糊音，误触纠错，中英混输。词库是雾凇拼音、萌娘百科词条、日本地名店名人名。
+- **中文**：全拼、九宫格、小鹤/自然码/微软/搜狗双拼，模糊音，误触纠错，中英混输。词库是雾凇拼音、萌娘百科词条、日本地名店名人名，全部内置。
 - **日文**：罗马字全键盘和十二键（弹出式假名），整句变换。
 - **英文**：自动更正、下一词预测。
 - **滑动输入**：中文和英文。
@@ -20,10 +22,10 @@ Android 输入法，中文、英文、日文。引擎是 Rust，界面是 Kotlin
 rustup target add aarch64-linux-android
 ```
 
-三个词典不在仓库里。最省事的办法是从发布的 APK 里取出来：
+词典不在仓库里。最省事的办法是从发布页的 APK 里取出来：
 
 ```bash
-unzip -j hayate-arm64.apk 'assets/dict/*' -d app/src/main/assets/dict
+unzip -j typemore-0.0.1-arm64.apk 'assets/dict/*' -d app/src/main/assets/dict
 ```
 
 想从原始数据重新生成，看 [data/README.md](data/README.md)。然后：
@@ -36,16 +38,16 @@ scripts/build-native.sh arm64-v8a
 gradle :app:assembleRelease -Pkeystore=你的.jks -PkeystorePass=密码
 ```
 
-不给密钥库就用调试签名。密钥的别名要是 `hayate`。模拟器用 `-Pabis=x86_64`，原生库也要编对应的架构。
+不给密钥库就用调试签名。密钥的别名要是 `typemore`。模拟器用 `-Pabis=x86_64`，原生库也要编对应的架构。
 
 ## 测试
 
 ```bash
-cd engine && HAYATE_DICT=$PWD/../app/src/main/assets/dict cargo test --release -p hayate-core
+cd engine && TYPEMORE_DICT=$PWD/../app/src/main/assets/dict cargo test --release -p typemore-core
 ```
 
 ```bash
-cd engine && cargo build --release -p hayate-jni && cd .. && scripts/ut.sh 'dev.hayate.ime.*Test'
+cd engine && cargo build --release -p typemore-jni && cd .. && scripts/ut.sh 'dev.typemore.ime.*Test'
 ```
 
 `tests/chaos.rs` 用随机操作压引擎，`ROUNDS=2000000` 可以跑久一点。
@@ -65,4 +67,6 @@ cd engine && cargo build --release -p hayate-jni && cd .. && scripts/ut.sh 'dev.
 
 ## 许可证
 
-GPL-3.0-or-later（雾凇拼音是 GPL-3.0）。萌娘百科的数据仅限非商业使用，各数据来源见 [NOTICE](app/src/main/assets/NOTICE.txt)。
+代码是 GPL-3.0-or-later。
+
+词典是独立的数据文件，按各自的许可证分发。其中二次元词库 `moe.bin` 来自萌娘百科（CC BY-NC-SA），**仅限非商业使用**；去掉它应用照常运行。来源见 [NOTICE](app/src/main/assets/NOTICE.txt)，许可证全文见 [LICENSES](app/src/main/assets/LICENSES.txt)。

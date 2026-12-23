@@ -16,7 +16,7 @@ pub const NONE: u32 = u32::MAX;
 const HALF_LIFE: f32 = 3000.0;
 const MAX_WORDS: usize = 24_000;
 const MAX_NEXT: usize = 24;
-const MAGIC: &[u8; 8] = b"HYTUSR02";
+const MAGIC: &[u8; 8] = b"TMDUSR01";
 
 #[derive(Clone)]
 pub struct Word { pub text: Box<str>, pub key: Box<[u16]>, pub sid: u32, count: f32, last: u32 }

@@ -1,7 +1,7 @@
 # 词典怎么来的
 
-三个词典（`app/src/main/assets/dict/{zh,en,ja}.bin`）不进 git：中文那个超过 GitHub 单文件 100 MB 的上限。
-下面是从原始数据重新生成它们的步骤。以下命令假定 `$W` 是工作目录，`T=engine/target/release/hayate-tools`（`cd engine && cargo build --release -p hayate-tools`）。
+词典（`app/src/main/assets/dict/{zh,moe,en,ja}.bin`）不进 git：中文那个超过 GitHub 单文件 100 MB 的上限。
+下面是从原始数据重新生成它们的步骤。以下命令假定 `$W` 是工作目录，`T=engine/target/release/typemore-tools`（`cd engine && cargo build --release -p typemore-tools`）。
 
 ## 1. 原始数据
 
@@ -31,10 +31,13 @@ data/scripts/extract_corpus.py moe    $W/raw/corpus/moe.tar.gz          $W/txt/m
 data/scripts/make_t2s.py $W/t2s.tsv
 data/scripts/prep_zh.py $W/raw data/curated $W/zh_lex.tsv
 (cd $W/txt && $T lm $W/zh_lex.tsv $W/t2s.tsv $W/lm/zh lccc.txt:3 subs.txt:4 zhihu0.txt:2 zhihu1.txt:2 wiki.txt:1 moe.txt:1)
-MIN_TENCENT=0 PRUNE=24 $T build-zh $W/zh_lex.tsv $W/lm/zh.uni.tsv $W/lm/zh.bi.bin $W/raw/rime-ice/opencc/emoji.txt zh.bin
+MIN_TENCENT=0 PRUNE=24 $T build-zh $W/zh_lex.tsv $W/lm/zh.uni.tsv $W/lm/zh.bi.bin $W/raw/rime-ice/opencc/emoji.txt zh.bin moe.bin
 ```
 
-`PRUNE` 越大词典越小：24 是 106 MB，80 是 52 MB，200 是 41 MB。打字时常驻的内存几乎不变，变的是整句的准确率。
+`zh.bin` 和 `moe.bin` 必须分开：雾凇是 GPL-3.0，萌娘词条是 CC BY-NC-SA（非商用），两者不能合进同一个文件再分发。
+只有萌娘才有的词放进 `moe.bin`，运行时叠在 `zh.bin` 上一起查；文件不在也能用。
+
+`PRUNE` 越大词典越小：24 是 103 MB，80 是 52 MB，200 是 41 MB。打字时常驻的内存几乎不变，变的是整句的准确率。
 
 `lm` 会把约三千分之一的句子留出来不参与统计（`zh.held.txt`），`data/scripts/make_eval.py` 用它们生成评测集。
 
@@ -52,5 +55,5 @@ $T build-ja $W/raw/mozc ja.bin
 $T eval-zh zh.bin $W/eval/chat.tsv full        # full t9 flypy zrm mspy sogou abbr
 $T eval-tap zh.bin $W/eval/chat.tsv 0.3 0.38   # 落点散布 0.3 个键宽；加 WALK=1 用走路时的容错
 $T eval-glide DICTDIR WORDS.tsv 0.2            # 合成的滑动轨迹
-cargo run --release -p hayate-core --example footprint -- DICTDIR $W/eval/chat.tsv
+cargo run --release -p typemore-core --example footprint -- DICTDIR $W/eval/chat.tsv
 ```

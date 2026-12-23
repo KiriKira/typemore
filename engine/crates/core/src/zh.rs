@@ -1,6 +1,6 @@
 //! Chinese decoder. A column per typed key holds the partial words (trie states) and the best
 //! sentences (hypotheses) ending there; typing one key computes one column, deleting one pops it.
-use crate::{pinyin::{NEAR, NEAR_MAX, Edge, Kind, Pinyin, Scheme, SYL}, user::{Fx, FxMap, User, NONE}, zhdict::{ZhDict, LM_BOS, LM_NONE, MAX_SYL}};
+use crate::{pinyin::{NEAR, NEAR_MAX, Edge, Kind, Pinyin, Scheme, SYL}, user::{Fx, FxMap, User, NONE}, zhdict::{ZhDict, LM_BOS, LM_NONE, MAX_SYL, PACK}};
 use std::{hash::Hasher, sync::Arc};
 
 const BEAM: usize = 10;
@@ -101,7 +101,10 @@ impl Zh {
             let i = e.start as usize; let c = self.cols[i];
             // Initials stand for whole words far more often than for a string of short ones.
             let cost = if i > 0 && e.kind == Kind::Abbr { C_ABBR_START } else { 0.0 };
-            if c.h0 < c.h1 { self.extend(&d, &State { start: i as u16, cost, ..root }, NONE, e, j, &mut new, &mut cut); }
+            if c.h0 < c.h1 {
+                self.extend(&d, &State { start: i as u16, cost, ..root }, NONE, e, j, &mut new, &mut cut);
+                if d.has_pack() { self.extend(&d, &State { node: PACK, user: (0, 0), start: i as u16, cost, ..root }, NONE, e, j, &mut new, &mut cut); }
+            }
             for k in c.s0..c.s1 { let s = self.st[k as usize]; if (s.depth as usize) < MAX_SYL { self.extend(&d, &s, k, e, j, &mut new, &mut cut); } }
         }
         // Best first, so that the beam fills up with good sentences and the rest is cut off early.
@@ -222,7 +225,7 @@ impl Zh {
     /// One stroke = the pinyin of a word. Called repeatedly while the finger moves; each call replaces the last.
     pub fn glide(&mut self, path: &[(f32, f32)], keys: &crate::glide::Keys) -> bool {
         if self.py.scheme() != Scheme::Full { return false; }
-        let at = if self.glide_open { self.glide_at.unwrap_or(self.input.len()) } else { self.input.len() }; self.glide_open = true; let d = self.d.clone(); let hits = d.glide.decode(path, keys, 9);
+        let at = if self.glide_open { self.glide_at.unwrap_or(self.input.len()) } else { self.input.len() }; self.glide_open = true; let d = self.d.clone(); let hits = d.glide(path, keys, 9);
         self.alts.clear(); self.input.truncate(at); self.near.clear(); self.glide_at = Some(at);
         if at > 0 && self.input.last() != Some(&b'\'') { self.input.push(b'\''); }
         let base = self.input.len(); if hits.is_empty() { return self.glide_failed(at); }
@@ -284,7 +287,7 @@ impl Zh {
                 let c = if u != NONE { me.mixed(&d, &ctx, d.lm_of(w), d.cost(w), u) } else { let lm = d.lm_of(w); row.find(lm.0).map_or(row.bo + d.cost(w), |p| p + lm.1) };
                 group.push(Cand { r: Ref::Word { word: w, state: si }, consumed: j as u16, cost: c + s.cost });
             } }
-            for o in s.user.0..s.user.1 { let u = me.user.at(o); let uw = me.user.word(u); if uw.key.len() != s.depth as usize { break; } if uw.sid != NONE && s.node != NONE { continue; }
+            for o in s.user.0..s.user.1 { let u = me.user.at(o); let uw = me.user.word(u); if uw.key.len() != s.depth as usize { break; } if uw.sid != NONE && uw.sid & PACK == 0 && s.node != NONE { continue; }
                 let (lm, uni) = if uw.sid != NONE { (d.lm_of(uw.sid), d.cost(uw.sid)) } else { ((LM_NONE, 0.0), C_USER_ONLY) };
                 group.push(Cand { r: Ref::Word { word: if uw.sid != NONE { uw.sid } else { u | USER_BIT }, state: si }, consumed: j as u16, cost: me.mixed(&d, &ctx, lm, uni, u) + s.cost }); }
         };

@@ -9,21 +9,23 @@ impl Lang { pub fn from_u8(v: u8) -> Self { match v { 1 => Self::En, 2 => Self::
 
 pub struct Session {
     pub zh: Option<Zh>, pub en: Option<En>, pub ja: Option<Ja>, lang: Lang, dir: PathBuf,
-    pub tz_minutes: i32, pub mix_english: bool, commit: String, now: Option<i64>, pub keys: crate::glide::Keys,
+    pub tz_minutes: i32, pub mix_english: bool, commit: String, now: Option<i64>, pack: Option<Container>, pub keys: crate::glide::Keys,
 }
 
 fn civil(days: i64) -> (i64, u32, u32) { let z = days + 719468; let era = z.div_euclid(146097); let doe = z.rem_euclid(146097); let yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365; let doy = doe - (365 * yoe + yoe / 4 - yoe / 100); let mp = (5 * doy + 2) / 153; let m = if mp < 10 { mp + 3 } else { mp - 9 }; (yoe + era * 400 + (m <= 2) as i64, m as u32, (doy - (153 * mp + 2) / 5 + 1) as u32) }
 
 impl Session {
-    pub fn new(dir: &Path) -> Self { Self { zh: None, en: None, ja: None, lang: Lang::Zh, dir: dir.to_path_buf(), tz_minutes: 0, mix_english: true, commit: String::new(), now: None, keys: crate::glide::qwerty() } }
+    pub fn new(dir: &Path) -> Self { Self { zh: None, en: None, ja: None, lang: Lang::Zh, dir: dir.to_path_buf(), tz_minutes: 0, mix_english: true, commit: String::new(), now: None, pack: None, keys: crate::glide::qwerty() } }
     fn path(&self, n: &str) -> PathBuf { self.dir.join(n) }
     /// A damaged user file must never stop the keyboard: set it aside and start fresh.
     fn user(&self, n: &str, id: u32, resolve: impl Fn(&[u16], &str) -> u32) -> User {
         let p = self.path(n); match User::load(&p, id, resolve) { Ok(u) => u, Err(e) => { if e.kind() != io::ErrorKind::NotFound { let _ = std::fs::rename(&p, p.with_extension("damaged")); } User::default() } }
     }
+    /// Extra Chinese words from a file of their own. Takes effect when Chinese is loaded, so call it first.
+    pub fn add_pack(&mut self, c: Container) { self.pack = Some(c); }
     pub fn load(&mut self, lang: Lang, c: Container) -> io::Result<()> {
         match lang {
-            Lang::Zh => { let d = Arc::new(ZhDict::new(c)?); let u = self.user("zh.user", d.build_id(), |k, t| d.find(k, t).unwrap_or(NONE)); self.zh = Some(Zh::new(d, u)); }
+            Lang::Zh => { let mut d = ZhDict::new(c)?; if let Some(p) = self.pack.take() { let _ = d.set_pack(p); } let d = Arc::new(d); let u = self.user("zh.user", d.build_id(), |k, t| d.find(k, t).unwrap_or(NONE)); self.zh = Some(Zh::new(d, u)); }
             Lang::En => { let d = Arc::new(EnDict::new(c)?); let u = self.user("en.user", d.build_id(), |_, t| d.find(t).unwrap_or(NONE)); self.en = Some(En::new(d, u)); }
             Lang::Ja => { let d = Arc::new(JaDict::new(c)?); let u = self.user("ja.user", d.build_id(), |k, t| { let k: Vec<char> = k.iter().map(|&x| crate::ja::unit_char(x)).collect(); d.find(&k, t).unwrap_or(NONE) }); self.ja = Some(Ja::new(d, u)); }
         }

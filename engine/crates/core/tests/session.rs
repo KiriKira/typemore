@@ -1,11 +1,11 @@
-//! End-to-end checks against the real dictionaries. Set HAYATE_DICT to the directory with zh/en/ja.bin.
-use hayate_core::{bin::Container, pinyin::{fuzzy, Scheme}, session::{Lang, Session}};
+//! End-to-end checks against the real dictionaries. Set TYPEMORE_DICT to the directory with zh/en/ja.bin.
+use typemore_core::{bin::Container, pinyin::{fuzzy, Scheme}, session::{Lang, Session}};
 use std::path::{Path, PathBuf};
 
-fn dict() -> Option<PathBuf> { std::env::var_os("HAYATE_DICT").map(PathBuf::from) }
-fn load(s: &mut Session, d: &Path) { for (l, f) in [(Lang::Zh, "zh.bin"), (Lang::En, "en.bin"), (Lang::Ja, "ja.bin")] { s.load(l, Container::open(&d.join(f)).unwrap()).unwrap(); } }
+fn dict() -> Option<PathBuf> { std::env::var_os("TYPEMORE_DICT").map(PathBuf::from) }
+fn load(s: &mut Session, d: &Path) { if let Ok(p) = Container::open(&d.join("moe.bin")) { s.add_pack(p); } for (l, f) in [(Lang::Zh, "zh.bin"), (Lang::En, "en.bin"), (Lang::Ja, "ja.bin")] { s.load(l, Container::open(&d.join(f)).unwrap()).unwrap(); } }
 fn open(name: &str) -> Option<(Session, PathBuf)> {
-    let d = dict()?; let u = std::env::temp_dir().join(format!("hayate-{}-{name}", std::process::id())); std::fs::create_dir_all(&u).unwrap();
+    let d = dict()?; let u = std::env::temp_dir().join(format!("typemore-{}-{name}", std::process::id())); std::fs::create_dir_all(&u).unwrap();
     let mut s = Session::new(&u); load(&mut s, &d); Some((s, u))
 }
 fn ty(s: &mut Session, t: &str) { for c in t.chars() { assert!(s.key(c, &[]), "{c}"); } }
@@ -13,7 +13,7 @@ fn fresh(s: &mut Session, t: &str) { s.reset(); ty(s, t); }
 fn top(s: &Session, n: usize) -> Vec<String> { (0..n).filter_map(|i| s.text(i)).collect() }
 fn pick(s: &mut Session, t: &str) { let i = (0..s.count()).find(|&i| s.text(i).as_deref() == Some(t)).unwrap_or_else(|| panic!("{t} not offered: {:?}", top(s, 20))); s.select(i); }
 fn committed(s: &mut Session) -> String { let mut b = vec![0u16; 8192]; s.write(0, 0, &mut b); String::from_utf16_lossy(&b[3..3 + b[2] as usize]) }
-macro_rules! need { ($n:expr) => { match open($n) { Some(x) => x, None => { eprintln!("HAYATE_DICT not set, skipped"); return } } } }
+macro_rules! need { ($n:expr) => { match open($n) { Some(x) => x, None => { eprintln!("TYPEMORE_DICT not set, skipped"); return } } } }
 
 #[test] fn lexicons_present() {
     let (mut s, _u) = need!("lex");
@@ -72,7 +72,7 @@ macro_rules! need { ($n:expr) => { match open($n) { Some(x) => x, None => { epri
 }
 /// Straight strokes through the key centres: words chain, alternatives work, one backspace removes one stroke.
 #[test] fn glide() {
-    use hayate_core::glide::qwerty; let (mut s, _u) = need!("glide");
+    use typemore_core::glide::qwerty; let (mut s, _u) = need!("glide");
     let path = |w: &str| { let k = qwerty(); let c: Vec<(f32, f32)> = w.bytes().map(|b| k[(b - b'a') as usize]).collect(); let mut p = vec![]; for x in c.windows(2) { for t in 0..10 { let t = t as f32 / 10.0; p.push((x[0].0 + (x[1].0 - x[0].0) * t, x[0].1 + (x[1].1 - x[0].1) * t)); } } p.push(*c.last().unwrap()); p };
     // The same stroke is sent repeatedly while the finger moves; only the last state counts.
     let p = path("mingtian"); s.glide(&p[..p.len() / 2], false); s.glide(&p, false); s.end_glide(); assert_eq!(s.text(0).unwrap(), "明天");
@@ -81,4 +81,23 @@ macro_rules! need { ($n:expr) => { match open($n) { Some(x) => x, None => { epri
     s.reset(); s.glide(&path("women"), false); s.end_glide(); for i in 0..s.count().min(12) { let t = s.text(i).unwrap(); let mut b = vec![0u16; 4096]; s.write(0, 4, &mut b); assert!(!t.is_empty()); }
     let alt = s.text(1).unwrap(); s.select(1); let c = committed(&mut s); assert!(c == alt || s.is_composing(), "{c} {alt}");
     s.set_lang(Lang::En); s.glide(&path("keyboard"), true); assert_eq!(s.text(0).unwrap(), "Keyboard"); s.backspace(); assert!(!s.is_composing());
+}
+
+/// Words from the pack behave like any other: found, committed, learned, and still known after a restart.
+#[test] fn pack_words() {
+    let (Some(d), dir) = (dict(), std::env::temp_dir().join(format!("typemore-pack-{}", std::process::id()))) else { return }; let _ = std::fs::remove_dir_all(&dir); std::fs::create_dir_all(&dir).unwrap();
+    use typemore_core::zhdict::{ZhDict, PACK}; let zd = ZhDict::open(&d.join("zh.bin")).unwrap(); assert!(zd.has_pack());
+    // The cheapest three-syllable words only the pack has.
+    let mut v: Vec<(f32, u32)> = vec![]; let mut st = vec![(PACK, 0)]; while let Some((n, k)) = st.pop() { if k == 3 { v.extend(zd.node_words(n).map(|w| (zd.cost(w), w))); } else { st.extend(zd.children(n).map(|c| (c, k + 1))); } }
+    v.sort_by(|a, b| a.0.total_cmp(&b.0)); assert!(v.len() > 1000);
+    let text = |w| { let mut t = String::new(); zd.push_text(w, &mut t); t };
+    let mut s = Session::new(&dir); load(&mut s, &d); s.set_lang(Lang::Zh); let mut seen = 0;
+    for &(_, w) in v.iter().take(40) {
+        let t = text(w); let key = zd.key_of(w); assert_eq!(zd.find(&key, &t), Some(w)); let py: String = key.iter().map(|&k| typemore_core::pinyin::SYL[k as usize]).collect::<Vec<_>>().join("'");
+        for c in py.chars() { s.key(c, &[]); } let c = top(&s, 40); if let Some(i) = c.iter().position(|x| *x == t) { seen += 1; s.select(i); assert!(!s.is_composing()); } else { s.reset(); }
+    }
+    assert!(seen >= 36, "{seen} of 40 offered");
+    let t = text(v[0].1); let py: String = zd.key_of(v[0].1).iter().map(|&k| typemore_core::pinyin::SYL[k as usize]).collect::<Vec<_>>().join("'");
+    for _ in 0..3 { for c in py.chars() { s.key(c, &[]); } let i = top(&s, 40).iter().position(|x| *x == t).unwrap(); s.select(i); }
+    s.save().unwrap(); let mut s = Session::new(&dir); load(&mut s, &d); s.set_lang(Lang::Zh); for c in py.chars() { s.key(c, &[]); } assert_eq!(top(&s, 40)[0], t, "learned words come first after a restart");
 }

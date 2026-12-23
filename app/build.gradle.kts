@@ -1,20 +1,20 @@
 plugins { id("com.android.application"); id("org.jetbrains.kotlin.android") }
 
 android {
-    namespace = "dev.hayate.ime"
+    namespace = "dev.typemore.ime"
     compileSdk = 36
     defaultConfig {
-        applicationId = "dev.hayate.ime"
+        applicationId = "dev.typemore.ime"
         minSdk = 29
         targetSdk = 36
         versionCode = 1
-        versionName = "0.1.0"
+        versionName = "0.0.1"
         ndk { abiFilters += (findProperty("abis") as String? ?: "arm64-v8a").split(",") }
     }
     signingConfigs {
         create("release") {
             // Supply your own with -Pkeystore=... -PkeystorePass=...; otherwise the debug key is used.
-            (findProperty("keystore") as String?)?.let { storeFile = file(it); storePassword = findProperty("keystorePass") as String; keyAlias = "hayate"; keyPassword = findProperty("keystorePass") as String }
+            (findProperty("keystore") as String?)?.let { storeFile = file(it); storePassword = findProperty("keystorePass") as String; keyAlias = "typemore"; keyPassword = findProperty("keystorePass") as String }
         }
     }
     buildTypes {
@@ -32,7 +32,7 @@ android {
     testOptions { unitTests { isIncludeAndroidResources = true; all {
         it.maxHeapSize = "2g"; it.systemProperty("robolectric.graphicsMode", "NATIVE")
         // Tests drive the real engine: a host build of it, and the dictionaries straight from the assets folder.
-        it.jvmArgs("-Djava.library.path=$rootDir/engine/target/release"); it.systemProperty("hayate.dict", "$projectDir/src/main/assets/dict"); it.systemProperty("hayate.shots", (project.findProperty("shots") ?: "") as String)
+        it.jvmArgs("-Djava.library.path=$rootDir/engine/target/release"); it.systemProperty("typemore.dict", "$projectDir/src/main/assets/dict"); it.systemProperty("typemore.shots", (project.findProperty("shots") ?: "") as String)
         (project.findProperty("robolectricDir") as String?)?.let { d -> it.systemProperty("robolectric.offline", "true"); it.systemProperty("robolectric.dependency.dir", d) }
         it.maxParallelForks = 2; it.testLogging { exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL; showStandardStreams = true }
     } } }

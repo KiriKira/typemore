@@ -1,4 +1,4 @@
-use hayate_core::{bin::{Mono, Writer}, jadict::{BEST_STEP, CONN_STEP, KATA}, romaji::to_katakana};
+use typemore_core::{bin::{Mono, Writer}, jadict::{BEST_STEP, CONN_STEP, KATA}, romaji::to_katakana};
 use std::{collections::{BTreeMap, HashMap, HashSet}, fs, path::Path};
 
 pub fn build(dir: &str, out: &str) {

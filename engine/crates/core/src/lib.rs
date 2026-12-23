@@ -1,4 +1,4 @@
-//! Hayate input engine: mmap-backed dictionaries, incremental lattice decoding,
+//! Typemore input engine: mmap-backed dictionaries, incremental lattice decoding,
 //! on-device learning. No allocation-heavy work happens per keystroke.
 pub mod bin;
 pub mod pinyin;

@@ -1,1 +1,1 @@
--keep class dev.hayate.ime.engine.Native { *; }
+-keep class dev.typemore.ime.engine.Native { *; }

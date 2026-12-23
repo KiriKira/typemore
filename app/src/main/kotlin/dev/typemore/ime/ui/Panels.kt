@@ -1,0 +1,184 @@
+package dev.typemore.ime.ui
+
+import android.annotation.SuppressLint
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.RectF
+import android.text.Layout
+import android.text.StaticLayout
+import android.text.TextPaint
+import android.text.TextUtils
+import android.util.LruCache
+import android.util.TypedValue
+import android.view.Gravity
+import android.view.MotionEvent
+import android.view.View
+import android.view.ViewGroup
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.TextView
+import dev.typemore.ime.Mode
+import dev.typemore.ime.Posture
+import dev.typemore.ime.Prefs
+import dev.typemore.ime.R
+import dev.typemore.ime.clip.Clip
+import dev.typemore.ime.clip.ClipStore
+import dev.typemore.ime.llm.Incoming
+import dev.typemore.ime.llm.Llm
+
+/** All candidates, flowing over as many rows as needed. */
+@SuppressLint("ViewConstructor")
+class CandPanel(ctx: Context, t: Theme, private val more: (Int) -> Unit, private val pick: (Int) -> Unit, private val hold: (Int, String) -> Unit) : RowList(ctx, t) {
+    private var items = ArrayList<String>(); private var starts = IntArray(1); private var xs = FloatArray(0); private var size = 0; private var asked = 0
+    private val p = textPaint(dp(20f)); private val line = Paint()
+    fun set(all: Int) { items = ArrayList(); size = all; asked = 0; reload(); ask() }
+    private fun ask() { if (items.size >= asked && items.size < size) { asked = items.size + 1; more(items.size) } }
+    fun add(from: Int, a: Array<String>) { if (from != items.size) return; items.addAll(a); if (a.isEmpty()) size = items.size; reload(true) }
+    override fun arrange(w: Int) {
+        xs = FloatArray(items.size + 1); val st = ArrayList<Int>(); var x = 0f; st += 0
+        for (i in items.indices) { val cw = maxOf(p.measureText(items[i]) + dp(26f), dp(50f)).coerceAtMost(w.toFloat()); if (x + cw > w && x > 0) { st += i; x = 0f }; xs[i] = x; x += cw }
+        st += items.size; starts = st.toIntArray(); if (items.isEmpty()) starts = IntArray(1)
+    }
+    override fun rows() = starts.size - 1
+    override fun rowHeight(i: Int) = dp(46)
+    private fun x(i: Int, k: Int): Float { val a = starts[i]; val b = starts[i + 1]; val end = if (b - a == 0) 0f else xs[b - 1] + maxOf(p.measureText(items[b - 1]) + dp(26f), dp(50f)); val slack = if (i == rows() - 1) 0f else (width - end) / (b - a); return if (k == b) (if (i == rows() - 1) end else width.toFloat()) else xs[k] + slack * (k - a) }
+    override fun drawRow(c: Canvas, i: Int, w: Int) { p.color = theme.text; line.color = theme.divider; for (k in starts[i] until starts[i + 1]) { val l = x(i, k); val r = x(i, k + 1); val s = p.ellipsize(items[k], w - dp(20f)); c.drawText(s, (l + r) / 2, p.baseline(dp(23f)), p); if (k > starts[i]) c.drawRect(l, dp(14f), l + dp(.7f), dp(32f), line) }; c.drawRect(dp(8f), dp(46f) - dp(.7f), w - dp(8f), dp(46f), line) }
+    private fun at(i: Int, px: Float): Int { for (k in starts[i] until starts[i + 1]) if (px < x(i, k + 1)) return k; return -1 }
+    override fun hot(i: Int, x: Float, y: Float): RectF? { val k = at(i, x); return if (k < 0) null else RectF(x(i, k) + dp(2f), dp(3f), x(i, k + 1) - dp(2f), dp(43f)) }
+    override fun onTap(i: Int, x: Float, y: Float) { val k = at(i, x); if (k >= 0) pick(k) }
+    override fun onHold(i: Int, x: Float, y: Float): Boolean { val k = at(i, x); if (k >= 0) hold(k, items[k]); return k >= 0 }
+    override fun onScrolled(first: Int, last: Int) { if (last > rows() - 4) ask() }
+}
+
+/** Emoji and kaomoji. The bottom bar jumps between groups. */
+@SuppressLint("ViewConstructor")
+class EmojiPanel(ctx: Context, private var theme: Theme, private val overlay: Overlay, private val insert: (String) -> Unit, private val delete: () -> Unit, private val back: () -> Unit) : ViewGroup(ctx) {
+    private class Group(val icon: String, val items: List<String>, val wide: Boolean)
+    private var groups = load(ctx); private val rowGroup = ArrayList<Int>(); private val rowStart = ArrayList<Int>(); private var cols = 8; private var active = 0
+    private fun load(ctx: Context): List<Group> {
+        val p = Paint(); val out = ArrayList<Group>(); val recent = Prefs.emojiRecent.split('\n').filter { it.isNotEmpty() }; out += Group("🕘", recent, false)
+        ctx.assets.open("emoji.txt").bufferedReader().useLines { ls -> var icon = ""; var list = ArrayList<String>(); fun flush() { if (icon.isNotEmpty()) out += Group(icon, list, icon == "(^^)"); list = ArrayList() }
+            for (l in ls) if (l.startsWith("@@")) { flush(); icon = l.substring(2) } else if (l.isNotEmpty() && (icon == "(^^)" || p.hasGlyph(l.substringBefore('\t')))) list += l; flush() }
+        return out
+    }
+    private val grid: RowList = object : RowList(ctx, theme) {
+        val p = textPaint(dp(28f)); val q = textPaint(dp(15f)); val h = textPaint(dp(12f), medium, Paint.Align.LEFT)
+        override fun arrange(w: Int) { rowGroup.clear(); rowStart.clear(); cols = maxOf(6, w / dp(46)); for ((g, x) in groups.withIndex()) { if (x.items.isEmpty()) continue; val n = if (x.wide) maxOf(2, w / dp(120)) else cols; for (i in x.items.indices step n) { rowGroup += g; rowStart += i } } }
+        private fun per(i: Int) = if (groups[rowGroup[i]].wide) maxOf(2, width / dp(120)) else cols
+        override fun rows() = rowGroup.size
+        override fun rowHeight(i: Int) = dp(if (groups[rowGroup[i]].wide) 40 else 44)
+        override fun drawRow(c: Canvas, i: Int, w: Int) { val g = groups[rowGroup[i]]; val n = per(i); val cw = w.toFloat() / n; val pt = if (g.wide) q else p; pt.color = theme.text; val y = pt.baseline(rowHeight(i) / 2f); for (k in 0 until n) { val s = g.items.getOrNull(rowStart[i] + k)?.substringBefore('\t') ?: break; if (g.wide) { q.textSize = dp(15f); val m = q.measureText(s); if (m > cw - dp(8f)) q.textSize *= (cw - dp(8f)) / m }; c.drawText(s, cw * (k + .5f), y, pt) } }
+        override fun hot(i: Int, x: Float, y: Float): RectF { val cw = width.toFloat() / per(i); val k = (x / cw).toInt(); return RectF(cw * k + dp(2f), dp(2f), cw * (k + 1) - dp(2f), rowHeight(i) - dp(2f)) }
+        private fun item(i: Int, x: Float) = groups[rowGroup[i]].items.getOrNull(rowStart[i] + (x / (width.toFloat() / per(i))).toInt())
+        override fun onTap(i: Int, x: Float, y: Float) { val s = item(i, x)?.substringBefore('\t') ?: return; insert(s); if (!groups[rowGroup[i]].wide) remember(s) }
+        override fun onHold(i: Int, x: Float, y: Float): Boolean { val v = item(i, x)?.split('\t') ?: return false; if (v.size < 2) return false; variants = v; vRow = i; bar.invalidate(); return true }
+        override fun onScrolled(first: Int, last: Int) { val g = rowGroup.getOrNull(first) ?: return; if (g != active) { active = g; bar.invalidate() } }
+    }
+    private var variants: List<String>? = null; private var vRow = 0
+    private fun remember(s: String) { val r = Prefs.emojiRecent.split('\n').filter { it.isNotEmpty() && it != s }; Prefs.emojiRecent = (listOf(s) + r).take(48).joinToString("\n") }
+    private val bar: View = object : View(ctx) {
+        val p = textPaint(dp(17f)); val f = textPaint(dp(13f), medium); val fill = Paint(Paint.ANTI_ALIAS_FLAG)
+        override fun onDraw(c: Canvas) { val cy = height / 2f; val side = dp(52f); val v = variants
+            if (v != null) { val w = width.toFloat() / (v.size + 1); p.textSize = dp(26f); for ((i, s) in v.withIndex()) c.drawText(s, w * (i + .5f), p.baseline(cy), p); Icons.draw(c, context, R.drawable.ic_close, theme.textDim, width - w / 2, cy, dp(20f)); p.textSize = dp(17f); return }
+            f.color = theme.text; c.drawText("ABC", side / 2, f.baseline(cy), f); Icons.draw(c, context, R.drawable.ic_backspace, theme.text, width - side / 2, cy, dp(21f)); val w = (width - side * 2) / groups.size
+            for ((i, g) in groups.withIndex()) { val x = side + w * (i + .5f); if (i == active) { fill.color = theme.chip; c.drawRoundRect(x - w / 2 + dp(1f), dp(5f), x + w / 2 - dp(1f), height - dp(5f), dp(14f), dp(14f), fill) }; p.color = theme.textDim; p.textSize = if (g.wide) dp(12f) else dp(17f); c.drawText(g.icon, x, p.baseline(cy), p) } }
+        private val rep = object : Runnable { override fun run() { delete(); postDelayed(this, 55) } }
+        @SuppressLint("ClickableViewAccessibility")
+        override fun onTouchEvent(e: MotionEvent): Boolean { val side = dp(52f)
+            when (e.actionMasked) { MotionEvent.ACTION_DOWN -> { performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP); val v = variants; if (v != null) { val i = (e.x / (width.toFloat() / (v.size + 1))).toInt(); variants = null; v.getOrNull(i)?.let { insert(it); remember(it) }; invalidate() } else if (e.x < side) back() else if (e.x > width - side) { delete(); postDelayed(rep, 350) } else { val g = ((e.x - side) / ((width - side * 2) / groups.size)).toInt(); val r = rowGroup.indexOf(g); if (r >= 0) grid.scrollToRow(r) } }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> removeCallbacks(rep) }; return true }
+    }
+    init { addView(grid); addView(bar) }
+    fun opened() { groups = listOf(Group("🕘", Prefs.emojiRecent.split('\n').filter { it.isNotEmpty() }, false)) + groups.drop(1); grid.reload(); variants = null }
+    fun restyle(t: Theme) { theme = t; grid.theme = t; grid.reload(true); bar.invalidate() }
+    override fun onMeasure(ws: Int, hs: Int) { val w = MeasureSpec.getSize(ws); val h = MeasureSpec.getSize(hs); setMeasuredDimension(w, h); val b = dp(42); grid.measure(ws, MeasureSpec.makeMeasureSpec(h - b, MeasureSpec.EXACTLY)); bar.measure(ws, MeasureSpec.makeMeasureSpec(b, MeasureSpec.EXACTLY)) }
+    override fun onLayout(c: Boolean, l: Int, t: Int, r: Int, b: Int) { val y = b - t - dp(42); grid.layout(0, 0, r - l, y); bar.layout(0, y, r - l, b - t) }
+}
+
+/** Clipboard history as cards. */
+@SuppressLint("ViewConstructor")
+class ClipPanel(ctx: Context, private var theme: Theme, private val store: ClipStore, private val host: Host) : ViewGroup(ctx) {
+    interface Host { fun paste(c: Clip, plain: Boolean); fun translate(c: Clip); fun closePanel(); fun openClipSettings() }
+    private var clips: List<Clip> = emptyList(); private var chosen: Clip? = null; private var confirm = false
+    private val thumbs = object : LruCache<String, Bitmap>(6 shl 20) { override fun sizeOf(k: String, v: Bitmap) = v.byteCount }
+    private val grid: RowList = object : RowList(ctx, theme) {
+        val p = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { textSize = dp(14f) }; val m = textPaint(dp(10.5f), align = Paint.Align.LEFT); val fill = Paint(Paint.ANTI_ALIAS_FLAG); val bmp = Paint(Paint.FILTER_BITMAP_FLAG); var cols = 2
+        override fun arrange(w: Int) { cols = maxOf(2, w / dp(190)) }
+        override fun rows() = (clips.size + cols - 1) / cols
+        override fun rowHeight(i: Int) = dp(92)
+        override fun drawRow(c: Canvas, i: Int, w: Int) {
+            val cw = (w - dp(8f)) / cols
+            for (k in 0 until cols) { val x = clips.getOrNull(i * cols + k) ?: break; val l = dp(4f) + cw * k + dp(3f); val r = l + cw - dp(6f); val t = dp(3f); val b = dp(89f); fill.color = if (x === chosen) theme.chip else theme.card; c.drawRoundRect(l, t, r, b, dp(12f), dp(12f), fill)
+                if (x.image) { val bm = thumbs.get(x.file); if (bm == null) store.thumb(x, dp(180)) { g -> if (g != null) { thumbs.put(x.file, g); refresh(i) } } else { c.save(); c.clipRect(l + dp(6f), t + dp(6f), r - dp(6f), b - dp(20f)); val s = maxOf((r - l - dp(12f)) / bm.width, dp(60f) / bm.height); val bw = bm.width * s; val bh = bm.height * s; val cx = (l + r) / 2; val cy = t + dp(36f); c.drawBitmap(bm, null, RectF(cx - bw / 2, cy - bh / 2, cx + bw / 2, cy + bh / 2), bmp); c.restore() } }
+                else { p.color = theme.text; val tw = (r - l - dp(20f)).toInt(); val s = StaticLayout.Builder.obtain(x.text, 0, x.text.length, p, maxOf(1, tw)).setMaxLines(3).setEllipsize(TextUtils.TruncateAt.END).setBreakStrategy(Layout.BREAK_STRATEGY_SIMPLE).build(); c.save(); c.translate(l + dp(10f), t + dp(8f)); s.draw(c); c.restore() }
+                m.color = theme.textDim; c.drawText(ago(x.time) + if (x.html != null) " · 富文本" else if (x.image) " · 图片 ${x.w}×${x.h}" else "", l + dp(10f), b - dp(7f), m); if (x.pinned) Icons.draw(c, context, R.drawable.ic_keep, theme.accent, r - dp(14f), b - dp(11f), dp(14f)) }
+        }
+        fun at(i: Int, x: Float) = clips.getOrNull(i * cols + ((x - dp(4f)) / ((width - dp(8f)) / cols)).toInt().coerceIn(0, cols - 1))
+        override fun hot(i: Int, x: Float, y: Float): RectF { val cw = (width - dp(8f)) / cols; val k = ((x - dp(4f)) / cw).toInt().coerceIn(0, cols - 1); return RectF(dp(7f) + cw * k, dp(3f), dp(1f) + cw * (k + 1), dp(89f)) }
+        override fun onTap(i: Int, x: Float, y: Float) { val c = at(i, x) ?: return; if (chosen != null) { chosen = null; reload(true); bar.invalidate(); return }; host.paste(c, false) }
+        override fun onHold(i: Int, x: Float, y: Float): Boolean { chosen = at(i, x) ?: return false; confirm = false; reload(true); bar.invalidate(); return true }
+        override fun onDraw(c: Canvas) { super.onDraw(c); if (clips.isEmpty()) { m.color = theme.textDim; m.textSize = dp(14f); m.textAlign = Paint.Align.CENTER; c.drawText(if (Prefs.clip) "复制过的文字和图片会出现在这里" else "剪贴板历史已关闭", width / 2f, height / 2f, m); m.textSize = dp(10.5f); m.textAlign = Paint.Align.LEFT } }
+    }
+    private val bar: View = object : View(ctx) {
+        val p = textPaint(dp(14f), medium); private fun acts(): List<Pair<String, () -> Unit>> { val c = chosen
+            return if (c != null) listOfNotNull<Pair<String, () -> Unit>>((if (c.pinned) "取消固定" else "固定") to { store.pin(c.id, !c.pinned) }, if (c.image) null else "翻译" to { host.translate(c) }, if (c.html == null) null else "纯文本" to { host.paste(c, true) }, "删除" to { store.delete(c.id) }, "完成" to {})
+            else if (confirm) listOf("确定清空未固定的？" to {}, "清空" to { store.clearUnpinned() }, "取消" to {})
+            else listOf("键盘" to { host.closePanel() }, "清空" to { confirm = true }, "设置" to { host.openClipSettings() }) }
+        override fun onDraw(c: Canvas) { val a = acts(); val w = width.toFloat() / a.size; p.color = theme.text; for ((i, x) in a.withIndex()) { p.color = if (x.first == "删除" || confirm && x.first == "清空") theme.danger else theme.text; c.drawText(x.first, w * (i + .5f), p.baseline(height / 2f), p) } }
+        @SuppressLint("ClickableViewAccessibility")
+        override fun onTouchEvent(e: MotionEvent): Boolean { if (e.actionMasked == MotionEvent.ACTION_UP) { val a = acts(); val i = (e.x / (width.toFloat() / a.size)).toInt().coerceIn(a.indices); performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP); val was = chosen != null || confirm; if (was && i > 0 || chosen != null) { chosen = null; confirm = false; grid.reload(true) }; a[i].second(); invalidate() }; return true }
+    }
+    init { addView(grid); addView(bar) }
+    fun opened() { chosen = null; confirm = false; load(false) }
+    fun load(keep: Boolean) { store.list("") { clips = it; grid.reload(keep); bar.invalidate() } }
+    fun closed() { thumbs.evictAll(); clips = emptyList(); grid.reload() }
+    fun restyle(t: Theme) { theme = t; grid.theme = t; grid.reload(true); bar.invalidate() }
+    override fun onMeasure(ws: Int, hs: Int) { val w = MeasureSpec.getSize(ws); val h = MeasureSpec.getSize(hs); setMeasuredDimension(w, h); val b = dp(42); grid.measure(ws, MeasureSpec.makeMeasureSpec(h - b, MeasureSpec.EXACTLY)); bar.measure(ws, MeasureSpec.makeMeasureSpec(b, MeasureSpec.EXACTLY)) }
+    override fun onLayout(c: Boolean, l: Int, t: Int, r: Int, b: Int) { val y = b - t - dp(42); grid.layout(0, 0, r - l, y); bar.layout(0, y, r - l, b - t) }
+    private fun ago(t: Long): String { val s = (System.currentTimeMillis() - t) / 1000; return when { s < 60 -> "刚刚"; s < 3600 -> "${s / 60} 分钟前"; s < 86400 -> "${s / 3600} 小时前"; s < 86400 * 30 -> "${s / 86400} 天前"; else -> android.text.format.DateFormat.format("yyyy-MM-dd", t).toString() } }
+}
+
+/** Grid of big buttons: modes, quick switches, target languages. */
+@SuppressLint("ViewConstructor")
+class TilePanel(ctx: Context, t: Theme) : RowList(ctx, t) {
+    class Tile(val icon: Int, val label: String, val on: Boolean, val run: () -> Unit)
+    private var tiles: List<Tile> = emptyList(); private var cols = 4; private val p = textPaint(dp(12.5f)); private val f = Paint(Paint.ANTI_ALIAS_FLAG)
+    fun set(t: List<Tile>, keep: Boolean = false) { tiles = t; reload(keep) }
+    override fun arrange(w: Int) { cols = maxOf(4, w / dp(110)) }
+    override fun rows() = (tiles.size + cols - 1) / cols
+    override fun rowHeight(i: Int) = dp(if (tiles[0].icon == 0) 52 else 74)
+    override fun drawRow(c: Canvas, i: Int, w: Int) { val cw = w.toFloat() / cols; val h = rowHeight(i).toFloat(); for (k in 0 until cols) { val t = tiles.getOrNull(i * cols + k) ?: break; val x = cw * (k + .5f); f.color = if (t.on) theme.accent else theme.card; c.drawRoundRect(cw * k + dp(4f), dp(4f), cw * (k + 1) - dp(4f), h - dp(4f), dp(16f), dp(16f), f); val fg = if (t.on) theme.onAccent else theme.text; p.color = fg; val s = p.ellipsize(t.label, cw - dp(14f)); if (t.icon != 0) { Icons.draw(c, context, t.icon, fg, x, dp(27f), dp(22f)); c.drawText(s, x, dp(55f), p) } else c.drawText(s, x, p.baseline(h / 2), p) } }
+    override fun hot(i: Int, x: Float, y: Float): RectF { val cw = width.toFloat() / cols; val k = (x / cw).toInt(); return RectF(cw * k + dp(4f), dp(4f), cw * (k + 1) - dp(4f), rowHeight(i) - dp(4f)) }
+    override fun onTap(i: Int, x: Float, y: Float) { tiles.getOrNull(i * cols + (x / (width.toFloat() / cols)).toInt())?.run?.invoke() }
+}
+
+/** Someone else's words, translated for the user. */
+@SuppressLint("ViewConstructor")
+class ResultPanel(ctx: Context, theme: Theme, private val insert: (String) -> Unit, private val copy: (String) -> Unit, private val reply: () -> Unit, private val close: () -> Unit) : LinearLayout(ctx) {
+    private val src = TextView(ctx); private val dst = TextView(ctx); private val bar = LinearLayout(ctx); private val scroll = ScrollView(ctx); private var call: Llm.Call? = null; private var result = ""; private var source = ""
+    private val ui = android.os.Handler.createAsync(android.os.Looper.getMainLooper())
+    init {
+        orientation = VERTICAL; val col = LinearLayout(ctx).apply { orientation = VERTICAL; setPadding(dp(16), dp(8), dp(16), dp(8)) }
+        src.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13f); src.maxLines = 3; src.ellipsize = TextUtils.TruncateAt.END; dst.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 17f); dst.setPadding(0, dp(8), 0, 0); dst.setLineSpacing(0f, 1.15f)
+        col.addView(src); col.addView(dst); scroll.addView(col); addView(scroll, LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f)); addView(bar, LayoutParams(LayoutParams.MATCH_PARENT, dp(44)))
+        for ((s, f) in listOf<Pair<String, () -> Unit>>("插入" to { if (result.isNotEmpty()) insert(result) }, "复制" to { if (result.isNotEmpty()) copy(result) }, "回复对方" to { reply() }, "重试" to { start(source) }, "关闭" to { close() })) bar.addView(TextView(ctx).apply { text = s; gravity = Gravity.CENTER; setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14f); typeface = medium; setOnClickListener { performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP); f() } }, LayoutParams(0, LayoutParams.MATCH_PARENT, 1f)); restyle(theme)
+    }
+    fun restyle(t: Theme) { src.setTextColor(t.textDim); dst.setTextColor(t.text); for (i in 0 until bar.childCount) (bar.getChildAt(i) as TextView).setTextColor(t.accent) }
+    fun start(text: String) {
+        call?.cancel(); source = text; result = ""; src.text = text; dst.text = "正在翻译…"; dst.alpha = .6f; scroll.scrollTo(0, 0); val g = text
+        call = Incoming.start(text, object : Llm.Listener {
+            override fun onText(soFar: String) { ui.post { if (source === g) { dst.alpha = 1f; dst.text = soFar } } }
+            override fun onDone(text: String) { ui.post { if (source === g) { dst.alpha = 1f; result = text; dst.text = text } } }
+            override fun onError(message: String) { ui.post { if (source === g) { dst.alpha = 1f; dst.text = message } } }
+        })
+    }
+    fun closed() { call?.cancel(); call = null }
+}
+
+/** Tiles for the mode panel. */
+fun modeTiles(p: Posture, set: (Int) -> Unit, toggle: (String) -> Unit, height: (Int) -> Unit, open: () -> Unit, incognito: Boolean): List<TilePanel.Tile> { val m = Prefs.mode(p); fun t(i: Int, l: String, on: Boolean, f: () -> Unit) = TilePanel.Tile(i, l, on, f)
+    return listOf(t(R.drawable.ic_keyboard, "标准", m == Mode.FULL) { set(Mode.FULL) }, t(R.drawable.ic_splitscreen_right, "左右分体", m == Mode.SPLIT) { set(Mode.SPLIT) }, t(R.drawable.ic_dock_to_left, "单手靠左", m == Mode.LEFT) { set(Mode.LEFT) }, t(R.drawable.ic_dock_to_right, "单手靠右", m == Mode.RIGHT) { set(Mode.RIGHT) },
+        t(R.drawable.ic_picture_in_picture_alt, "悬浮", m == Mode.FLOAT) { set(Mode.FLOAT) }, t(R.drawable.ic_add, "调高", false) { height(5) }, t(R.drawable.ic_remove, "调矮", false) { height(-5) }, t(R.drawable.ic_swipe, "甩动换边", Prefs.flickHand) { toggle("flick") },
+        t(R.drawable.ic_gesture, "滑行输入", Prefs.glide) { toggle("glide") }, t(R.drawable.ic_grid_view, "数字行", Prefs.numberRow) { toggle("numrow") }, t(R.drawable.ic_history, "无痕输入", incognito) { toggle("incognito") }, t(R.drawable.ic_settings, "设置", false) { open() }) }

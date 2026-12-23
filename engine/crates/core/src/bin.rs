@@ -3,7 +3,7 @@
 //! ever parsed or copied at start-up. Little-endian only, like every Android ABI.
 use std::{fs::File, io, io::Write, marker::PhantomData, ops::Deref, path::Path, sync::Arc};
 
-const MAGIC: u32 = 0x4b_54_59_48; // "HYTK"
+const MAGIC: u32 = 0x4b_44_4d_54; // "TMDK"
 const VERSION: u32 = 1;
 
 /// Plain-old-data that may be viewed in place.
@@ -67,7 +67,7 @@ impl Container {
     fn parse(own: Arc<Backing>) -> io::Result<Self> {
         let b = own.bytes();
         let u = |i: usize| b.get(i * 4..i * 4 + 4).map(|x| u32::from_le_bytes(x.try_into().unwrap()));
-        if u(0) != Some(MAGIC) || u(1) != Some(VERSION) { return Err(bad("not a Hayate dictionary")); }
+        if u(0) != Some(MAGIC) || u(1) != Some(VERSION) { return Err(bad("not a Typemore dictionary")); }
         let n = u(2).ok_or_else(|| bad("truncated"))? as usize;
         if n > 256 { return Err(bad("corrupt header")); }
         let mut dir = Vec::with_capacity(n);

@@ -1,0 +1,70 @@
+package dev.typemore.ime.settings
+
+import android.app.Activity
+import android.app.AlertDialog
+import android.content.Context
+import android.content.res.ColorStateList
+import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.RippleDrawable
+import android.os.Build
+import android.text.InputType
+import android.util.TypedValue
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup
+import android.view.WindowInsets
+import android.widget.EditText
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.SeekBar
+import android.widget.Switch
+import android.widget.TextView
+import dev.typemore.ime.ui.Icons
+import dev.typemore.ime.ui.Theme
+import dev.typemore.ime.ui.dp
+import dev.typemore.ime.ui.medium
+
+/** A handful of helpers instead of a UI framework: settings share the keyboard's process, so every class here costs it memory. */
+class Page(val act: Activity, val theme: Theme, title: String, onBack: (() -> Unit)?) {
+    private val ctx: Context = act
+    val list = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), 0, dp(16), dp(32)) }
+    val root = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(theme.bg) }
+    private var group: LinearLayout? = null
+
+    init {
+        val bar = LinearLayout(ctx).apply { gravity = Gravity.CENTER_VERTICAL; setPadding(dp(8), dp(10), dp(16), dp(6)) }
+        if (onBack != null) bar.addView(icon(dev.typemore.ime.R.drawable.ic_chevron_left, "返回") { onBack() }) else bar.addView(View(ctx), dp(12), dp(48))
+        bar.addView(label(title, 23f, theme.text).apply { typeface = medium; if (Build.VERSION.SDK_INT >= 28) isAccessibilityHeading = true }); root.addView(bar)
+        root.addView(ScrollView(ctx).apply { isFillViewport = true; clipToPadding = false; addView(list) }, LinearLayout.LayoutParams(-1, 0, 1f)); inset(root)
+    }
+    fun label(s: CharSequence, size: Float, color: Int) = TextView(ctx).apply { text = s; setTextSize(TypedValue.COMPLEX_UNIT_SP, size); setTextColor(color) }
+    fun icon(id: Int, desc: String, f: () -> Unit) = ImageView(ctx).apply { setImageDrawable(Icons.get(ctx, id, theme.text).constantState!!.newDrawable().mutate().apply { setTint(theme.text) }); contentDescription = desc; setPadding(dp(12), dp(12), dp(12), dp(12)); background = RippleDrawable(ColorStateList.valueOf(theme.press), null, null); setOnClickListener { f() }; layoutParams = ViewGroup.LayoutParams(dp(48), dp(48)) }
+    fun section(s: String) { list.addView(label(s, 13.5f, theme.accent).apply { typeface = medium; setPadding(dp(8), dp(20), dp(8), dp(8)) }); group = null }
+    fun note(s: CharSequence) { list.addView(label(s, 13f, theme.textDim).apply { setPadding(dp(8), dp(8), dp(8), dp(4)); setLineSpacing(0f, 1.2f) }); group = null }
+    fun add(v: View) { val g = group ?: LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL; background = GradientDrawable().apply { setColor(theme.card); cornerRadius = dp(18f) }; clipToOutline = true }.also { group = it; list.addView(it, LinearLayout.LayoutParams(-1, -2)) }
+        if (g.childCount > 0) g.addView(View(ctx).apply { setBackgroundColor(theme.divider) }, LinearLayout.LayoutParams(-1, maxOf(1, dp(.6f).toInt())).apply { marginStart = dp(16) }); g.addView(v, LinearLayout.LayoutParams(-1, -2)) }
+    private fun line(title: String, sub: String?, end: View?): LinearLayout { val t = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL; addView(label(title, 16f, theme.text)); if (!sub.isNullOrEmpty()) addView(label(sub, 13f, theme.textDim).apply { setPadding(0, dp(3), 0, 0); tag = "sub" }) }
+        return LinearLayout(ctx).apply { gravity = Gravity.CENTER_VERTICAL; minimumHeight = dp(56); setPadding(dp(16), dp(11), dp(12), dp(11)); addView(t, LinearLayout.LayoutParams(0, -2, 1f)); if (end != null) addView(end) } }
+    fun row(title: String, sub: String? = null, value: String? = null, f: () -> Unit): View { val v = line(title, sub, if (value == null) null else label(value, 14f, theme.accent).apply { setPadding(dp(10), 0, dp(4), 0); maxWidth = dp(170); gravity = Gravity.END }); v.background = RippleDrawable(ColorStateList.valueOf(theme.press), null, GradientDrawable().apply { setColor(-1) }); v.setOnClickListener { f() }; add(v); return v }
+    fun toggle(title: String, sub: String?, on: Boolean, set: (Boolean) -> Unit) { val s = Switch(ctx).apply { isChecked = on; isClickable = false; isFocusable = false; background = null }; val v = line(title, sub, s); v.background = RippleDrawable(ColorStateList.valueOf(theme.press), null, GradientDrawable().apply { setColor(-1) }); v.setOnClickListener { s.isChecked = !s.isChecked; set(s.isChecked) }; v.contentDescription = null; add(v) }
+    fun slider(title: String, min: Int, max: Int, step: Int, now: Int, show: (Int) -> String, set: (Int) -> Unit) { val value = label(show(now), 14f, theme.accent); val top = line(title, null, value).apply { minimumHeight = 0; setPadding(dp(16), dp(12), dp(16), 0) }
+        val bar = SeekBar(ctx).apply { this.max = (max - min) / step; progress = (now - min) / step; contentDescription = title; setPadding(dp(18), dp(10), dp(18), dp(14)); setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener { override fun onProgressChanged(b: SeekBar, p: Int, user: Boolean) { value.text = show(min + p * step) }; override fun onStartTrackingTouch(b: SeekBar) {}; override fun onStopTrackingTouch(b: SeekBar) { set(min + b.progress * step) } }) }
+        // Keyboard and accessibility adjustments never start a touch, so save those as they happen.
+        bar.setOnKeyListener { _, _, _ -> bar.post { set(min + bar.progress * step) }; false }
+        add(LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL; addView(top); addView(bar) }) }
+    fun choice(title: String, sub: String?, names: List<String>, now: Int, set: (Int) -> Unit) { row(title, sub, names.getOrElse(now) { "" }) { AlertDialog.Builder(ctx).setTitle(title).setSingleChoiceItems(names.toTypedArray(), now) { d, i -> d.dismiss(); set(i) }.show() } }
+    fun multi(title: String, sub: String?, names: List<String>, flags: Int, atLeastOne: Boolean, set: (Int) -> Unit) { val v = names.filterIndexed { i, _ -> flags shr i and 1 == 1 }.joinToString("、").ifEmpty { "无" }
+        row(title, sub, v) { var f = flags; AlertDialog.Builder(ctx).setTitle(title).setMultiChoiceItems(names.toTypedArray(), BooleanArray(names.size) { flags shr it and 1 == 1 }) { _, i, on -> f = if (on) f or (1 shl i) else f and (1 shl i).inv() }.setPositiveButton("确定") { _, _ -> if (f != 0 || !atLeastOne) set(f) }.setNegativeButton("取消", null).show() } }
+    fun field(title: String, hint: String, value: String, secret: Boolean = false, lines: Int = 1, uri: Boolean = false): EditText { val e = EditText(ctx).apply { setText(value); this.hint = hint; setTextColor(theme.text); setHintTextColor(theme.textDim); background = null; setPadding(0, dp(4), 0, dp(4)); setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f); contentDescription = title
+            inputType = InputType.TYPE_CLASS_TEXT or if (secret) InputType.TYPE_TEXT_VARIATION_PASSWORD else if (uri) InputType.TYPE_TEXT_VARIATION_URI else if (lines > 1) InputType.TYPE_TEXT_FLAG_MULTI_LINE else InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS; if (lines > 1) { minLines = lines; gravity = Gravity.TOP } }
+        add(LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(10), dp(16), dp(8)); addView(label(title, 13f, theme.textDim)); addView(e, LinearLayout.LayoutParams(-1, -2)) }); return e }
+    fun button(s: String, primary: Boolean = true, f: () -> Unit) { group = null; list.addView(TextView(ctx).apply { text = s; gravity = Gravity.CENTER; typeface = medium; setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f); setTextColor(if (primary) theme.onAccent else theme.accent); background = RippleDrawable(ColorStateList.valueOf(theme.press), GradientDrawable().apply { cornerRadius = dp(24f); setColor(if (primary) theme.accent else theme.chip) }, null); setOnClickListener { f() } }, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(14) }) }
+    fun confirm(title: String, msg: String, yes: String, f: () -> Unit) { AlertDialog.Builder(ctx).setTitle(title).setMessage(msg).setPositiveButton(yes) { _, _ -> f() }.setNegativeButton("取消", null).show() }
+
+    companion object {
+        /** Android 15 draws every app edge to edge; keep content clear of the bars and of the keyboard itself. */
+        fun inset(v: View) { v.setOnApplyWindowInsetsListener { x, i -> if (Build.VERSION.SDK_INT >= 30) { val b = i.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout() or WindowInsets.Type.ime()); x.setPadding(b.left, b.top, b.right, b.bottom) } else @Suppress("DEPRECATION") x.setPadding(i.systemWindowInsetLeft, i.systemWindowInsetTop, i.systemWindowInsetRight, i.systemWindowInsetBottom); i } }
+        fun bars(a: Activity, t: Theme) { if (Build.VERSION.SDK_INT >= 30) { a.window.setDecorFitsSystemWindows(false); val f = android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or android.view.WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS; a.window.decorView.post { a.window.insetsController?.setSystemBarsAppearance(if (t.dark) 0 else f, f) } }; @Suppress("DEPRECATION") a.window.statusBarColor = t.bg; @Suppress("DEPRECATION") a.window.navigationBarColor = t.bg }
+    }
+}

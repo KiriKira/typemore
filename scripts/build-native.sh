@@ -10,6 +10,6 @@ export CARGO_TARGET_ARMV7_LINUX_ANDROIDEABI_LINKER="$BIN/armv7a-linux-androideab
 [ $# -gt 0 ] || set -- arm64-v8a
 for abi in "$@"; do
   case $abi in arm64-v8a) t=aarch64-linux-android;; x86_64) t=x86_64-linux-android;; armeabi-v7a) t=armv7-linux-androideabi;; *) echo "unknown ABI $abi"; exit 1;; esac
-  (cd engine && cargo build --release -p hayate-jni --target "$t")
-  mkdir -p "app/src/main/jniLibs/$abi"; cp "engine/target/$t/release/libhayate.so" "app/src/main/jniLibs/$abi/"
+  (cd engine && cargo build --release -p typemore-jni --target "$t")
+  mkdir -p "app/src/main/jniLibs/$abi"; cp "engine/target/$t/release/libtypemore.so" "app/src/main/jniLibs/$abi/"
 done

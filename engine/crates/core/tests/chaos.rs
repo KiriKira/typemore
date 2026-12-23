@@ -1,12 +1,12 @@
 //! Random operations in random order. A panic here would take the keyboard down with it.
-use hayate_core::{bin::Container, session::{Lang, Session}};
+use typemore_core::{bin::Container, session::{Lang, Session}};
 use std::path::Path;
 #[test]
 fn never_panics() {
-    let Ok(dict) = std::env::var("HAYATE_DICT") else { return }; let rounds: usize = std::env::var("ROUNDS").ok().and_then(|r| r.parse().ok()).unwrap_or(30_000);
+    let Ok(dict) = std::env::var("TYPEMORE_DICT") else { return }; let rounds: usize = std::env::var("ROUNDS").ok().and_then(|r| r.parse().ok()).unwrap_or(30_000);
     std::thread::scope(|sc| for seed in 1..=3u64 { let dict = &dict; sc.spawn(move || {
-        let dir = std::env::temp_dir().join(format!("hayate-chaos-{}-{seed}", std::process::id())); std::fs::create_dir_all(&dir).unwrap();
-        let mut s = Session::new(&dir); for (l, f) in [(Lang::Zh, "zh.bin"), (Lang::En, "en.bin"), (Lang::Ja, "ja.bin")] { s.load(l, Container::open(&Path::new(dict).join(f)).unwrap()).unwrap(); }
+        let dir = std::env::temp_dir().join(format!("typemore-chaos-{}-{seed}", std::process::id())); std::fs::create_dir_all(&dir).unwrap();
+        let mut s = Session::new(&dir); if let Ok(p) = Container::open(&Path::new(&dict).join("moe.bin")) { s.add_pack(p); } for (l, f) in [(Lang::Zh, "zh.bin"), (Lang::En, "en.bin"), (Lang::Ja, "ja.bin")] { s.load(l, Container::open(&Path::new(dict).join(f)).unwrap()).unwrap(); }
         let mut r = seed.wrapping_mul(0x9E3779B97F4A7C15); let mut rnd = move |n: usize| { r ^= r << 13; r ^= r >> 7; r ^= r << 17; (r >> 11) as usize % n }; let mut buf = vec![0u16; 65536];
         for _ in 0..rounds {
             match rnd(100) {
@@ -23,16 +23,16 @@ fn never_panics() {
 }
 #[test]
 fn stroke_after_nonsense() {
-    let Ok(dict) = std::env::var("HAYATE_DICT") else { return }; let dir = std::env::temp_dir().join(format!("hayate-nonsense-{}", std::process::id())); std::fs::create_dir_all(&dir).unwrap();
-    let mut s = Session::new(&dir); s.load(Lang::Zh, Container::open(&Path::new(&dict).join("zh.bin")).unwrap()).unwrap(); let k = hayate_core::glide::qwerty(); let path: Vec<(f32, f32)> = "nihao".bytes().map(|c| k[(c - b'a') as usize]).collect();
+    let Ok(dict) = std::env::var("TYPEMORE_DICT") else { return }; let dir = std::env::temp_dir().join(format!("typemore-nonsense-{}", std::process::id())); std::fs::create_dir_all(&dir).unwrap();
+    let mut s = Session::new(&dir); s.load(Lang::Zh, Container::open(&Path::new(&dict).join("zh.bin")).unwrap()).unwrap(); let k = typemore_core::glide::qwerty(); let path: Vec<(f32, f32)> = "nihao".bytes().map(|c| k[(c - b'a') as usize]).collect();
     for junk in ["v", "vv", "uuu", "ivu", "nihaov"] { s.reset(); for c in junk.chars() { s.key(c, &[]); } s.glide(&path, false); s.end_glide(); let _ = (s.preedit(), s.text(0)); s.key('a', &[]); while s.backspace() {} assert!(!s.is_composing(), "{junk}"); }
     s.reset(); assert!(s.glide(&path, false)); s.end_glide(); assert_eq!(s.text(0).as_deref(), Some("你好"));
     let before: Vec<_> = (0..12).map(|i| s.text(i)).collect(); s.key('\'', &[]); assert_eq!(before, (0..12).map(|i| s.text(i)).collect::<Vec<_>>()); let _ = std::fs::remove_dir_all(dir);
 }
 #[test]
 fn letters_after_an_english_stroke() {
-    let Ok(dict) = std::env::var("HAYATE_DICT") else { return }; let dir = std::env::temp_dir().join(format!("hayate-suffix-{}", std::process::id())); std::fs::create_dir_all(&dir).unwrap();
-    let mut s = Session::new(&dir); s.load(Lang::En, Container::open(&Path::new(&dict).join("en.bin")).unwrap()).unwrap(); s.set_lang(Lang::En); let k = hayate_core::glide::qwerty(); let path: Vec<(f32, f32)> = "keyboard".bytes().map(|c| k[(c - b'a') as usize]).collect();
+    let Ok(dict) = std::env::var("TYPEMORE_DICT") else { return }; let dir = std::env::temp_dir().join(format!("typemore-suffix-{}", std::process::id())); std::fs::create_dir_all(&dir).unwrap();
+    let mut s = Session::new(&dir); s.load(Lang::En, Container::open(&Path::new(&dict).join("en.bin")).unwrap()).unwrap(); s.set_lang(Lang::En); let k = typemore_core::glide::qwerty(); let path: Vec<(f32, f32)> = "keyboard".bytes().map(|c| k[(c - b'a') as usize]).collect();
     assert!(s.glide(&path, false)); s.end_glide(); assert_eq!(s.text(0).as_deref(), Some("keyboard")); s.key('s', &[]); assert_eq!(s.text(0).as_deref(), Some("keyboards"));
     let mut n = 0; while s.backspace() { n += 1; } assert_eq!(n, 9); assert!(!s.is_composing()); let _ = std::fs::remove_dir_all(dir);
 }

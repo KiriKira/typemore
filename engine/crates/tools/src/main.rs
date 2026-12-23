@@ -8,7 +8,7 @@ fn main() {
     let r: Vec<&str> = a.iter().map(|s| s.as_str()).collect();
     match r.as_slice() {
         ["lm", lex, t2s, out, corpora @ ..] => lm::train(lex, t2s, out, corpora),
-        ["build-zh", lex, counts, bigrams, emoji, out] => build_zh::build(lex, counts, bigrams, emoji, out),
+        ["build-zh", lex, counts, bigrams, emoji, out, pack] => build_zh::build(lex, counts, bigrams, emoji, out, pack),
         ["build-ja", dir, out] => build_ja::build(dir, out),
         ["show-ja", bin, inputs @ ..] => eval::show_ja(bin, inputs),
         ["build-en", aosp, corpus, out, extra @ ..] => build_en::build(aosp, corpus, extra, out),
@@ -18,6 +18,6 @@ fn main() {
         ["eval-tap", bin, test, sigma, tol] => eval::tap(bin, test, sigma.parse().unwrap(), tol.parse().unwrap()),
         ["eval-tap-en", dir, test, sigma, base] => eval::tap_en(dir, test, sigma.parse().unwrap(), base.parse().unwrap()),
         ["show-zh", bin, inputs @ ..] => eval::show(bin, inputs),
-        _ => { eprintln!("usage: hayate-tools lm LEX T2S OUT_PREFIX file:weight...\n       hayate-tools build-zh LEX COUNTS BIGRAMS EMOJI OUT"); std::process::exit(2) }
+        _ => { eprintln!("usage: typemore-tools lm LEX T2S OUT_PREFIX file:weight...\n       typemore-tools build-zh LEX COUNTS BIGRAMS EMOJI OUT PACK_OUT"); std::process::exit(2) }
     }
 }
