@@ -33,11 +33,11 @@ object Llm {
     private fun id(p: Profile) = "${p.url}|${p.model}|${p.key.hashCode()}"
     fun trouble(p: Profile): String? = trouble[id(p)]?.takeIf { it.until > SystemClock.elapsedRealtime() }?.why
     private fun mark(p: Profile, e: Exception) { val f = e as? Failure; if (f != null && f.code == 0 && !f.retry) return
-        val (min, why) = when { f == null -> 1 to if (e is IOException) "连不上" else "回复看不懂"; f.gone -> 24 * 60 to "模型 ${p.model} 可能已下架"; f.code == 401 || f.code == 403 -> 30 to "密钥无效或没有权限"; f.code == 402 -> 30 to "余额不足"; f.code == 429 -> 1 to "请求太频繁或额度用完"; f.code == 0 || f.code >= 500 -> 1 to "服务器出错"; else -> 1 to "没能翻译（${f.code}）" }
+        val (min, why) = when { f == null -> 1 to if (e is IOException) "无法连接" else "返回内容无法识别"; f.gone -> 24 * 60 to "模型 ${p.model} 可能已下架"; f.code == 401 || f.code == 403 -> 30 to "密钥无效或没有权限"; f.code == 402 -> 30 to "余额不足"; f.code == 429 -> 1 to "请求太频繁或额度用完"; f.code == 0 || f.code >= 500 -> 1 to "服务器出错"; else -> 1 to "翻译失败（${f.code}）" }
         trouble[id(p)] = Trouble(SystemClock.elapsedRealtime() + min * 60_000L, why) }
     /** Why [p] had to answer instead of those before it, unless the user has just been told. The request that ran into the trouble may itself have been cancelled by more typing. */
     private fun stoodIn(p: Profile, all: List<Profile>): String? { val now = SystemClock.elapsedRealtime()
-        return all.takeWhile { it !== p }.mapNotNull { q -> trouble(q)?.takeIf { why -> val k = id(q) + why; (now - (told[k] ?: -NOTICE) >= NOTICE).also { if (it) told[k] = now } }?.let { "${q.name}：$it" } }.ifEmpty { return null }.joinToString("；") + "，改用 ${p.name}" }
+        return all.takeWhile { it !== p }.mapNotNull { q -> trouble(q)?.takeIf { why -> val k = id(q) + why; (now - (told[k] ?: -NOTICE) >= NOTICE).also { if (it) told[k] = now } }?.let { "${q.name}：$it" } }.ifEmpty { return null }.joinToString("；") + "，已切换到 ${p.name}" }
 
     fun start(p: Profile, system: String, user: String, l: Listener) = start(listOf(p), system, user, l)
     /**
@@ -70,7 +70,7 @@ object Llm {
             } finally { runCatching { call.conn?.disconnect() }; call.conn = null }
         }
     }
-    private fun explain(e: Exception) = when (e) { is Failure -> e.message!!; is java.net.UnknownHostException -> "连不上服务器，检查网络或地址"; is java.net.SocketTimeoutException -> "服务器响应超时"; is javax.net.ssl.SSLException -> "安全连接失败：${e.message}"; is java.net.MalformedURLException -> "接口地址无效"; else -> e.message ?: e.javaClass.simpleName }
+    private fun explain(e: Exception) = when (e) { is Failure -> e.message!!; is java.net.UnknownHostException -> "无法连接服务器，请检查网络或地址"; is java.net.SocketTimeoutException -> "服务器响应超时"; is javax.net.ssl.SSLException -> "安全连接失败：${e.message}"; is java.net.MalformedURLException -> "接口地址无效"; else -> e.message ?: e.javaClass.simpleName }
 
     internal fun endpoint(p: Profile, tail: String): String { var u = p.url.trim().trimEnd('/')
         for (x in listOf("/chat/completions", "/messages", "/models")) u = u.removeSuffix(x)
@@ -122,7 +122,7 @@ object Llm {
         if (stop == "max_tokens" || stop == "length") throw Failure("译文过长，被模型截断了")
         val v = visible(out).trim(); if (v.isEmpty() && !call.cancelled) throw Failure("模型没有返回译文"); return v
     }
-    private fun whole(o: JSONObject, anthropic: Boolean): String = if (anthropic) { val a = o.optJSONArray("content") ?: JSONArray(); buildString { for (i in 0 until a.length()) { val x = a.getJSONObject(i); if (x.optString("type") == "text") append(x.optString("text")) } } } else o.optJSONArray("choices")?.optJSONObject(0)?.optJSONObject("message")?.optString("content") ?: throw Failure("看不懂服务器的回复")
+    private fun whole(o: JSONObject, anthropic: Boolean): String = if (anthropic) { val a = o.optJSONArray("content") ?: JSONArray(); buildString { for (i in 0 until a.length()) { val x = a.getJSONObject(i); if (x.optString("type") == "text") append(x.optString("text")) } } } else o.optJSONArray("choices")?.optJSONObject(0)?.optJSONObject("message")?.optString("content") ?: throw Failure("服务器返回的内容无法识别")
 
     /** Calls [f] with the data of each event until it returns false or the stream ends. */
     internal inline fun events(r: BufferedReader, f: (String) -> Boolean) { val sb = StringBuilder(); while (true) { val l = r.readLine(); if (l == null || l.isEmpty()) { if (sb.isNotEmpty()) { val d = sb.toString(); sb.setLength(0); if (d == "[DONE]" || !f(d)) return }; if (l == null) return } else if (l.startsWith("data:")) { if (sb.isNotEmpty()) sb.append('\n'); sb.append(l, if (l.startsWith("data: ")) 6 else 5, l.length) } } }

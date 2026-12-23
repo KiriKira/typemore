@@ -57,3 +57,5 @@ $T eval-tap zh.bin $W/eval/chat.tsv 0.3 0.38   # 落点散布 0.3 个键宽；�
 $T eval-glide DICTDIR WORDS.tsv 0.2            # 合成的滑动轨迹
 cargo run --release -p typemore-core --example footprint -- DICTDIR $W/eval/chat.tsv
 ```
+
+二元组按词表里的行号引用词。只想加几个词、不重新训练时，新词必须加在 `zh_lex.tsv` 末尾；插在中间会让后面的词全部错位，`build-zh` 会检查并拒绝。

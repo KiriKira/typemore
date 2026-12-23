@@ -59,6 +59,11 @@ pub fn build(lex: &str, uni: &str, bi: &str, emoji: &str, out: &str, pack: &str)
     let b = fs::read(bi).unwrap(); let thr = env("PRUNE", 24.0);
     let mut pairs: Vec<(u32, u32, f64)> = b.chunks_exact(12).filter_map(|x| { let u = |i: usize| u32::from_le_bytes(x[i..i + 4].try_into().unwrap()); let (a, b) = (vocab_old[u(0) as usize], vocab_old[u(4) as usize]); (a != u32::MAX && b != u32::MAX).then(|| (a, b, u(8) as f64)) }).collect();
     pairs.sort_unstable_by_key(|p| (p.0, p.1));
+    // The trainer numbers words by their place in the lexicon, so a word added anywhere but at the end shifts every later one
+    // and silently pairs up the wrong words. A word cannot be followed by others more often than it occurs.
+    let mut follow = vec![0f64; nlm]; for q in &pairs { follow[q.0 as usize] += q.2; }
+    let off = (1..nlm).filter(|&i| follow[i] > c1[i] * 1.01 + 1.0).count();
+    assert!(off * 1000 < nlm, "{off} of {nlm} words have more followers than occurrences: the lexicon does not match the trained bigrams. Add new words at its end, or train again.");
     let (mut brow, mut bbo, mut big) = (vec![0u32], vec![], vec![]); let mut k = 0;
     for a in 0..nlm as u32 {
         let st = k; while k < pairs.len() && pairs[k].0 == a { k += 1; }

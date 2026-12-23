@@ -119,12 +119,12 @@ class ClipPanel(ctx: Context, private var theme: Theme, private val store: ClipS
         override fun hot(i: Int, x: Float, y: Float): RectF { val cw = (width - dp(8f)) / cols; val k = ((x - dp(4f)) / cw).toInt().coerceIn(0, cols - 1); return RectF(dp(7f) + cw * k, dp(3f), dp(1f) + cw * (k + 1), dp(89f)) }
         override fun onTap(i: Int, x: Float, y: Float) { val c = at(i, x) ?: return; if (chosen != null) { chosen = null; reload(true); bar.invalidate(); return }; host.paste(c, false) }
         override fun onHold(i: Int, x: Float, y: Float): Boolean { chosen = at(i, x) ?: return false; confirm = false; reload(true); bar.invalidate(); return true }
-        override fun onDraw(c: Canvas) { super.onDraw(c); if (clips.isEmpty()) { m.color = theme.textDim; m.textSize = dp(14f); m.textAlign = Paint.Align.CENTER; c.drawText(if (Prefs.clip) "复制过的文字和图片会出现在这里" else "剪贴板历史已关闭", width / 2f, height / 2f, m); m.textSize = dp(10.5f); m.textAlign = Paint.Align.LEFT } }
+        override fun onDraw(c: Canvas) { super.onDraw(c); if (clips.isEmpty()) { m.color = theme.textDim; m.textSize = dp(14f); m.textAlign = Paint.Align.CENTER; c.drawText(if (Prefs.clip) "复制的文字和图片会显示在这里" else "剪贴板历史已关闭", width / 2f, height / 2f, m); m.textSize = dp(10.5f); m.textAlign = Paint.Align.LEFT } }
     }
     private val bar: View = object : View(ctx) {
         val p = textPaint(dp(14f), medium); private fun acts(): List<Pair<String, () -> Unit>> { val c = chosen
             return if (c != null) listOfNotNull<Pair<String, () -> Unit>>((if (c.pinned) "取消固定" else "固定") to { store.pin(c.id, !c.pinned) }, if (c.image) null else "翻译" to { host.translate(c) }, if (c.html == null) null else "纯文本" to { host.paste(c, true) }, "删除" to { store.delete(c.id) }, "完成" to {})
-            else if (confirm) listOf("确定清空未固定的？" to {}, "清空" to { store.clearUnpinned() }, "取消" to {})
+            else if (confirm) listOf("清空未固定的内容？" to {}, "清空" to { store.clearUnpinned() }, "取消" to {})
             else listOf("键盘" to { host.closePanel() }, "清空" to { confirm = true }, "设置" to { host.openClipSettings() }) }
         override fun onDraw(c: Canvas) { val a = acts(); val w = width.toFloat() / a.size; p.color = theme.text; for ((i, x) in a.withIndex()) { p.color = if (x.first == "删除" || confirm && x.first == "清空") theme.danger else theme.text; c.drawText(x.first, w * (i + .5f), p.baseline(height / 2f), p) } }
         @SuppressLint("ClickableViewAccessibility")
@@ -156,14 +156,14 @@ class TilePanel(ctx: Context, t: Theme) : RowList(ctx, t) {
 
 /** Someone else's words, translated for the user. */
 @SuppressLint("ViewConstructor")
-class ResultPanel(ctx: Context, theme: Theme, private val insert: (String) -> Unit, private val copy: (String) -> Unit, private val reply: () -> Unit, private val close: () -> Unit) : LinearLayout(ctx) {
+class ResultPanel(ctx: Context, theme: Theme, private val insert: (String) -> Unit, private val copy: (String) -> Unit, private val close: () -> Unit) : LinearLayout(ctx) {
     private val src = TextView(ctx); private val dst = TextView(ctx); private val bar = LinearLayout(ctx); private val scroll = ScrollView(ctx); private var call: Llm.Call? = null; private var result = ""; private var source = ""
     private val ui = android.os.Handler.createAsync(android.os.Looper.getMainLooper())
     init {
         orientation = VERTICAL; val col = LinearLayout(ctx).apply { orientation = VERTICAL; setPadding(dp(16), dp(8), dp(16), dp(8)) }
         src.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13f); src.maxLines = 3; src.ellipsize = TextUtils.TruncateAt.END; dst.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 17f); dst.setPadding(0, dp(8), 0, 0); dst.setLineSpacing(0f, 1.15f)
         col.addView(src); col.addView(dst); scroll.addView(col); addView(scroll, LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f)); addView(bar, LayoutParams(LayoutParams.MATCH_PARENT, dp(44)))
-        for ((s, f) in listOf<Pair<String, () -> Unit>>("插入" to { if (result.isNotEmpty()) insert(result) }, "复制" to { if (result.isNotEmpty()) copy(result) }, "回复对方" to { reply() }, "重试" to { start(source) }, "关闭" to { close() })) bar.addView(TextView(ctx).apply { text = s; gravity = Gravity.CENTER; setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14f); typeface = medium; setOnClickListener { performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP); f() } }, LayoutParams(0, LayoutParams.MATCH_PARENT, 1f)); restyle(theme)
+        for ((s, f) in listOf<Pair<String, () -> Unit>>("插入" to { if (result.isNotEmpty()) insert(result) }, "复制" to { if (result.isNotEmpty()) copy(result) }, "重试" to { start(source) }, "关闭" to { close() })) bar.addView(TextView(ctx).apply { text = s; gravity = Gravity.CENTER; setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14f); typeface = medium; setOnClickListener { performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP); f() } }, LayoutParams(0, LayoutParams.MATCH_PARENT, 1f)); restyle(theme)
     }
     fun restyle(t: Theme) { src.setTextColor(t.textDim); dst.setTextColor(t.text); for (i in 0 until bar.childCount) (bar.getChildAt(i) as TextView).setTextColor(t.accent) }
     fun start(text: String) {

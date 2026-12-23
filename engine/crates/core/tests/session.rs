@@ -21,6 +21,7 @@ macro_rules! need { ($n:expr) => { match open($n) { Some(x) => x, None => { epri
         fresh(&mut s, p); assert!(top(&s, 5).iter().any(|x| x == w), "{p}: {:?}", top(&s, 5));
     }
 }
+#[test] fn knows_its_own_name() { let (mut s, _u) = need!("name"); for (p, w) in [("wennai", "文乃"), ("wennaishurufa", "文乃输入法")] { fresh(&mut s, p); assert_eq!(s.text(0).unwrap(), w); } }
 #[test] fn backspace_equals_fresh_typing() {
     let (mut s, _u) = need!("bs");
     for t in ["woxiangqudongjingwan", "nhmzhongg", "xianzaijidianle", "zhshch"] { for cut in 1..t.len() {

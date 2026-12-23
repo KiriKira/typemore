@@ -20,7 +20,7 @@ import java.util.concurrent.TimeUnit
 class TranslateTest {
     private fun profile(u: String, anthropic: Boolean) = Profile(1, "t", anthropic, if (anthropic) u else "$u/v1", "m-1", "secret-key", "")
     private fun ask(p: Profile, text: String): Pair<String?, String?> { val l = CountDownLatch(1); var ok: String? = null; var bad: String? = null
-        Llm.start(p, Prompt.system("日本語", null, null, false), Prompt.user(text), object : Llm.Listener { override fun onText(soFar: String) {}; override fun onDone(text: String) { ok = text; l.countDown() }; override fun onError(message: String) { bad = message; l.countDown() } }); assertTrue(l.await(15, TimeUnit.SECONDS)); return ok to bad }
+        Llm.start(p, Prompt.system("日本語", null, false), Prompt.user(text), object : Llm.Listener { override fun onText(soFar: String) {}; override fun onDone(text: String) { ok = text; l.countDown() }; override fun onError(message: String) { bad = message; l.countDown() } }); assertTrue(l.await(15, TimeUnit.SECONDS)); return ok to bad }
     private fun Harness.until(what: String, ok: () -> Boolean) { val end = System.nanoTime() + 10_000_000_000; while (!ok()) { check(System.nanoTime() < end) { "timed out: $what; text=$text" }; Thread.sleep(15); settle(20) } }
 
     @Test fun bothProtocols() { FakeLlm().use { s ->

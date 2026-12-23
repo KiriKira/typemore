@@ -181,14 +181,14 @@ class TypemoreService : InputMethodService(), KeyboardView.Host, StripView.Host,
         s.strip.prompt(StripView.Prompt(if (c.image) R.drawable.ic_image else R.drawable.ic_content_paste, if (c.image) "刚复制的图片" else c.text.replace('\n', ' '), { paste(c, false) }, if (c.image) emptyList() else listOf("翻译" to { translateIncoming(c.text) }))); s.postDelayed({ if (clipPrompt) { clipPrompt = false; s.strip.prompt(null) } }, 30_000)
     }
     override fun paste(c: Clip, plain: Boolean) { store.full(c.id) { x ->
-        if (x.image) { store.toSystem(x); ctl.pasteImage(x.uri(), x.mime ?: "image/*") { ok -> if (!ok) ui.post { Toast.makeText(this, "这个输入框不接受图片，已放到系统剪贴板", Toast.LENGTH_SHORT).show() } } }
+        if (x.image) { store.toSystem(x); ctl.pasteImage(x.uri(), x.mime ?: "image/*") { ok -> if (!ok) ui.post { Toast.makeText(this, "此输入框不支持图片，已复制到系统剪贴板", Toast.LENGTH_SHORT).show() } } }
         else if (x.html != null && !plain) { store.toSystem(x); ctl.pasteRich(Html.fromHtml(x.html, Html.FROM_HTML_MODE_COMPACT)) } else ctl.paste(x.text) } }
     override fun translate(c: Clip) { store.full(c.id) { translateIncoming(it.text) } }
     override fun openClipSettings() = openSettings("clip")
 
     // ---------------------------------------------------------------- translation
 
-    private fun translateIncoming(text: String) { val s = stage ?: return; if (s.panel === clips) clips?.closed(); val p = result ?: ResultPanel(this, theme, { ctl.paste(it); closePanel() }, { store.copyText(it) }, { closePanel(); if (!translating) translate(true) }, { closePanel() }).also { result = it }; p.restyle(theme); show(p); p.start(text) }
+    private fun translateIncoming(text: String) { val s = stage ?: return; if (s.panel === clips) clips?.closed(); val p = result ?: ResultPanel(this, theme, { ctl.paste(it); closePanel() }, { store.copyText(it) }, { closePanel() }).also { result = it }; p.restyle(theme); show(p); p.start(text) }
     private fun translate(on: Boolean) { translating = on; ctl.translate(on); stage?.showTranslate(on); if (on && page != Page.MAIN) setPage(Page.MAIN) }
     override fun translateClose() = translate(false)
     override fun translateRetry() { ctl.retranslate() }
