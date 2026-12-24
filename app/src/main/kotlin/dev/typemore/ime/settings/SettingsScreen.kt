@@ -37,7 +37,7 @@ class SettingsScreen : Activity() {
     private val name get() = getString(R.string.app_name)
     private val stack = ArrayList<String>(); lateinit var theme: Theme; private set
      private var editing: Profile? = null; private var exporting: Layout? = null
-    override fun onCreate(b: Bundle?) { super.onCreate(b); Prefs.init(this); runCatching { Girls.settle(this) }; dev.typemore.ime.engine.Dicts.prepare(this); theme = Theme(this); Page.bars(this, theme); val s = b?.getStringArrayList("stack")?.filter { it != "profile" }; if (s.isNullOrEmpty()) { stack += "home"; intent.getStringExtra("section")?.let { stack += it } } else stack += s; show(); if (b == null) asked(intent) }
+    override fun onCreate(b: Bundle?) { super.onCreate(b); Prefs.init(this); runCatching { Girls.settle(this) }; dev.typemore.ime.engine.Dicts.prepare(this); theme = Theme(this); Page.bars(this, theme); val s = b?.getStringArrayList("stack")?.filter { it != "profile" && it != "rule" }; if (s.isNullOrEmpty()) { stack += "home"; intent.getStringExtra("section")?.let { stack += it } } else stack += s; show(); if (b == null) asked(intent) }
     override fun onNewIntent(i: Intent) { super.onNewIntent(i); stack.clear(); stack += "home"; i.getStringExtra("section")?.let { stack += it }; show(); asked(i) }
     /** Straight to a question the keyboard cannot ask itself. */
     private fun asked(i: Intent) { if (i.getStringExtra("ask") == "shots") shots(true) }
@@ -60,18 +60,18 @@ class SettingsScreen : Activity() {
     fun show() {
         (page?.list?.parent as? android.view.View)?.let { scroll[shown] = it.scrollY }; val n = stack.last(); if (n != "profile") editing = null; guard.on = stack.size > 1
         val p = Page(this, theme, if (n.startsWith("look:")) dev.typemore.ime.ui.Looks.byId(n.substring(5))?.name ?: "配色" else titles[n] ?: name, if (stack.size > 1) ({ back() }) else null)
-        when (n) { "home" -> home(p); "input" -> input(p); "feel" -> feel(p); "girl" -> girl(p); "hands" -> hands(p); "adjust" -> adjust(p); "clip" -> clip(p); "words" -> words(p); "translate" -> translate(p); "profile" -> profile(p); "layouts" -> layouts(p); "about" -> about(p); "licenses" -> licenses(p); "looks" -> colours.list(p); else -> if (n.startsWith("look:")) colours.edit(p, n.substring(5)) else home(p) }
+        when (n) { "home" -> home(p); "input" -> input(p); "feel" -> feel(p); "girl" -> girl(p); "hands" -> hands(p); "adjust" -> adjust(p); "clip" -> clip(p); "words" -> words(p); "translate" -> translate(p); "profile" -> profile(p); "layouts" -> layouts(p); "about" -> about(p); "licenses" -> licenses(p); "looks" -> colours.list(p); "links" -> links.main(p); "sites" -> links.sites(p); "rule" -> links.edit(p); else -> if (n.startsWith("look:")) colours.edit(p, n.substring(5)) else home(p) }
         setContentView(p.root); page = p; shown = n; listen(); val y = scroll[n] ?: 0; if (y > 0) (p.list.parent as android.view.View).let { it.post { it.scrollY = y } }; @Suppress("DEPRECATION") p.root.requestApplyInsets()
     }
 
     fun retheme() { theme = Theme(this); Page.bars(this, theme) }
-    private val colours = LookPages(this)
+    private val colours = LookPages(this); private val links = LinkPages(this)
     private fun home(p: Page) {
         val m = getSystemService(InputMethodManager::class.java); val on = m.enabledInputMethodList.any { it.packageName == packageName }; val picked = Settings.Secure.getString(contentResolver, Settings.Secure.DEFAULT_INPUT_METHOD)?.startsWith("$packageName/") == true
-        if (!on) { p.note("第一步：在系统里启用“$name”。系统会提示“可能收集输入内容”，这是对所有第三方输入法的统一提示。本应用只有翻译功能会联网，且只连接你配置的服务商。"); p.button("启用$name") { startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS)) } }
+        if (!on) { p.note("第一步：在系统里启用“$name”。系统会提示“可能收集输入内容”，这是对所有第三方输入法的统一提示。本应用只有两处会联网：翻译，只连接你配置的服务商；展开复制的短链接，只访问短链接自己的网站，可以在剪贴板设置里关闭。"); p.button("启用$name") { startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS)) } }
         else if (!picked) { p.note("最后一步：切换到“$name”。"); p.button("切换输入法") { m.showInputMethodPicker() } }
         else { p.section("试一试"); p.field("在这里打字", "中文 / English / 日本語", "", lines = 2) }
-        p.section("设置"); p.row("语言与输入", "输入方案、模糊音、联想、纠错") { go("input") }; p.row("词库", "导入、导出，兼容搜狗、百度、Rime、Gboard 等格式") { go("words") }; p.row("外观与手感", "配色、深浅、滑行输入、震动、高度") { go("feel") }; p.row("折叠屏与单手", "分体、单手、甩动换边、走路防抖") { go("hands") }; p.row("剪贴板", "截图、密码、粘贴提示、保留时间") { go("clip") }; p.row("翻译", "服务商、优先级、目标语言、语气") { go("translate") }; p.row("看板娘", "桌面图标一起更换", Girls.now.title) { go("girl") }
+        p.section("设置"); p.row("语言与输入", "输入方案、模糊音、联想、纠错") { go("input") }; p.row("词库", "导入、导出，兼容搜狗、百度、Rime、Gboard 等格式") { go("words") }; p.row("外观与手感", "配色、深浅、滑行输入、震动、高度") { go("feel") }; p.row("折叠屏与单手", "分体、单手、甩动换边、走路防抖") { go("hands") }; p.row("剪贴板", "链接净化、截图、密码、保留时间") { go("clip") }; p.row("翻译", "服务商、优先级、目标语言、语气") { go("translate") }; p.row("看板娘", "桌面图标一起更换", Girls.now.title) { go("girl") }
         p.section("高级"); p.row("自定义布局", "可视化编辑、导入导出") { go("layouts") }; p.row("关于与许可") { go("about") }
     }
 
@@ -130,6 +130,7 @@ class SettingsScreen : Activity() {
         p.toggle("自动收录截图", "截图后可以直接粘贴。需要允许读取照片，只会读取新截的图", Prefs.clipShots && Shots.allowed(this)) { shots(it) }
         p.toggle("复制后提示粘贴", "键盘收起时复制的，几分钟内打开键盘也会提示", Prefs.clipSuggest) { Prefs.clipSuggest = it }
         p.toggle("收录密码", "密码管理器等应用标记为敏感的内容。显示为圆点，可以正常粘贴，不写入存储", Prefs.clipSensitive) { Prefs.clipSensitive = it }
+        p.section("链接"); p.row("链接净化", "去掉跟踪参数，X 换成 fixupx，展开小红书等短链接", if (Prefs.links) "已开启" else "已关闭") { go("links") }
         p.section("保留时间")
         val days = listOf(0, 1, 7, 30, 90, 365); p.choice("文字", "固定的条目永久保留", days.map { if (it == 0) "永久" else "$it 天" }, days.indexOf(Prefs.clipDays).coerceAtLeast(0)) { Prefs.clipDays = days[it]; show() }
         val mins = listOf(5, 10, 30, 60, 1440); p.choice("密码和图片", "到时自动删除。要留下的图片可以先固定", mins.map { if (it < 60) "$it 分钟" else if (it < 1440) "${it / 60} 小时" else "${it / 1440} 天" }, mins.indexOf(Prefs.clipBrief).coerceAtLeast(0)) { Prefs.clipBrief = mins[it]; show() }
@@ -234,7 +235,7 @@ class SettingsScreen : Activity() {
     private fun licenses(p: Page) { for (s in assets.open("LICENSES.txt").bufferedReader().use { it.readText() }.split("=".repeat(60) + "\n").filter { it.isNotBlank() }) p.note(s.trim()) }
 
     companion object {
-        private val titles = mapOf("input" to "语言与输入", "feel" to "外观与手感", "girl" to "看板娘", "hands" to "折叠屏与单手", "adjust" to "调整键盘", "clip" to "剪贴板", "words" to "词库", "translate" to "翻译", "profile" to "翻译服务商", "layouts" to "自定义布局", "about" to "关于与许可", "licenses" to "许可证全文", "looks" to "配色")
+        private val titles = mapOf("input" to "语言与输入", "feel" to "外观与手感", "girl" to "看板娘", "hands" to "折叠屏与单手", "adjust" to "调整键盘", "clip" to "剪贴板", "words" to "词库", "translate" to "翻译", "profile" to "翻译服务商", "layouts" to "自定义布局", "about" to "关于与许可", "licenses" to "许可证全文", "looks" to "配色", "links" to "链接净化", "sites" to "按网站清理", "rule" to "链接规则")
         private val SCHEMES = listOf("全拼", "小鹤双拼", "自然码双拼", "微软双拼", "搜狗双拼", "九宫格"); private val FUZZY = listOf("zh = z", "ch = c", "sh = s", "n = l", "f = h", "r = l", "ang = an", "eng = en", "ing = in")
     }
 }

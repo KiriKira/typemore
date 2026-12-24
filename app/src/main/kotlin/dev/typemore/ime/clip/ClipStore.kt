@@ -26,7 +26,7 @@ import dev.typemore.ime.Prefs
 import java.io.File
 import java.security.MessageDigest
 
-class Clip(@JvmField val id: Long, @JvmField val text: String, @JvmField val html: String?, @JvmField val file: String?, @JvmField val mime: String?, @JvmField val time: Long, @JvmField val pinned: Boolean, @JvmField val w: Int, @JvmField val h: Int, @JvmField val secret: Boolean = false) {
+class Clip(@JvmField val id: Long, @JvmField val text: String, @JvmField val html: String?, @JvmField val file: String?, @JvmField val mime: String?, @JvmField val time: Long, @JvmField val pinned: Boolean, @JvmField val w: Int, @JvmField val h: Int, @JvmField val secret: Boolean = false, /** What was copied, if its links were changed. */ @JvmField val raw: String? = null) {
     val image get() = file != null
     /** Goes by itself after a few minutes. */
     val brief get() = secret || image && !pinned
@@ -41,17 +41,19 @@ class Clip(@JvmField val id: Long, @JvmField val text: String, @JvmField val htm
  */
 class ClipStore private constructor(private val ctx: Context) {
     private val dir = File(ctx.filesDir, "clips").apply { mkdirs() }
-    private val db = object : SQLiteOpenHelper(ctx, "clips.db", null, 1) {
-        override fun onCreate(d: SQLiteDatabase) { d.execSQL("CREATE TABLE clip(id INTEGER PRIMARY KEY, text TEXT NOT NULL, html TEXT, file TEXT, mime TEXT, time INTEGER NOT NULL, pinned INTEGER NOT NULL DEFAULT 0, w INTEGER NOT NULL DEFAULT 0, h INTEGER NOT NULL DEFAULT 0, hash TEXT NOT NULL UNIQUE)"); d.execSQL("CREATE INDEX clip_order ON clip(pinned DESC, time DESC)") }
-        override fun onUpgrade(d: SQLiteDatabase, a: Int, b: Int) {}
+    private val db = object : SQLiteOpenHelper(ctx, "clips.db", null, 2) {
+        override fun onCreate(d: SQLiteDatabase) { d.execSQL("CREATE TABLE clip(id INTEGER PRIMARY KEY, text TEXT NOT NULL, html TEXT, file TEXT, mime TEXT, time INTEGER NOT NULL, pinned INTEGER NOT NULL DEFAULT 0, w INTEGER NOT NULL DEFAULT 0, h INTEGER NOT NULL DEFAULT 0, hash TEXT NOT NULL UNIQUE, raw TEXT)"); d.execSQL("CREATE INDEX clip_order ON clip(pinned DESC, time DESC)") }
+        override fun onUpgrade(d: SQLiteDatabase, a: Int, b: Int) { if (a < 2) d.execSQL("ALTER TABLE clip ADD COLUMN raw TEXT") }
     }.apply { setWriteAheadLoggingEnabled(true) }
     private val thread = HandlerThread("clips", Process.THREAD_PRIORITY_BACKGROUND).apply { start() }; private val io = Handler(thread.looper); private val ui = Handler(Looper.getMainLooper())
     private val manager = ctx.getSystemService(ClipboardManager::class.java)
     /** UI thread. Called with the newest entry whenever something was copied. */
     var onCopied: ((Clip) -> Unit)? = null
     var onChanged: (() -> Unit)? = null
+    /** UI thread. An entry says something else now: somebody answered where its short links lead. */
+    var onEdited: ((Clip) -> Unit)? = null
 
-    private val listener = ClipboardManager.OnPrimaryClipChangedListener { if (Prefs.clip) capture() }
+    private val listener = ClipboardManager.OnPrimaryClipChangedListener { if (Prefs.clip || Prefs.links) capture() }
     private val shots = Shots(ctx, io) { u, m -> new { listOfNotNull(image(u, m, SHOT)) } }; private var listening = false
     fun listen() { listening = true; manager.addPrimaryClipChangedListener(listener); io.post { tidy(); expire() }; watch() }
     fun unlisten() { listening = false; manager.removePrimaryClipChangedListener(listener); watch() }
@@ -59,12 +61,38 @@ class ClipStore private constructor(private val ctx: Context) {
     fun watch() { shots.set(listening && Prefs.clip && Prefs.clipImages && Prefs.clipShots); io.post { expire() } }
 
     /** Whatever was copied while nobody listened, as long as that was only just now. */
-    fun catchUp() { if (!Prefs.clip) return; io.post { val t = runCatching { manager.primaryClipDescription?.timestamp }.getOrNull() ?: return@post; if (t > Prefs.clipSeen && now() - t in 0..FRESH) capture() } }
+    fun catchUp() { if (!Prefs.clip && !Prefs.links) return; io.post { val t = runCatching { manager.primaryClipDescription?.timestamp }.getOrNull() ?: return@post; if (t > Prefs.clipSeen && now() - t in 0..FRESH) capture() } }
     fun capture() {
         val c = runCatching { manager.primaryClip }.getOrNull() ?: return; val d = c.description; if (d != null) Prefs.clipSeen = d.timestamp
         if (c.itemCount == 0 || d?.label == OWN) return
-        if (d?.extras?.getBoolean("android.content.extra.IS_SENSITIVE", false) == true) { val t = c.getItemAt(0).text?.toString(); if (Prefs.clipSensitive && !t.isNullOrBlank()) new { listOf(secret(t.take(MAX_TEXT))) }; return }
-        new { (0 until minOf(c.itemCount, 20)).mapNotNull { runCatching { store(c, it) }.getOrNull() } }
+        if (d?.extras?.getBoolean("android.content.extra.IS_SENSITIVE", false) == true) { val t = c.getItemAt(0).text?.toString(); if (Prefs.clip && Prefs.clipSensitive && !t.isNullOrBlank()) new { listOf(secret(t.take(MAX_TEXT))) }; return }
+        new { val f = runCatching { cleaned(c) }.getOrNull(); if (f != null && f.any) swap(c, f.clip); val got = if (!Prefs.clip) emptyList() else (0 until minOf(c.itemCount, 20)).map { i -> runCatching { store(f?.clip ?: c, i, f?.raw?.get(i)) }.getOrNull() }; if (f != null && f.short) later(c, f, got); got.filterNotNull() }
+    }
+
+    /** A copy with its links cleaned, what each changed text was before, and whether some links only the network knows. */
+    private class Cleaned(val clip: ClipData, val raw: List<String?>, val any: Boolean, val short: Boolean)
+    private fun cleaned(c: ClipData): Cleaned? {
+        if (!Prefs.links) return null; var any = false; var short = false; val raw = ArrayList<String?>()
+        val items = List(c.itemCount) { i -> val it = c.getItemAt(i); val t = it.text; val html = html(it); val a = Links.clean(t?.toString() ?: ""); val b = html?.let { h -> Links.clean(h, true) }
+            if (a.short.isNotEmpty() || b != null && b.short.isNotEmpty()) short = true; val new = t != null && a.text != t.toString(); raw += if (new) t.toString().take(MAX_TEXT) else null
+            if (!new && b?.text == html) it else { any = true; ClipData.Item(a.text, b?.text, it.intent, it.uri) } }
+        if (!any) return Cleaned(c, raw, false, short)
+        return Cleaned(ClipData(ClipDescription(OWN, c.description.let { d -> Array(d.mimeTypeCount) { d.getMimeType(it) } }), items[0]).apply { for (i in 1 until items.size) addItem(items[i]) }, raw, true, short)
+    }
+    private fun html(i: ClipData.Item): String? { val t = i.text; return i.htmlText ?: (t as? Spanned)?.takeIf { s -> s.getSpans(0, s.length, Any::class.java).any { x -> x is android.text.style.CharacterStyle } }?.let { s -> Html.toHtml(s, Html.TO_HTML_PARAGRAPH_LINES_CONSECUTIVE) } }
+    /** For every other way to paste. Not if something else was copied in the meantime. */
+    private fun swap(old: ClipData, new: ClipData) { runCatching { val n = manager.primaryClip; if (n != null && n.itemCount == old.itemCount && (0 until n.itemCount).all { n.getItemAt(it).text?.toString() == old.getItemAt(it).text?.toString() }) manager.setPrimaryClip(new) } }
+    /** Short links are followed on a thread of their own, the history does not wait. The entries and the system's clipboard change once it is known where they lead. */
+    private fun later(c: ClipData, was: Cleaned, got: List<Clip?>) = kotlin.concurrent.thread(name = "links") { Process.setThreadPriority(Process.THREAD_PRIORITY_BACKGROUND)
+        val all = (0 until c.itemCount).flatMap { i -> val it = c.getItemAt(i); listOfNotNull(it.text?.let { t -> t.toString() to false }, html(it)?.let { h -> h to true }) }
+        if (runCatching { Links.settle(all) }.getOrDefault(false)) io.post { runCatching { val f = cleaned(c) ?: return@post; if (!f.any) return@post; swap(was.clip, f.clip)
+            val new = got.mapIndexedNotNull { i, x -> if (x == null || x.image) null else f.clip.getItemAt(i).let { replace(x, (it.text ?: "").toString().take(MAX_TEXT), html(it)?.takeIf { h -> h.length < MAX_TEXT * 2 }, f.raw[i]) } }; if (new.isNotEmpty()) ui.post { new.forEach { onEdited?.invoke(it) }; onChanged?.invoke() } } } }
+    /** The entry stays the same one. An older one that says just this goes, and hands on its pin. */
+    private fun replace(x: Clip, text: String, html: String?, raw: String?): Clip? {
+        if (text == x.text && html == x.html) return null; val d = db.writableDatabase; val h = hash(text, html); val at = arrayOf(x.id.toString()); val now = d.query("clip", COLS, "id=?", at, null, null, null).use { if (it.moveToFirst()) read(it) else null } ?: return null
+        val other = d.query("clip", COLS, "hash=? AND id<>?", arrayOf(h, at[0]), null, null, null).use { if (it.moveToFirst()) read(it) else null }; val pin = now.pinned || other?.pinned == true
+        d.beginTransaction(); try { if (other != null) d.delete("clip", "id=?", arrayOf(other.id.toString())); d.update("clip", ContentValues().apply { put("text", text); put("html", html); put("raw", raw); put("hash", h); put("pinned", if (pin) 1 else 0) }, "id=?", at); d.setTransactionSuccessful() } finally { d.endTransaction() }
+        return Clip(x.id, text, html, null, null, now.time, pin, 0, 0, false, raw)
     }
     private fun new(f: () -> List<Clip>) { io.post { val got = runCatching(f).getOrDefault(emptyList()); expire(); if (got.isNotEmpty()) ui.post { onCopied?.invoke(got.last()); onChanged?.invoke() } } }
     /** Several within one millisecond still have an order. */
@@ -73,16 +101,17 @@ class ClipStore private constructor(private val ctx: Context) {
     /** Latest first. Their ids are negative. */
     private val secrets = ArrayList<Clip>(); private var secretId = 0L
     private fun secret(t: String): Clip { secrets.removeAll { it.text == t }; return Clip(--secretId, t, null, null, null, stamp(), false, 0, 0, true).also { secrets.add(0, it) } }
-    internal fun store(c: ClipData, i: Int): Clip? {
+    internal fun store(c: ClipData, i: Int, raw: String? = null): Clip? {
         val it = c.getItemAt(i); val uri = it.uri
         if (uri != null && it.text.isNullOrEmpty()) {
             val mime = ctx.contentResolver.getType(uri) ?: c.description.let { d -> (0 until d.mimeTypeCount).map(d::getMimeType).firstOrNull { m -> m.startsWith("image/") } }
             if (mime != null && mime.startsWith("image/")) return if (Prefs.clipImages) image(uri, mime) else null
         }
         val t = it.text ?: it.coerceToText(ctx) ?: return null; if (t.isBlank()) return null
-        val html = it.htmlText ?: (t as? Spanned)?.takeIf { s -> s.getSpans(0, s.length, Any::class.java).any { x -> x is android.text.style.CharacterStyle } }?.let { s -> Html.toHtml(s, Html.TO_HTML_PARAGRAPH_LINES_CONSECUTIVE) }
-        return put(t.toString().take(MAX_TEXT), html?.takeIf { h -> h.length < MAX_TEXT * 2 }, null, null, 0, 0, sha(("t" + t + "\u0000" + (html ?: "")).toByteArray()))
+        val html = html(it)
+        return put(t.toString().take(MAX_TEXT), html?.takeIf { h -> h.length < MAX_TEXT * 2 }, null, null, 0, 0, hash(t.toString(), html), raw)
     }
+    private fun hash(text: String, html: String?) = sha(("t" + text + "\u0000" + (html ?: "")).toByteArray())
     private fun image(uri: Uri, mime: String, what: String = ""): Clip? {
         val tmp = File.createTempFile("new", null, dir); val md = MessageDigest.getInstance("SHA-256")
         try {
@@ -91,13 +120,13 @@ class ClipStore private constructor(private val ctx: Context) {
             val name = h.take(24) + "." + (MimeTypeMap.getSingleton().getExtensionFromMimeType(mime) ?: "img"); tmp.renameTo(File(dir, name)); return put(what, null, name, mime, o.outWidth, o.outHeight, h)
         } finally { tmp.delete() }
     }
-    private fun put(text: String, html: String?, file: String?, mime: String?, w: Int, h: Int, hash: String): Clip {
+    private fun put(text: String, html: String?, file: String?, mime: String?, w: Int, h: Int, hash: String, raw: String? = null): Clip {
         val d = db.writableDatabase; val now = stamp()
-        d.query("clip", COLS, "hash=?", arrayOf(hash), null, null, null).use { if (it.moveToFirst()) { val x = read(it); d.update("clip", ContentValues().apply { put("time", now) }, "id=?", arrayOf(x.id.toString())); return Clip(x.id, x.text, x.html, x.file, x.mime, now, x.pinned, x.w, x.h) } }
-        val id = d.insertOrThrow("clip", null, ContentValues().apply { put("text", text); put("html", html); put("file", file); put("mime", mime); put("time", now); put("w", w); put("h", h); put("hash", hash) })
-        return Clip(id, text, html, file, mime, now, false, w, h)
+        d.query("clip", COLS, "hash=?", arrayOf(hash), null, null, null).use { if (it.moveToFirst()) { val x = read(it); d.update("clip", ContentValues().apply { put("time", now); if (raw != null) put("raw", raw) }, "id=?", arrayOf(x.id.toString())); return Clip(x.id, x.text, x.html, x.file, x.mime, now, x.pinned, x.w, x.h, false, raw ?: x.raw) } }
+        val id = d.insertOrThrow("clip", null, ContentValues().apply { put("text", text); put("html", html); put("file", file); put("mime", mime); put("time", now); put("w", w); put("h", h); put("hash", hash); put("raw", raw) })
+        return Clip(id, text, html, file, mime, now, false, w, h, false, raw)
     }
-    private fun read(c: Cursor) = Clip(c.getLong(0), c.getString(1), c.getString(2), c.getString(3), c.getString(4), c.getLong(5), c.getInt(6) != 0, c.getInt(7), c.getInt(8))
+    private fun read(c: Cursor) = Clip(c.getLong(0), c.getString(1), c.getString(2), c.getString(3), c.getString(4), c.getLong(5), c.getInt(6) != 0, c.getInt(7), c.getInt(8), false, c.getString(9))
     private val sweep = Runnable { expire(); ui.post { onChanged?.invoke() } }
     /** Removes what has had its time, and comes back when the next one has. */
     private fun expire() {
@@ -115,7 +144,7 @@ class ClipStore private constructor(private val ctx: Context) {
     private fun tidy() { val known = HashSet<String>(); db.readableDatabase.query("clip", arrayOf("file"), "file IS NOT NULL", null, null, null, null).use { while (it.moveToNext()) known += it.getString(0) }; dir.listFiles()?.forEach { if (it.name !in known) it.delete() } }
 
     /** Long texts are cut for display; [full] has everything. */
-    fun list(query: String, done: (List<Clip>) -> Unit) { io.post { expire(); val out = ArrayList<Clip>(); val cols = COLS.copyOf().also { it[1] = "substr(text,1,400)"; it[2] = "CASE WHEN html IS NULL THEN NULL ELSE '' END" }
+    fun list(query: String, done: (List<Clip>) -> Unit) { io.post { expire(); val out = ArrayList<Clip>(); val cols = COLS.copyOf().also { it[1] = "substr(text,1,400)"; it[2] = "CASE WHEN html IS NULL THEN NULL ELSE '' END"; it[9] = "CASE WHEN raw IS NULL THEN NULL ELSE '' END" }
         db.readableDatabase.query("clip", cols, if (query.isEmpty()) null else "text LIKE ? ESCAPE '\\'", if (query.isEmpty()) null else arrayOf("%" + query.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"), null, null, "pinned DESC, time DESC", "2000").use { while (it.moveToNext()) out += read(it) }
         // Without what they say: nothing that only shows the history has any use for it.
         if (query.isEmpty()) for (s in secrets) { val i = out.indexOfFirst { !it.pinned && it.time < s.time }; out.add(if (i < 0) out.size else i, Clip(s.id, "", null, null, null, s.time, false, 0, 0, true)) }
@@ -132,6 +161,8 @@ class ClipStore private constructor(private val ctx: Context) {
     fun toSystem(c: Clip) {
         manager.setPrimaryClip(if (c.image) ClipData(ClipDescription(OWN, arrayOf(c.mime ?: "image/*")), ClipData.Item(c.uri())) else if (c.html != null) ClipData.newHtmlText(OWN, c.text, c.html) else ClipData.newPlainText(OWN, c.text)) }
     fun copyText(s: String) = manager.setPrimaryClip(ClipData.newPlainText("text", s))
+    /** Exactly this, for other apps only: neither recorded nor cleaned. */
+    fun hand(s: String) = manager.setPrimaryClip(ClipData.newPlainText(OWN, s))
     fun thumb(c: Clip, px: Int, done: (Bitmap?) -> Unit) { io.post { val f = File(dir, c.file!!).path; var s = 1; while (c.w / (s * 2) >= px && c.h / (s * 2) >= px / 2) s *= 2; val b = runCatching { BitmapFactory.decodeFile(f, BitmapFactory.Options().apply { inSampleSize = s; inPreferredConfig = Bitmap.Config.RGB_565 }) }.getOrNull(); ui.post { done(b) } } }
 
     companion object {
@@ -140,7 +171,7 @@ class ClipStore private constructor(private val ctx: Context) {
         /** How long something counts as just copied. */
         const val FRESH = 5 * 60_000L; const val SHOT = "屏幕截图"; private const val GIVEN = 10 * 60_000L; private const val PICTURE = "pinned=0 AND file IS NOT NULL"
         const val AUTHORITY = "dev.typemore.ime.clips"; private const val OWN = "typemore-clip"; private const val MAX_TEXT = 500_000; private const val MAX_IMAGE = 40L shl 20
-        private val COLS = arrayOf("id", "text", "html", "file", "mime", "time", "pinned", "w", "h")
+        private val COLS = arrayOf("id", "text", "html", "file", "mime", "time", "pinned", "w", "h", "raw")
         private fun sha(b: ByteArray) = MessageDigest.getInstance("SHA-256").digest(b).joinToString("") { "%02x".format(it) }
         @Volatile private var it: ClipStore? = null
         fun get(c: Context) = it ?: synchronized(this) { it ?: ClipStore(c.applicationContext).also { s -> it = s } }

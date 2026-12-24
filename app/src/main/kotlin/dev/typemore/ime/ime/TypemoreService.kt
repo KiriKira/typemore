@@ -70,10 +70,10 @@ class TypemoreService : InputMethodService(), KeyboardView.Host, StripView.Host,
 
     override fun onCreate() {
         super.onCreate(); live = this; Prefs.init(this); posture = Posture.of(resources.configuration); lang = Prefs.lang.takeIf { Prefs.langs shr it and 1 == 1 } ?: nextLang(Prefs.lang); theme = Theme(this)
-        dev.typemore.ime.engine.Dicts.prepare(this); ctl = Controller(this, this); store = ClipStore.get(this); store.onCopied = ::copied; store.onChanged = { if (stage?.panel === clips) clips?.load(true); fresh?.let { f -> store.has(f.id) { if (!it && fresh === f) { fresh = null; retract.run() } } } }; store.listen()
+        dev.typemore.ime.engine.Dicts.prepare(this); ctl = Controller(this, this); store = ClipStore.get(this); store.onCopied = ::copied; store.onEdited = ::edited; store.onChanged = { if (stage?.panel === clips) clips?.load(true); fresh?.let { f -> store.has(f.id) { if (!it && fresh === f) { fresh = null; retract.run() } } } }; store.listen()
         hands = HandDetector(this, { Prefs.flickLevel / 100f }, { stage?.display?.rotation ?: 0 }, ::flicked) { w -> stage?.keyboard?.walking = w }; Prefs.sp.registerOnSharedPreferenceChangeListener(this)
     }
-    override fun onDestroy() { live = null; Prefs.sp.unregisterOnSharedPreferenceChangeListener(this); hands.set(false, false); store.unlisten(); store.onCopied = null; store.onChanged = null; ctl.shutdown(); super.onDestroy() }
+    override fun onDestroy() { live = null; Prefs.sp.unregisterOnSharedPreferenceChangeListener(this); hands.set(false, false); store.unlisten(); store.onCopied = null; store.onEdited = null; store.onChanged = null; ctl.shutdown(); super.onDestroy() }
 
     override fun onCreateInputView(): View {
         window?.window?.let { w ->
@@ -234,6 +234,8 @@ class TypemoreService : InputMethodService(), KeyboardView.Host, StripView.Host,
         // A secret never leaves for a translator.
         if (!c.image && !c.secret && Prefs.trAutoClip && stage != null && !locked()) { fresh = null; translateIncoming(c.text) } else offer()
     }
+    /** The offer to paste it goes on with what it says now, unless it is gone already. */
+    private fun edited(c: Clip) { if (fresh?.id != c.id) return; latestCopy = c.text; fresh = c; if (stage?.strip?.offering == true) offer() }
     private fun locked() = getSystemService(android.app.KeyguardManager::class.java)?.isKeyguardLocked == true
     private val retract = Runnable { stage?.fills?.unlead(); stage?.strip?.let { if (it.offering) it.prompt(null) } }
     private fun offer() {
@@ -250,6 +252,7 @@ class TypemoreService : InputMethodService(), KeyboardView.Host, StripView.Host,
         if (x.secret) { if (translating) translate(false); ctl.paste(x.text) }
         else if (x.image) { store.given(x); store.toSystem(x); ctl.pasteImage(x.uri(), x.mime ?: "image/*") { ok -> if (!ok) ui.post { Toast.makeText(this, "此输入框不支持图片，已复制到系统剪贴板", Toast.LENGTH_SHORT).show() } } }
         else if (x.html != null && !plain) { store.toSystem(x); ctl.pasteRich(Html.fromHtml(x.html, Html.FROM_HTML_MODE_COMPACT)) } else ctl.paste(x.text) } }
+    override fun original(c: Clip) { store.full(c.id) { ctl.paste(it.raw ?: it.text) } }
     override fun translate(c: Clip) { if (!c.secret) store.full(c.id) { translateIncoming(it.text) } }
     override fun openClipSettings() = openSettings("clip")
     override fun askForShots() = openSettings("clip", "shots")

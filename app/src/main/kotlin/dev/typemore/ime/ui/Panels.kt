@@ -149,7 +149,7 @@ class EmojiPanel(ctx: Context, private var theme: Theme, private val overlay: Ov
 /** Clipboard history as cards. */
 @SuppressLint("ViewConstructor")
 class ClipPanel(ctx: Context, private var theme: Theme, private val store: ClipStore, private val host: Host) : ViewGroup(ctx) {
-    interface Host { fun paste(c: Clip, plain: Boolean); fun translate(c: Clip); fun closePanel(); fun openClipSettings(); fun askForShots() }
+    interface Host { fun paste(c: Clip, plain: Boolean); fun original(c: Clip); fun translate(c: Clip); fun closePanel(); fun openClipSettings(); fun askForShots() }
     private var clips: List<Clip> = emptyList(); private var chosen: Clip? = null; private var confirm = false
     /** One line on top, until it is answered, about something that needs a permission. */
     private var hint = false; private val o get() = if (hint) 1 else 0
@@ -167,7 +167,7 @@ class ClipPanel(ctx: Context, private var theme: Theme, private val store: ClipS
                 if (x.image) { val bm = thumbs.get(x.file); if (bm == null) store.thumb(x, dp(180)) { g -> if (g != null) { thumbs.put(x.file, g); refresh(i + o) } } else { c.save(); c.clipRect(l + dp(6f), t + dp(6f), r - dp(6f), b - dp(20f)); val s = maxOf((r - l - dp(12f)) / bm.width, dp(60f) / bm.height); val bw = bm.width * s; val bh = bm.height * s; val cx = (l + r) / 2; val cy = t + dp(36f); c.drawBitmap(bm, null, RectF(cx - bw / 2, cy - bh / 2, cx + bw / 2, cy + bh / 2), bmp); c.restore() } }
                 else if (x.secret) { p.color = theme.text; p.textSize = dp(17f); c.drawText(DOTS, l + dp(10f), t + dp(27f), p); p.textSize = dp(14f) }
                 else { p.color = theme.text; val tw = (r - l - dp(20f)).toInt(); val s = StaticLayout.Builder.obtain(x.text, 0, x.text.length, p, maxOf(1, tw)).setMaxLines(3).setEllipsize(TextUtils.TruncateAt.END).setBreakStrategy(Layout.BREAK_STRATEGY_SIMPLE).build(); c.save(); c.translate(l + dp(10f), t + dp(8f)); s.draw(c); c.restore() }
-                m.color = theme.textDim; c.drawText(if (x.brief) (if (x.secret) "已隐藏" else x.name) + " · " + left(x.time) else ago(x.time) + if (x.html != null) " · 富文本" else if (x.image) " · ${x.name}" else "", l + dp(10f), b - dp(7f), m); if (x.pinned) Icons.draw(c, context, R.drawable.ic_keep, theme.link, r - dp(14f), b - dp(11f), dp(14f)) }
+                m.color = theme.textDim; c.drawText(if (x.brief) (if (x.secret) "已隐藏" else x.name) + " · " + left(x.time) else ago(x.time) + if (x.image) " · ${x.name}" else (if (x.html != null) " · 富文本" else "") + if (x.raw != null) " · 已净化" else "", l + dp(10f), b - dp(7f), m); if (x.pinned) Icons.draw(c, context, R.drawable.ic_keep, theme.link, r - dp(14f), b - dp(11f), dp(14f)) }
         }
         fun at(i: Int, x: Float) = if (i < o) null else clips.getOrNull((i - o) * cols + ((x - dp(4f)) / ((width - dp(8f)) / cols)).toInt().coerceIn(0, cols - 1))
         override fun hot(i: Int, x: Float, y: Float): RectF? { if (i < o) return null; val cw = (width - dp(8f)) / cols; val k = ((x - dp(4f)) / cw).toInt().coerceIn(0, cols - 1); return RectF(dp(7f) + cw * k, dp(3f), dp(1f) + cw * (k + 1), dp(89f)) }
@@ -177,7 +177,7 @@ class ClipPanel(ctx: Context, private var theme: Theme, private val store: ClipS
     }
     private val bar: View = object : View(ctx) {
         val p = textPaint(dp(14f), medium); private fun acts(): List<Pair<String, () -> Unit>> { val c = chosen
-            return if (c != null && c.secret) listOf("删除" to { store.delete(c.id) }, "完成" to {}) else if (c != null) listOfNotNull<Pair<String, () -> Unit>>((if (c.pinned) "取消固定" else "固定") to { store.pin(c.id, !c.pinned) }, if (c.image) null else "翻译" to { host.translate(c) }, if (c.html == null) null else "纯文本" to { host.paste(c, true) }, "删除" to { store.delete(c.id) }, "完成" to {})
+            return if (c != null && c.secret) listOf("删除" to { store.delete(c.id) }, "完成" to {}) else if (c != null) listOfNotNull<Pair<String, () -> Unit>>((if (c.pinned) "取消固定" else "固定") to { store.pin(c.id, !c.pinned) }, if (c.image) null else "翻译" to { host.translate(c) }, if (c.html == null) null else "纯文本" to { host.paste(c, true) }, if (c.raw == null) null else "原文" to { host.original(c) }, "删除" to { store.delete(c.id) }, "完成" to {})
             else if (confirm) listOf("清空未固定的内容？" to {}, "清空" to { store.clearUnpinned() }, "取消" to {})
             else listOf("键盘" to { host.closePanel() }, "清空" to { confirm = true }, "设置" to { host.openClipSettings() }) }
         override fun onDraw(c: Canvas) { val a = acts(); val w = width.toFloat() / a.size; p.color = theme.text; for ((i, x) in a.withIndex()) { p.color = if (x.first == "删除" || confirm && x.first == "清空") theme.danger else theme.text; c.drawText(x.first, w * (i + .5f), p.baseline(height / 2f), p) } }
