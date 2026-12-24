@@ -83,7 +83,7 @@ class LookPages(private val act: SettingsScreen) {
 
         // One swatch for every part.
         val swatches = Part.entries.map { Swatch(p, it) }; p.add(LinearLayout(act).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(6), dp(10), dp(6), dp(6))
-            for (r in listOf(swatches.filter { !it.part.text }, swatches.filter { it.part.text }).flatMap { it.chunked(5) }) addView(LinearLayout(act).apply { for (i in 0 until 5) addView(r.getOrNull(i)?.view ?: View(act), LinearLayout.LayoutParams(0, -2, 1f)) }) })
+            for (r in listOf(swatches.filter { !it.part.text }, swatches.filter { it.part.text }).flatMap { it.chunked(5) }) addView(LinearLayout(act).apply { for (i in 0 until 5) { val v = r.getOrNull(i)?.view; addView(v ?: View(act), LinearLayout.LayoutParams(0, if (v == null) 0 else -2, 1f)) } }) })
         val title = p.label("", 16f, t.text).apply { typeface = medium }; val state = p.label("", 13f, t.textDim)
         fun pill(s: String, desc: String, f: () -> Unit) = p.label(s, 14f, t.text).apply { gravity = Gravity.CENTER; minWidth = dp(64); setPadding(dp(14), 0, dp(14), 0); contentDescription = desc; background = RippleDrawable(ColorStateList.valueOf(t.press), GradientDrawable().apply { setColor(t.chip); cornerRadius = dp(18f) }, null); setOnClickListener { f() } }
         val code = pill("", "色号") { type() }; val auto = pill("改回自动", "改回自动搭配") { set(look.with(part, null, half)) }
