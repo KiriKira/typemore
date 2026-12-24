@@ -16,6 +16,7 @@ import dev.typemore.ime.Prefs
 import dev.typemore.ime.R
 import dev.typemore.ime.settings.Page.Companion.watch
 import dev.typemore.ime.clip.ClipStore
+import dev.typemore.ime.clip.Shots
 import dev.typemore.ime.engine.Books
 import dev.typemore.ime.ime.TypemoreService
 import dev.typemore.ime.layout.Layout
@@ -34,11 +35,13 @@ import org.json.JSONObject
 class SettingsScreen : Activity() {
     private val name get() = getString(R.string.app_name)
     private val stack = ArrayList<String>(); private lateinit var theme: Theme; private var editing: Profile? = null; private var exporting: Layout? = null
-    override fun onCreate(b: Bundle?) { super.onCreate(b); Prefs.init(this); runCatching { Girls.settle(this) }; dev.typemore.ime.engine.Dicts.prepare(this); theme = Theme(this); Page.bars(this, theme); val s = b?.getStringArrayList("stack")?.filter { it != "profile" }; if (s.isNullOrEmpty()) { stack += "home"; intent.getStringExtra("section")?.let { stack += it } } else stack += s; show() }
-    override fun onNewIntent(i: Intent) { super.onNewIntent(i); stack.clear(); stack += "home"; i.getStringExtra("section")?.let { stack += it }; show() }
+    override fun onCreate(b: Bundle?) { super.onCreate(b); Prefs.init(this); runCatching { Girls.settle(this) }; dev.typemore.ime.engine.Dicts.prepare(this); theme = Theme(this); Page.bars(this, theme); val s = b?.getStringArrayList("stack")?.filter { it != "profile" }; if (s.isNullOrEmpty()) { stack += "home"; intent.getStringExtra("section")?.let { stack += it } } else stack += s; show(); if (b == null) asked(intent) }
+    override fun onNewIntent(i: Intent) { super.onNewIntent(i); stack.clear(); stack += "home"; i.getStringExtra("section")?.let { stack += it }; show(); asked(i) }
+    /** Straight to a question the keyboard cannot ask itself. */
+    private fun asked(i: Intent) { if (i.getStringExtra("ask") == "shots") shots(true) }
     override fun onSaveInstanceState(o: Bundle) { super.onSaveInstanceState(o); o.putStringArrayList("stack", stack) }
     override fun onWindowFocusChanged(has: Boolean) { super.onWindowFocusChanged(has); if (has && stack.last() == "home") show() }
-    override fun onResume() { super.onResume(); front = true; Books.watcher = { books() }; books(); if (stack.last() == "layouts") show(); listen() }
+    override fun onResume() { super.onResume(); front = true; Books.watcher = { books() }; books(); if (stack.last() == "layouts" || stack.last() == "clip") show(); ClipStore.get(this).watch(); listen() }
     override fun onPause() { super.onPause(); front = false; Books.watcher = null; listen() }
     /** The page with the flick setting shows how hard the phone was just flicked. */
     private var front = false; private var flicked: ((HandLogic.Side, Float) -> Unit)? = null; private var hands: HandDetector? = null
@@ -62,7 +65,7 @@ class SettingsScreen : Activity() {
         if (!on) { p.note("第一步：在系统里启用“$name”。系统会提示“可能收集输入内容”，这是对所有第三方输入法的统一提示。本应用只有翻译功能会联网，且只连接你配置的服务商。"); p.button("启用$name") { startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS)) } }
         else if (!picked) { p.note("最后一步：切换到“$name”。"); p.button("切换输入法") { m.showInputMethodPicker() } }
         else { p.section("试一试"); p.field("在这里打字", "中文 / English / 日本語", "", lines = 2) }
-        p.section("设置"); p.row("语言与输入", "输入方案、模糊音、联想、纠错") { go("input") }; p.row("词库", "导入、导出，兼容搜狗、百度、Rime、Gboard 等格式") { go("words") }; p.row("外观与手感", "主题、滑行输入、震动、高度") { go("feel") }; p.row("折叠屏与单手", "分体、单手、甩动换边、走路防抖") { go("hands") }; p.row("剪贴板", "图片、富文本、保留时间") { go("clip") }; p.row("翻译", "服务商、优先级、目标语言、语气") { go("translate") }; p.row("看板娘", "桌面图标一起更换", Girls.now.title) { go("girl") }
+        p.section("设置"); p.row("语言与输入", "输入方案、模糊音、联想、纠错") { go("input") }; p.row("词库", "导入、导出，兼容搜狗、百度、Rime、Gboard 等格式") { go("words") }; p.row("外观与手感", "主题、滑行输入、震动、高度") { go("feel") }; p.row("折叠屏与单手", "分体、单手、甩动换边、走路防抖") { go("hands") }; p.row("剪贴板", "截图、密码、粘贴提示、保留时间") { go("clip") }; p.row("翻译", "服务商、优先级、目标语言、语气") { go("translate") }; p.row("看板娘", "桌面图标一起更换", Girls.now.title) { go("girl") }
         p.section("高级"); p.row("自定义布局", "可视化编辑、导入导出") { go("layouts") }; p.row("关于与许可") { go("about") }
     }
 
@@ -112,12 +115,24 @@ class SettingsScreen : Activity() {
     }
 
     private fun clip(p: Page) {
-        p.section("历史"); p.toggle("保存剪贴板历史", "仅保存在本机，重启后保留", Prefs.clip) { Prefs.clip = it }; p.toggle("保存图片", null, Prefs.clipImages) { Prefs.clipImages = it }; p.toggle("复制后显示快捷粘贴", null, Prefs.clipSuggest) { Prefs.clipSuggest = it }
-        val days = listOf(0, 1, 7, 30, 90, 365); p.choice("保留时间", "固定的条目永久保留", days.map { if (it == 0) "永久" else "$it 天" }, days.indexOf(Prefs.clipDays).coerceAtLeast(0)) { Prefs.clipDays = days[it]; show() }
-        p.toggle("保存敏感内容", "包括密码管理器等应用标记为敏感的内容", Prefs.clipSensitive) { Prefs.clipSensitive = it }
+        p.section("历史"); p.toggle("保存剪贴板历史", "仅保存在本机，重启后保留", Prefs.clip) { Prefs.clip = it }; p.toggle("保存图片", null, Prefs.clipImages) { Prefs.clipImages = it }
+        p.toggle("自动收录截图", "截图后可以直接粘贴。需要允许读取照片，只会读取新截的图", Prefs.clipShots && Shots.allowed(this)) { shots(it) }
+        p.toggle("复制后提示粘贴", "键盘收起时复制的，几分钟内打开键盘也会提示", Prefs.clipSuggest) { Prefs.clipSuggest = it }
+        p.toggle("收录密码", "密码管理器等应用标记为敏感的内容。显示为圆点，可以正常粘贴，不写入存储", Prefs.clipSensitive) { Prefs.clipSensitive = it }
+        p.section("保留时间")
+        val days = listOf(0, 1, 7, 30, 90, 365); p.choice("文字", "固定的条目永久保留", days.map { if (it == 0) "永久" else "$it 天" }, days.indexOf(Prefs.clipDays).coerceAtLeast(0)) { Prefs.clipDays = days[it]; show() }
+        val mins = listOf(5, 10, 30, 60, 1440); p.choice("密码和图片", "到时自动删除。要留下的图片可以先固定", mins.map { if (it < 60) "$it 分钟" else if (it < 1440) "${it / 60} 小时" else "${it / 1440} 天" }, mins.indexOf(Prefs.clipBrief).coerceAtLeast(0)) { Prefs.clipBrief = mins[it]; show() }
         p.row("清空未固定的内容") { p.confirm("清空剪贴板历史？", "固定的条目会保留，其他条目将被删除且无法恢复。", "清空") { ClipStore.get(this).clearUnpinned(); toast("已清空") } }
         p.note("Android 仅允许当前输入法读取剪贴板。将“$name”设为当前输入法后，才会记录历史。")
     }
+
+    private fun shots(on: Boolean) {
+        if (!on) { Prefs.clipShots = false; return }; if (Shots.allowed(this)) { granted(); return }; requestPermissions(Shots.ask, 5)
+    }
+    private fun granted() { Prefs.clip = true; Prefs.clipImages = true; Prefs.clipShots = true; Prefs.shotSec = ClipStore.now() / 1000; ClipStore.get(this).watch(); show(); toast("截图会自动放进剪贴板") }
+    override fun onRequestPermissionsResult(req: Int, names: Array<out String>, r: IntArray) { super.onRequestPermissionsResult(req, names, r); if (req != 5 || names.isEmpty()) return
+        if (Shots.allowed(this)) { granted(); return }; show(); val part = Shots.partly(this); if (!part && shouldShowRequestPermissionRationale(Shots.permission)) { toast("没有权限，无法收录截图"); return }
+        AlertDialog.Builder(this).setTitle("需要照片权限").setMessage(if (part) "只允许部分照片时，看不到新截的图。请在系统设置的“权限 → 照片和视频”里选择“始终允许全部”。" else "请在系统设置的“权限 → 照片和视频”里允许读取，然后回到这里打开开关。").setPositiveButton("去设置") { _, _ -> startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null))) }.setNegativeButton("取消", null).show() }
 
     private var saving: Pair<String, Int>? = null
     private fun words(p: Page) {

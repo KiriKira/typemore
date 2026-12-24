@@ -25,6 +25,7 @@ import dev.typemore.ime.Prefs
 import dev.typemore.ime.R
 import dev.typemore.ime.clip.Clip
 import dev.typemore.ime.clip.ClipStore
+import dev.typemore.ime.clip.Shots
 import dev.typemore.ime.layout.Key
 import dev.typemore.ime.llm.Incoming
 import dev.typemore.ime.llm.Llm
@@ -111,30 +112,35 @@ class EmojiPanel(ctx: Context, private var theme: Theme, private val overlay: Ov
 /** Clipboard history as cards. */
 @SuppressLint("ViewConstructor")
 class ClipPanel(ctx: Context, private var theme: Theme, private val store: ClipStore, private val host: Host) : ViewGroup(ctx) {
-    interface Host { fun paste(c: Clip, plain: Boolean); fun translate(c: Clip); fun closePanel(); fun openClipSettings() }
+    interface Host { fun paste(c: Clip, plain: Boolean); fun translate(c: Clip); fun closePanel(); fun openClipSettings(); fun askForShots() }
     private var clips: List<Clip> = emptyList(); private var chosen: Clip? = null; private var confirm = false
+    /** One line on top, until it is answered, about something that needs a permission. */
+    private var hint = false; private val o get() = if (hint) 1 else 0
     private val thumbs = object : LruCache<String, Bitmap>(6 shl 20) { override fun sizeOf(k: String, v: Bitmap) = v.byteCount }
     private val grid: RowList = object : RowList(ctx, theme) {
         val p = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { textSize = dp(14f) }; val m = textPaint(dp(10.5f), align = Paint.Align.LEFT); val fill = Paint(Paint.ANTI_ALIAS_FLAG); val bmp = Paint(Paint.FILTER_BITMAP_FLAG); var cols = 2
         override fun arrange(w: Int) { cols = maxOf(2, w / dp(190)) }
-        override fun rows() = (clips.size + cols - 1) / cols
-        override fun rowHeight(i: Int) = dp(92)
-        override fun drawRow(c: Canvas, i: Int, w: Int) {
-            val cw = (w - dp(8f)) / cols
+        override fun rows() = o + (clips.size + cols - 1) / cols
+        override fun rowHeight(i: Int) = if (i < o) dp(50) else dp(92)
+        private fun drawHint(c: Canvas, w: Int) { val cy = dp(26f); fill.color = theme.card; c.drawRoundRect(dp(7f), dp(4f), w - dp(7f), dp(47f), dp(12f), dp(12f), fill); Icons.draw(c, context, R.drawable.ic_image, theme.accent, dp(26f), cy, dp(19f)); Icons.draw(c, context, R.drawable.ic_close, theme.textDim, w - dp(26f), cy, dp(18f))
+            fill.color = theme.accent; c.drawRoundRect(w - dp(104f), dp(11f), w - dp(46f), dp(40f), dp(15f), dp(15f), fill); m.textAlign = Paint.Align.CENTER; m.textSize = dp(13.5f); m.color = theme.onAccent; c.drawText("开启", w - dp(75f), m.baseline(dp(25.5f)), m); m.textAlign = Paint.Align.LEFT; m.textSize = dp(10.5f); p.color = theme.text; c.drawText(p.ellipsize("截图后自动放进剪贴板", w - dp(154f)), dp(44f), p.baseline(cy), p) }
+        override fun drawRow(c: Canvas, at: Int, w: Int) {
+            if (at < o) { drawHint(c, w); return }; val i = at - o; val cw = (w - dp(8f)) / cols
             for (k in 0 until cols) { val x = clips.getOrNull(i * cols + k) ?: break; val l = dp(4f) + cw * k + dp(3f); val r = l + cw - dp(6f); val t = dp(3f); val b = dp(89f); fill.color = if (x === chosen) theme.chip else theme.card; c.drawRoundRect(l, t, r, b, dp(12f), dp(12f), fill)
-                if (x.image) { val bm = thumbs.get(x.file); if (bm == null) store.thumb(x, dp(180)) { g -> if (g != null) { thumbs.put(x.file, g); refresh(i) } } else { c.save(); c.clipRect(l + dp(6f), t + dp(6f), r - dp(6f), b - dp(20f)); val s = maxOf((r - l - dp(12f)) / bm.width, dp(60f) / bm.height); val bw = bm.width * s; val bh = bm.height * s; val cx = (l + r) / 2; val cy = t + dp(36f); c.drawBitmap(bm, null, RectF(cx - bw / 2, cy - bh / 2, cx + bw / 2, cy + bh / 2), bmp); c.restore() } }
+                if (x.image) { val bm = thumbs.get(x.file); if (bm == null) store.thumb(x, dp(180)) { g -> if (g != null) { thumbs.put(x.file, g); refresh(i + o) } } else { c.save(); c.clipRect(l + dp(6f), t + dp(6f), r - dp(6f), b - dp(20f)); val s = maxOf((r - l - dp(12f)) / bm.width, dp(60f) / bm.height); val bw = bm.width * s; val bh = bm.height * s; val cx = (l + r) / 2; val cy = t + dp(36f); c.drawBitmap(bm, null, RectF(cx - bw / 2, cy - bh / 2, cx + bw / 2, cy + bh / 2), bmp); c.restore() } }
+                else if (x.secret) { p.color = theme.text; p.textSize = dp(17f); c.drawText(DOTS, l + dp(10f), t + dp(27f), p); p.textSize = dp(14f) }
                 else { p.color = theme.text; val tw = (r - l - dp(20f)).toInt(); val s = StaticLayout.Builder.obtain(x.text, 0, x.text.length, p, maxOf(1, tw)).setMaxLines(3).setEllipsize(TextUtils.TruncateAt.END).setBreakStrategy(Layout.BREAK_STRATEGY_SIMPLE).build(); c.save(); c.translate(l + dp(10f), t + dp(8f)); s.draw(c); c.restore() }
-                m.color = theme.textDim; c.drawText(ago(x.time) + if (x.html != null) " · 富文本" else if (x.image) " · 图片 ${x.w}×${x.h}" else "", l + dp(10f), b - dp(7f), m); if (x.pinned) Icons.draw(c, context, R.drawable.ic_keep, theme.accent, r - dp(14f), b - dp(11f), dp(14f)) }
+                m.color = theme.textDim; c.drawText(if (x.brief) (if (x.secret) "已隐藏" else x.name) + " · " + left(x.time) else ago(x.time) + if (x.html != null) " · 富文本" else if (x.image) " · ${x.name}" else "", l + dp(10f), b - dp(7f), m); if (x.pinned) Icons.draw(c, context, R.drawable.ic_keep, theme.accent, r - dp(14f), b - dp(11f), dp(14f)) }
         }
-        fun at(i: Int, x: Float) = clips.getOrNull(i * cols + ((x - dp(4f)) / ((width - dp(8f)) / cols)).toInt().coerceIn(0, cols - 1))
-        override fun hot(i: Int, x: Float, y: Float): RectF { val cw = (width - dp(8f)) / cols; val k = ((x - dp(4f)) / cw).toInt().coerceIn(0, cols - 1); return RectF(dp(7f) + cw * k, dp(3f), dp(1f) + cw * (k + 1), dp(89f)) }
-        override fun onTap(i: Int, x: Float, y: Float) { val c = at(i, x) ?: return; if (chosen != null) { chosen = null; reload(true); bar.invalidate(); return }; host.paste(c, false) }
+        fun at(i: Int, x: Float) = if (i < o) null else clips.getOrNull((i - o) * cols + ((x - dp(4f)) / ((width - dp(8f)) / cols)).toInt().coerceIn(0, cols - 1))
+        override fun hot(i: Int, x: Float, y: Float): RectF? { if (i < o) return null; val cw = (width - dp(8f)) / cols; val k = ((x - dp(4f)) / cw).toInt().coerceIn(0, cols - 1); return RectF(dp(7f) + cw * k, dp(3f), dp(1f) + cw * (k + 1), dp(89f)) }
+        override fun onTap(i: Int, x: Float, y: Float) { if (i < o) { if (x > width - dp(44f)) { Prefs.shotsHint = false; hint = false; reload(true) } else host.askForShots(); return }; val c = at(i, x) ?: return; if (chosen != null) { chosen = null; reload(true); bar.invalidate(); return }; host.paste(c, false) }
         override fun onHold(i: Int, x: Float, y: Float): Boolean { chosen = at(i, x) ?: return false; confirm = false; reload(true); bar.invalidate(); return true }
-        override fun onDraw(c: Canvas) { super.onDraw(c); if (clips.isEmpty()) { m.color = theme.textDim; m.textSize = dp(14f); m.textAlign = Paint.Align.CENTER; c.drawText(if (Prefs.clip) "复制的文字和图片会显示在这里" else "剪贴板历史已关闭", width / 2f, height / 2f, m); m.textSize = dp(10.5f); m.textAlign = Paint.Align.LEFT } }
+        override fun onDraw(c: Canvas) { super.onDraw(c); if (clips.isEmpty() && height > dp(130)) { m.color = theme.textDim; m.textSize = dp(14f); m.textAlign = Paint.Align.CENTER; c.drawText(if (Prefs.clip) "复制的文字和图片会显示在这里" else "剪贴板历史已关闭", width / 2f, height / 2f, m); m.textSize = dp(10.5f); m.textAlign = Paint.Align.LEFT } }
     }
     private val bar: View = object : View(ctx) {
         val p = textPaint(dp(14f), medium); private fun acts(): List<Pair<String, () -> Unit>> { val c = chosen
-            return if (c != null) listOfNotNull<Pair<String, () -> Unit>>((if (c.pinned) "取消固定" else "固定") to { store.pin(c.id, !c.pinned) }, if (c.image) null else "翻译" to { host.translate(c) }, if (c.html == null) null else "纯文本" to { host.paste(c, true) }, "删除" to { store.delete(c.id) }, "完成" to {})
+            return if (c != null && c.secret) listOf("删除" to { store.delete(c.id) }, "完成" to {}) else if (c != null) listOfNotNull<Pair<String, () -> Unit>>((if (c.pinned) "取消固定" else "固定") to { store.pin(c.id, !c.pinned) }, if (c.image) null else "翻译" to { host.translate(c) }, if (c.html == null) null else "纯文本" to { host.paste(c, true) }, "删除" to { store.delete(c.id) }, "完成" to {})
             else if (confirm) listOf("清空未固定的内容？" to {}, "清空" to { store.clearUnpinned() }, "取消" to {})
             else listOf("键盘" to { host.closePanel() }, "清空" to { confirm = true }, "设置" to { host.openClipSettings() }) }
         override fun onDraw(c: Canvas) { val a = acts(); val w = width.toFloat() / a.size; p.color = theme.text; for ((i, x) in a.withIndex()) { p.color = if (x.first == "删除" || confirm && x.first == "清空") theme.danger else theme.text; c.drawText(x.first, w * (i + .5f), p.baseline(height / 2f), p) } }
@@ -142,13 +148,17 @@ class ClipPanel(ctx: Context, private var theme: Theme, private val store: ClipS
         override fun onTouchEvent(e: MotionEvent): Boolean { if (e.actionMasked == MotionEvent.ACTION_UP) { val a = acts(); val i = (e.x / (width.toFloat() / a.size)).toInt().coerceIn(a.indices); performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP); val was = chosen != null || confirm; if (was && i > 0 || chosen != null) { chosen = null; confirm = false; grid.reload(true) }; a[i].second(); invalidate() }; return true }
     }
     init { addView(grid); addView(bar) }
-    fun opened() { chosen = null; confirm = false; load(false) }
+    fun opened() { chosen = null; confirm = false; hint = Prefs.clip && Prefs.clipImages && Prefs.clipShots && Prefs.shotsHint && !Shots.allowed(context); load(false) }
     fun load(keep: Boolean) { store.list("") { clips = it; grid.reload(keep); bar.invalidate() } }
     fun closed() { thumbs.evictAll(); clips = emptyList(); grid.reload() }
     fun restyle(t: Theme) { theme = t; grid.theme = t; grid.reload(true); bar.invalidate() }
     override fun onMeasure(ws: Int, hs: Int) { val w = MeasureSpec.getSize(ws); val h = MeasureSpec.getSize(hs); setMeasuredDimension(w, h); val b = dp(42); grid.measure(ws, MeasureSpec.makeMeasureSpec(h - b, MeasureSpec.EXACTLY)); bar.measure(ws, MeasureSpec.makeMeasureSpec(b, MeasureSpec.EXACTLY)) }
     override fun onLayout(c: Boolean, l: Int, t: Int, r: Int, b: Int) { val y = b - t - dp(42); grid.layout(0, 0, r - l, y); bar.layout(0, y, r - l, b - t) }
-    private fun ago(t: Long): String { val s = (System.currentTimeMillis() - t) / 1000; return when { s < 60 -> "刚刚"; s < 3600 -> "${s / 60} 分钟前"; s < 86400 -> "${s / 3600} 小时前"; s < 86400 * 30 -> "${s / 86400} 天前"; else -> android.text.format.DateFormat.format("yyyy-MM-dd", t).toString() } }
+    /** When something that does not stay goes. */
+    private fun left(t: Long): String { val m = ((t + Prefs.clipBrief * 60_000L - ClipStore.now()) / 60_000f).let { kotlin.math.ceil(it).toInt() }.coerceAtLeast(1); return if (m > 60) "${(m + 30) / 60} 小时后清除" else "$m 分钟后清除" }
+    private fun ago(t: Long): String { val s = (ClipStore.now() - t) / 1000; return when { s < 60 -> "刚刚"; s < 3600 -> "${s / 60} 分钟前"; s < 86400 -> "${s / 3600} 小时前"; s < 86400 * 30 -> "${s / 86400} 天前"; else -> android.text.format.DateFormat.format("yyyy-MM-dd", t).toString() } }
+    /** Always as many, so that not even the length shows. */
+    companion object { const val DOTS = "••••••••••" }
 }
 
 /** Grid of big buttons: modes, quick switches, target languages. */

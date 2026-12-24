@@ -36,6 +36,7 @@ object Prefs {
 
     class B(private val k: String, private val d: Boolean) { operator fun getValue(o: Any?, p: KProperty<*>) = sp.getBoolean(k, d); operator fun setValue(o: Any?, p: KProperty<*>, v: Boolean) = sp.edit().putBoolean(k, v).apply() }
     class I(private val k: String, private val d: Int) { operator fun getValue(o: Any?, p: KProperty<*>) = sp.getInt(k, d); operator fun setValue(o: Any?, p: KProperty<*>, v: Int) = sp.edit().putInt(k, v).apply() }
+    class L(private val k: String) { operator fun getValue(o: Any?, p: KProperty<*>) = sp.getLong(k, 0); operator fun setValue(o: Any?, p: KProperty<*>, v: Long) = sp.edit().putLong(k, v).apply() }
     class S(private val k: String, private val d: String) { operator fun getValue(o: Any?, p: KProperty<*>) = sp.getString(k, d)!!; operator fun setValue(o: Any?, p: KProperty<*>, v: String) = sp.edit().putString(k, v).apply() }
 
     // languages
@@ -53,7 +54,11 @@ object Prefs {
     var dupKeys by B("dup_keys", true); var splitSpace by B("split_space", false)
     var flickHand by B("flick_hand", true); /** 0 to 100: how hard a flick has to be. */ var flickLevel by I("flick_level", 25); var walkAssist by B("walk_assist", true)
     // clipboard
-    var clip by B("clip", true); var clipImages by B("clip_images", true); var clipSensitive by B("clip_sensitive", false); var clipDays by I("clip_days", 0); var clipSuggest by B("clip_suggest", true)
+    var clip by B("clip", true); var clipImages by B("clip_images", true); var clipSensitive by B("clip_sensitive", true); var clipDays by I("clip_days", 0); var clipSuggest by B("clip_suggest", true)
+    /** Minutes that passwords and pictures stay. */
+    var clipBrief by I("clip_brief", 10); var clipShots by B("clip_shots", true); var shotsHint by B("shots_hint", true)
+    /** When the last clip that was looked at was copied, and which picture was looked at last. */
+    var clipSeen by L("clip_seen"); var shotSec by L("shot_sec"); var shotId by L("shot_id")
     // translation
     var trTarget by S("tr_target", "日本語"); var trMine by S("tr_mine", "简体中文"); var trDelay by I("tr_delay", 450)
     var trAutoClip by B("tr_auto_clip", false); var trStyle by S("tr_style", "")

@@ -27,6 +27,7 @@ import java.io.ByteArrayOutputStream
 class ClipTest {
     private val app get() = RuntimeEnvironment.getApplication(); private val cm get() = app.getSystemService(ClipboardManager::class.java)
     @Before fun fresh() { ClipStore::class.java.getDeclaredField("it").apply { isAccessible = true }.set(null, null) }
+    @org.junit.After fun clock() { ClipStore.skew = 0 }
     private fun list(s: ClipStore): List<Clip> { var r: List<Clip>? = null; s.list("") { r = it }; val end = System.nanoTime() + 8_000_000_000; while (r == null) { check(System.nanoTime() < end); Thread.sleep(5); shadowOf(Looper.getMainLooper()).idle() }; return r!! }
     private fun full(s: ClipStore, id: Long): Clip { var r: Clip? = null; s.full(id) { r = it }; val end = System.nanoTime() + 8_000_000_000; while (r == null) { check(System.nanoTime() < end); Thread.sleep(5); shadowOf(Looper.getMainLooper()).idle() }; return r!! }
 
@@ -36,7 +37,7 @@ class ClipTest {
         val bmp = Bitmap.createBitmap(320, 200, Bitmap.Config.ARGB_8888).apply { eraseColor(0xFF3377CC.toInt()) }; val png = ByteArrayOutputStream().also { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray(); val u = Uri.parse("content://other.app/pic.png")
         shadowOf(app.contentResolver).registerInputStreamSupplier(u) { ByteArrayInputStream(png) }; cm.setPrimaryClip(ClipData(ClipDescription("c", arrayOf("image/png")), ClipData.Item(u))); h.settle(); cm.setPrimaryClip(ClipData.newPlainText("a", "第一条")); h.settle()
         val secret = ClipData.newPlainText("p", "hunter2"); secret.description.extras = PersistableBundle().apply { putBoolean("android.content.extra.IS_SENSITIVE", true) }; cm.setPrimaryClip(secret); h.settle()
-        val l = list(s); assertEquals("same text is not stored twice, secrets not at all: ${l.map { it.text }}", 3, l.size); assertEquals("第一条", l[0].text); assertTrue(l[1].image); assertEquals(320, l[1].w); assertNotNull(l[2].html); assertEquals("<b>bold</b> text", full(s, l[2].id).html)
+        val all = list(s); assertEquals("same text is not stored twice: ${all.map { it.text }}", 4, all.size); assertTrue(all[0].secret); val l = all.drop(1); assertEquals("第一条", l[0].text); assertTrue(l[1].image); assertEquals(320, l[1].w); assertNotNull(l[2].html); assertEquals("<b>bold</b> text", full(s, l[2].id).html)
         app.contentResolver.openInputStream(l[1].uri()).use { assertTrue("the stored picture is readable through the provider", it!!.readBytes().size > 50) }
         h.service.onTool(StripView.Tool.CLIP); h.settle(400); list(s); h.shot("clipboard"); list(s); h.shot("clipboard")
         h.service.paste(l[0], true); list(s); h.settle(); assertEquals("第一条", h.text)
@@ -45,5 +46,73 @@ class ClipTest {
         fresh(); val again = list(ClipStore.get(app)); assertEquals(1, again.size); assertTrue(again[0].pinned)
     }
     @Test fun turnedOff() { val h = Harness { clip = false }; cm.setPrimaryClip(ClipData.newPlainText("a", "x")); h.settle(); assertEquals(0, list(ClipStore.get(app)).size); h.close() }
-    @Test fun suggestion() { val h = Harness(); cm.setPrimaryClip(ClipData.newPlainText("a", "秋葉原駅 電気街口")); h.settle(); list(ClipStore.get(app)); h.settle(300); assertTrue(h.stage.strip.prompting); h.shot("clip_suggest"); h.stripTap(100f); list(ClipStore.get(app)); h.settle(50); assertEquals("秋葉原駅 電気街口", h.text); h.close() }
+    @Test fun suggestion() { val h = Harness(); cm.setPrimaryClip(ClipData.newPlainText("a", "秋葉原駅 電気街口")); h.settle(); list(ClipStore.get(app)); h.settle(300); assertTrue(h.stage.strip.prompting); h.shot("clip_suggest"); h.stripTap(h.stage.strip.width * .45f); list(ClipStore.get(app)); h.settle(50); assertEquals("秋葉原駅 電気街口", h.text); assertTrue(!h.stage.strip.prompting); h.close() }
+
+    private fun png(c: Int): ByteArray = ByteArrayOutputStream().also { o -> val b = Bitmap.createBitmap(320, 640, Bitmap.Config.ARGB_8888); val v = android.graphics.Canvas(b); v.drawColor(c); v.drawRect(0f, 0f, 320f, 90f, android.graphics.Paint().apply { color = 0xFF223344.toInt() }); b.compress(Bitmap.CompressFormat.PNG, 100, o) }.toByteArray()
+    private fun copySecret(t: String) { val c = ClipData.newPlainText("p", t); c.description.extras = PersistableBundle().apply { putBoolean("android.content.extra.IS_SENSITIVE", true) }; cm.setPrimaryClip(c) }
+    private fun Harness.sync() { list(ClipStore.get(app)); settle(20) }
+    private fun Harness.offer() = (StripView::class.java.getDeclaredField("prompt").apply { isAccessible = true }.get(stage.strip) as? StripView.Offer)?.text
+    private fun Harness.takeOffer() { stripTap(stage.strip.width / 2f); sync(); sync() }
+    private fun later(minutes: Long) { ClipStore.skew += minutes * 60_000; shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMinutes(minutes)) }
+    private val files get() = java.io.File(app.filesDir, "clips").list()!!.toList()
+
+    /** Dots everywhere, the real thing where it is pasted, and nothing on disk. */
+    @Test fun passwords() {
+        val h = Harness(); val s = ClipStore.get(app); copySecret("hunter2 correct horse"); h.sync(); assertEquals("••••••••••", h.offer()); h.shot("clip_password")
+        h.service.onTool(StripView.Tool.CLIP); h.sync(); h.shot("clip_password_panel"); assertEquals("the list already shows it", null, h.offer()); val c = list(s).single(); assertTrue(c.secret); assertEquals("nothing that draws a list gets to know it", "", c.text); h.service.closePanel(); h.focus(android.widget.EditText(app)); h.sync()
+        h.takeOffer(); assertEquals("hunter2 correct horse", h.text); assertEquals(null, h.offer())
+        var found: List<Clip>? = null; s.list("hunter") { found = it }; h.sync(); assertEquals(0, found!!.size); app.dataDir.walk().filter { it.isFile && it.length() < 50_000_000 }.forEach { assertTrue("in $it", !String(it.readBytes(), Charsets.ISO_8859_1).contains("hunter2")) }
+        later(9); assertEquals(1, list(s).size); later(2); assertEquals("ten minutes are over", 0, list(s).size)
+        // Not wanted at all.
+        Prefs.clipSensitive = false; copySecret("again"); h.sync(); assertEquals(0, list(s).size); assertEquals(null, h.offer()); h.close()
+    }
+    /** After the user name comes the password: an offer waits while the keyboard is away, hides for typing, and comes back in the next field. */
+    @Test fun copiedWhileHidden() {
+        val h = Harness(); h.service.onFinishInputView(true); h.settle(); copySecret("s3cret"); h.sync(); assertEquals(null, h.offer())
+        val name = android.widget.EditText(app); h.focus(name); h.sync(); assertEquals("••••••••••", h.offer()); h.type("me"); h.settle(60); assertEquals(null, h.offer()); h.service.onKey(dev.typemore.ime.layout.Key(dev.typemore.ime.layout.K.ENTER), "", 0); h.settle()
+        val pass = android.widget.EditText(app); h.focus(pass); h.sync(); assertEquals("••••••••••", h.offer()); h.takeOffer(); assertEquals("s3cret", h.text)
+        h.focus(android.widget.EditText(app)); h.sync(); assertEquals("pasted once is enough", null, h.offer())
+        // Waved away; and too old.
+        cm.setPrimaryClip(ClipData.newPlainText("a", "x")); h.sync(); assertEquals("x", h.offer()); h.stripTap(h.stage.strip.width - 20f); h.focus(android.widget.EditText(app)); h.sync(); assertEquals(null, h.offer())
+        h.service.onFinishInputView(true); cm.setPrimaryClip(ClipData.newPlainText("a", "y")); h.sync(); later(6); h.focus(android.widget.EditText(app)); h.sync(); assertEquals(null, h.offer()); h.close()
+    }
+    /** The app was not running when something was copied. */
+    @Test fun copiedWhileGone() { val c = ClipData.newPlainText("a", "早一点复制的"); cm.setPrimaryClip(c); ClipDescription::class.java.getDeclaredMethod("setTimestamp", Long::class.javaPrimitiveType).invoke(cm.primaryClipDescription, System.currentTimeMillis() - 60_000); val h = Harness(); h.sync(); assertEquals("早一点复制的", h.offer()); h.focus(android.widget.EditText(app)); h.sync(); assertEquals(1, list(ClipStore.get(app)).size); h.close() }
+    @Test fun offerAboveOneHalf() {
+        RuntimeEnvironment.setQualifiers(INNER); val h = Harness { setMode(Posture.INNER_PORT, Mode.SPLIT); setMode(Posture.INNER_LAND, Mode.SPLIT) }; cm.setPrimaryClip(ClipData.newPlainText("a", "展开的时候也要按得到，所以只放在左半边，长的话截断")); h.sync(); h.shot("clip_split"); h.stripTap(h.stage.strip.width / 2f); h.sync(); assertEquals("nothing in the middle", "", h.text); h.stripTap(h.stage.strip.width * .2f); h.sync(); h.sync(); assertTrue(h.text.startsWith("展开的时候")); h.close()
+    }
+    /** A secret must not reach a translation service, however it is pasted. */
+    @Test fun passwordsAreNotTranslated() {
+        val h = Harness { trAutoClip = true }; copySecret("hunter2"); h.sync(); assertEquals("••••••••••", h.offer()); assertEquals("no panel with a translation", null, h.stage.panel)
+        h.service.onTool(StripView.Tool.TRANSLATE); h.settle(50); val on = h.service.javaClass.getDeclaredField("translating").apply { isAccessible = true }; assertEquals(true, on.get(h.service)); h.service.paste(list(ClipStore.get(app)).single(), false); h.sync(); h.sync(); assertEquals(false, on.get(h.service)); assertEquals("hunter2", h.text); h.close()
+    }
+    @Test fun lockScreen() { val h = Harness(); shadowOf(app.getSystemService(android.app.KeyguardManager::class.java)).setKeyguardLocked(true); cm.setPrimaryClip(ClipData.newPlainText("a", "private")); h.sync(); assertEquals(null, h.offer()); h.service.onTool(StripView.Tool.CLIP); h.sync(); assertEquals(null, h.stage.panel); h.close() }
+
+    /** Stands in for the system's picture library. */
+    class Library : android.content.ContentProvider() {
+        class Pic(val id: Long, val sec: Long, val path: String, val name: String)
+        override fun onCreate() = true
+        override fun query(u: Uri, p: Array<String>?, s: String?, a: Array<String>?, o: String?): android.database.Cursor = android.database.MatrixCursor(p).apply { asked++; for (x in pics.filter { it.sec >= a!![0].toLong() }) addRow(arrayOf(x.id, x.sec, "image/png", x.path, x.name)) }
+        override fun getType(u: Uri) = "image/png"; override fun insert(u: Uri, v: android.content.ContentValues?) = null; override fun delete(u: Uri, s: String?, a: Array<String>?) = 0; override fun update(u: Uri, v: android.content.ContentValues?, s: String?, a: Array<String>?) = 0
+        companion object { val pics = ArrayList<Pic>(); var asked = 0 }
+    }
+    private fun take(id: Long, path: String, name: String, color: Int) { val all = android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI; val u = android.content.ContentUris.withAppendedId(all, id); val b = png(color); shadowOf(app.contentResolver).registerInputStreamSupplier(u) { ByteArrayInputStream(b) }; Library.pics += Library.Pic(id, ClipStore.now() / 1000, path, name); app.contentResolver.notifyChange(all, null) }
+    @Test fun screenshots() {
+        Library.pics.clear(); Library.asked = 0; org.robolectric.Robolectric.setupContentProvider(Library::class.java, "media"); later(1); Prefs.init(app); Prefs.sp.edit().clear().commit(); take(1, "DCIM/Screenshots/", "Screenshot_old.png", 0xFF000000.toInt()); later(1)
+        val h = Harness(); val s = ClipStore.get(app); h.settle(400); h.sync(); assertEquals("nothing is read without the permission", 0, Library.asked)
+        h.service.onTool(StripView.Tool.CLIP); h.sync(); h.shot("clip_hint"); h.service.closePanel()
+        shadowOf(app).grantPermissions(dev.typemore.ime.clip.Shots.permission); s.watch(); h.settle(400); h.sync(); assertEquals("not those from before", 0, list(s).size)
+        later(1); take(2, "DCIM/Camera/", "PXL_2026.jpg", 0xFF00FF00.toInt()); h.settle(400); h.sync(); assertEquals("only screenshots", 0, list(s).size)
+        take(3, "Pictures/Screenshots/", "Screenshot_20261224.png", 0xFFF0C48A.toInt()); h.settle(400); h.sync(); h.sync(); val c = list(s).single(); assertEquals("屏幕截图", c.text); assertTrue(c.image); assertEquals("屏幕截图", h.offer()); h.shot("clip_screenshot")
+        copySecret("x"); take(4, "DCIM/截屏/", "a.png", 0xFF8899EE.toInt()); h.settle(400); h.sync(); h.service.onTool(StripView.Tool.CLIP); h.sync(); h.sync(); h.shot("clip_screenshot_panel"); h.sync(); h.shot("clip_screenshot_panel"); val l = list(s); assertEquals(3, l.size); assertEquals(2, files.size)
+        // A pinned one stays, the others go with their files, also after a restart in between.
+        s.pin(l.first { it.image }.id, true); h.close(); fresh(); val again = ClipStore.get(app); again.listen(); list(again); assertEquals("what is only in memory is gone, pictures are not", 2, list(again).size); later(11); assertEquals(1, list(again).size); assertEquals(1, files.size); again.unlisten()
+        // Turned off.
+        Prefs.clipShots = false; val n = Library.asked; val g = Harness { clipShots = false }; take(5, "DCIM/Screenshots/", "Screenshot_5.png", 1); g.settle(400); g.sync(); assertEquals(n, Library.asked); g.close()
+    }
+    /** An app that was given a picture may still be reading it. */
+    @Test fun picturesInUse() {
+        val h = Harness(); val s = ClipStore.get(app); val u = Uri.parse("content://other.app/a.png"); val b = png(0xFF3377CC.toInt()); shadowOf(app.contentResolver).registerInputStreamSupplier(u) { ByteArrayInputStream(b) }; cm.setPrimaryClip(ClipData(ClipDescription("c", arrayOf("image/png")), ClipData.Item(u))); h.sync(); val c = list(s).single(); assertEquals("图片", c.name)
+        later(8); h.service.paste(c, false); h.sync(); h.sync(); later(3); assertEquals(0, list(s).size); assertEquals("still there for the other app", 1, files.size); later(11); list(s); assertEquals(0, files.size); h.close()
+    }
 }

@@ -65,7 +65,7 @@ class TypemoreService : InputMethodService(), KeyboardView.Host, StripView.Host,
 
     override fun onCreate() {
         super.onCreate(); live = this; Prefs.init(this); posture = Posture.of(resources.configuration); lang = Prefs.lang.takeIf { Prefs.langs shr it and 1 == 1 } ?: nextLang(Prefs.lang); theme = Theme(this)
-        dev.typemore.ime.engine.Dicts.prepare(this); ctl = Controller(this, this); store = ClipStore.get(this); store.onCopied = ::copied; store.onChanged = { if (stage?.panel === clips) clips?.load(true) }; store.listen()
+        dev.typemore.ime.engine.Dicts.prepare(this); ctl = Controller(this, this); store = ClipStore.get(this); store.onCopied = ::copied; store.onChanged = { if (stage?.panel === clips) clips?.load(true); fresh?.let { f -> store.has(f.id) { if (!it && fresh === f) { fresh = null; retract.run() } } } }; store.listen()
         hands = HandDetector(this, { Prefs.flickLevel / 100f }, { stage?.display?.rotation ?: 0 }, ::flicked) { w -> stage?.keyboard?.walking = w }; Prefs.sp.registerOnSharedPreferenceChangeListener(this)
     }
     override fun onDestroy() { live = null; Prefs.sp.unregisterOnSharedPreferenceChangeListener(this); hands.set(false, false); store.unlisten(); store.onCopied = null; store.onChanged = null; ctl.shutdown(); super.onDestroy() }
@@ -86,10 +86,10 @@ class TypemoreService : InputMethodService(), KeyboardView.Host, StripView.Host,
         super.onStartInputView(info, restarting); visible = true; val f = Field(currentInputConnection, info).also { field = it }
         if (Layouts.version != layoutVersion) layoutVersion = Layouts.version
         if (!restarting) { page = if (f.numeric) Page.NUM else Page.MAIN; stage?.closePanel(); if (translating) translate(false) }
-        val l = if (f.latin && lang != Lang.EN) Lang.EN else lang; ctl.begin(f, l); shownLang = l; posture = Posture.of(resources.configuration); arrange(false); enterKey(f); if (adjustNext) { adjustNext = false; ui.post { adjust() } }; stage?.keyboard?.canGlide = f.compose; sense()
+        val l = if (f.latin && lang != Lang.EN) Lang.EN else lang; ctl.begin(f, l); shownLang = l; posture = Posture.of(resources.configuration); arrange(false); enterKey(f); if (adjustNext) { adjustNext = false; ui.post { adjust() } }; stage?.keyboard?.canGlide = f.compose; sense(); if (!restarting) { store.catchUp(); offer() }
     }
     private var shownLang = 0
-    override fun onFinishInputView(finishing: Boolean) { super.onFinishInputView(finishing); visible = false; adjusted(); stage?.dismiss(); heard = ""; if (translating) translate(false); ctl.end(); hands.set(false, false); stage?.run { keyboard.cancelTouches(); keyboard.touches.save(); overlay.reset(); if (panel === clips) clips?.closed(); closePanel() } }
+    override fun onFinishInputView(finishing: Boolean) { super.onFinishInputView(finishing); visible = false; retract.run(); adjusted(); stage?.dismiss(); heard = ""; if (translating) translate(false); ctl.end(); hands.set(false, false); stage?.run { keyboard.cancelTouches(); keyboard.touches.save(); overlay.reset(); if (panel === clips) clips?.closed(); closePanel() } }
     override fun onUpdateSelection(os: Int, oe: Int, ns: Int, ne: Int, cs: Int, ce: Int) { super.onUpdateSelection(os, oe, ns, ne, cs, ce); ctl.selectionChanged(os, oe, ns, ne, cs, ce) }
     override fun onConfigurationChanged(c: Configuration) { posture = Posture.of(c); Icons.clear(); super.onConfigurationChanged(c) }
     override fun onTrimMemory(level: Int) { super.onTrimMemory(level); if (level >= TRIM_MEMORY_UI_HIDDEN) { val p = stage?.panel; if (p !== emoji) emoji = null; if (p !== clips) clips = null; if (p !== cands) cands = null; if (p !== tiles) tiles = null; if (p !== result) result = null; if (p !== picker) picker = null } }
@@ -147,13 +147,14 @@ class TypemoreService : InputMethodService(), KeyboardView.Host, StripView.Host,
         when { k == null -> return
             k in setOf("theme", "dynamic", "borders", "hints") -> { theme = Theme(this); Icons.clear(); stage?.restyle(theme); navIcons() }
             k in setOf("dup_keys", "split_space") -> { setInputView(onCreateInputView()) }
+            k in setOf("clip", "clip_images", "clip_shots", "clip_days", "clip_brief") -> store.watch()
             k == "flick_hand" || k == "walk_assist" -> sense()
             k in ENGINE || k in KEYS || KEYS.any { it.endsWith("_") && k.startsWith(it) } -> { if (k in ENGINE) ctl.reconfigure(); if (Prefs.langs shr lang and 1 == 0) { lang = nextLang(lang); shownLang = lang; ctl.language(lang) }; arrange(false) } }
     }
 
     // ---------------------------------------------------------------- keys
 
-    override fun onTouch(down: Boolean) { lastKey = SystemClock.uptimeMillis(); if (down && stage?.strip?.prompting == true && clipPrompt) { clipPrompt = false; stage?.strip?.prompt(null) } }
+    override fun onTouch(down: Boolean) { lastKey = SystemClock.uptimeMillis(); if (down) retract.run() }
     override fun onLetters(xy: FloatArray?) { if (xy != null) ctl.letters(xy) }
     override fun onKey(key: Key, text: String, near: Long) {
         if (key.code == K.SPACE && heard == CODE && Prefs.mode(posture) == Mode.SPLIT) { heard = ""; ctl.discard(CODE); stage?.summon(); return }
@@ -184,8 +185,8 @@ class TypemoreService : InputMethodService(), KeyboardView.Host, StripView.Host,
         if (st.panel === cands && cands != null) { if (s.total == 0 || !s.composing && s.cands.isEmpty()) closePanel() else cands!!.set(s.total) } }
     override fun publish(s: Snap) { latest = s; ui.removeCallbacks(showLatest); ui.post(showLatest) }
     override fun caps(on: Boolean) { ui.post { stage?.keyboard?.let { if (it.shift != 2) it.shift = if (on) 1 else 0 } } }
-    override fun dictionary(waiting: Boolean, ready: Boolean) { ui.post { val s = stage?.strip ?: return@post; clipPrompt = false
-        s.prompt(if (waiting) StripView.Prompt(R.drawable.ic_history, "首次使用，正在准备词库…", null, emptyList()) else if (ready) null else StripView.Prompt(R.drawable.ic_info, "存储空间不足，词库无法使用", null, listOf("重试" to { ctl.language(lang) }))) } }
+    override fun dictionary(waiting: Boolean, ready: Boolean) { ui.post { val s = stage?.strip ?: return@post
+        s.prompt(if (waiting) StripView.Prompt(R.drawable.ic_history, "首次使用，正在准备词库…", null, emptyList()) else if (ready) null else StripView.Prompt(R.drawable.ic_info, "存储空间不足，词库无法使用", null, listOf("重试" to { ctl.language(lang) }))); if (ready) offer() } }
     override fun outgoing(text: String, state: Outgoing.State, message: String) { ui.post { stage?.translate?.set(text, state, message) } }
 
     // ---------------------------------------------------------------- strip and panels
@@ -201,26 +202,37 @@ class TypemoreService : InputMethodService(), KeyboardView.Host, StripView.Host,
     private fun show(v: View) { stage?.openPanel(v) }
     override fun closePanel() { val s = stage ?: return; if (s.panel === clips) clips?.closed(); if (s.panel === result) result?.closed(); if (picker != null && s.panel === picker) { s.pauseAdjust(false); s.strip.prompt(null) }; s.strip.expanded = false; s.closePanel() }
     private fun openEmoji() { val p = emoji ?: EmojiPanel(this, theme, stage!!.overlay, { ctl.insert(it) }, { ctl.delete() }, { closePanel() }).also { emoji = it }; p.restyle(theme); show(p); p.post { p.opened() } }
-    private fun openClips() { val p = clips ?: ClipPanel(this, theme, store, this).also { clips = it }; p.restyle(theme); show(p); p.opened() }
+    private fun openClips() { if (locked()) { Toast.makeText(this, "解锁后才能查看剪贴板", Toast.LENGTH_SHORT).show(); return }; retract.run(); val p = clips ?: ClipPanel(this, theme, store, this).also { clips = it }; p.restyle(theme); show(p); p.opened() }
     private fun openModes() { val p = tiles ?: TilePanel(this, theme).also { tiles = it }; p.theme = theme; show(p); fillTiles() }
     private fun fillTiles() { tiles?.set(modeTiles(posture, ::setMode, { k -> when (k) { "flick" -> { Prefs.flickHand = !Prefs.flickHand; sense() }; "glide" -> Prefs.glide = !Prefs.glide; "numrow" -> Prefs.numberRow = !Prefs.numberRow; "incognito" -> { incognito = !incognito; ctl.incognito(incognito) } }; tiles?.post { fillTiles() } }, { adjust() }, { openSettings(null) }, incognito), true) }
-    private fun openSettings(section: String?) { requestHideSelf(0); startActivity(Intent(this, SettingsScreen::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP).putExtra("section", section)) }
+    private fun openSettings(section: String?, ask: String? = null) { requestHideSelf(0); startActivity(Intent(this, SettingsScreen::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP).putExtra("section", section).putExtra("ask", ask)) }
 
     // ---------------------------------------------------------------- clipboard
 
-    private var clipPrompt = false
+    /** What was copied last, until it is pasted or waved away. Typing only hides it: after the user name comes the password. */
+    private var fresh: Clip? = null
     private var latestCopy: String? = null
     private fun copied(c: Clip) {
-        if (!c.image) latestCopy = c.text; if (!visible) return; val s = stage ?: return
-        if (!c.image && Prefs.trAutoClip) { translateIncoming(c.text); return }
-        if (!Prefs.clipSuggest) return; clipPrompt = true
-        s.strip.prompt(StripView.Prompt(if (c.image) R.drawable.ic_image else R.drawable.ic_content_paste, if (c.image) "刚复制的图片" else c.text.replace('\n', ' '), { paste(c, false) }, if (c.image) emptyList() else listOf("翻译" to { translateIncoming(c.text) }))); s.postDelayed({ if (clipPrompt) { clipPrompt = false; s.strip.prompt(null) } }, 30_000)
+        latestCopy = if (c.image || c.secret) null else c.text; fresh = c; if (!visible) return
+        // A secret never leaves for a translator.
+        if (!c.image && !c.secret && Prefs.trAutoClip && stage != null && !locked()) { fresh = null; translateIncoming(c.text) } else offer()
+    }
+    private fun locked() = getSystemService(android.app.KeyguardManager::class.java)?.isKeyguardLocked == true
+    private val retract = Runnable { stage?.strip?.let { if (it.offering) it.prompt(null) } }
+    private fun offer() {
+        val c = fresh ?: return; val s = stage?.strip ?: return; if (!visible || !Prefs.clip || !Prefs.clipSuggest || s.asking || stage?.adjust != null || clips != null && stage?.panel === clips || locked()) return
+        if (ClipStore.now() - c.time > ClipStore.FRESH) { fresh = null; return }
+        val o = StripView.Offer(if (c.secret) R.drawable.ic_key else if (c.image) R.drawable.ic_image else R.drawable.ic_content_paste, if (c.secret) ClipPanel.DOTS else if (c.image) c.name else c.text.trim().take(120).replace(Regex("\\s+"), " "),
+            { fresh = null; paste(c, false) }, if (c.image || c.secret) null else R.drawable.ic_translate to { fresh = null; translateIncoming(c.text) }) { fresh = null }
+        s.prompt(o); if (c.image) store.thumb(c, dp(28)) { o.thumb = it; s.invalidate() }; ui.removeCallbacks(retract); ui.postDelayed(retract, 60_000)
     }
     override fun paste(c: Clip, plain: Boolean) { store.full(c.id) { x ->
-        if (x.image) { store.toSystem(x); ctl.pasteImage(x.uri(), x.mime ?: "image/*") { ok -> if (!ok) ui.post { Toast.makeText(this, "此输入框不支持图片，已复制到系统剪贴板", Toast.LENGTH_SHORT).show() } } }
+        if (x.secret) { if (translating) translate(false); ctl.paste(x.text) }
+        else if (x.image) { store.given(x); store.toSystem(x); ctl.pasteImage(x.uri(), x.mime ?: "image/*") { ok -> if (!ok) ui.post { Toast.makeText(this, "此输入框不支持图片，已复制到系统剪贴板", Toast.LENGTH_SHORT).show() } } }
         else if (x.html != null && !plain) { store.toSystem(x); ctl.pasteRich(Html.fromHtml(x.html, Html.FROM_HTML_MODE_COMPACT)) } else ctl.paste(x.text) } }
-    override fun translate(c: Clip) { store.full(c.id) { translateIncoming(it.text) } }
+    override fun translate(c: Clip) { if (!c.secret) store.full(c.id) { translateIncoming(it.text) } }
     override fun openClipSettings() = openSettings("clip")
+    override fun askForShots() = openSettings("clip", "shots")
 
     // ---------------------------------------------------------------- translation
 

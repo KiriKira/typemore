@@ -56,6 +56,16 @@ class SettingsTest {
         @Suppress("UNCHECKED_CAST") val f = SettingsScreen::class.java.getDeclaredField("flicked").apply { isAccessible = true }.get(a) as (dev.typemore.ime.sensor.HandLogic.Side, Float) -> Unit
         f(dev.typemore.ime.sensor.HandLogic.Side.RIGHT, .62f); assertTrue(texts(v).any { it.text.startsWith("刚才向右甩") && "会换边" in it.text }); org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle(); shot(a, "settings_flick")
         f(dev.typemore.ime.sensor.HandLogic.Side.LEFT, .1f); assertTrue(texts(v).any { it.text.startsWith("刚才向左甩") && "力度不够" in it.text }); c.pause().stop().destroy() }
+    /** From the line in the clipboard panel straight to the system's question, and what every answer leads to. */
+    @Test fun screenshotPermission() {
+        val c = Robolectric.buildActivity(SettingsScreen::class.java, Intent().putExtra("section", "clip").putExtra("ask", "shots")).setup(); val a = c.get(); shot(a, "settings_clip"); val sh = org.robolectric.Shadows.shadowOf(a); val p = dev.typemore.ime.clip.Shots.permission; val part = android.Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED
+        assertEquals(listOf(p, part), sh.lastRequestedPermission.requestedPermissions.toList()); fun answer() { val r = sh.lastRequestedPermission; a.onRequestPermissionsResult(r.requestCode, r.requestedPermissions, IntArray(2)); org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle() }
+        fun find(x: View): android.widget.Switch? { return x as? android.widget.Switch ?: (x as? ViewGroup)?.let { g -> (0 until g.childCount).firstNotNullOfOrNull { find(g.getChildAt(it)) } } }
+        fun switch(): android.widget.Switch { var v: View = texts(a.window.decorView).first { it.text == "自动收录截图" }; while (!v.hasOnClickListeners()) v = v.parent as View; return find(v)!! }
+        answer(); assertTrue("" + org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog(), "系统设置" in org.robolectric.Shadows.shadowOf(org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog()).message); assertTrue(!switch().isChecked)
+        org.robolectric.Shadows.shadowOf(app).grantPermissions(part); answer(); assertTrue("部分照片" in org.robolectric.Shadows.shadowOf(org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog()).message)
+        org.robolectric.Shadows.shadowOf(app).grantPermissions(p); answer(); assertTrue(switch().isChecked); assertTrue(Prefs.shotSec >= 0); c.pause().stop().destroy()
+    }
     @Test fun editorAndCustomLayoutInUse() {
         val b = Layouts.builtin[0]; val l = Layout("c1", "我的", b.kind, b.rows, b.units, true); Layouts.save(app, l); val c = Robolectric.buildActivity(LayoutEditorActivity::class.java, Intent().putExtra("id", "c1")).setup(); shot(c.get(), "editor"); assertTrue(texts(c.get().window.decorView).any { it.text == "选中的键" }); c.pause().stop().destroy()
         val rows = b.rows.mapIndexed { i, r -> if (i == 3) Row(r.keys.map { if (it.text == "，") Key(text = "喵", w = 1f) else it }, r.split, r.h) else r }; Layouts.save(app, Layout("c1", "我的", b.kind, rows, b.units, true)); val h = Harness { setLayoutId(Lang.ZH, false, "c1") }; h.type("nihao "); h.tap(h.cell("喵")); h.settle(); assertEquals("你好喵", h.text); h.close()
