@@ -37,8 +37,13 @@ class Harness(type: Int = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_
     }
     /** Key events the keyboard sent. The field is in no window, so the delete key is handed to it here, on the UI thread as in an app. */
     val sent = java.util.concurrent.CopyOnWriteArrayList<Int>()
-    private fun connect(e: EditText) = object : android.view.inputmethod.InputConnectionWrapper(e.onCreateInputConnection(info)!!, false) {
-        override fun sendKeyEvent(event: KeyEvent): Boolean { if (event.action == KeyEvent.ACTION_DOWN) sent += event.keyCode; if (event.keyCode == KeyEvent.KEYCODE_DEL) android.os.Handler(Looper.getMainLooper()).post { e.dispatchKeyEvent(event) }; return true }
+    /** What the app does when asked to undo, and how it was asked: by its menu, or by Ctrl+Z, true with Shift. */
+    enum class Answers { ALL, KEYS, NOTHING }
+    var answers = Answers.ALL; val menus = java.util.concurrent.CopyOnWriteArrayList<Int>(); val chords = java.util.concurrent.CopyOnWriteArrayList<Boolean>()
+    private fun connect(e: EditText) = object : android.view.inputmethod.InputConnectionWrapper(e.onCreateInputConnection(info) ?: android.view.inputmethod.BaseInputConnection(e, true).also { info.inputType = e.inputType }, false) {
+        override fun performContextMenuAction(id: Int): Boolean { if (id != android.R.id.undo && id != android.R.id.redo) return super.performContextMenuAction(id); menus += id; return answers != Answers.ALL || super.performContextMenuAction(id) }
+        override fun sendKeyEvent(event: KeyEvent): Boolean { if (event.keyCode == KeyEvent.KEYCODE_Z && event.isCtrlPressed) { if (event.action == KeyEvent.ACTION_DOWN) { chords += event.isShiftPressed; if (answers != Answers.NOTHING) android.os.Handler(Looper.getMainLooper()).post { e.onKeyShortcut(event.keyCode, event) } }; return true }
+            if (event.action == KeyEvent.ACTION_DOWN) sent += event.keyCode; if (event.keyCode == KeyEvent.KEYCODE_DEL) android.os.Handler(Looper.getMainLooper()).post { e.dispatchKeyEvent(event) }; return true }
     }
     fun start() { info.initialSelStart = edit.selectionStart; info.initialSelEnd = edit.selectionEnd; val f = android.inputmethodservice.InputMethodService::class.java.getDeclaredField("mStartedInputConnection").apply { isAccessible = true }; f.set(service, ic); service.onStartInputView(info, false); settle() }
     /** Moves on to another field. */

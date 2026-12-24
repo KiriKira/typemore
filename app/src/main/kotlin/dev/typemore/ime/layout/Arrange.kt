@@ -130,3 +130,13 @@ object Arranges {
             wide = if (s.hand) (if (p.inner) (w * .36f).coerceIn(310f, 380f) else w * Prefs.oneHandWidth(p) / 100) else if (s.float) minOf(w, 380f) else 0f, padX = if (s.split) 3.9f else if (s.hand && p.inner) 2.6f else 3f, padY = if (low) 4f else 5.8f).sane(s)
     }
 }
+
+/** Keyboards without the keys to undo and redo, for where there is nothing to undo. Remembers the last ones, so that the same keys stay the same object. */
+object Bare {
+    private val Key.gone get() = code == K.UNDO || code == K.REDO
+    private var layout: Pair<Layout, Layout>? = null; private var arrange: Pair<Arrange, Arrange>? = null
+    /** Within the rows their places stay empty, so that no other key moves. */
+    fun of(l: Layout): Layout = if (l.rows.none { r -> r.keys.any { it.gone } }) l else layout?.takeIf { it.first === l }?.second
+        ?: Layout(l.id, l.name, l.kind, l.rows.map { r -> Row(r.keys.map { if (it.gone) it.copy(code = K.HOLE, text = "", label = "") else it }, r.split, r.h, r.tuck) }, l.units, l.custom, l.halves).also { layout = l to it }
+    fun of(a: Arrange): Arrange = if (a.extras?.any { it.key.gone } != true) a else arrange?.takeIf { it.first === a }?.second ?: a.copy(extras = a.extras.filter { !it.key.gone }).also { arrange = a to it }
+}
