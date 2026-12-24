@@ -61,7 +61,12 @@ enum class Part(val id: String, val title: String) {
  */
 class Look(val id: String, val name: String, /** The designed half. */ val dark: Boolean, val own: Map<Part, Int>, val tweak: Map<Part, Int> = emptyMap(), /** Of the keys' corners, in dp. */ val radius: Float = 8f) {
     private val base by lazy { fill(own, dark) }
-    private val made by lazy { val p = turn(base, !dark); for ((k, c) in tweak) p[k.ordinal] = c; settle(p, tweak.keys); p }
+    /** What was chosen is carried over, and the rest finds its colours anew: so it suits what was changed by hand there as well. */
+    private val made by lazy { val t = turn(base, !dark); val p = fill((own.keys + Part.BG).associateWith { t[it.ordinal] } + tweak, !dark); settle(p, tweak.keys); p }
+    /** Nothing but the background was chosen, everything else follows from it. */
+    val plain get() = tweak.isEmpty() && own.keys == setOf(Part.BG)
+    /** All of it from [c], the background of the half [d]. */
+    fun from(c: Int, d: Boolean) = copy(dark = d, own = mapOf(Part.BG to c), tweak = emptyMap())
     /** Every part's colour in the light or the dark half, by ordinal. */
     fun half(d: Boolean): IntArray = if (d == dark) base else made
     /** The colours chosen by hand in this half. */
@@ -72,7 +77,7 @@ class Look(val id: String, val name: String, /** The designed half. */ val dark:
     /** The half [d] with a background as light as [l], 0 to 1, and everything that lies on it moved along. */
     fun shade(l: Float, d: Boolean): Look {
         val p = half(d).copyOf(); val b = Tone.of(p[0]); val set = chosen(d).toMutableMap(); val by = l - b.l
-        for (k in Part.entries) { if (k.text || k == Part.ACCENT || k == Part.TRAIL || k != Part.BG && d == dark && k !in own) continue
+        for (k in Part.entries) { if (k.text || k == Part.ACCENT || k == Part.TRAIL || k != Part.BG && k !in own && k !in tweak) continue
             // Where there is no room left above the background, the same distance below it does.
             val t = Tone.of(p[k.ordinal]); val far = t.l - b.l; val to = t.l + by; val c = Tone(if (to > 1f) l - abs(far) else if (to < 0f) l + abs(far) else to, t.c, t.h).argb(); p[k.ordinal] = c; set[k] = c }
         if (Part.CHIP in set) { calm(p, null); set[Part.CHIP] = p[Part.CHIP.ordinal] }
@@ -102,10 +107,13 @@ class Look(val id: String, val name: String, /** The designed half. */ val dark:
             // Hue and strength everything else is tinted with.
             val h = if (a0 != null && (a0.c > .03f || b0 == null)) a0.h else b0?.h ?: BLUE; val s = if (a0 != null) minOf(1f, a0.c / .08f) else if (b0 != null) minOf(1f, b0.c / .012f) else 1f
             val bg = set(Part.BG) { Tone(if (dark) .225f else .945f, (if (dark) .014f else .02f) * s, h).argb() }
-            set(Part.KEY) { (if (dark) Tone(bg.l + .105f, bg.c * 1.1f, bg.h) else if (bg.l < .97f) Tone(minOf(1f, bg.l + .055f), bg.c * .3f, bg.h) else Tone(bg.l - .05f, maxOf(bg.c, .008f * s), if (bg.c > .004f) bg.h else h)).argb() }
-            set(Part.FN) { Tone(if (dark) bg.l + .175f else bg.l - .085f, maxOf(.038f * s, minOf(bg.c * 1.2f, .08f)), h).argb() }
-            set(Part.SPACE) { p[Part.KEY.ordinal] }; set(Part.POP) { val k = Tone.of(p[Part.KEY.ordinal]); if (dark) Tone(k.l + .06f, k.c, k.h).argb() else if (bg.l < .97f) p[Part.KEY.ordinal] else Color.WHITE }
-            set(Part.ACCENT) { Tone(if (dark) .82f else .49f, .1f * s, h).argb() }; val a = p[Part.ACCENT.ordinal]; set(Part.TRAIL) { a }; set(Part.ENTER) { enter(a) }
+            // Close to black, a little more is needed to tell them apart.
+            val up = maxOf(0f, .16f - bg.l) * .8f
+            // On a strong colour in the middle, white keys look clean, and slightly lighter ones dull.
+            set(Part.KEY) { (if (bg.l < .5f) Tone(bg.l + .105f + up, bg.c * 1.1f, bg.h) else if (bg.l < .97f) Tone((bg.l + .055f).coerceIn(.955f, 1f), minOf(bg.c * .3f, .02f), bg.h) else Tone(bg.l - .05f, maxOf(bg.c, .008f * s), if (bg.c > .004f) bg.h else h)).argb() }
+            set(Part.FN) { Tone(if (bg.l < .5f) bg.l + .175f + up else bg.l - .085f, maxOf(.038f * s, minOf(bg.c * 1.2f, maxOf(.08f, bg.c))), h).argb() }
+            set(Part.SPACE) { p[Part.KEY.ordinal] }; set(Part.POP) { val k = Tone.of(p[Part.KEY.ordinal]); if (Tone.dark(p[Part.KEY.ordinal])) Tone(k.l + .06f, k.c, k.h).argb() else if (bg.l < .97f) p[Part.KEY.ordinal] else Color.WHITE }
+            set(Part.ACCENT) { val l = if (dark) maxOf(.82f, minOf(bg.l + .36f, .92f)) else minOf(.51f, bg.l - .3f); (if (s < .3f) Tone(l, .14f, BLUE) else Tone(l, .125f * s, h)).argb() }; val a = p[Part.ACCENT.ordinal]; set(Part.TRAIL) { a }; set(Part.ENTER) { enter(a) }
             fun ink(k: Part, on: Part) = set(k) { val u = p[on.ordinal]; Tone.readable(Tone(if (Tone.dark(u)) .93f else .23f, .012f * s, h).argb(), 7f, u) }
             ink(Part.INK, Part.BG); set(Part.CHIP) { var x = if (dark) .3f else .26f; while (x > .06f && Tone.contrast(p[Part.INK.ordinal], Theme.mix(p[0], a, x)) < 4.5f) x -= .04f; Theme.mix(p[0], a, x) }; ink(Part.TEXT, Part.KEY); ink(Part.FNTEXT, Part.FN)
             set(Part.HINT) { val u = p[Part.KEY.ordinal]; Tone.readable(Theme.mix(p[Part.TEXT.ordinal], u, .34f), 4f, u) }
@@ -116,7 +124,7 @@ class Look(val id: String, val name: String, /** The designed half. */ val dark:
 
         /** The same colours for the other time of day: hues and strengths stay, surfaces keep their distances from the background, text its clarity. */
         private fun turn(p: IntArray, night: Boolean): IntArray {
-            val o = p.copyOf(); val b = Tone.of(p[Part.BG.ordinal]); if ((b.l < .58f) == night) return o // already looks like it
+            val o = p.copyOf(); val b = Tone.of(p[Part.BG.ordinal]); if (if (night) b.l < .5f else b.l >= .58f) return o // already looks like it
             fun at(k: Part) = Tone.of(p[k.ordinal])
             fun put(k: Part, t: Tone) { o[k.ordinal] = t.argb() }
             val bg = if (night) Tone((.225f + (.945f - b.l) * .25f).coerceIn(.15f, .3f), minOf(b.c * .85f, .055f), b.h) else Tone((.945f + (.225f - b.l) * .35f).coerceIn(.89f, .985f), minOf(b.c * 1.1f, .05f), b.h); put(Part.BG, bg)
