@@ -15,17 +15,20 @@ object Layouts {
 
     /** What an extra key becomes in another language or on another page: null where it would make no sense. */
     fun extra(k: Key, l: Layout, lang: Int): Key? = when {
-        k.code == K.TEXT && k.text == "，" -> commas[lang]; k.code == K.TEXT && k.text == "。" -> stops[lang]
+        k.code == K.TEXT && k.text == "，" -> commas[lang]; k.code == K.TEXT && k.text == "。" -> (if (l.kind == Layout.Kind.SYMBOL) dots else stops)[lang]
         k.letter != 0 || k.code == K.SHIFT -> k.takeIf { l.kind == Layout.Kind.QWERTY }; k.flick.size >= 4 || k.code == K.KANA -> k.takeIf { l.kind == Layout.Kind.KANA }
         k.code == K.TEXT && k.label != k.text && k.text.length == 1 && k.text[0] in '1'..'9' || k.code == K.CLEAR || k.code == K.SEP -> k.takeIf { l.kind == Layout.Kind.T9 || it.code == K.SEP && l.kind == Layout.Kind.QWERTY && lang == Lang.ZH }
         else -> k }
     /** [k] from the keyboard of [lang], as an extra key. Comma and full stop follow the language. */
     fun asExtra(k: Key, lang: Int): Key = if (k.code == K.TEXT && k.text == commas[lang].text) Key(text = "，") else if (k.code == K.TEXT && k.text == stops[lang].text) Key(text = "。") else k.copy(w = 1f, dup = false, stretch = false, rows = 1)
-    private val commas by lazy { List(3) { comma(it) } }; private val stops by lazy { List(3) { stop(it) } }
+    private val commas by lazy { List(3) { comma(it) } }; private val stops by lazy { List(3) { stop(it) } }; private val dots by lazy { List(3) { dot(it) } }
     private fun comma(lang: Int) = when (lang) { Lang.EN -> Key(text = ",", more = listOf("'", "\"", ";", ":", "/")); Lang.JA -> Key(text = "、", more = listOf(",", "・", "：", "「", "」")); else -> Key(text = "，", more = listOf("、", "；", "：", "“", "”", ",")) }
-    private fun stop(lang: Int) = when (lang) { Lang.EN -> Key(text = ".", more = listOf("?", "!", "…", "-", "@", "#")); Lang.JA -> Key(text = "。", more = listOf("？", "！", "…", "〜", ".")); else -> Key(text = "。", hint = "、", more = listOf("、", "？", "！", "……", "～", "——", ".")) }
+    /** Holding the full stop and letting go types the plain dot of 0.5 and of web addresses. */
+    private fun stop(lang: Int) = when (lang) { Lang.EN -> Key(text = ".", more = listOf("?", "!", "…", "-", "@", "#")); Lang.JA -> Key(text = "。", hint = ".", more = listOf(".", "？", "！", "…", "〜")); else -> Key(text = "。", hint = ".", more = listOf(".", "、", "？", "！", "……", "～", "——")) }
+    /** Between digits and symbols it is the other way round. */
+    private fun dot(lang: Int) = stop(lang).let { k -> if (k.text == ".") k else k.copy(text = ".", label = ".", hint = k.text, more = k.more.map { if (it == ".") k.text else it }) }
     /** The order and the widths people know from Gboard. The language key covers 25–35 % of the width; every other layout puts its own there too. */
-    private fun bottom(lang: Int, first: Key, third: Key) = Row(listOf(first, comma(lang), third, Key(K.SPACE, w = 4f, stretch = true), stop(lang), Key(K.ENTER, w = 1.5f)), 3)
+    private fun bottom(lang: Int, first: Key, third: Key, stop: Key = stop(lang)) = Row(listOf(first, comma(lang), third, Key(K.SPACE, w = 4f, stretch = true), stop, Key(K.ENTER, w = 1.5f)), 3)
 
     private fun qwerty(lang: Int): Layout {
         val en = lang == Lang.EN
@@ -68,7 +71,7 @@ object Layouts {
             Lang.EN -> listOf("~ ` | • √ π ÷ × § ∆", "£ ¢ € ¥ ^ ° = { } \\", "% © ® ™ ✓ [ ]")
             else -> listOf("【 】 《 》 『 』 「 」 〈 〉", "$ € £ % ‰ ° = { } \\", "…… —— · + × ÷ *") }
         return Layout("sym${page}_$lang", "符号 $page", Layout.Kind.SYMBOL, listOf(Row(syms(rows[0]), 5), Row(syms(rows[1]), 5, tuck = true), Row(syms(rows[2], sw, del).mapIndexed { i, k -> if (i == 4) k.copy(dup = true) else k }, 5),
-            bottom(lang, abc, Key(K.NUM, label = "12\n34"))))
+            bottom(lang, abc, Key(K.NUM, label = "12\n34"), dot(lang))))
     }
 
     private fun number(): Layout { fun n(s: String, l: String = s, m: List<String> = emptyList()) = Key(text = s, label = l, w = 1.5f, more = m)

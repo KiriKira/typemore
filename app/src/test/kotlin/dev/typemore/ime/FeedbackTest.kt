@@ -27,8 +27,13 @@ class FeedbackTest {
         for (e in f) { h.focus(e); h.edit.setText(""); h.type("shiyongkouyu"); assertTrue("still composing: ${h.text}", h.text.replace("'", "").replace(" ", "") == "shiyongkouyu"); h.type(" "); assertEquals("使用口语", h.text) }; assertEquals("使用口语", Prefs.trStyle); h.close() }
 
     private fun Harness.hold(c: dev.typemore.ime.layout.Cell, dx: Float = 0f) { touch(MotionEvent.ACTION_DOWN, c.cx, c.cy); settle(400); if (dx != 0f) { touch(MotionEvent.ACTION_MOVE, c.cx + dx, c.cy); }; touch(MotionEvent.ACTION_UP, c.cx + dx, c.cy); settle() }
-    @Test fun enumerationComma() { val h = Harness(); h.hold(h.cell("。")); assertEquals("just letting go", "、", h.text); h.tap(h.code(K.SYM)); h.settle(); h.tap(h.cell("、")); h.settle(); h.hold(h.cell("。")); assertEquals("、、、", h.text); h.close() }
-    @Test @Config(sdk = [34], qualifiers = INNER) fun enumerationCommaSplit() { val h = Harness(); h.hold(h.cell("。")); assertEquals("、", h.text); h.close() }
+    /** On the letters: 。, and a plain dot by holding. Between digits: a plain dot, and 。 by holding. */
+    private fun dots() { for (lang in listOf(Lang.ZH, Lang.JA)) { val h = Harness { this.lang = lang }; h.hold(h.cell("。")); assertEquals("just letting go", ".", h.text); h.tap(h.cell("。")); h.settle(); assertEquals(".。", h.text)
+        for (page in listOf(K.SYM, K.SYM2)) { h.edit.setText(""); h.tap(h.code(page)); h.settle(); val y = h.code(K.SPACE).cy; val at = h.keys.geometry!!.cells.filter { it.t < y && it.b > y && it.key.code == K.TEXT }.maxBy { it.l }; h.tap(at); h.settle(); assertEquals(".", h.text); h.hold(at); assertEquals(".。", h.text) }; h.shot("dot_$lang"); h.close() } }
+    @Test fun plainDot() = dots()
+    @Test @Config(sdk = [34], qualifiers = INNER) fun plainDotSplit() = dots()
+    @Test @Config(sdk = [34], qualifiers = INNER) fun versionNumber() { val h = Harness(); h.type("yige "); h.tap(h.code(K.SYM)); h.settle(); for (c in "0.0.2.1") { h.tap(h.cell("$c")); h.settle() }; h.tap(h.code(K.SPACE)); h.settle(); h.edit.setText(h.text.trimEnd()); h.edit.setSelection(h.text.length); assertEquals("一个 0.0.2.1", h.text)
+        h.touch(MotionEvent.ACTION_DOWN, h.cell("。").cx, h.cell("。").cy); h.settle(400); h.shot("dot_menu", 0); h.touch(MotionEvent.ACTION_CANCEL, h.cell("。").cx, h.cell("。").cy); h.close() }
     /** Whatever is first in a menu is what lifting the finger types, on either side of the keyboard. */
     @Test fun menuStartsWithTheFirst() { val h = Harness(); for (s in listOf("。", "，", "q", "p", "a", "l")) { h.edit.setText(""); val c = h.cell(s); h.hold(c); assertEquals(s, c.key.more[0], h.text) }; h.close() }
 
