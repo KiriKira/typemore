@@ -21,6 +21,8 @@ const MAX_GROUP: usize = 420;
 const MAX_CANDS: usize = 1600;
 /// How many other readings of the whole input are offered behind the best one, and how much less likely they may be.
 const RIVALS: usize = 4; const RIVAL_REACH: f32 = 5.0;
+/// What every syllable not typed yet costs a word the user has used before, and how many of them are looked at.
+const C_OWN_MORE: f32 = 0.5; const OWN_LOOK: usize = 256;
 const USER_BIT: u32 = 1 << 31;
 /// Cache-model weights: static / user word / user pair.
 const W_S: f32 = 0.72; const W_U: f32 = 0.10; const W_B: f32 = 0.18;
@@ -250,11 +252,13 @@ impl Zh {
 
     #[inline]
     fn mixed(&self, d: &ZhDict, h: &Hyp, lm: (u32, f32), uni: f32, u: u32) -> f32 {
-        let r = d.row(h.lm); let st = r.find(lm.0).map_or(r.bo + uni, |p| p + lm.1);
+        let st = self.static_cost(d, h, lm, uni);
         if u == NONE { return st; }
-        let p = W_S * (-st).exp() + W_U * self.user.p_uni(u) + W_B * self.user.p_bi(h.uidx, u);
+        let p = W_S * (-st).exp() + self.user_share(h, u);
         -p.max(1e-12).ln()
     }
+    #[inline] fn static_cost(&self, d: &ZhDict, h: &Hyp, lm: (u32, f32), uni: f32) -> f32 { let r = d.row(h.lm); r.find(lm.0).map_or(r.bo + uni, |p| p + lm.1) }
+    #[inline] fn user_share(&self, h: &Hyp, u: u32) -> f32 { W_U * self.user.p_uni(u) + W_B * self.user.p_bi(h.uidx, u) }
 
     #[inline]
     fn extend(&self, d: &ZhDict, s: &State, parent: u32, e: &Edge, j: usize, out: &mut Vec<State>, cut: &mut f32) {
@@ -462,9 +466,17 @@ impl Zh {
 
     /// "zhonghuaren" -> 中华人民共和国
     fn complete(&self, d: &ZhDict, group: &mut Vec<Cand>) {
-        let n = self.input.len(); let c = self.cols[n]; let mut found: Vec<Cand> = vec![];
+        let n = self.input.len(); let c = self.cols[n]; let mut found: Vec<Cand> = vec![]; let mut own: Vec<Cand> = vec![];
         for si in (self.tail.s0..self.tail.s1).chain(c.s0..c.s1) {
-            let s = self.st[si as usize]; if s.start != 0 || s.depth < 2 || s.node == NONE || s.cost > 6.0 { continue; }
+            let s = self.st[si as usize]; if s.start != 0 || s.depth < 2 || s.cost > 6.0 { continue; }
+            // Words in use come up for what they were used, though typed in part; behind those that end here, which come first in the range.
+            for o in (s.user.0..s.user.1).take(OWN_LOOK) {
+                let u = self.user.at(o); let w = self.user.word(u); let more = w.key.len() - s.depth as usize; if more == 0 { continue; } let more = more as f32;
+                let used = self.user_share(&self.hy[0], u) * (-C_OWN_MORE * (1.0 + more)).exp(); if used < 1e-6 { continue; }
+                let st = if w.sid != NONE { self.static_cost(d, &self.hy[0], d.lm_of(w.sid), d.cost(w.sid)) } else { C_USER_ONLY };
+                own.push(Cand { r: Ref::Word { word: if w.sid != NONE { w.sid } else { u | USER_BIT }, state: si }, consumed: n as u16, cost: s.cost - (W_S * (-st - 3.0 - more).exp() + used).ln() });
+            }
+            if s.node == NONE { continue; }
             let mut stack = vec![(s.node, 0u8)]; let mut budget = 200;
             while let Some((nd, extra)) = stack.pop() {
                 for ch in d.children(nd) {
@@ -477,7 +489,7 @@ impl Zh {
                 }
             }
         }
-        group.extend(found);
+        own.sort_unstable_by(|a, b| a.cost.total_cmp(&b.cost)); own.truncate(3); group.extend(own); group.extend(found);
     }
 
     fn add_emoji(&mut self) {
@@ -565,6 +577,7 @@ impl Zh {
         if word & USER_BIT != 0 { return Seg { text, key: self.user.word(word & !USER_BIT).key.to_vec(), sid: NONE, lm: LM_NONE }; }
         let mut key: Vec<u16> = self.state_syls(state).iter().map(|x| x.0).collect();
         let want = self.d.depth_of(word);
+        if key.len() < want { let u = self.user.by_sid(word); if u != NONE { return Seg { text, key: self.user.word(u).key.to_vec(), sid: word, lm: self.d.lm_of(word).0 }; } }
         if key.len() < want { key = self.key_below(self.st[state as usize].node, word, key, want); }
         Seg { text, key, sid: word, lm: self.d.lm_of(word).0 }
     }

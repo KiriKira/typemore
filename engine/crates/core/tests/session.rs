@@ -34,6 +34,16 @@ macro_rules! need { ($n:expr) => { match open($n) { Some(x) => x, None => { epri
     pick(&mut s, &other); committed(&mut s); fresh(&mut s, "shishi"); assert_eq!(s.text(0).unwrap(), other);
     s.save().unwrap(); let mut t = Session::new(&u); load(&mut t, &dict().unwrap()); ty(&mut t, "shishi"); assert_eq!(t.text(0).unwrap(), other, "survives restart");
 }
+/// A longer word that was picked once is offered early for its beginning, whether the dictionary has it or not, and keeps its whole reading.
+#[test] fn completions_follow_use() {
+    let (mut s, u) = need!("complete");
+    for (k, w, full) in [("zhiyuan", "志愿者", "zhiyuanzhe"), ("yanjiu", "研究所", "yanjiusuo")] {
+        fresh(&mut s, k); let first = s.text(0).unwrap(); pick(&mut s, w); assert_eq!(committed(&mut s), w); fresh(&mut s, k); assert_eq!(top(&s, 2), [first, w.to_string()]);
+        pick(&mut s, w); committed(&mut s); fresh(&mut s, full); assert_eq!(s.text(0).unwrap(), w); fresh(&mut s, &k[..k.len() - 2]); s.select(0); committed(&mut s);
+    }
+    s.reset(); ty(&mut s, "chenwuyou"); for c in ["晨", "雾", "悠"] { pick(&mut s, c); } committed(&mut s); fresh(&mut s, "chenwu"); assert!(top(&s, 3).contains(&"晨雾悠".into()), "{:?}", top(&s, 5)); pick(&mut s, "晨雾悠"); assert_eq!(committed(&mut s), "晨雾悠");
+    s.save().unwrap(); let mut t = Session::new(&u); load(&mut t, &dict().unwrap()); ty(&mut t, "zhiyuan"); assert_eq!(t.text(1).unwrap(), "志愿者");
+}
 #[test] fn builds_new_phrases_and_forgets() {
     let (mut s, _u) = need!("phrase"); let w = "晨雾悠".to_string();
     ty(&mut s, "chenwuyou"); for c in ["晨", "雾", "悠"] { pick(&mut s, c); } assert_eq!(committed(&mut s), w);

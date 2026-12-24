@@ -15,6 +15,8 @@ pub fn zh(bin: &str, test: &str, scheme: &str) {
     let slip = std::env::var("SLIP").unwrap_or_default(); let mut r = 88172645463325252u64; let mut rnd = |n: usize| { r ^= r << 13; r ^= r >> 7; r ^= r << 17; (r >> 11) as usize % n };
     let show = std::env::var("SHOW").is_ok();
     let (mut n, mut ok, mut top3, mut top5, mut ch, mut chok) = (0, 0, 0, 0, 0, 0); let mut effort = 0.0; let mut lat: Vec<u32> = vec![];
+    // USED=sentences: they were written before with full pinyin, the way `effort` picks, so that the words in them are known.
+    if let Ok(f) = std::env::var("USED") { z.configure(Scheme::Full, 0, true); z.learn = true; for l in fs::read_to_string(f).unwrap().lines() { let (text, py) = l.split_once('\t').unwrap(); z.committed_other(); for k in py.bytes().filter(|c| *c != b' ') { z.push(k, &[]); } self::effort(&mut z, text); } z.learn = false; z.configure(sc, 0, true); println!("  words known: {}", z.user.len()); }
     for l in fs::read_to_string(test).unwrap().lines() {
         let (text, py) = l.split_once('\t').unwrap();
         let keys: Vec<u8> = if scheme == "abbr" { py.split(' ').map(|s| s.as_bytes()[0]).collect() } else if sc.is_double() { py.split(' ').flat_map(|y| pin.double_keys(y).unwrap_or_else(|| { unspelled.insert(y.to_string()); [b'a', b'a'] })).collect() } else { py.bytes().filter(|c| *c != b' ').map(|c| if sc == Scheme::T9 { t9(c) } else { c }).collect() };
