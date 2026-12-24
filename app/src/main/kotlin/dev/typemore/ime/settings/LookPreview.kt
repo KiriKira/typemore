@@ -68,7 +68,7 @@ class LookPreview(ctx: Context, first: Theme, private var second: Theme? = null,
         for (i in 0 until n) { fun at(j: Int) = a.cx + (b.cx - a.cx) * j / n to a.cy + dp(9f) - kotlin.math.sin(j * 3.1416f / n) * dp(12f)
             val (x0, y0) = at(i); val (x1, y1) = at(i + 1); ring.strokeWidth = dp(1.5f + 5.5f * i / n); c.drawLine(x0, y0, x1, y1, ring) }; ring.alpha = 255 }
 
-    private fun of(k: Key) = when { k.code == K.ENTER -> Part.ACCENT; k.code == K.SPACE -> Part.SPACE; k.code == K.TEXT -> Part.KEY; else -> Part.FN }
+    private fun of(k: Key) = when { k.code == K.ENTER -> Part.ACCENT; k.code == K.SPACE -> Part.SPACE; keys.toned(k) -> Part.FN; else -> Part.KEY }
     private fun word(k: Part) = when (k) { Part.ENTER -> Part.ACCENT; Part.TEXT, Part.HINT -> Part.KEY; Part.FNTEXT -> Part.FN; else -> k }
     private fun places(k: Part) = g.cells.filter { of(it.key) == word(k) }
     private fun mark(c: Canvas, k: Part) {

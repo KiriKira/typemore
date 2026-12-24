@@ -15,12 +15,14 @@ const TASTE: &str = "zh.jp";
 pub struct Session {
     pub zh: Option<Zh>, pub en: Option<En>, pub ja: Option<Ja>, lang: Lang, dir: PathBuf,
     pub tz_minutes: i32, pub mix_english: bool, commit: String, now: Option<i64>, pack: Option<Container>, japan: Option<Arc<Japan>>, letters: Option<Arc<Letters>>, pub keys: crate::glide::Keys, store: Store,
+    /// Tell the host what the first character may be read as; only looked up while somebody is looking at it.
+    pub firsts: bool,
 }
 
 fn civil(days: i64) -> (i64, u32, u32) { let z = days + 719468; let era = z.div_euclid(146097); let doe = z.rem_euclid(146097); let yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365; let doy = doe - (365 * yoe + yoe / 4 - yoe / 100); let mp = (5 * doy + 2) / 153; let m = if mp < 10 { mp + 3 } else { mp - 9 }; (yoe + era * 400 + (m <= 2) as i64, m as u32, (doy - (153 * mp + 2) / 5 + 1) as u32) }
 
 impl Session {
-    pub fn new(dir: &Path) -> Self { Self { zh: None, en: None, ja: None, lang: Lang::Zh, dir: dir.to_path_buf(), tz_minutes: 0, mix_english: true, commit: String::new(), now: None, pack: None, japan: None, letters: None, keys: crate::glide::qwerty(), store: Store::default() } }
+    pub fn new(dir: &Path) -> Self { Self { zh: None, en: None, ja: None, lang: Lang::Zh, dir: dir.to_path_buf(), tz_minutes: 0, mix_english: true, commit: String::new(), now: None, pack: None, japan: None, letters: None, keys: crate::glide::qwerty(), store: Store::default(), firsts: false } }
     fn path(&self, n: &str) -> PathBuf { self.dir.join(n) }
     /// Extra Chinese words from a file of their own. Takes effect when Chinese is loaded, so call it first.
     pub fn add_pack(&mut self, c: Container) { self.pack = Some(c); }
@@ -86,6 +88,8 @@ impl Session {
     /// Finger lifted: the next stroke is a new word.
     pub fn end_glide(&mut self) { if let Some(z) = &mut self.zh { z.end_glide(); } }
     fn mix(&mut self) {
+        // Whoever says how the first character is read means pinyin.
+        if self.zh.as_ref().is_some_and(Zh::first_is_picked) { return; }
         let english = self.mix_words(); let Some(z) = &mut self.zh else { return };
         if z.japanese == 0 || z.scheme() == Scheme::T9 || z.count() == 0 { return; } let (strain, cost, named) = (z.strain(), z.best_cost(), z.leads_with_name()); let forced = strain >= 3.4;
         if self.japan.is_some() && !named && (forced || cost >= 20.0) { z.guess_names(1); }
@@ -130,6 +134,12 @@ impl Session {
     }
 
     pub fn backspace(&mut self) -> bool { let r = match self.lang { Lang::Zh => self.zh.as_mut().is_some_and(|z| z.is_composing() && z.backspace()), Lang::En => self.en.as_mut().is_some_and(|z| z.backspace()), Lang::Ja => self.ja.as_mut().is_some_and(|z| z.is_composing() && z.backspace()) }; if r { match self.lang { Lang::Zh => self.mix(), Lang::Ja => self.dates_ja(), _ => {} } } r }
+    /// The user picked number `i` of the syllables on offer for the first character.
+    pub fn syllable(&mut self, i: usize) -> bool {
+        let Some(z) = &mut self.zh else { return false };
+        if z.scheme() != Scheme::T9 { let ok = z.pick_first(i); self.mix(); return ok; }
+        let Some(&(t, n)) = z.head_syllables().get(i) else { return false }; let mut v = t.as_bytes().to_vec(); v.push(b'\''); z.replace_head(n, &v); true
+    }
     pub fn modify(&mut self) -> bool { self.lang == Lang::Ja && self.ja.as_mut().is_some_and(Ja::modify_last) }
     pub fn select(&mut self, i: usize) -> bool {
         let heard = if self.lang == Lang::Zh { self.zh.as_ref().and_then(|z| z.heard(i)) } else { None };
@@ -167,8 +177,9 @@ impl Session {
         let mut w = Out { o: out, p: 0 };
         w.u(self.is_composing() as u16 | (self.will_fix() as u16) << 1); w.u(total.min(65535) as u16);
         let c = std::mem::take(&mut self.commit); w.s(&c); w.s(&self.preedit());
-        let side = if self.lang == Lang::Zh { self.zh.as_ref().map_or(vec![], Zh::head_syllables) } else { vec![] };
-        w.u(side.len() as u16); for (t, l) in &side { w.u(*l as u16); w.s(t); }
+        // Each syllable comes with a 1 if it is the one that was picked.
+        let (side, picked) = match &self.zh { Some(z) if self.lang == Lang::Zh => if z.scheme() == Scheme::T9 { (z.head_syllables().into_iter().map(|x| x.0).collect(), None) } else if self.firsts { let (v, p) = z.first_syllables(); (v.into_iter().map(|x| crate::zh::syllable(x.0)).collect(), p) } else { (vec![], None) }, _ => (vec![], None) };
+        w.u(side.len() as u16); for (i, t) in side.iter().enumerate() { w.u((picked == Some(i)) as u16); w.s(t); }
         let at = w.p; w.u(0); let mut k = 0u16;
         for i in from..from + n { let Some(t) = self.text(i) else { break }; if !w.s(&t) { break; } k += 1; }
         w.o[at] = k; w.p

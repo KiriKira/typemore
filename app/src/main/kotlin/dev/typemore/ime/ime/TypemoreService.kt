@@ -16,6 +16,7 @@ import android.view.KeyEvent
 import android.view.View
 import android.view.WindowInsets
 import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InlineSuggestionInfo
 import android.view.inputmethod.InlineSuggestionsRequest
 import android.view.inputmethod.InlineSuggestionsResponse
 import android.view.inputmethod.InputMethodManager
@@ -90,10 +91,11 @@ class TypemoreService : InputMethodService(), KeyboardView.Host, StripView.Host,
         super.onStartInputView(info, restarting); visible = true; val f = Field(currentInputConnection, info).also { field = it }
         if (Layouts.version != layoutVersion) layoutVersion = Layouts.version
         if (!restarting) { page = if (f.numeric) Page.NUM else Page.MAIN; stage?.closePanel(); if (translating) translate(false) }
-        val l = if (f.latin && lang != Lang.EN) Lang.EN else lang; ctl.begin(f, l); shownLang = l; posture = Posture.of(resources.configuration); arrange(false); enterKey(f); if (adjustNext) { adjustNext = false; ui.post { adjust() } }; stage?.keyboard?.canGlide = f.compose; sense(); if (!restarting) { store.catchUp(); offer() }
+        val l = if (f.latin && lang != Lang.EN) Lang.EN else lang; ctl.begin(f, l); shownLang = l; posture = Posture.of(resources.configuration); arrange(false); enterKey(f); if (adjustNext) { adjustNext = false; ui.post { adjust() } }; stage?.keyboard?.canGlide = f.compose; sense(); if (!restarting) { store.catchUp(); offer(); again(f) }
     }
     private var shownLang = 0
-    override fun onStartInput(info: EditorInfo, restarting: Boolean) { super.onStartInput(info, restarting); if (!restarting) fill(emptyList(), emptyList()) }
+    override fun onStartInput(info: EditorInfo, restarting: Boolean) { super.onStartInput(info, restarting); if (!restarting) fill(emptyList(), emptyList()); if (info.packageName != asked?.packageName) away = true }
+    override fun onUnbindInput() { super.onUnbindInput(); away = true }
     override fun onFinishInputView(finishing: Boolean) { super.onFinishInputView(finishing); visible = false; retract.run(); fill(emptyList(), emptyList()); adjusted(); stage?.dismiss(); heard = ""; if (translating) translate(false); ctl.end(); hands.set(false, false); stage?.run { keyboard.cancelTouches(); keyboard.touches.save(); overlay.reset(); if (panel === clips) clips?.closed(); closePanel() } }
     override fun onUpdateSelection(os: Int, oe: Int, ns: Int, ne: Int, cs: Int, ce: Int) { super.onUpdateSelection(os, oe, ns, ne, cs, ce); ctl.selectionChanged(os, oe, ns, ne, cs, ce) }
     override fun onConfigurationChanged(c: Configuration) { posture = Posture.of(c); Icons.clear(); super.onConfigurationChanged(c) }
@@ -151,6 +153,7 @@ class TypemoreService : InputMethodService(), KeyboardView.Host, StripView.Host,
         // Only what is listed here may touch a running keyboard: other settings change while someone is typing into them.
         when { k == null -> return
             k in setOf("theme", "dynamic", "borders", "hints", "look", "looks") -> { theme = Theme(this); Icons.clear(); stage?.restyle(theme); navIcons() }
+            k in setOf("split_bar", "twin_clip", "twin_fills") -> { stage?.strip?.invalidate(); stage?.fills?.refresh() }
             k in setOf("dup_keys", "split_space") -> { setInputView(onCreateInputView()) }
             k in setOf("clip", "clip_images", "clip_shots", "clip_days", "clip_brief") -> store.watch()
             k == "flick_hand" || k == "walk_assist" -> sense()
@@ -187,7 +190,9 @@ class TypemoreService : InputMethodService(), KeyboardView.Host, StripView.Host,
 
     @Volatile private var latest: Snap? = null
     private val showLatest = Runnable { val s = latest ?: return@Runnable; val st = stage ?: return@Runnable; st.strip.show(s); st.keyboard.side = if (page == Page.MAIN && st.keyboard.current?.kind == Layout.Kind.T9) s.side else emptyArray()
-        if (st.panel === cands && cands != null) { if (s.total == 0 || !s.composing && s.cands.isEmpty()) closePanel() else cands!!.set(s.total) } }
+        if (st.panel === cands && cands != null) { if (s.total == 0 || !s.composing && s.cands.isEmpty()) closePanel() else cands!!.run { firsts(s.side, s.picked); set(s.total) } } else if (listing) { listing = false; ctl.firsts(false) } }
+    /** The engine was told to say what the first character may be read as. */
+    private var listing = false
     override fun publish(s: Snap) { latest = s; ui.removeCallbacks(showLatest); ui.post(showLatest) }
     override fun caps(on: Boolean) { ui.post { stage?.keyboard?.let { if (it.shift != 2) it.shift = if (on) 1 else 0 } } }
     override fun dictionary(waiting: Boolean, ready: Boolean) { ui.post { val s = stage?.strip ?: return@post
@@ -205,10 +210,11 @@ class TypemoreService : InputMethodService(), KeyboardView.Host, StripView.Host,
     override fun onShowInputRequested(flags: Int, configChange: Boolean): Boolean { collapse(); return super.onShowInputRequested(flags, configChange) }
     override fun onCandHold(i: Int, text: String) { stage?.strip?.prompt(StripView.Prompt(R.drawable.ic_delete, "不再推荐「$text」？", null, listOf("移除" to { ctl.forget(i) }))) }
     override fun onExpand() { val s = stage ?: return; if (s.panel === cands && cands != null) { closePanel(); return }; val snap = latest ?: return
-        val p = cands ?: CandPanel(this, theme, { from -> ctl.page(from, 120) { a -> ui.post { cands?.add(from, a) } } }, ::onPick, ::onCandHold).also { cands = it }; p.theme = theme; show(p); arrange(false); p.set(snap.total); s.strip.expanded = true }
+        val p = cands ?: CandPanel(this, theme, { from -> ctl.page(from, 120) { a -> ui.post { cands?.add(from, a) } } }, ::onPick, ::onCandHold, ::onSide).also { cands = it }; p.restyle(theme); listing = true; ctl.firsts(true); p.firsts(snap.side, snap.picked, snap.lang == Lang.ZH && snap.composing); show(p); arrange(false); p.set(snap.total, true); s.strip.expanded = true }
     override fun onTool(t: StripView.Tool) { val s = stage ?: return
         when (t) { StripView.Tool.EMOJI -> if (s.panel === emoji && emoji != null) closePanel() else openEmoji(); StripView.Tool.CLIP -> if (s.panel === clips && clips != null) closePanel() else openClips(); StripView.Tool.TRANSLATE -> translate(!translating)
-            StripView.Tool.HAND -> { val m = Prefs.mode(posture); setMode(if (m == Mode.LEFT || m == Mode.RIGHT) (if (posture.inner) Mode.SPLIT else Mode.FULL) else Prefs.lastHand) }
+            // Both hands, one hand, the whole width, and around again. A screen too narrow for halves goes without them.
+            StripView.Tool.HAND -> setMode(when (Prefs.mode(posture)) { Mode.SPLIT -> Prefs.lastHand; Mode.LEFT, Mode.RIGHT -> Mode.FULL; else -> if (posture.inner || posture.land) Mode.SPLIT else Prefs.lastHand })
             StripView.Tool.MODES -> if (s.panel === tiles && tiles != null) closePanel() else openModes(); StripView.Tool.SETTINGS -> openSettings(null); StripView.Tool.HIDE -> requestHideSelf(0) } }
     private fun show(v: View) { stage?.openPanel(v) }
     override fun closePanel() { val s = stage ?: return; if (s.panel === clips) clips?.closed(); if (s.panel === result) result?.closed(); if (picker != null && s.panel === picker) { s.pauseAdjust(false); s.strip.prompt(null) }; s.strip.expanded = false; s.closePanel() }
@@ -256,6 +262,7 @@ class TypemoreService : InputMethodService(), KeyboardView.Host, StripView.Host,
     @TargetApi(30) override fun onInlineSuggestionsResponse(r: InlineSuggestionsResponse): Boolean {
         val all = r.inlineSuggestions; if (!Prefs.fills || all.isEmpty()) { fill(emptyList(), emptyList()); return true }
         val g = Gather(all.map { it.info.isPinned }); val round = ++fillRound
+        field?.info?.let { now -> if (all.any { it.info.type == InlineSuggestionInfo.TYPE_ACTION }) { if (asked.let { it == null || !same(it, now) }) away = false; asked = now } else if (asked?.let { same(it, now) } == true) asked = null }
         g.show = { rest, pin -> if (round == fillRound) put(rest, pin) }
         for ((i, x) in all.withIndex()) runCatching { x.inflate(this, Fills.size(), mainExecutor) { v -> g.got(i, v) } }.onFailure { g.got(i, null) }
         ui.postDelayed(g::late, 400); return true
@@ -271,6 +278,12 @@ class TypemoreService : InputMethodService(), KeyboardView.Host, StripView.Host,
     private fun fill(views: List<View>, pinned: List<View>) { fillRound++; put(views, pinned) }
     private fun put(views: List<View>, pinned: List<View>) { val s = stage ?: return; val had = s.fills != null; s.fill(views, pinned); if (!had && s.fills != null) { if (s.strip.offering) s.strip.prompt(null); offer() } }
     override fun onFillsClosed() = fill(emptyList(), emptyList())
+
+    /** The field that entries leading elsewhere were last shown for, such as "vault is locked", and whether another app has been in front since. */
+    private var asked: EditorInfo? = null; private var away = false
+    private fun same(a: EditorInfo, b: EditorInfo) = a.packageName == b.packageName && a.fieldId == b.fieldId && a.fieldName == b.fieldName && a.inputType == b.inputType
+    /** The system keeps the first answer for a field as long as its app is open. Whoever unlocks the vault elsewhere and comes back would still read that it is locked. */
+    private fun again(f: Field) { val was = asked ?: return; if (!same(was, f.info)) return; if (away && Prefs.fills) ui.postDelayed({ if (visible && field === f) ctl.refill(f) }, 500); away = false }
 
     // ---------------------------------------------------------------- translation
 

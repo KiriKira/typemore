@@ -24,10 +24,10 @@ import kotlin.math.abs
 @SuppressLint("ViewConstructor")
 class StripView(ctx: Context, var theme: Theme, private val host: Host) : View(ctx), Ticker.Anim {
     interface Host { fun onPick(i: Int); fun onCandHold(i: Int, text: String); fun onTool(t: Tool); fun onExpand(); fun onFillsClosed() }
-    enum class Tool(val icon: Int, val title: String) { EMOJI(R.drawable.ic_emoji, "表情"), CLIP(R.drawable.ic_content_paste, "剪贴板"), TRANSLATE(R.drawable.ic_translate, "翻译"), HAND(R.drawable.ic_back_hand, "单手"), MODES(R.drawable.ic_grid_view, "键盘模式"), SETTINGS(R.drawable.ic_settings, "设置"), HIDE(R.drawable.ic_keyboard_hide, "收起") }
+    enum class Tool(val icon: Int, val title: String) { EMOJI(R.drawable.ic_emoji, "表情"), CLIP(R.drawable.ic_content_paste, "剪贴板"), TRANSLATE(R.drawable.ic_translate, "翻译"), HAND(R.drawable.ic_back_hand, "双手 / 单手 / 全键盘"), MODES(R.drawable.ic_grid_view, "键盘模式"), SETTINGS(R.drawable.ic_settings, "设置"), HIDE(R.drawable.ic_keyboard_hide, "收起") }
     /** One with [onClose] is a question that stays until it is answered; others give way to candidates. */
     open class Prompt(val icon: Int, val text: String, val onText: (() -> Unit)?, val actions: List<Pair<String, () -> Unit>>, val onClose: (() -> Unit)? = null)
-    /** Something to paste, in the middle, or above the left half of a split keyboard. Stays until something is typed. */
+    /** Something to paste, in the middle, or above the left half of a split keyboard, or above both. Stays until something is typed. */
     class Offer(icon: Int, text: String, onText: () -> Unit, val more: Pair<Int, () -> Unit>?, val onGone: () -> Unit) : Prompt(icon, text, onText, emptyList()) { var thumb: Bitmap? = null }
 
     private var snap: Snap? = null; private var prompt: Prompt? = null; private var toolsForced = false
@@ -46,7 +46,7 @@ class StripView(ctx: Context, var theme: Theme, private val host: Host) : View(c
     var onChanged: (() -> Unit)? = null
     private fun changed() { onChanged?.invoke() }
     /** That room: its two ends, and between them the two sides of the gap in a split keyboard. */
-    fun room() = floatArrayOf(head + side, right, if (split) to(0) else 0f, if (split) from(1) else 0f)
+    fun room() = floatArrayOf(head + side, right, if (apart) to(0) else 0f, if (apart) from(1) else 0f)
 
     val showingCands get() = prompt == null && !toolsForced && !filling && snap.let { it != null && it.cands.isNotEmpty() }
     /** The buttons at both ends may use some of the empty margin of a split keyboard, but never touch the edge of the screen. */
@@ -59,6 +59,8 @@ class StripView(ctx: Context, var theme: Theme, private val host: Host) : View(c
     // a swipe turns both to the next page; nothing ever stops in the middle, where neither thumb reaches.
     private var margin = 0f; private var hole = 0f; private var pages = 1
     private val split get() = hole > 0f
+    /** Whether everything else stays above the halves too, or takes the whole width. */
+    private val apart get() = split && Prefs.splitBar
     fun bounds(m: Float, gap: Float) { if (m == margin && gap == hole) return; margin = m; hole = gap; scroller.abortAnimation(); scroll = 0f; lay(); invalidate() }
     private fun from(p: Int) = if (p == 0) left else (width + hole) / 2
     private fun to(p: Int) = if (split && p == 0) (width - hole) / 2 else right
@@ -67,8 +69,10 @@ class StripView(ctx: Context, var theme: Theme, private val host: Host) : View(c
     private val max get() = if (split) (pages - 1) * span(0) else maxOf(0f, xs[n] - (right - left))
     /** How far the candidates of one half have moved. The halves may differ in width but turn together. */
     private fun moved(p: Int) = if (split) scroll / span(0) * span(p) else scroll
-    private fun toolX(i: Int): Float { val per = tools.size / parts; val p = i / per; val a = from(p); return a + (to(p) - a) / per * (i % per + .5f) }
-    private fun toolAt(x: Float): Int { val per = tools.size / parts; for (p in 0 until parts) { val a = from(p); if (x >= a && x < to(p)) return p * per + ((x - a) / ((to(p) - a) / per)).toInt().coerceAtMost(per - 1) }; return -1 }
+    /** Where things other than candidates go: one stretch, or one above each half. */
+    private val areas get() = if (apart) listOf(from(0) to to(0), from(1) to to(1)) else listOf(left to right)
+    private fun toolX(i: Int): Float { val r = areas; val per = tools.size / r.size; val (a, b) = r[i / per]; return a + (b - a) / per * (i % per + .5f) }
+    private fun toolAt(x: Float): Int { val r = areas; val per = tools.size / r.size; for ((p, q) in r.withIndex()) { val (a, b) = q; if (x >= a && x < b) return p * per + ((x - a) / ((b - a) / per)).toInt().coerceAtMost(per - 1) }; return -1 }
 
     fun show(s: Snap) {
         val was = showingCands; snap = s; if (s.composing) toolsForced = false; if (prompt?.onClose == null && (s.composing || s.cands.isNotEmpty() && prompt !is Offer)) prompt = null
@@ -77,23 +81,22 @@ class StripView(ctx: Context, var theme: Theme, private val host: Host) : View(c
     }
     fun prompt(p: Prompt?) { prompt = p; appear = .35f; Ticker.start(this); invalidate(); changed() }
     val prompting get() = prompt != null; val offering get() = prompt is Offer; val asking get() = prompt?.onClose != null
-    // Where the parts of an offer are: the pill, and the round button next to it.
-    private var pillL = 0f; private var pillR = 0f; private var pillT = ""
-    private fun lay(o: Offer) {
-        val a = maxOf(margin, head + side); val b = to(0); val extra = if (o.more != null) dp(44f) else 0f; val pad = dp(54f); text.textSize = dp(15.5f)
-        pillT = text.ellipsize(o.text, minOf(b - a - extra - pad, dp(300f))); val w = text.measureText(pillT) + pad; pillL = a + (b - a - extra - w) / 2; pillR = pillL + w; text.textSize = dp(20f)
-    }
+    /** Where the parts of an offer are: the pill, and the round button next to it. */
+    private class Pill(val l: Float, val r: Float, val text: String)
+    private fun pills(o: Offer) = (if (Prefs.twinClip) areas else areas.take(1)).map { (from, b) ->
+        val a = maxOf(from, margin, head + side); val extra = if (o.more != null) dp(44f) else 0f; val pad = dp(54f); text.textSize = dp(15.5f)
+        val t = text.ellipsize(o.text, minOf(b - a - extra - pad, dp(300f))); val w = text.measureText(t) + pad; val l = a + (b - a - extra - w) / 2; text.textSize = dp(20f); Pill(l, l + w, t) }
     private val round = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
     private fun draw(c: Canvas, o: Offer) {
-        lay(o); val cy = height / 2f; val r = dp(17f); Icons.draw(c, context, R.drawable.ic_grid_view, theme.textDim, head + side / 2, cy, dp(20f)); Icons.draw(c, context, R.drawable.ic_close, theme.textDim, tail - side / 2, cy, dp(20f))
-        fill.color = theme.chip; fill.alpha = (fill.alpha * appear).toInt(); c.drawRoundRect(pillL, cy - r, pillR, cy + r, r, r, fill); val t = o.thumb; val x = pillL + r
+        val cy = height / 2f; val r = dp(17f); Icons.draw(c, context, R.drawable.ic_grid_view, theme.textDim, head + side / 2, cy, dp(20f)); Icons.draw(c, context, R.drawable.ic_close, theme.textDim, tail - side / 2, cy, dp(20f))
+        for (p in pills(o)) { fill.color = theme.chip; fill.alpha = (fill.alpha * appear).toInt(); c.drawRoundRect(p.l, cy - r, p.r, cy + r, r, r, fill); val t = o.thumb; val x = p.l + r
         if (t == null) Icons.draw(c, context, o.icon, theme.link, x + dp(2f), cy, dp(19f)) else { val q = dp(14f); val s = 2 * q / minOf(t.width, t.height); round.shader = BitmapShader(t, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP).apply { setLocalMatrix(Matrix().apply { setScale(s, s); postTranslate(x - t.width * s / 2, cy - t.height * s / 2) }) }; c.drawCircle(x, cy, q, round) }
-        text.textSize = dp(15.5f); text.color = theme.text; c.drawText(pillT, pillL + dp(38f), text.baseline(cy), text); text.textSize = dp(20f)
-        if (o.more != null) { fill.color = theme.chip; fill.alpha = (fill.alpha * appear).toInt(); c.drawCircle(pillR + dp(27f), cy, r, fill); Icons.draw(c, context, o.more.first, theme.text, pillR + dp(27f), cy, dp(18f)) }
+        text.textSize = dp(15.5f); text.color = theme.text; c.drawText(p.text, p.l + dp(38f), text.baseline(cy), text); text.textSize = dp(20f)
+        if (o.more != null) { fill.color = theme.chip; fill.alpha = (fill.alpha * appear).toInt(); c.drawCircle(p.r + dp(27f), cy, r, fill); Icons.draw(c, context, o.more.first, theme.text, p.r + dp(27f), cy, dp(18f)) } }
     }
     private fun tapped(o: Offer, x: Float) {
-        lay(o); if (x > right) { prompt(null); o.onGone() } else if (x < head + side) { prompt = null; toolsForced = true; appear = .35f; Ticker.start(this) }
-        else if (x in pillL - dp(6f)..pillR + dp(4f)) { prompt(null); o.onText!!() } else if (o.more != null && x > pillR && x < pillR + dp(50f)) { prompt(null); o.more.second() }
+        if (x > right) { prompt(null); o.onGone() } else if (x < head + side) { prompt = null; toolsForced = true; appear = .35f; Ticker.start(this) }
+        else for (p in pills(o)) if (x in p.l - dp(6f)..p.r + dp(4f)) { prompt(null); o.onText!!(); return } else if (o.more != null && x > p.r && x < p.r + dp(50f)) { prompt(null); o.more.second(); return }
     }
     fun restyle(t: Theme) { theme = t; lay(); invalidate() }
 

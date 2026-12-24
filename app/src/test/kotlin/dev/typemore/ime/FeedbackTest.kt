@@ -68,11 +68,18 @@ class FeedbackTest {
     /** All candidates give way to the keys as soon as one is chosen, even when some of the input is left or other words are suggested. */
     @Test fun choosingCollapses() { val h = Harness(); h.expand("houxuanci"); h.shot("collapse_before")
         // The second one, by touch: it leaves "ci".
-        val p = h.stage.panel!!; val w = h.cands()[1]; val x = dp(30f) + (0 until 1080 step 6).first { i -> (p.javaClass.getDeclaredMethod("at", Int::class.javaPrimitiveType, Float::class.javaPrimitiveType).apply { isAccessible = true }.invoke(p, 0, i.toFloat()) as Int) == 1 }
+        val p = (h.stage.panel as dev.typemore.ime.ui.CandPanel).flow; val w = h.cands()[1]; val x = dp(30f) + (0 until 1080 step 6).first { i -> (p.javaClass.getDeclaredMethod("at", Int::class.javaPrimitiveType, Float::class.javaPrimitiveType).apply { isAccessible = true }.invoke(p, 0, i.toFloat()) as Int) == 1 }
         for (a in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) { val t = android.os.SystemClock.uptimeMillis(); val e = MotionEvent.obtain(t, t, a, x, dp(23f), 0); p.dispatchTouchEvent(e); e.recycle() }
         h.collapsed("some input is left"); assertTrue("${h.text} $w", h.text.startsWith(w) && h.text.length > w.length); assertTrue(h.cands().isNotEmpty()); h.shot("collapse_after")
         h.service.onExpand(); h.settle(400); h.service.onPick(0); h.collapsed("everything is chosen, others are suggested"); assertTrue(h.text.none { it in 'a'..'z' })
         h.expand("xingli"); h.stripTap(dp(40f)); h.collapsed("chosen from the strip above"); h.close() }
+    /** Beside all candidates stands what the first character may be read as. One of these leaves only its own candidates, and again brings back all. */
+    @Test fun firstSyllable() { val h = Harness(); h.expand("fangan"); val p = h.stage.panel as dev.typemore.ime.ui.CandPanel; val l = p.firsts; assertTrue(l.rows() >= 3); val all = h.cands().toList(); assertEquals("方案", all[0]); h.shot("first_all")
+        fun tap(i: Int) { val t = android.os.SystemClock.uptimeMillis(); for (a in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) { val e = MotionEvent.obtain(t, t, a, l.left + l.width / 2f, l.rowTop(i) + dp(21f), 0); p.dispatchTouchEvent(e); e.recycle() }; h.settle(400) }
+        tap(1); assertTrue("stays open", h.stage.panel === p); assertEquals("反感", h.cands()[0]); assertTrue(h.cands().none { it.startsWith("方") }); h.shot("first_picked"); tap(1); assertEquals(all, h.cands().toList())
+        tap(1); h.service.onPick(0); h.collapsed("chosen"); assertEquals("反感", h.text); h.close() }
+    @Test @Config(sdk = [34], qualifiers = INNER) fun firstSyllableOnTheInnerScreen() { val h = Harness { scheme = 1; theme = 2 }; h.expand("jquiudji"); h.shot("first_inner"); val l = (h.stage.panel as dev.typemore.ime.ui.CandPanel).firsts; assertTrue(l.rows() > 1); assertTrue("above the left half", l.left >= dp(20f)); h.close() }
+    @Test fun noSyllablesInEnglish() { val h = Harness { lang = Lang.EN }; h.expand("hel"); assertEquals(View.GONE, (h.stage.panel as dev.typemore.ime.ui.CandPanel).firsts.visibility); h.close() }
     @Test fun tappingTheTextCollapses() { val h = Harness(); val s = h.service
         h.expand("houxuanci"); val t = h.text; @Suppress("DEPRECATION") s.onViewClicked(false); h.collapsed("the field was tapped"); assertEquals("still composing", t, h.text)
         s.onExpand(); h.settle(400); s.onShowInputRequested(0, false); h.collapsed("the app asked for the keyboard"); assertEquals(t, h.text)
