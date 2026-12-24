@@ -220,7 +220,7 @@ impl Pinyin {
         out.clear();
         if j == 0 || j >= input.len() { return; }
         // Every syllable has two keys here, so a single one means that the other got lost.
-        if self.scheme.is_double() { if self.lost && self.correct_typos && input[j - 1] != b'\'' { let (lo, hi) = self.initial(input[j - 1]); if lo < hi { out.push(Edge { start: j as u16 - 1, lo, hi, cost: C_LESS2, kind: Kind::Abbr }); } } return; }
+        if self.scheme.is_double() { if self.lost && input[j - 1] != b'\'' { let (lo, hi) = self.initial(input[j - 1]); if lo < hi { out.push(Edge { start: j as u16 - 1, lo, hi, cost: C_LESS2, kind: Kind::Abbr }); } } return; }
         let end = Self::trim(input, j);
         for i in (0..end).rev().take(2) {
             let s = &input[i..end];

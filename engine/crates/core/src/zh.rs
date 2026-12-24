@@ -64,6 +64,8 @@ pub struct Zh {
     input: Vec<u8>, near: Vec<[(u8, f32); NEAR]>, fixed: Vec<Fixed>,
     /// How many keys there were when they stopped making sense.
     lost_at: usize,
+    /// The last key that was passed over.
+    over: usize,
     /// Input length before the last glide, and what else that glide may have meant.
     glide_at: Option<usize>, glide_open: bool, alts: Vec<(Vec<u8>, String)>,
     st: Vec<State>, hy: Vec<Hyp>, cols: Vec<Col>, tail: Col,
@@ -75,7 +77,7 @@ pub struct Zh {
 
 impl Zh {
     pub fn new(d: Arc<ZhDict>, user: User) -> Self {
-        let mut z = Self { d, user, py: Pinyin::default(), input: vec![], near: vec![], lost_at: 0, glide_at: None, glide_open: false, alts: vec![], fixed: vec![], st: vec![], hy: vec![], cols: vec![], tail: Col::default(), edges: vec![], scratch: vec![], cands: vec![], extra: vec![], seen: Default::default(), ctx: (LM_BOS, NONE), last_seg: None, manual: false, said: vec![], follow: Follow::default(), emoji: true, learn: true, predict: true };
+        let mut z = Self { d, user, py: Pinyin::default(), input: vec![], near: vec![], lost_at: 0, over: 0, glide_at: None, glide_open: false, alts: vec![], fixed: vec![], st: vec![], hy: vec![], cols: vec![], tail: Col::default(), edges: vec![], scratch: vec![], cands: vec![], extra: vec![], seen: Default::default(), ctx: (LM_BOS, NONE), last_seg: None, manual: false, said: vec![], follow: Follow::default(), emoji: true, learn: true, predict: true };
         z.reset_lattice(); z
     }
     pub fn configure(&mut self, scheme: Scheme, fuzzy: u32, typos: bool) { self.py = Pinyin::new(scheme, fuzzy); self.py.correct_typos = typos; self.clear(); }
@@ -90,7 +92,7 @@ impl Zh {
     // ---------------------------------------------------------------- lattice
 
     fn reset_lattice(&mut self) {
-        self.py.lost = false;
+        self.py.lost = false; self.over = 0;
         self.st.clear(); self.hy.clear(); self.cols.clear();
         let (lm, u) = self.fixed.last().and_then(|f| f.segs.last()).map_or(self.ctx, |s| (s.lm, self.user_idx(s)));
         self.hy.push(Hyp { word: NONE, uidx: u, lm, state: NONE, prev: NONE, score: 0.0 });
@@ -141,12 +143,14 @@ impl Zh {
     /// The last column gains "bare initial" readings when something follows it.
     fn initials(&mut self, j: usize) {
         let mut e = std::mem::take(&mut self.edges); self.py.abbr_edges(&self.input, j, &mut e);
-        if !e.is_empty() { let old = self.cols[j]; let c = self.column(j, &e, BEAM / 2); self.cols[j] = Col { s0: old.s0, h0: old.h0, s1: c.s1, h1: c.h1, base: old.base.min(c.base), arg: if old.base <= c.base { old.arg } else { c.arg } }; }
+        // Reading a key as an initial beats passing it over.
+        if self.over == j && !e.is_empty() { let c = self.column(j, &e, BEAM / 2); if c.h0 < c.h1 { self.cols[j] = c; self.over = 0; } }
+        else if !e.is_empty() { let old = self.cols[j]; let c = self.column(j, &e, BEAM / 2); self.cols[j] = Col { s0: old.s0, h0: old.h0, s1: c.s1, h1: c.h1, base: old.base.min(c.base), arg: if old.base <= c.base { old.arg } else { c.arg } }; }
         self.edges = e;
     }
     /// Nothing ends at `j`: go on from the key before as if this one had not been typed.
     fn pass_over(&mut self, j: usize) {
-        if self.cols[j].h0 < self.cols[j].h1 { return; } let p = self.cols[j - 1]; let (s0, h0) = (self.st.len() as u32, self.hy.len() as u32);
+        if self.cols[j].h0 < self.cols[j].h1 { return; } self.over = j; let p = self.cols[j - 1]; let (s0, h0) = (self.st.len() as u32, self.hy.len() as u32);
         for k in p.s0..p.s1.min(p.s0 + 64) { let s = self.st[k as usize]; self.st.push(State { end: j as u16, cost: s.cost + C_SKIP, ..s }); }
         for k in p.h0..p.h1 { let h = self.hy[k as usize]; self.hy.push(Hyp { score: h.score + C_SKIP, ..h }); }
         self.cols[j] = Col { s0, s1: self.st.len() as u32, h0, h1: self.hy.len() as u32, base: p.base + C_SKIP, arg: h0 + (p.arg - p.h0) };
@@ -384,6 +388,9 @@ impl Zh {
             alt.sort_by(|&x, &y| self.hy[x as usize].score.total_cmp(&self.hy[y as usize].score));
             let mut lead = vec![Cand { r: Ref::Sentence(b), consumed: n as u16, cost: bs }];
             if ch.len() > 1 { lead.extend(alt.iter().take(if unsure { 4 } else { 2 }).filter(|&&h| self.chain(h).len() > 1).map(|&h| Cand { r: Ref::Sentence(h), consumed: n as u16, cost: self.hy[h as usize].score })); }
+            // What was typed without a slip, up to where it stops making sense.
+            if unsure || self.py.lost { let p = ch.iter().map(|&h| self.st[self.hy[h as usize].state as usize]).find(|s| s.cost >= 3.4).map_or(0, |s| s.start as usize);
+                let c = self.cols[p]; if p > 0 && c.h0 < c.h1 && self.chain(c.arg).len() > 1 { lead.push(Cand { r: Ref::Sentence(c.arg), consumed: p as u16, cost: self.hy[c.arg as usize].score }); } }
             cands.splice(0..0, lead);
         }
         // Dedupe by text; blocked words vanish here.

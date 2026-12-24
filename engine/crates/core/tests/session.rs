@@ -126,11 +126,14 @@ macro_rules! need { ($n:expr) => { match open($n) { Some(x) => x, None => { epri
     for (what, k) in [("as it should be", "veuiyijuhfihdehjzi"), ("a pair that spells nothing", "veuiyijuhfihdejjxi"), ("one key too many", "veuiyijjuhfihdehjzi"), ("swapped", "veuiiyjuhfihdehjzi")] {
         fresh(&mut s, k); let t = s.text(0).unwrap(); assert!(t.starts_with("这是一句很长的") && t.chars().count() == 9, "{what}: {k} {:?}", top(&s, 5)); assert!((1..8).any(|i| s.text(i).as_deref() == Some("这是")), "{what}: {:?}", top(&s, 10));
     }
+    // The part before the slip can be had on its own, and what follows stays.
+    fresh(&mut s, "veuiyijuhfihdejjxi"); pick(&mut s, "这是一句很长的"); assert_eq!(s.preedit(), "这是一句很长的jj'xi");
     fresh(&mut s, "jbtmtmqhfhc"); assert_eq!(s.text(0).as_deref(), Some("今天天气很好"), "a missing key");
     // Where the finger was says more than which keys are next to each other.
     s.reset(); for c in "nih".chars() { s.key(c, &[]); } s.key('x', &[(b'c', 0.6)]); assert!(top(&s, 2).contains(&"你好".into()), "{:?}", top(&s, 5));
-    // Turned off, nothing is corrected, but the rest is still read.
+    // Turned off, nothing is corrected, but keys that spell nothing together are read as two initials, as Rime does.
     s.zh.as_mut().unwrap().configure(Scheme::Flypy, 0, false); fresh(&mut s, "veuiyijuhfihdejjzi"); assert!(s.text(0).unwrap().starts_with("这是一句很长的"), "{:?}", top(&s, 5));
+    assert_eq!(s.preedit(), "ve'ui'yi'ju'hf'ih'de'j'j'zi"); fresh(&mut s, "nihcjjxmlm"); assert!(s.count() > 0 && s.preedit().starts_with("ni'hc'j'j"), "{} {:?}", s.preedit(), top(&s, 5));
 }
 /// Whatever is typed, there is something to choose, every key stays visible, and deleting is the same as not having typed.
 #[test] fn never_stuck() {
