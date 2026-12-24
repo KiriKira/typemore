@@ -27,7 +27,6 @@ import dev.typemore.ime.Prefs
 import dev.typemore.ime.R
 import dev.typemore.ime.clip.Clip
 import dev.typemore.ime.clip.ClipStore
-import dev.typemore.ime.clip.losesIndent
 import dev.typemore.ime.layout.Arrange
 import dev.typemore.ime.layout.Arranges
 import dev.typemore.ime.layout.K
@@ -249,7 +248,8 @@ class TypemoreService : InputMethodService(), KeyboardView.Host, StripView.Host,
     override fun paste(c: Clip, plain: Boolean) { store.full(c.id) { x ->
         if (x.secret) { if (translating) translate(false); ctl.paste(x.text) }
         else if (x.image) { store.given(x); store.toSystem(x); ctl.pasteImage(x.uri(), x.mime ?: "image/*") { ok -> if (!ok) ui.post { Toast.makeText(this, "此输入框不支持图片，已复制到系统剪贴板", Toast.LENGTH_SHORT).show() } } }
-        else if (x.html != null && !plain && !losesIndent(x.text, x.html)) { store.toSystem(x); ctl.pasteRich(x.text) } else ctl.paste(x.text) } }
+        // The app's own paste keeps formatting. Web pages also do more with several lines that are pasted than with typed ones: they make a code block of them, or keep them in one item of a list.
+        else if (!plain && (x.html != null || field?.web == true && '\n' in x.text)) { store.toSystem(x); ctl.pasteSystem(x.text) } else ctl.paste(x.text) } }
     override fun translate(c: Clip) { if (!c.secret) store.full(c.id) { translateIncoming(it.text) } }
     override fun openClipSettings() = openSettings("clip")
     override fun askForShots() = openSettings("clip", "shots")

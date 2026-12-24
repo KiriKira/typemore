@@ -61,10 +61,10 @@ class ClipStore private constructor(private val ctx: Context) {
     /** Whatever was copied while nobody listened, as long as that was only just now. */
     fun catchUp() { if (!Prefs.clip) return; io.post { val t = runCatching { manager.primaryClipDescription?.timestamp }.getOrNull() ?: return@post; if (t > Prefs.clipSeen && now() - t in 0..FRESH) capture() } }
     fun capture() {
-        val c = runCatching { manager.primaryClip }.getOrNull() ?: return; val d = c.description; if (d != null) Prefs.clipSeen = d.timestamp
+        val c = runCatching { manager.primaryClip }.getOrNull() ?: return; val d = c.description; val at = d?.timestamp ?: 0L; if (d != null) Prefs.clipSeen = at; held = null
         if (c.itemCount == 0 || d?.label == OWN) return
         if (d?.extras?.getBoolean("android.content.extra.IS_SENSITIVE", false) == true) { val t = c.getItemAt(0).text?.toString(); if (Prefs.clipSensitive && !t.isNullOrBlank()) new { listOf(secret(t.take(MAX_TEXT))) }; return }
-        new { (0 until minOf(c.itemCount, 20)).mapNotNull { runCatching { store(c, it) }.getOrNull() } }
+        new { (0 until minOf(c.itemCount, 20)).mapNotNull { runCatching { store(c, it) }.getOrNull() }.also { l -> if (c.itemCount == 1 && at > 0) held = l.firstOrNull()?.let { it.id to at } } }
     }
     private fun new(f: () -> List<Clip>) { io.post { val got = runCatching(f).getOrDefault(emptyList()); expire(); if (got.isNotEmpty()) ui.post { onCopied?.invoke(got.last()); onChanged?.invoke() } } }
     /** Several within one millisecond still have an order. */
@@ -128,8 +128,12 @@ class ClipStore private constructor(private val ctx: Context) {
     fun clearUnpinned() = change { secrets.clear(); remove("pinned=0", emptyArray()) }
     private fun change(f: () -> Unit) { io.post { f(); ui.post { onChanged?.invoke() } } }
 
-    /** Put an entry back on the system clipboard without recording it again. */
+    /** The entry that the system clipboard has as its app copied it, and since when. */
+    @Volatile private var held: Pair<Long, Long>? = null
+    private fun holds(c: Clip) = held.let { it != null && it.first == c.id && it.second == runCatching { manager.primaryClipDescription?.timestamp }.getOrNull() }
+    /** Put an entry back on the system clipboard without recording it again. Text that is still there stays as it is: its app may have said more about it than is kept here. */
     fun toSystem(c: Clip) {
+        if (!c.image && holds(c)) return
         manager.setPrimaryClip(if (c.image) ClipData(ClipDescription(OWN, arrayOf(c.mime ?: "image/*")), ClipData.Item(c.uri())) else if (c.html != null) ClipData.newHtmlText(OWN, c.text, c.html) else ClipData.newPlainText(OWN, c.text)) }
     fun copyText(s: String) = manager.setPrimaryClip(ClipData.newPlainText("text", s))
     fun thumb(c: Clip, px: Int, done: (Bitmap?) -> Unit) { io.post { val f = File(dir, c.file!!).path; var s = 1; while (c.w / (s * 2) >= px && c.h / (s * 2) >= px / 2) s *= 2; val b = runCatching { BitmapFactory.decodeFile(f, BitmapFactory.Options().apply { inSampleSize = s; inPreferredConfig = Bitmap.Config.RGB_565 }) }.getOrNull(); ui.post { done(b) } } }
