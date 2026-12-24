@@ -2,6 +2,7 @@ package dev.typemore.ime.ime
 
 import android.content.ClipDescription
 import android.content.Context
+import android.content.pm.PackageManager
 import android.icu.text.BreakIterator
 import android.os.Handler
 import android.os.HandlerThread
@@ -17,6 +18,7 @@ import dev.typemore.ime.Lang
 import dev.typemore.ime.Prefs
 import dev.typemore.ime.engine.Engine
 import dev.typemore.ime.llm.Outgoing
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.abs
 
@@ -256,7 +258,7 @@ class Controller(private val ctx: Context, private val out: Out) {
     }
     fun moveCursor(dx: Int) = handler.post { if (tr != null) return@post; if (engine.composing) { settle(); publish() } else if (engine.lang >= 0) { engine.other(); publish() }; repeat(minOf(abs(dx), 40)) { key(if (dx < 0) KeyEvent.KEYCODE_DPAD_LEFT else KeyEvent.KEYCODE_DPAD_RIGHT) }; cursor = -1 }
     fun press(code: Int, meta: Int = 0) = handler.post { settle(); publish(); key(code, meta); cursor = -1 }
-    fun edit(menuId: Int) = handler.post { settle(); publish(); ic?.performContextMenuAction(menuId); cursor = -1 }
+    fun edit(menuId: Int) = handler.post { settle(); publish(); if (menuId == android.R.id.paste) systemPaste() else ic?.performContextMenuAction(menuId); cursor = -1 }
 
     fun selectionChanged(os: Int, oe: Int, ns: Int, ne: Int, cs: Int, ce: Int) = handler.post {
         if (field == null || dragFrom >= 0) return@post
@@ -300,8 +302,13 @@ class Controller(private val ctx: Context, private val out: Out) {
     fun retranslate() = handler.post { tr?.redo() }
 
     fun paste(text: String) = handler.post { if (field == null) return@post; settle(); commit(text); engine.other(); publish(); caps() }
+    private val geckos = ConcurrentHashMap<String, Boolean>()
+    /** Whether a field belongs to Firefox or another browser with its engine, which brings services of its own along. */
+    fun gecko(f: Field?): Boolean { val p = f?.info?.packageName ?: return false; return geckos.getOrPut(p) { runCatching { ctx.packageManager.getPackageInfo(p, PackageManager.GET_SERVICES).services?.any { it.name.startsWith("org.mozilla.gecko.") } == true }.getOrDefault(false) } }
+    /** Firefox answers an input method's paste by typing the plain text. For Ctrl+V it really pastes, as its own menu does. */
+    private fun systemPaste(): Boolean = if (gecko(field)) { key(KeyEvent.KEYCODE_V, KeyEvent.META_CTRL_ON or KeyEvent.META_CTRL_LEFT_ON); true } else ic?.performContextMenuAction(android.R.id.paste) == true
     /** The app's own paste of what is on the system clipboard, which says [text]. */
-    fun pasteSystem(text: String) = handler.post { settle(); if (tr != null || ic?.performContextMenuAction(android.R.id.paste) != true) commit(text); cursor = -1; engine.other(); publish() }
+    fun pasteSystem(text: String) = handler.post { settle(); if (tr != null || !systemPaste()) commit(text); cursor = -1; engine.other(); publish() }
     fun pasteImage(uri: android.net.Uri, mime: String, done: (Boolean) -> Unit) = handler.post {
         settle(); val f = field; val ok = f != null && (f.info.contentMimeTypes?.any { ClipDescription.compareMimeTypes(mime, it) } == true) && f.ic?.commitContent(InputContentInfo(uri, ClipDescription("image", arrayOf(mime)), null), InputConnection.INPUT_CONTENT_GRANT_READ_URI_PERMISSION, null) == true
         done(ok || f != null && f.ic?.performContextMenuAction(android.R.id.paste) == true && f.info.contentMimeTypes?.isNotEmpty() == true); publish()
