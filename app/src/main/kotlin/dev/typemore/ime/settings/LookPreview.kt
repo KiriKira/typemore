@@ -94,6 +94,7 @@ class LookPreview(ctx: Context, first: Theme, private var second: Theme? = null,
 
     private object Quiet : KeyboardView.Host {
         override fun onKey(key: Key, text: String, near: Long) {}
+        override fun onPick(text: String) {}
         override fun onHold(key: Key) {}
         override fun onRepeat(key: Key, count: Int) {}
         override fun onCursor(dx: Int) {}
