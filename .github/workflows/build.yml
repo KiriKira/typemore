@@ -7,6 +7,11 @@ on:
   pull_request:
   workflow_dispatch:
     inputs:
+      bump:
+        description: 版本号升哪一位（patch 修正，minor 加功能，major 大改）
+        type: choice
+        options: [patch, minor, major]
+        default: patch
       publish:
         description: 测试通过后发布到 Releases
         type: boolean
@@ -14,6 +19,10 @@ on:
 
 permissions:
   contents: read
+
+# One release after the other: each counts on from the tag of the one before.
+concurrency:
+  group: ${{ github.event_name == 'workflow_dispatch' && 'release' || github.run_id }}
 
 env:
   PUBLISH: ${{ startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.publish) }}
@@ -28,7 +37,14 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - id: v
-        run: echo "version=$(sed -n 's/.*versionName = "\(.*\)".*/\1/p' app/build.gradle.kts)" >> "$GITHUB_OUTPUT"
+        env:
+          BUMP: ${{ inputs.bump || 'patch' }}
+        run: |
+          git ls-remote --tags origin > "$RUNNER_TEMP/tags"
+          if [ "$GITHUB_REF_TYPE" = tag ]; then V=${GITHUB_REF_NAME#v}; else V=$(scripts/version.sh "$BUMP" < "$RUNNER_TEMP/tags"); fi
+          [ "$PUBLISH" = true ] || V=$V-dev.$GITHUB_RUN_NUMBER
+          echo "$V" | grep -qE '^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$' || { echo "::error::$V 不是 semver 版本号"; exit 1; }
+          echo "version=$V" >> "$GITHUB_OUTPUT"; echo "版本 **$V**" >> "$GITHUB_STEP_SUMMARY"
       - if: env.PUBLISH == 'true'
         env:
           V: ${{ steps.v.outputs.version }}
@@ -37,9 +53,13 @@ jobs:
         run: |
           fail() { echo "::error::$1"; exit 1; }
           [ -n "$SIGNING_KEY" ] || fail "请先在 Settings → Secrets and variables → Actions 添加 SIGNING_KEY，内容见 scripts/signing-key.sh"
-          [ "$GITHUB_REF_TYPE" != tag ] || [ "$GITHUB_REF_NAME" = "v$V" ] || fail "标签 $GITHUB_REF_NAME 与 build.gradle.kts 里的版本 $V 不一致"
-          [ -f "docs/releases/$V.md" ] || fail "缺少发布说明 docs/releases/$V.md"
-          ! gh release view "v$V" > /dev/null 2>&1 || fail "v$V 已经发布过，请先改 versionName 和 versionCode"
+          grep -v "refs/tags/$GITHUB_REF_NAME\(^{}\)\?$" "$RUNNER_TEMP/tags" > "$RUNNER_TEMP/others" || true
+          ! grep "^$GITHUB_SHA" "$RUNNER_TEMP/others" || fail "这个提交已经发布过了"
+          ! gh release view "v$V" > /dev/null 2>&1 || fail "v$V 已经发布过"
+          N=docs/releases/next.md; LAST=$(scripts/version.sh last < "$RUNNER_TEMP/others")
+          head -1 "$N" | grep -q '^# .*{version}' || fail "发布说明 $N 的第一行应该是标题，版本号写成 {version}"
+          gh api "repos/$GITHUB_REPOSITORY/contents/$N?ref=v$LAST" -H 'Accept: application/vnd.github.raw+json' > "$RUNNER_TEMP/old.md" 2> /dev/null || true
+          ! cmp -s "$N" "$RUNNER_TEMP/old.md" || fail "发布说明 $N 还是 v$LAST 的，请先更新"
           { scripts/signing-key.sh "$RUNNER_TEMP" && keytool -list -keystore "$RUNNER_TEMP/k.jks" -storepass:file "$RUNNER_TEMP/k.pass" -alias typemore > /dev/null; } || fail "SIGNING_KEY 打不开，可能没有粘贴完整"
 
   test:
@@ -75,6 +95,7 @@ jobs:
         with: { name: test-report, path: app/build/reports/tests }
 
   apk:
+    needs: preflight
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -86,7 +107,9 @@ jobs:
         with: { gradle-version: 8.14.3 }
       - run: rustup target add aarch64-linux-android
       - run: scripts/build-native.sh arm64-v8a
-      - run: gradle --console=plain :app:assembleRelease
+      - run: gradle --console=plain :app:assembleRelease "-PappVersion=$V"
+        env:
+          V: ${{ needs.preflight.outputs.version }}
       # Signed with a throwaway debug key. The real key is only ever seen by the release job.
       - uses: actions/upload-artifact@v7
         with: { name: apk, path: app/build/outputs/apk/release/app-release.apk, compression-level: 0 }
@@ -119,6 +142,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          APK=typemore-$V-arm64.apk; N=docs/releases/$V.md
-          { tail -n +2 "$N"; printf '\nSHA-256 `%s`\n' "$(sha256sum "$APK" | cut -d' ' -f1)"; } > notes.md
-          gh release create "v$V" "$APK" --target "$GITHUB_SHA" --title "$(head -1 "$N" | sed 's/^# //')" --notes-file notes.md
+          APK=typemore-$V-arm64.apk; sed "s/{version}/$V/g" docs/releases/next.md > next.md
+          { tail -n +2 next.md; printf '\nSHA-256 `%s`\n' "$(sha256sum "$APK" | cut -d' ' -f1)"; } > notes.md
+          case $V in *-*) PRE=true;; *) PRE=false;; esac
+          gh release create "v$V" "$APK" --target "$GITHUB_SHA" --prerelease=$PRE --title "$(head -1 next.md | sed 's/^# //')" --notes-file notes.md

@@ -1,8 +1,8 @@
-# Typemore 文乃输入法 0.0.4「颜色自己配」
+# Typemore 文乃输入法 {version}「颜色自己配」
 
 直接覆盖安装，词库、学习记录和设置都会保留。
 
-**下载 `typemore-0.0.4-arm64.apk`**（约 70 MB），需要 Android 10 以上、64 位 ARM。
+**下载 `typemore-{version}-arm64.apk`**（约 70 MB），需要 Android 10 以上、64 位 ARM。
 
 **配色**（设置 → 外观与手感 → 配色）
 

@@ -55,7 +55,15 @@ gradle :app:assembleRelease -Pkeystore=你的.jks -PkeystorePass=密码
 
 每次推送，GitHub Actions 都会编译并跑完所有测试，产物是调试签名的测试包。
 
-发新版：改 `app/build.gradle.kts` 里的 `versionName` 和 `versionCode`，写好 `docs/releases/版本号.md`，然后在 Actions 页面运行“构建与发布”，或推送标签 `v版本号`。
+发新版：把发布说明写进 `docs/releases/next.md`（第一行是标题，版本号处写 `{version}`），然后在 Actions 页面运行“构建与发布”，选升哪一位：
+
+- `patch`：修正，0.0.4 → 0.0.5
+- `minor`：加功能，0.0.4 → 0.1.0
+- `major`：大改，0.0.4 → 1.0.0
+
+版本号按 semver 从最新的标签往后数，`versionCode` 由它换算，都不用改源码。标签、发布页和安装包一起生成。同一个提交不会发两次，发布说明没有更新也不会发。要指定别的版本号（比如 `v1.0.0-beta.1`），推送那个标签即可。
+
+自己编译时版本号是 `0.0.0-dev`，用 `-PappVersion=0.0.4` 指定。
 正式签名要用仓库的 Actions 密钥 `SIGNING_KEY`，格式见 `scripts/signing-key.sh`。
 
 ## 测试
