@@ -13,21 +13,22 @@ object Links {
     class Done(@JvmField val text: String, /** Links in it that a rule wants followed first. */ @JvmField val short: List<String>, /** Names of the rules that did something. */ @JvmField val used: List<String>)
 
     /** Those made by hand come first: one that sends x.com somewhere else wins over the one built in. */
-    private class Chosen(val off: String, val own: String) { val mine = runCatching { val a = JSONArray(own); List(a.length()) { LinkRule.of(a.getJSONObject(it), "own$it") } }.getOrDefault(emptyList()); val gone = off.split(',').toHashSet(); val live = mine.filter { it.on && it.trouble() == null } + LinkRules.all.filter { it.id !in gone } }
+    private class Chosen(val off: String, val own: String) { val mine = runCatching { val a = JSONArray(own); List(a.length()) { LinkRule.of(a.getJSONObject(it), "own$it") } }.getOrDefault(emptyList()); val gone = off.split(',').toHashSet(); val live = Rules(mine.filter { it.on && it.trouble() == null } + LinkRules.all.filter { it.id !in gone }) }
     @Volatile private var set: Chosen? = null
     private fun now(): Chosen { val off = Prefs.linksOff; val own = Prefs.linksOwn; set?.let { if (it.off == off && it.own == own) return it }; return Chosen(off, own).also { set = it } }
     val own get() = now().mine
     fun store(l: List<LinkRule>) { Prefs.linksOwn = JSONArray(l.map { it.toJson() }).toString() }
+    val count get() = now().live.list.size
     fun on(id: String) = id !in now().gone
-    fun turn(id: String, on: Boolean) { val s = LinkRules.all.map { it.id }.distinct().filter { if (it == id) !on else it in now().gone }; Prefs.linksOff = s.joinToString(",") }
+    fun turn(id: String, on: Boolean) { val s = LinkRules.all.map { it.id }.filter { if (it == id) !on else it in now().gone }; Prefs.linksOff = s.joinToString(",") }
 
     /** Where links that were followed lead. */
     private val known = object : LinkedHashMap<String, String>(32, .75f, true) { override fun removeEldestEntry(e: MutableMap.MutableEntry<String, String>) = size > 200 }
     private fun leads(u: String) = synchronized(known) { known[u] }
 
     /** With [html] it is the source of a page, where an ampersand has a name. */
-    fun clean(text: String, html: Boolean = false, rules: List<LinkRule> = now().live): Done {
-        var from = text.indexOf("://"); if (from < 0 || rules.isEmpty()) return Done(text, emptyList(), emptyList())
+    fun clean(text: String, html: Boolean = false, rules: Rules = now().live): Done {
+        var from = text.indexOf("://"); if (from < 0 || rules.list.isEmpty()) return Done(text, emptyList(), emptyList())
         val short = ArrayList<String>(); val used = LinkedHashSet<String>(); var out: StringBuilder? = null; var copied = 0
         while (from >= 0) {
             val a = begin(text, from); if (a < 0) { from = text.indexOf("://", from + 3); continue }
@@ -37,14 +38,14 @@ object Links {
         }
         return Done(out?.append(text, copied, text.length)?.toString() ?: text, short, used.toList())
     }
-    private fun one(url: String, rules: List<LinkRule>, short: MutableList<String>, used: MutableSet<String>): String {
+    private fun one(url: String, rules: Rules, short: MutableList<String>, used: MutableSet<String>): String {
         var l = Link.parse(url) ?: return url; var jumps = 0
         // Where a link leads other rules apply, so every jump starts over.
         again@ while (true) {
-            for (r in rules) {
+            for (r in rules.of(l)) {
+                r.turn(l)?.takeIf(::web)?.let(Link::parse)?.let { t -> if (jumps++ < JUMPS) { used += r.name; l = t; continue@again } }
+                if (r.asks(l) && jumps < JUMPS && Prefs.linksExpand) { val u = l.toString(); val t = leads(u)?.let(Link::parse); if (t == null) { short += u; return u }; jumps++; used += r.name; l = t; continue@again }
                 if (!r.fits(l)) continue
-                if (r.unwrap.isNotEmpty()) { val t = l.param(r.unwrap)?.takeIf(::web)?.let(Link::parse); if (t != null && jumps++ < JUMPS) { used += r.name; l = t; continue@again } }
-                if (r.expand && jumps < JUMPS) { val u = l.toString(); val t = leads(u)?.let(Link::parse); if (t == null) { short += u; return u }; jumps++; used += r.name; l = t; continue@again }
                 val n = try { r.apply(l) } catch (_: RuntimeException) { l } catch (_: StackOverflowError) { l }; if (n !== l) { used += r.name; l = n }
             }
             return l.toString()
@@ -67,7 +68,7 @@ object Links {
         var news = false; for (u in short.distinct().take(8)) { if (System.nanoTime() > until) break; val t = runCatching { ask(u) }.getOrNull() ?: continue; synchronized(known) { known[u] = t }; news = true }; return news
     }
     /** [texts] once more, until nothing in them is short any longer or nobody answers. */
-    fun settle(texts: List<Pair<String, Boolean>>, rules: List<LinkRule> = now().live): Boolean { val until = System.nanoTime() + LIMIT; var news = false; for (i in 0 until JUMPS) { val s = texts.flatMap { clean(it.first, it.second, rules).short }; if (s.isEmpty() || !follow(s, until)) break; news = true }; return news }
+    fun settle(texts: List<Pair<String, Boolean>>, rules: Rules = now().live): Boolean { val until = System.nanoTime() + LIMIT; var news = false; for (i in 0 until JUMPS) { val s = texts.flatMap { clean(it.first, it.second, rules).short }; if (s.isEmpty() || !follow(s, until)) break; news = true }; return news }
 
     /**
      * One step only, so that nobody but the short link's own site is ever asked: where that leads is not opened.
@@ -77,10 +78,10 @@ object Links {
         val c = URL(url).openConnection() as HttpURLConnection
         try {
             c.connectTimeout = 4_000; c.readTimeout = 4_000; c.instanceFollowRedirects = false; c.useCaches = false; c.setRequestProperty("User-Agent", "okhttp/4.12.0"); val code = c.responseCode
-            val to = if (code in 300..399) c.getHeaderField("Location") else if (code == 200 && Link.parse(url)!!.host.endsWith("tb.cn", true)) c.inputStream.use { s -> val b = ByteArray(65536); var n = 0; while (n < b.size) { val r = s.read(b, n, b.size - n); if (r < 0) break; n += r }; PAGE.find(String(b, 0, n))?.groupValues?.get(1) } else null
+            val to = if (code in 300..399) c.getHeaderField("Location") else if (code == 200) c.inputStream.use { s -> val b = ByteArray(65536); var n = 0; while (n < b.size) { val r = s.read(b, n, b.size - n); if (r < 0) break; n += r }; PAGE.find(String(b, 0, n))?.groupValues?.get(1) } else null
             return to?.let { URL(URL(url), it).toString() }?.takeIf { web(it) && it != url }
         } finally { c.disconnect() }
     }
-    /** Taobao answers with a page that has the address in a script. */
+    /** Some, like Taobao, answer with a page that has the address in a script. */
     private val PAGE = Regex("var url = '(https?://[^']+)'"); private const val JUMPS = 6; private const val LIMIT = 10_000_000_000L
 }

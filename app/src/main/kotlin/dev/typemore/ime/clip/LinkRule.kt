@@ -6,6 +6,7 @@ import java.util.Base64
 
 /** An address in its parts, each of them exactly as it was written: what no rule touches comes out the same. */
 class Link private constructor(private val scheme: String, private val user: String, @JvmField val host: String, private val port: String, @JvmField val path: String, @JvmField val query: String?, private val frag: String?) {
+    /** What rules look at, worked out once. */ val site by lazy(LazyThreadSafetyMode.NONE) { host.lowercase() }; val steps by lazy(LazyThreadSafetyMode.NONE) { path.split('/').filter { it.isNotEmpty() } }
     /** What it says in the parameter [name]. */
     fun param(name: String) = query?.split('&')?.firstOrNull { decode(it.substringBefore('=')).equals(name, true) }?.let { decode(it.substringAfter('=', "")) }
     fun with(host: String = this.host, query: String? = this.query) = Link(scheme, user, host, if (host == this.host) port else "", path, query, frag)
@@ -25,27 +26,35 @@ class Link private constructor(private val scheme: String, private val user: Str
 }
 
 /**
- * What happens to one kind of link. Whatever is set applies, in the order given here.
+ * What happens to the links of one site, or of all. The rules that come with the app are nothing else: whatever one of them does, one made by hand can do.
+ * First [jump] and [short] find out where a link really leads, and every rule gets to see that. Then the rest applies to the links that [where] names, in the order given here.
  *
  * [where] has a domain in each entry, which stands for everything below it too, and may go on with how the path begins.
- * A star there is any part of one segment. An entry with "!" in front takes something out again. None at all means every link.
+ * A star there is any part of one segment. A domain that ends in one, "amazon.*", is that name in every country. An entry with "!" in front takes something out again. None at all means every link.
  */
 class LinkRule(
     @JvmField val id: String, @JvmField val name: String, @JvmField val where: List<String>,
-    /** The parameter that holds the address the link really leads to. */ @JvmField val unwrap: String = "",
-    /** The site is asked where the link leads. */ @JvmField val expand: Boolean = false,
+    /** Written like [where]. These sites are asked where the link leads. */ @JvmField val short: List<String> = emptyList(),
+    /** Written like [where], with a question mark and the parameter that has the real address behind it. */ @JvmField val jump: List<String> = emptyList(),
     /** The only parameters that stay, or null for all. "p=1" means one with that value. */ @JvmField val keep: List<String>? = null, @JvmField val drop: List<String> = emptyList(),
     /** The domain it gets instead. */ @JvmField val host: String = "",
     /** Regular expressions over the whole link and what replaces them. Unless the first is found, none is used. */ @JvmField val swap: List<Pair<String, String>> = emptyList(),
     @JvmField val on: Boolean = true,
-    /** Of those built in: under which heading the settings have it. */ @JvmField val group: String = "",
+    /** Under which heading the settings have it; none for those made by hand. */ @JvmField val group: String = "",
 ) {
-    private class Spot(s: String) { val not = s.startsWith("!"); private val t = s.removePrefix("!"); private val host = t.substringBefore('/').lowercase(); private val below = ".$host"; private val path = t.substringAfter('/', "").split('/').filter { it.isNotEmpty() }
-        fun hit(h: String, l: Link): Boolean { if (h != host && !h.endsWith(below)) return false; if (path.isEmpty()) return true; val p = l.path.split('/').filter { it.isNotEmpty() }; return p.size >= path.size && path.indices.all { like(path[it], p[it]) } } }
-    private val spots = where.map(::Spot); private val any = spots.all { it.not }; private val exps by lazy(LazyThreadSafetyMode.PUBLICATION) { swap.map { Regex(it.first) to it.second } }
+    private class Spot(s: String) { val not = s.startsWith("!"); private val t = s.removePrefix("!"); val host = t.substringBefore('/').lowercase(); private val below = ".$host"; private val name = if (host.endsWith(".*")) "." + host.dropLast(1) else null; private val path = t.substringAfter('/', "").split('/').filter { it.isNotEmpty() }
+        private fun at(h: String): Boolean { if (name == null) return h == host || h.endsWith(below); val i = ".$h".lastIndexOf(name); if (i < 0) return false; val end = ".$h".substring(i + name.length).split('.'); return end.size <= 2 && end.all { it.length in 2..3 } }
+        fun hit(l: Link): Boolean { if (!at(l.site)) return false; if (path.isEmpty()) return true; val p = l.steps; return p.size >= path.size && path.indices.all { like(path[it], p[it]) } } }
+    private val spots = where.map(::Spot); private val asks = short.map(::Spot); private val turns = jump.map { Spot(it.substringBefore('?')) to it.substringAfter('?', "") }; private val any = spots.all { it.not }; private val exps by lazy(LazyThreadSafetyMode.PUBLICATION) { swap.map { Regex(it.first) to it.second } }
 
-    fun fits(l: Link): Boolean { val h = l.host.lowercase(); var hit = any; for (s in spots) if (s.not) { if (s.hit(h, l)) return false } else if (!hit && s.hit(h, l)) hit = true; return hit }
-    /** Everything but [unwrap] and [expand]. Gives [l] itself back when there was nothing to do. */
+    /** The domains it is about, as [Rules] looks them up, or null if every link has to be tried. */
+    val hosts: Set<String>? get() = if (any && (drop.isNotEmpty() || swap.isNotEmpty())) null else (spots.filter { !it.not } + asks + turns.map { it.first }).mapTo(HashSet()) { it.host }
+    fun fits(l: Link): Boolean { var hit = any; for (s in spots) if (s.not) { if (s.hit(l)) return false } else if (!hit && s.hit(l)) hit = true; return hit }
+    /** Whether the site has to be asked. */
+    fun asks(l: Link) = asks.any { it.hit(l) }
+    /** What the link itself says about where it leads. */
+    fun turn(l: Link) = turns.firstNotNullOfOrNull { (s, name) -> if (s.hit(l)) l.param(name) else null }
+    /** Everything but [short] and [jump]. Gives [l] itself back when there was nothing to do. */
     fun apply(l: Link): Link {
         var x = l; val q = l.query
         if (q != null && (keep != null || drop.isNotEmpty())) { val all = q.split('&'); val left = all.filter { p -> (keep == null || keep.any { named(it, p) }) && drop.none { named(it, p) } }; if (left.size < all.size) x = x.with(query = if (left.isEmpty()) null else left.joinToString("&")) }
@@ -54,12 +63,13 @@ class LinkRule(
         return x
     }
 
-    fun turned(on: Boolean) = LinkRule(id, name, where, unwrap, expand, keep, drop, host, swap, on, group)
+    fun turned(on: Boolean) = LinkRule(id, name, where, short, jump, keep, drop, host, swap, on, group)
     /** Why it cannot be used, or null. */
     fun trouble(): String? {
-        for (w in where) { val h = w.removePrefix("!").substringBefore('/'); if (!HOST.matches(h)) return "“$w”不是有效的域名" }
-        if (!expand && keep == null && drop.isEmpty() && host.isEmpty() && swap.isEmpty()) return "还没有设置要做什么"
-        if (where.none { !it.startsWith("!") } && (expand || keep != null || host.isNotEmpty())) return "请填写网站"
+        for (w in where + short + jump.map { it.substringBefore('?') }) { val h = w.removePrefix("!").substringBefore('/'); if (!HOST.matches(h.removeSuffix(".*") + if (h.endsWith(".*")) ".com" else "")) return "“$w”不是有效的域名" }
+        for (j in jump) if (j.substringAfter('?', "").isEmpty()) return "“$j”后面要写参数名，例如 $j?url"
+        if (short.isEmpty() && jump.isEmpty() && keep == null && drop.isEmpty() && host.isEmpty() && swap.isEmpty()) return "还没有设置要做什么"
+        if (where.none { !it.startsWith("!") } && (keep != null || host.isNotEmpty())) return "请填写网站"
         if (host.isNotEmpty() && !HOST.matches(host)) return "“$host”不是有效的域名"
         for ((r, to) in swap) try { Regex(r).replace("https://example.com/", to) } catch (e: RuntimeException) { return "正则“${r.take(40)}”有误" }
         // Groups the replacement asks for only matter once the expression is found.
@@ -67,9 +77,9 @@ class LinkRule(
         return null
     }
     /** What it does, in a few words. */
-    fun sum() = listOfNotNull(if (expand) "展开短链" else null, if (keep == null) null else if (keep.isEmpty()) "去掉所有参数" else "只留 ${keep.joinToString("、")}", if (drop.isEmpty()) null else "去掉 ${drop.joinToString("、")}", if (host.isEmpty()) null else "换成 $host", if (swap.isEmpty()) null else "${swap.size} 条正则").joinToString("，")
+    fun sum() = listOfNotNull(if (short.isEmpty()) null else "展开短链接", if (jump.isEmpty()) null else "跳过中转页", if (keep == null) null else if (keep.isEmpty()) "去掉所有参数" else "只留 ${keep.joinToString("、")}", if (drop.isEmpty()) null else "去掉 ${drop.joinToString("、")}", if (host.isEmpty()) null else "换成 $host", if (swap.isEmpty()) null else "${swap.size} 条正则").joinToString("，")
 
-    fun toJson(): JSONObject = JSONObject().put("name", name).put("where", JSONArray(where)).apply { if (expand) put("expand", true); if (keep != null) put("keep", JSONArray(keep)); if (drop.isNotEmpty()) put("drop", JSONArray(drop)); if (host.isNotEmpty()) put("host", host); if (swap.isNotEmpty()) put("swap", JSONArray(swap.map { JSONArray(listOf(it.first, it.second)) })); if (!on) put("on", false) }
+    fun toJson(): JSONObject = JSONObject().put("name", name).put("where", JSONArray(where)).apply { if (short.isNotEmpty()) put("short", JSONArray(short)); if (jump.isNotEmpty()) put("jump", JSONArray(jump)); if (keep != null) put("keep", JSONArray(keep)); if (drop.isNotEmpty()) put("drop", JSONArray(drop)); if (host.isNotEmpty()) put("host", host); if (swap.isNotEmpty()) put("swap", JSONArray(swap.map { JSONArray(listOf(it.first, it.second)) })); if (!on) put("on", false) }
 
     companion object {
         private val HOST = Regex("[A-Za-z0-9_-]+(\\.[A-Za-z0-9_-]+)+"); private val GROUP = Regex("(?<!\\\\)\\$\\{?([0-9])")
@@ -81,14 +91,14 @@ class LinkRule(
             while (i < t.length && t[i] == '*') i++; return i == t.length }
 
         private fun JSONArray?.strings() = if (this == null) emptyList() else List(length()) { getString(it).trim() }.filter { it.isNotEmpty() }
-        fun of(j: JSONObject, id: String) = LinkRule(id, j.optString("name").trim().take(60).ifEmpty { "未命名" }, j.optJSONArray("where").strings(), expand = j.optBoolean("expand"), keep = if (j.has("keep")) j.optJSONArray("keep").strings() else null, drop = j.optJSONArray("drop").strings(), host = j.optString("host").trim(),
+        fun of(j: JSONObject, id: String) = LinkRule(id, j.optString("name").trim().take(60).ifEmpty { "未命名" }, j.optJSONArray("where").strings(), short = j.optJSONArray("short").strings(), jump = j.optJSONArray("jump").strings(), keep = if (j.has("keep")) j.optJSONArray("keep").strings() else null, drop = j.optJSONArray("drop").strings(), host = j.optString("host").trim(),
             swap = j.optJSONArray("swap").let { a -> if (a == null) emptyList() else List(a.length()) { i -> a.getJSONArray(i).let { it.getString(0) to it.getString(1) } } }, on = j.optBoolean("on", true))
 
         /** A rule of Tarnhelm's: a is its name, b and c are expressions and replacements, e the domain, f and g which parameters stay (0) or go (1); one that only has a domain follows redirects. */
         private fun tarnhelm(j: JSONObject, id: String): LinkRule { val name = j.optString("a").trim().replace('\n', ' ').take(60).ifEmpty { "未命名" }; val at = listOf(j.optString("e").trim()).filter { it.isNotEmpty() }
             j.optJSONArray("b")?.let { b -> val c = j.getJSONArray("c"); require(b.length() == c.length()); return LinkRule(id, name, emptyList(), swap = List(b.length()) { b.getString(it) to c.getString(it) }) }
             j.optJSONArray("g")?.let { g -> return if (j.optInt("f") == 0) LinkRule(id, name, at, keep = g.strings()) else LinkRule(id, name, at, drop = g.strings()) }
-            return LinkRule(id, name, at, expand = true) }
+            return LinkRule(id, name, emptyList(), short = at) }
 
         /** Whatever rules there are in [text]: what [toJson] made, one or a list, or links and codes from Tarnhelm. Those that cannot be used are left out. */
         fun read(text: String, id: (Int) -> String): List<LinkRule> {
@@ -100,5 +110,18 @@ class LinkRule(
         }
         /** All of them begin with {", which is eyJ in this code. */
         private val CODE = Regex("(?<![A-Za-z0-9])(eyJ[A-Za-z0-9+/=_%-]+)")
+    }
+}
+
+/** Rules in their order, found by the domain of a link: however many there are, a link only meets those about its own site. */
+class Rules(@JvmField val list: List<LinkRule>) {
+    private val at = HashMap<String, ArrayList<Int>>(); private val every = ArrayList<Int>(); private val none = emptyList<LinkRule>(); private var stars = false
+    init { for ((i, r) in list.withIndex()) { val h = r.hosts; if (h == null) every += i else for (x in h) { at.getOrPut(x) { ArrayList(2) } += i; if (x.endsWith(".*")) stars = true } } }
+    fun of(l: Link): List<LinkRule> {
+        val h = l.site; var one: List<Int>? = null; var all: java.util.TreeSet<Int>? = null
+        fun add(x: List<Int>?) { if (x.isNullOrEmpty()) return; val o = one; if (o == null) one = x else (all ?: java.util.TreeSet(o).also { all = it }).addAll(x) }
+        add(every); var i = 0
+        while (true) { add(at[if (i == 0) h else h.substring(i)]); val dot = h.indexOf('.', i); if (dot < 0) break; if (stars) add(at[h.substring(i, dot) + ".*"]); i = dot + 1 }
+        return (all ?: one ?: return none).map { list[it] }
     }
 }

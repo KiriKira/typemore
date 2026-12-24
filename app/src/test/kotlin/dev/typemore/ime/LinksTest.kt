@@ -6,9 +6,11 @@ import android.os.Looper
 import android.os.PersistableBundle
 import dev.typemore.ime.clip.Clip
 import dev.typemore.ime.clip.ClipStore
+import dev.typemore.ime.clip.Link
 import dev.typemore.ime.clip.LinkRule
 import dev.typemore.ime.clip.LinkRules
 import dev.typemore.ime.clip.Links
+import dev.typemore.ime.clip.Rules
 import dev.typemore.ime.ui.StripView
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -48,29 +50,38 @@ class LinksTest {
             "https://x.com/jack?s=21&t=x" to "https://x.com/jack", "https://x.com/search?q=a&s=1" to "https://x.com/search?q=a", "https://netflix.com/title/1?s=a" to "https://netflix.com/title/1", "https://notx.com/jack/status/20?s=46" to "https://notx.com/jack/status/20?s=46",
             "https://www.xiaohongshu.com/discovery/item/6b25ce3e000000000d02d085?app_platform=android&ignoreEngage=true&xsec_source=app_share&xsec_token=CBF-Dz_diU%3D&share_id=1" to "https://www.xiaohongshu.com/discovery/item/6b25ce3e000000000d02d085?xsec_token=CBF-Dz_diU%3D",
             "https://www.xiaohongshu.com/search_result?keyword=a" to "https://www.xiaohongshu.com/search_result?keyword=a",
-            "https://example.com/a?utm_source=x&id=1&UTM_medium=y#top" to "https://example.com/a?id=1#top", "https://example.com/?fbclid=1" to "https://example.com/", "https://github.com/a/b?ref=main" to "https://github.com/a/b?ref=main",
+            "https://example.com/a?utm_source=x&id=1#top" to "https://example.com/a?utm_source=x&id=1#top", "https://www.reddit.com/r/a/comments/1/b/?utm_source=x&Context=3#top" to "https://www.reddit.com/r/a/comments/1/b/?Context=3#top", "https://github.com/a/b?ref=main" to "https://github.com/a/b?ref=main",
             "https://www.bilibili.com/video/BV1xx411c7mD/?share_source=copy_web&vd_source=1&p=1&t=30" to "https://www.bilibili.com/video/BV1xx411c7mD/?t=30", "https://www.bilibili.com/video/BV1xx411c7mD?p=12&spm_id_from=3" to "https://www.bilibili.com/video/BV1xx411c7mD?p=12", "https://search.bilibili.com/all?keyword=a&from_source=b" to "https://search.bilibili.com/all?keyword=a&from_source=b",
             "https://youtu.be/dQw4w9WgXcQ?si=abc&t=43" to "https://youtu.be/dQw4w9WgXcQ?t=43", "https://www.youtube.com/watch?v=dQw4w9WgXcQ&feature=shared" to "https://www.youtube.com/watch?v=dQw4w9WgXcQ", "https://music.apple.com/jp/album/a/1?i=2&ls=1" to "https://music.apple.com/jp/album/a/1?i=2",
-            "https://www.amazon.co.jp/%E6%9C%AC/dp/B0ABC/ref=sr_1_1?keywords=a&th=1" to "https://www.amazon.co.jp/%E6%9C%AC/dp/B0ABC", "https://www.amazon.co.jp/s?k=a" to "https://www.amazon.co.jp/s?k=a", "https://stackoverflow.com/a/123/456?x=1" to "https://stackoverflow.com/a/123?x=1", "https://stackoverflow.com/questions/123/456" to "https://stackoverflow.com/questions/123/456",
+            "https://www.amazon.co.jp/%E6%9C%AC/dp/B0ABC/ref=sr_1_1?keywords=a&th=1" to "https://www.amazon.co.jp/%E6%9C%AC/dp/B0ABC", "https://www.amazon.co.jp/s?k=a" to "https://www.amazon.co.jp/s?k=a", "https://amazon.com/dp/B0?th=1" to "https://amazon.com/dp/B0", "https://amazon.example.com/dp/B0?th=1" to "https://amazon.example.com/dp/B0?th=1", "https://notamazon.com/dp/B0?th=1" to "https://notamazon.com/dp/B0?th=1", "https://stackoverflow.com/a/123/456?x=1" to "https://stackoverflow.com/a/123?x=1", "https://stackoverflow.com/questions/123/456" to "https://stackoverflow.com/questions/123/456",
             "https://mp.weixin.qq.com/s?__biz=M==&mid=1&idx=2&sn=3&chksm=4&scene=5" to "https://mp.weixin.qq.com/s?__biz=M==&mid=1&idx=2&sn=3", "https://item.taobao.com/item.htm?spm=a.b&id=5&ut_sk=1" to "https://item.taobao.com/item.htm?id=5",
-            "https://link.zhihu.com/?target=https%3A//x.com/jack/status/20%3Fs%3D46" to "https://fixupx.com/jack/status/20", "https://www.google.com/url?sa=t&url=https%3A%2F%2Fexample.com%2F%3Futm_source%3Da%26b%3D%25E4&usg=1" to "https://example.com/?b=%E4", "https://link.zhihu.com/?target=javascript:alert(1)" to "https://link.zhihu.com/?target=javascript:alert(1)",
-            "https://user:p%40ss@example.com:8080/a?gclid=1" to "https://user:p%40ss@example.com:8080/a", "HTTPS://X.com/jack/status/20" to "HTTPS://fixupx.com/jack/status/20",
+            "https://link.zhihu.com/?target=https%3A//x.com/jack/status/20%3Fs%3D46" to "https://fixupx.com/jack/status/20", "https://www.google.com/url?sa=t&url=https%3A%2F%2Fexample.com%2F%3Futm_source%3Da%26b%3D%25E4&usg=1" to "https://example.com/?utm_source=a&b=%E4", "https://link.zhihu.com/?target=javascript:alert(1)" to "https://link.zhihu.com/?target=javascript:alert(1)",
+            "https://user:p%40ss@youtu.be:8080/a?si=1" to "https://user:p%40ss@youtu.be:8080/a", "HTTPS://X.com/jack/status/20" to "HTTPS://fixupx.com/jack/status/20",
         )) { assertEquals(b, clean(a)); assertEquals("once more changes nothing", b, clean(b)) }
-        for (r in LinkRules.all) { assertTrue(r.name, r.unwrap.isNotEmpty() || r.trouble() == null); assertTrue(r.group.isEmpty() || r.group in LinkRules.groups) }
+        for (r in LinkRules.all) { assertEquals(r.name, null, r.trouble()); assertTrue(r.group in LinkRules.groups) }; assertEquals("one rule, one switch", LinkRules.all.size, LinkRules.all.map { it.id }.distinct().size)
+        // They are nothing special: as rules made by hand they do the same.
+        val some = listOf("https://x.com/a/status/1?s=1", "https://www.xiaohongshu.com/explore/1?a=b&xsec_token=c%3D", "https://link.zhihu.com/?target=https%3A//amazon.co.jp/dp/B0?th=1"); val was = some.map(::clean); val own = LinkRule.read(org.json.JSONArray(LinkRules.all.map { it.toJson() }).toString()) { "" }; assertEquals(LinkRules.all.size, own.size); for (r in LinkRules.all) Links.turn(r.id, false); assertEquals(some, some.map(::clean)); Links.store(own); assertEquals(was, some.map(::clean)); assertEquals(1, Links.clean("https://xhslink.com/a").short.size)
     }
     /** Where a link begins and ends in what people copy. */
     @Test fun inTexts() {
+        val big = "文字没有链接的一段。".repeat(20_000) + ("https://example.com/?a=1 ".repeat(9) + "https://youtu.be/a?si=1&t=2 ").repeat(400); repeat(3) { clean(big) }; val t0 = System.nanoTime(); clean(big); println("links in ${big.length} characters: ${(System.nanoTime() - t0) / 1_000_000} ms")
+        // One for every site, too.
+        Links.store(listOf(LinkRule("", "t", emptyList(), drop = listOf("utm_*", "fbclid"))))
         val a = "https://x.com/a/status/1?s=46"; val b = "https://fixupx.com/a/status/1"
         for (t in listOf("看这个 %s，太好笑了", "%s复制打开", "(%s)", "[帖子](%s)。", "“%s”", "%s.", "%s\n%s", "<%s>", "a=\"%s\"", "**%s**", "😆%s😆", "%s", "ftp://a.b/?utm_x=1 %s")) assertEquals(t.replace("%s", b), clean(t.replace("%s", a)))
         assertEquals("https://en.wikipedia.org/wiki/A_(b)", clean("https://en.wikipedia.org/wiki/A_(b)?utm_source=1")); for (t in listOf("", "://", "http://", "https://", "x://y", "https:// a", "https://?utm_x=1", "http://%%%?fbclid=%zz", "https://a.b/?&&=&", "没有链接")) assertEquals(if ("fbclid" in t) "http://%%%" else t, clean(t))
         assertEquals("""<p><a href="$b">$b</a> &amp; <a href="https://a.b/?x=1&amp;y=2">z</a>&nbsp;https://a.b/?x=1&amp;y=2</p>""", Links.clean("""<p><a href="$a&amp;t=2">$a&amp;t=2</a> &amp; <a href="https://a.b/?x=1&amp;utm_id=3&amp;y=2">z</a>&nbsp;https://a.b/?x=1&amp;utm_id=3&amp;y=2</p>""", true).text)
         // Whatever comes, nothing breaks and what is no link stays.
         val r = java.util.Random(7); val bits = listOf("https://", "http://", "x.com", "/", "?", "&", "=", "#", "%", "%2", "utm_a", "status", "@", ":", "中", "(", ")", "]", " ", "*", "b23.tv", "\\", "$1", "\uD83D"); repeat(20_000) { val t = (0 until r.nextInt(14)).joinToString("") { bits[r.nextInt(bits.size)] }; val c = clean(t); Links.clean(t, true); if ("://" !in t) assertEquals(t, c) }
-        val big = "文字没有链接的一段。".repeat(20_000) + "https://example.com/?a=1 ".repeat(4_000); clean(big); val t0 = System.nanoTime(); clean(big); println("links in ${big.length} characters: ${(System.nanoTime() - t0) / 1_000_000} ms")
+    }
+    /** Looking a rule up by domain finds the same ones as trying them all. */
+    @Test fun lookup() {
+        val all = Rules(LinkRules.all + LinkRule("", "every", emptyList(), drop = listOf("zz")) + LinkRule("", "tld", listOf("shop.*", "co.jp"), keep = emptyList())); val names = LinkRules.all.flatMap { it.hosts ?: emptySet() }.map { it.replace(".*", ".co.jp") } + listOf("shop.de", "amazon.com", "localhost", "a..b", ".", "example.com", "com", "google.evil.com")
+        for (n in names) for (h in listOf(n, "www.$n", "a.b.$n", "not$n", "$n.example.com", n.uppercase())) for (p in listOf("/", "/dp/1", "/a/status/1", "/search?q=1", "/video/1", "/link2?url=1", "/url?q=1", "/s/1")) { val l = Link.parse("https://$h$p") ?: continue; val hit = { r: LinkRule -> r.name == "every" || r.asks(l) || r.turn(l) != null || r.where.isNotEmpty() && r.fits(l) }; assertEquals("$h$p", all.list.filter(hit).map { it.name }, all.of(l).filter(hit).map { it.name }) }
     }
     @Test fun switches() {
-        Links.turn("x", false); assertEquals("https://x.com/a/status/1", clean("https://x.com/a/status/1?s=46")); assertTrue(!Links.on("x")); Links.turn("twitter", false); assertEquals("https://x.com/a/status/1?s=46", clean("https://x.com/a/status/1?s=46")); Links.turn("x", true); assertEquals("https://fixupx.com/a/status/1", clean("https://x.com/a/status/1?s=46"))
-        assertEquals("both halves of one switch", 2, LinkRules.all.count { it.id == "xhs" }); Links.turn("xhs", false); assertEquals(0, Links.clean("https://xhslink.com/a").short.size)
+        Links.turn("fixupx", false); assertEquals("https://x.com/a/status/1", clean("https://x.com/a/status/1?s=46")); assertTrue(!Links.on("fixupx")); Links.turn("x", false); assertEquals("https://x.com/a/status/1?s=46", clean("https://x.com/a/status/1?s=46")); Links.turn("fixupx", true); assertEquals("https://fixupx.com/a/status/1", clean("https://x.com/a/status/1?s=46"))
+        assertEquals(1, Links.clean("https://xhslink.com/a").short.size); Links.turn("xhs", false); assertEquals(0, Links.clean("https://xhslink.com/a").short.size); Links.turn("xhs", true); Prefs.linksExpand = false; assertEquals("the network is not wanted", 0, Links.clean("https://xhslink.com/a").short.size); assertEquals("https://www.xiaohongshu.com/explore/1", clean("https://www.xiaohongshu.com/explore/1?a=b"))
     }
     @Test fun ownRules() {
         fun use(vararg r: LinkRule) = Links.store(r.toList())
@@ -78,7 +89,7 @@ class LinksTest {
         use(LinkRule("", "a", listOf("x.com/*/status"), keep = any, host = "fxtwitter.com")); assertEquals("before the one built in", "https://fxtwitter.com/a/status/1", clean("https://x.com/a/status/1?s=4")); assertEquals("a", Links.own.single().name)
         use(LinkRule("", "b", listOf("example.com", "!example.com/keep", "!a.example.com"), drop = listOf("x*", "y=1"))); assertEquals("https://www.example.com/?y=2", clean("https://www.example.com/?xa=1&y=1&y=2&X=3")); assertEquals("https://example.com/keep/a?x=1", clean("https://example.com/keep/a?x=1")); assertEquals("https://a.example.com/?x=1", clean("https://a.example.com/?x=1"))
         use(LinkRule("", "c", any, swap = listOf("//old\\.example/(\\w+)" to "//new.example/$1", "\\?.*" to ""))); assertEquals("https://new.example/abc https://other.example/?a", clean("https://old.example/abc?q https://other.example/?a"))
-        for (bad in listOf(LinkRule("", "", any), LinkRule("", "", any, expand = true), LinkRule("", "", any, keep = any), LinkRule("", "", listOf("example"), keep = any), LinkRule("", "", listOf("a.b"), host = "a b"), LinkRule("", "", any, swap = listOf("(" to "")), LinkRule("", "", any, swap = listOf("a" to "$1")), LinkRule("", "", listOf("!a.b"), host = "c.d"))) assertNotNull(bad.trouble())
+        for (bad in listOf(LinkRule("", "", any), LinkRule("", "", any, short = listOf("a b")), LinkRule("", "", any, jump = listOf("a.b/c")), LinkRule("", "", any, keep = any), LinkRule("", "", listOf("example"), keep = any), LinkRule("", "", listOf("a.b"), host = "a b"), LinkRule("", "", any, swap = listOf("(" to "")), LinkRule("", "", any, swap = listOf("a" to "$1")), LinkRule("", "", listOf("!a.b"), host = "c.d"))) assertNotNull(bad.trouble())
         Prefs.linksOwn = "nonsense"; assertEquals(0, Links.own.size); assertEquals("https://fixupx.com/a/status/1", clean("https://x.com/a/status/1"))
     }
     /** What Tarnhelm shares, and what is exported here. */

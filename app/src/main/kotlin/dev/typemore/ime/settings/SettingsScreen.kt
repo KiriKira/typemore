@@ -60,7 +60,7 @@ class SettingsScreen : Activity() {
     fun show() {
         (page?.list?.parent as? android.view.View)?.let { scroll[shown] = it.scrollY }; val n = stack.last(); if (n != "profile") editing = null; guard.on = stack.size > 1
         val p = Page(this, theme, if (n.startsWith("look:")) dev.typemore.ime.ui.Looks.byId(n.substring(5))?.name ?: "配色" else titles[n] ?: name, if (stack.size > 1) ({ back() }) else null)
-        when (n) { "home" -> home(p); "input" -> input(p); "feel" -> feel(p); "girl" -> girl(p); "hands" -> hands(p); "adjust" -> adjust(p); "clip" -> clip(p); "words" -> words(p); "translate" -> translate(p); "profile" -> profile(p); "layouts" -> layouts(p); "about" -> about(p); "licenses" -> licenses(p); "looks" -> colours.list(p); "links" -> links.main(p); "sites" -> links.sites(p); "rule" -> links.edit(p); else -> if (n.startsWith("look:")) colours.edit(p, n.substring(5)) else home(p) }
+        when (n) { "home" -> home(p); "input" -> input(p); "feel" -> feel(p); "girl" -> girl(p); "hands" -> hands(p); "adjust" -> adjust(p); "clip" -> clip(p); "words" -> words(p); "translate" -> translate(p); "profile" -> profile(p); "layouts" -> layouts(p); "about" -> about(p); "licenses" -> licenses(p); "looks" -> colours.list(p); "links" -> links.main(p); "rules" -> links.rules(p); "rule" -> links.edit(p); else -> if (n.startsWith("look:")) colours.edit(p, n.substring(5)) else home(p) }
         setContentView(p.root); page = p; shown = n; listen(); val y = scroll[n] ?: 0; if (y > 0) (p.list.parent as android.view.View).let { it.post { it.scrollY = y } }; @Suppress("DEPRECATION") p.root.requestApplyInsets()
     }
 
@@ -130,7 +130,7 @@ class SettingsScreen : Activity() {
         p.toggle("自动收录截图", "截图后可以直接粘贴。需要允许读取照片，只会读取新截的图", Prefs.clipShots && Shots.allowed(this)) { shots(it) }
         p.toggle("复制后提示粘贴", "键盘收起时复制的，几分钟内打开键盘也会提示", Prefs.clipSuggest) { Prefs.clipSuggest = it }
         p.toggle("收录密码", "密码管理器等应用标记为敏感的内容。显示为圆点，可以正常粘贴，不写入存储", Prefs.clipSensitive) { Prefs.clipSensitive = it }
-        p.section("链接"); p.row("链接净化", "去掉跟踪参数，X 换成 fixupx，展开小红书等短链接", if (Prefs.links) "已开启" else "已关闭") { go("links") }
+        p.section("链接"); p.row("链接净化", "去掉跟踪参数，展开短链接，按规则改写", if (Prefs.links) "已开启" else "已关闭") { go("links") }
         p.section("保留时间")
         val days = listOf(0, 1, 7, 30, 90, 365); p.choice("文字", "固定的条目永久保留", days.map { if (it == 0) "永久" else "$it 天" }, days.indexOf(Prefs.clipDays).coerceAtLeast(0)) { Prefs.clipDays = days[it]; show() }
         val mins = listOf(5, 10, 30, 60, 1440); p.choice("密码和图片", "到时自动删除。要留下的图片可以先固定", mins.map { if (it < 60) "$it 分钟" else if (it < 1440) "${it / 60} 小时" else "${it / 1440} 天" }, mins.indexOf(Prefs.clipBrief).coerceAtLeast(0)) { Prefs.clipBrief = mins[it]; show() }
@@ -235,7 +235,7 @@ class SettingsScreen : Activity() {
     private fun licenses(p: Page) { for (s in assets.open("LICENSES.txt").bufferedReader().use { it.readText() }.split("=".repeat(60) + "\n").filter { it.isNotBlank() }) p.note(s.trim()) }
 
     companion object {
-        private val titles = mapOf("input" to "语言与输入", "feel" to "外观与手感", "girl" to "看板娘", "hands" to "折叠屏与单手", "adjust" to "调整键盘", "clip" to "剪贴板", "words" to "词库", "translate" to "翻译", "profile" to "翻译服务商", "layouts" to "自定义布局", "about" to "关于与许可", "licenses" to "许可证全文", "looks" to "配色", "links" to "链接净化", "sites" to "按网站清理", "rule" to "链接规则")
+        private val titles = mapOf("input" to "语言与输入", "feel" to "外观与手感", "girl" to "看板娘", "hands" to "折叠屏与单手", "adjust" to "调整键盘", "clip" to "剪贴板", "words" to "词库", "translate" to "翻译", "profile" to "翻译服务商", "layouts" to "自定义布局", "about" to "关于与许可", "licenses" to "许可证全文", "looks" to "配色", "links" to "链接净化", "rules" to "管理规则", "rule" to "链接规则")
         private val SCHEMES = listOf("全拼", "小鹤双拼", "自然码双拼", "微软双拼", "搜狗双拼", "九宫格"); private val FUZZY = listOf("zh = z", "ch = c", "sh = s", "n = l", "f = h", "r = l", "ang = an", "eng = en", "ing = in")
     }
 }

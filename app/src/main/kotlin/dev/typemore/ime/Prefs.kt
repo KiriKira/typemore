@@ -67,8 +67,8 @@ object Prefs {
     var clipBrief by I("clip_brief", 10); var clipShots by B("clip_shots", true); var shotsHint by B("shots_hint", true)
     /** When the last clip that was looked at was copied, and which picture was looked at last. */
     var clipSeen by L("clip_seen"); var shotSec by L("shot_sec"); var shotId by L("shot_id")
-    /** Whether links are cleaned; ids of the rules built in that are not wanted, and the ones made here. See clip/Links. */
-    var links by B("links", true); var linksOff by S("links_off", ""); var linksOwn by S("links_own", "[]")
+    /** Whether links are cleaned, and whether short ones are followed for it; ids of the rules built in that are not wanted, and the ones made here. See clip/Links. */
+    var links by B("links", true); var linksExpand by B("links_expand", true); var linksOff by S("links_off", ""); var linksOwn by S("links_own", "[]")
     // translation
     var trTarget by S("tr_target", "日本語"); var trMine by S("tr_mine", "简体中文"); var trDelay by I("tr_delay", 450)
     var trAutoClip by B("tr_auto_clip", false); var trStyle by S("tr_style", "")
