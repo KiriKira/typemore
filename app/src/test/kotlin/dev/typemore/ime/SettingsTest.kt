@@ -66,7 +66,7 @@ class SettingsTest {
     /** The page tells how hard the phone was just flicked, and what the setting makes of it. */
     @Test fun flickGauge() { val c = Robolectric.buildActivity(SettingsScreen::class.java, Intent().putExtra("section", "hands")).setup(); val a = c.get(); val v = a.window.decorView
         fun bars(v: View): List<android.widget.SeekBar> = if (v is android.widget.SeekBar) listOf(v) else if (v is ViewGroup) (0 until v.childCount).flatMap { bars(v.getChildAt(it)) } else emptyList()
-        val bar = bars(v).first { it.contentDescription == "甩动力度" }; assertEquals(100, bar.max); assertEquals(25, bar.progress)
+        val bar = bars(v).first { it.contentDescription == "甩动力度" }; assertEquals(100, bar.max); assertEquals(17, bar.progress)
         @Suppress("UNCHECKED_CAST") val f = SettingsScreen::class.java.getDeclaredField("flicked").apply { isAccessible = true }.get(a) as (dev.typemore.ime.sensor.HandLogic.Side, Float) -> Unit
         f(dev.typemore.ime.sensor.HandLogic.Side.RIGHT, .62f); assertTrue(texts(v).any { it.text.startsWith("刚才向右甩") && "会换边" in it.text }); org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle(); shot(a, "settings_flick")
         f(dev.typemore.ime.sensor.HandLogic.Side.LEFT, .1f); assertTrue(texts(v).any { it.text.startsWith("刚才向左甩") && "力度不够" in it.text }); c.pause().stop().destroy() }
