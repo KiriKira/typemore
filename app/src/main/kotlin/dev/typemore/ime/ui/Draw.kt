@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.res.Resources
 import android.graphics.Canvas
 import android.graphics.Paint
+import android.graphics.Rect
 import android.graphics.Typeface
 import android.graphics.drawable.Drawable
 
@@ -23,4 +24,7 @@ val medium: Typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
 fun textPaint(size: Float, face: Typeface = Typeface.DEFAULT, align: Paint.Align = Paint.Align.CENTER) = Paint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG).apply { textSize = size; typeface = face; textAlign = align }
 /** Baseline that centres capital-height text on [cy]. */
 fun Paint.baseline(cy: Float) = cy - (ascent() + descent()) / 2
+private val glyph = Rect()
+/** Full-width punctuation sits in one corner or half of its square: how far right to draw it so that what is visible of it is centred. For paints that centre their text. */
+fun Paint.nudge(s: String): Float { if (s.length != 1 || s[0] !in '\u3001'..'\u301B' && s[0] !in '\uFF01'..'\uFF64') return 0f; getTextBounds(s, 0, 1, glyph); return measureText(s) / 2 - glyph.exactCenterX() }
 fun Paint.ellipsize(s: String, max: Float): String { if (measureText(s) <= max) return s; val n = breakText(s, true, max - measureText("…"), null); return s.substring(0, n) + "…" }
