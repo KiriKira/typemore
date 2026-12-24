@@ -73,7 +73,7 @@ class Controller(private val ctx: Context, private val out: Out) {
     }
     /** Keys typed while a dictionary is being unpacked, right after installing, queue up behind this. */
     private fun use(l: Int) { val wait = engine.waits(l); if (wait) out.dictionary(true, false); engine.use(l); if (wait) out.dictionary(false, engine.has(l)) }
-    fun end() = handler.post { settle(); tr?.close(); tr = null; engine.reset(); field = null; engine.save(); engine.release() }
+    fun end() = handler.post { settle(); tr?.close(); tr = null; engine.reset(); field = null; engine.saveSoon(); engine.release() }
     private var hidden = false
     private fun mayLearn() = !hidden && field?.learn != false
     fun incognito(on: Boolean) = handler.post { hidden = on; if (engine.lang >= 0) engine.configure(mayLearn()) }
@@ -103,12 +103,14 @@ class Controller(private val ctx: Context, private val out: Out) {
         if (s.isEmpty() || !spacing()) return s; val h = han(s.codePointAt(0)); if (!h && !latin(s[0])) return s
         val b = before(4 + shown.length); if (!b.endsWith(shown)) return s; val p = b.dropLast(shown.length); return if (if (h) word(p) else ideograph(p)) " $s" else s
     }
+    /** The same within a sentence that came out of the engine with English words in it. What is shorter belongs to a word: T恤, 卡拉OK. */
+    private fun inner(s: String) = if (engine.lang == Lang.ZH && spacing() && s.any { latin(it) }) MIXED.replace(s) { m -> val a = m.range.first; val e = m.range.last + 1; (if (ideograph(s.substring(0, a))) " " else "") + m.value + if (e < s.length && han(s.codePointAt(e))) " " else "" } else s
     /** English typed in the middle of Chinese follows the same rule; in the middle of Japanese it does not. */
     private fun spacing(): Boolean { val f = field ?: return false; return Prefs.pangu && !f.raw && !f.latin && f.compose && (engine.lang == Lang.ZH || engine.lang == Lang.EN && east == Lang.ZH) }
     private var east = -1
     /** Length of the last character of [s], along with the space that is only there because of it. */
     private fun last(s: String): Int { val n = lastCluster(s); if (s.length < n + 2 || s[s.length - n - 1] != ' ' || !spacing()) return n; val p = s.dropLast(n + 1); val c = s.codePointAt(s.length - n); return if (han(c) && word(p) || latin(c.toChar()) && c < 0x10000 && ideograph(p)) n + 1 else n }
-    private val saver = Runnable { engine.save() }
+    private val saver = Runnable { engine.saveSoon() }
     private fun compose(s: String) {
         val t = tr; if (t != null) { t.compose(s, engine.lang == Lang.EN); shown = s; return }
         if (s == shown) return
@@ -119,7 +121,7 @@ class Controller(private val ctx: Context, private val out: Out) {
     private inline fun batch(f: () -> Unit) { val c = if (tr == null) ic else null; c?.beginBatchEdit(); try { f() } finally { c?.endBatchEdit() } }
 
     /** Push engine output to the editor and the UI. */
-    private fun flush() { engine.read(0, PAGE); val c = engine.commit; batch { if (c.isNotEmpty()) commit(spaced(c)); compose(engine.preedit) }; if (c.isNotEmpty() && engine.lang != Lang.EN) east = engine.lang; publish() }
+    private fun flush() { engine.read(0, PAGE); val c = engine.commit; batch { if (c.isNotEmpty()) commit(spaced(inner(c))); compose(engine.preedit) }; if (c.isNotEmpty() && engine.lang != Lang.EN) east = engine.lang; publish() }
     private fun publish() { if (engine.lang < 0) return; if (field?.compose == false) { out.publish(Snap(engine.lang, false, false, "", 0, Engine.NONE, Engine.NONE, -1)); return }
         engine.read(0, PAGE); out.publish(Snap(engine.lang, engine.composing, engine.willFix && field?.fixes == true, engine.preedit, engine.total, engine.cands, engine.side, hl, engine.picked)) }
     private fun caps() { val f = field ?: return; out.caps(engine.lang == Lang.EN && Prefs.autocap && !f.latin && !engine.composing && (tr?.let { it.text.isEmpty() || END.containsMatchIn(it.text) } ?: ((ic?.getCursorCapsMode(f.info.inputType or if (f.info.inputType and InputType.TYPE_MASK_CLASS == InputType.TYPE_CLASS_TEXT) InputType.TYPE_TEXT_FLAG_CAP_SENTENCES else 0) ?: 0) != 0))) }
@@ -136,7 +138,7 @@ class Controller(private val ctx: Context, private val out: Out) {
         if (f0 != null) fix = null
     }
     private fun takeHighlighted() { if (hl >= 0) { val i = hl; hl = -1; engine.select(i); flushCommitOnly() } }
-    private fun flushCommitOnly() { engine.read(0, 1); val c = engine.commit; if (c.isNotEmpty()) { commit(spaced(c)); if (engine.lang != Lang.EN) east = engine.lang } }
+    private fun flushCommitOnly() { engine.read(0, 1); val c = engine.commit; if (c.isNotEmpty()) { commit(spaced(inner(c))); if (engine.lang != Lang.EN) east = engine.lang } }
 
     /** Punctuation, digits, emoji: finish the current word, then insert. */
     private fun other(text: String) {
@@ -146,7 +148,9 @@ class Controller(private val ctx: Context, private val out: Out) {
                 Lang.JA -> { engine.raw(); flushCommitOnly() }
                 else -> takeAll()
             } else if (autoSpace && text.length == 1 && text[0] in ".,!?;:)" && before(1) == " ") erase(1)
-            commit(spaced(text))
+            // A digit right behind says that the full stop was a decimal point, and the colon one of a time.
+            val dot = if (text.length == 1 && text[0] in '0'..'9' && engine.lang != Lang.EN) before(2).takeIf { it.length == 2 && it[0] in '0'..'9' }?.let { NARROW[it[1]] } else null
+            if (dot != null) { erase(1); commit(dot + text) } else commit(spaced(text))
         }
         autoSpace = false; engine.other(); publish(); caps()
     }
@@ -177,7 +181,7 @@ class Controller(private val ctx: Context, private val out: Out) {
         if (field == null) return@post; hl = -1; val en = engine.lang == Lang.EN; val typing = engine.composing; engine.select(i)
         if (en) { batch { if (!typing && before(1).let { it.isNotEmpty() && !it[0].isWhitespace() }) commit(" "); flushCommitOnly(); commit(" ") }; autoSpace = true; publish(); caps() } else flush()
     }
-    fun forget(i: Int) = handler.post { engine.forget(i); publish(); engine.save() }
+    fun forget(i: Int) = handler.post { engine.forget(i); publish(); engine.saveSoon() }
     fun syllable(i: Int) = handler.post { engine.syllable(i); flush() }
     /** All candidates are on screen, with what the first character may be read as, or no longer. */
     fun firsts(on: Boolean) = handler.post { engine.firsts(on); if (on && engine.lang == Lang.ZH && engine.composing) publish() }
@@ -215,12 +219,15 @@ class Controller(private val ctx: Context, private val out: Out) {
         val x = fix; fix = null
         if (x != null && repeat == 0 && before(x.fixed.length + x.tail.length) == x.fixed + x.tail) { batch { erase(x.fixed.length + x.tail.length); commit(x.typed) }; engine.reverted(x.typed); engine.other(); publish(); return@post }
         autoSpace = false
-        val t = tr; if (t != null && t.text.isNotEmpty()) { t.erase(last(t.text)); engine.other(); publish(); caps(); return@post }
+        val t = tr; if (t != null && t.text.isNotEmpty()) { val n = last(t.text); val gone = letters(t.text.takeLast(n)); t.erase(n); engine.erased(gone); publish(); caps(); return@post }
+        var gone = 0
         if (selection > 0) { val n = selection; ic?.commitText("", 1); cursor = if (cursor >= 0) cursor - n else -1; selection = 0 }
-        else { val b = ic?.getTextBeforeCursor(24, 0); if (b.isNullOrEmpty()) { if (f.raw || b == null || cursor != 0) key(KeyEvent.KEYCODE_DEL) } else if (repeat > 24) erase(wordLength(b.toString())) else erase(last(b.toString())) }
-        engine.other(); if (engine.lang == Lang.EN && repeat == 0 && f.fixes) resume() else wordContext(); publish(); caps()
+        else { val b = ic?.getTextBeforeCursor(24, 0)?.toString(); if (b.isNullOrEmpty()) { if (f.raw || b == null || cursor != 0) key(KeyEvent.KEYCODE_DEL) } else { val n = if (repeat > 24) wordLength(b) else last(b); gone = letters(b.takeLast(n)); erase(n) } }
+        // Words deleted right after they were written were a mistake, and must not come first next time.
+        if (gone > 0) engine.erased(gone) else engine.other(); if (engine.lang == Lang.EN && repeat == 0 && f.fixes) resume() else wordContext(); publish(); caps()
     }
     private fun erase(n: Int) { val t = tr; if (t != null) { t.erase(n); return }; ic?.deleteSurroundingText(n, 0); if (cursor >= 0) cursor = maxOf(0, cursor - n) }
+    private fun letters(s: String) = s.codePoints().filter { !Character.isWhitespace(it) }.count().toInt()
     private fun lastCluster(s: String): Int { val b = BreakIterator.getCharacterInstance(); b.setText(s); val e = b.last(); val p = b.previous(); return if (p == BreakIterator.DONE) 1 else e - p }
     private fun wordLength(s: String): Int { val e = s.trimEnd(); val i = e.indexOfLast { it.isWhitespace() || it in "，。！？、,.!?" }; return s.length - (i + 1).coerceAtMost(s.length - 1) }
     /** Back inside a word: make it editable again so that suggestions refer to all of it. */
@@ -238,7 +245,7 @@ class Controller(private val ctx: Context, private val out: Out) {
         if (dragFrom < 0) return@post
         val a = maxOf(0, dragFrom - n); if (!done) { c.setSelection(a, dragFrom); cursor = dragFrom; selection = dragFrom - a } else { if (n > 0) { c.setSelection(a, dragFrom); c.commitText("", 1) } else c.setSelection(dragFrom, dragFrom); cursor = a; selection = 0; dragFrom = -1; engine.other(); wordContext(); publish(); caps() }
     }
-    fun moveCursor(dx: Int) = handler.post { if (tr != null) return@post; if (engine.composing) { settle(); publish() }; repeat(minOf(abs(dx), 40)) { key(if (dx < 0) KeyEvent.KEYCODE_DPAD_LEFT else KeyEvent.KEYCODE_DPAD_RIGHT) }; cursor = -1 }
+    fun moveCursor(dx: Int) = handler.post { if (tr != null) return@post; if (engine.composing) { settle(); publish() } else if (engine.lang >= 0) { engine.other(); publish() }; repeat(minOf(abs(dx), 40)) { key(if (dx < 0) KeyEvent.KEYCODE_DPAD_LEFT else KeyEvent.KEYCODE_DPAD_RIGHT) }; cursor = -1 }
     fun press(code: Int, meta: Int = 0) = handler.post { settle(); publish(); key(code, meta); cursor = -1 }
     fun edit(menuId: Int) = handler.post { settle(); publish(); ic?.performContextMenuAction(menuId); cursor = -1 }
 
@@ -297,6 +304,7 @@ class Controller(private val ctx: Context, private val out: Out) {
     fun textNearCursor(n: Int, done: (String) -> Unit) = handler.post { done(ic?.getSelectedText(0)?.toString()?.takeIf { it.isNotEmpty() } ?: "") }
 
     companion object {
+        private val MIXED = Regex("[A-Za-z][A-Za-z']{2,}"); private val NARROW = mapOf('。' to ".", '：' to ":")
         private fun han(cp: Int) = Character.isIdeographic(cp)
         private fun latin(c: Char) = c in '0'..'9' || c in 'a'..'z' || c in 'A'..'Z' || c in '\u00C0'..'\u024F' && c != '×' && c != '÷' || c in '\u0370'..'\u04FF'
         private fun ideograph(s: String) = s.isNotEmpty() && han(s.codePointBefore(s.length))

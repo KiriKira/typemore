@@ -12,7 +12,7 @@ fn never_panics() {
             match rnd(104) {
                 0 => { s.set_lang([Lang::Zh, Lang::En, Lang::Ja][rnd(3)]); if rnd(3) == 0 { s.zh.as_mut().unwrap().configure(Scheme::from_u8(rnd(6) as u8), if rnd(2) == 0 { 0 } else { 0x1ff }, rnd(4) > 0); } }
                 100..=103 => { let n = rnd(24) + 1; s.syllable(rnd(n)); }
-                1..=9 => { s.backspace(); } 10..=17 => { s.select(rnd(20)); } 18 => { s.commit_raw(); } 19 => { s.reset(); } 20 => { s.committed_other(); } 21 => { s.forget(rnd(8)); } 22 => { s.modify(); } 23 => { s.save().unwrap(); s.release(); }
+                1..=9 => { s.backspace(); } 10..=17 => { s.select(rnd(20)); } 18 => { s.commit_raw(); } 19 => { s.reset(); } 20 => { s.committed_other(); } 29 | 30 => { s.erased(rnd(6)); } 21 => { s.forget(rnd(8)); } 22 => { s.modify(); } 23 => { s.save().unwrap(); s.release(); }
                 28 => { let t = ["行李", "东海道新干", "的", "abc ", "，", "𠮷野", ""][rnd(7)]; s.set_context(if rnd(8) == 0 { None } else { Some(t) }); }
                 24..=26 => { let c = ['\'', ';', '2', '9', 'あ', 'ー', 'é', '한', '😀', '\0'][rnd(10)]; s.key(c, &[]); }
                 27 => { let n = rnd(40); let path: Vec<(f32, f32)> = (0..n).map(|_| (rnd(1300) as f32 / 100.0 - 1.5, rnd(500) as f32 / 100.0 - 1.0)).collect(); s.glide(&path, rnd(2) == 0); if rnd(2) == 0 { s.end_glide(); } }
@@ -37,4 +37,24 @@ fn letters_after_an_english_stroke() {
     let mut s = Session::new(&dir); s.load(Lang::En, Container::open(&Path::new(&dict).join("en.bin")).unwrap()).unwrap(); s.set_lang(Lang::En); let k = typemore_core::glide::qwerty(); let path: Vec<(f32, f32)> = "keyboard".bytes().map(|c| k[(c - b'a') as usize]).collect();
     assert!(s.glide(&path, false)); s.end_glide(); assert_eq!(s.text(0).as_deref(), Some("keyboard")); s.key('s', &[]); assert_eq!(s.text(0).as_deref(), Some("keyboards"));
     let mut n = 0; while s.backspace() { n += 1; } assert_eq!(n, 9); assert!(!s.is_composing()); let _ = std::fs::remove_dir_all(dir);
+}
+/// Much is kept from one key to the next. None of it may show: however the input came about, the candidates are those of the same keys typed straight away.
+#[test]
+fn candidates_do_not_depend_on_the_way_there() {
+    use typemore_core::{japan::Japan, user::User, zh::Zh, zhdict::ZhDict};
+    let Ok(dict) = std::env::var("TYPEMORE_DICT") else { return }; let dict = Path::new(&dict); let d = std::sync::Arc::new(ZhDict::open(&dict.join("zh.bin")).unwrap()); let jp = Japan::open(&dict.join("jp.bin")).ok().map(std::sync::Arc::new);
+    std::thread::scope(|sc| for scheme in [Scheme::Full, Scheme::T9, Scheme::Flypy] { let (d, jp) = (&d, &jp); sc.spawn(move || {
+        let new = || { let mut z = Zh::new(d.clone(), User::default()); z.japan = jp.clone(); z.configure(scheme, 0, true); z };
+        let (mut z, mut fresh) = (new(), new()); let mut r = 0x9E3779B97F4A7C15u64; let mut rnd = |n: usize| { r ^= r << 13; r ^= r >> 7; r ^= r << 17; (r >> 11) as usize % n };
+        let text = b"womenmingtianqushanghaixianzaizhonghuarenmingongheguodangaoxiangshibuyachifanxiang"; let mut at = 0; let mut keys: Vec<u8> = vec![];
+        for _ in 0..600 {
+            if rnd(4) == 0 && !keys.is_empty() { z.backspace(); keys.pop(); at = rnd(text.len()); }
+            else if keys.len() > 24 { z.committed_other(); keys.clear(); }
+            else { let c = text[at % text.len()]; at += 1; let c = if scheme == Scheme::T9 { b"22233344455566677778889999"[(c - b'a') as usize] } else { c }; z.push(c, &[]); keys.push(c); }
+            fresh.committed_other(); for &k in &keys { fresh.push(k, &[]); }
+            let all = |z: &Zh| (0..z.count()).map(|i| z.text(i)).collect::<Vec<_>>(); assert_eq!(all(&z), all(&fresh), "{scheme:?} {}", String::from_utf8_lossy(&keys));
+            // The same with the first syllable picked by hand, after which everything starts over.
+            if rnd(8) == 0 && scheme != Scheme::T9 { let i = rnd(3); assert_eq!(z.pick_first(i), fresh.pick_first(i)); assert_eq!(all(&z), all(&fresh), "{scheme:?} {} {i}", String::from_utf8_lossy(&keys)); z.committed_other(); keys.clear(); }
+        }
+    }); });
 }

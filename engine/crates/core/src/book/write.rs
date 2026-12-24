@@ -1,6 +1,6 @@
 //! Writing words out the way other programs read them.
 use super::{books, index::letters, open, Entry, Kind};
-use crate::{ja::unit_char, pinyin::SYL, user::{User, NONE}};
+use crate::{ja::unit_char, pinyin::SYL};
 use std::{fmt::Write, io, path::Path};
 
 /// The order is that of the list in the settings.
@@ -13,7 +13,7 @@ impl Format {
 
 /// What the engine has learned, as it was last saved. Words with a reading of one syllable only say how characters are used.
 fn learned(dir: &Path, singles: bool) -> Vec<Entry> {
-    let mut out = vec![]; let user = |n: &str| User::load(&dir.join(n), 0, |_, _| NONE).unwrap_or_default();
+    let mut out = vec![]; let user = |n: &str| crate::store::peek(&dir.join(n));
     for (kind, file) in [(Kind::Zh, "zh.user"), (Kind::Ja, "ja.user"), (Kind::Raw, "en.user")] {
         let u = user(file); let mut v: Vec<Entry> = u.iter().filter(|(_, t, _)| !u.is_blocked(t) && !t.chars().any(char::is_control) && (singles || t.chars().count() > 1)).filter_map(|(k, t, n)| {
             let key = match kind { Kind::Zh => k.iter().map(|&s| SYL.get(s as usize).copied()).collect::<Option<Vec<_>>>()?.join(" "), Kind::Ja => k.iter().map(|&u| unit_char(u)).collect(), Kind::Raw => t.to_lowercase() };

@@ -1,34 +1,51 @@
 //! Accuracy and latency on held-out text: `text \t pin yin` per line.
 use typemore_core::{bin::Container, pinyin::Scheme, user::User, zh::Zh, zhdict::ZhDict};
-use std::{fs, path::Path, sync::Arc, time::Instant};
+use std::{fs, hash::{Hash, Hasher}, path::Path, sync::Arc, time::Instant};
 
 fn scheme(s: &str) -> Scheme { match s { "t9" => Scheme::T9, "flypy" => Scheme::Flypy, "zrm" => Scheme::Zrm, "mspy" => Scheme::Mspy, "sogou" => Scheme::Sogou, _ => Scheme::Full } }
 pub fn zh(bin: &str, test: &str, scheme: &str) {
     let mut d = ZhDict::open(Path::new(bin)).unwrap(); if let Ok(p) = Container::open(&Path::new(bin).with_file_name("moe.bin")) { let _ = d.set_pack(p); }
     // A folder that `import` filled.
     if let Ok(b) = std::env::var("BOOKS") { let b = typemore_core::book::index::chinese(Path::new(&b), &d); d.set_book(b); } let d = Arc::new(d);
-    let mut z = Zh::new(d, User::default()); z.learn = false; z.predict = false; z.emoji = false;
+    let mut z = Zh::new(d, User::default()); z.learn = false; z.predict = false; z.emoji = false; if std::env::var("PLAIN").is_err() { english(&mut z, bin); }
     let sc = self::scheme(scheme); let pin = typemore_core::pinyin::Pinyin::new(sc, 0); let mut unspelled = std::collections::BTreeSet::new();
     z.configure(sc, 0, true);
     let t9 = |c: u8| b"22233344455566677778889999"[(c - b'a') as usize];
     // SLIP=wrong|swap|drop|extra: one such mistake somewhere in every sentence, with no word of where the finger was.
     let slip = std::env::var("SLIP").unwrap_or_default(); let mut r = 88172645463325252u64; let mut rnd = |n: usize| { r ^= r << 13; r ^= r >> 7; r ^= r << 17; (r >> 11) as usize % n };
     let show = std::env::var("SHOW").is_ok();
-    let (mut n, mut ok, mut top3, mut ch, mut chok) = (0, 0, 0, 0, 0); let mut lat: Vec<u32> = vec![];
+    // SUM=1: a checksum of every candidate after every key. A change that is only meant to be faster leaves it as it is.
+    let mut sum = std::env::var("SUM").is_ok().then(std::hash::DefaultHasher::new);
+    let (mut n, mut ok, mut top3, mut top5, mut ch, mut chok) = (0, 0, 0, 0, 0, 0); let mut effort = 0.0; let mut lat: Vec<u32> = vec![];
+    // USED=sentences: they were written before with full pinyin, the way `effort` picks, so that the words in them are known.
+    if let Ok(f) = std::env::var("USED") { z.configure(Scheme::Full, 0, true); z.learn = true; for l in fs::read_to_string(f).unwrap().lines() { let (text, py) = l.split_once('\t').unwrap(); z.committed_other(); for k in py.bytes().filter(|c| *c != b' ') { z.push(k, &[]); } self::effort(&mut z, text); } z.learn = false; z.configure(sc, 0, true); println!("  words known: {}", z.user.len()); }
     for l in fs::read_to_string(test).unwrap().lines() {
         let (text, py) = l.split_once('\t').unwrap();
         let keys: Vec<u8> = if scheme == "abbr" { py.split(' ').map(|s| s.as_bytes()[0]).collect() } else if sc.is_double() { py.split(' ').flat_map(|y| pin.double_keys(y).unwrap_or_else(|| { unspelled.insert(y.to_string()); [b'a', b'a'] })).collect() } else { py.bytes().filter(|c| *c != b' ').map(|c| if sc == Scheme::T9 { t9(c) } else { c }).collect() };
         z.committed_other(); let keys = if slip.is_empty() { keys } else { slipped(keys, &slip, &mut rnd) };
-        for k in keys { let t = Instant::now(); z.push(k, &[]); lat.push(t.elapsed().as_nanos() as u32); }
+        for k in keys { let t = Instant::now(); z.push(k, &[]); lat.push(t.elapsed().as_nanos() as u32); if let Some(h) = &mut sum { (0..z.count()).for_each(|i| z.text(i).hash(h)); } }
         let got = z.text(0).unwrap_or_default(); n += 1;
         if got == text { ok += 1; } else if show { println!("{text}\t{got}"); }
-        if (0..3).any(|i| z.text(i).as_deref() == Some(text)) { top3 += 1; }
+        if (0..3).any(|i| z.text(i).as_deref() == Some(text)) { top3 += 1; } if (0..5).any(|i| z.text(i).as_deref() == Some(text)) { top5 += 1; } if slip.is_empty() { effort += self::effort(&mut z, text); }
         ch += text.chars().count(); chok += text.chars().zip(got.chars()).filter(|(a, b)| a == b).count();
     }
     lat.sort_unstable(); let p = |q: f64| lat[((lat.len() - 1) as f64 * q) as usize] as f64 / 1000.0;
-    println!("{scheme:>6}  sentences {n}  exact {:.1}%  top3 {:.1}%  char {:.2}%   per key: p50 {:.0}us p95 {:.0}us p99 {:.0}us max {:.0}us", 100.0 * ok as f64 / n as f64, 100.0 * top3 as f64 / n as f64, 100.0 * chok as f64 / ch as f64, p(0.5), p(0.95), p(0.99), p(1.0));
+    println!("{scheme:>6}  sentences {n}  exact {:.1}%  top3 {:.1}%  top5 {:.1}%  char {:.2}%  effort {:.3}   per key: p50 {:.0}us p95 {:.0}us p99 {:.0}us max {:.0}us", 100.0 * ok as f64 / n as f64, 100.0 * top3 as f64 / n as f64, 100.0 * top5 as f64 / n as f64, 100.0 * chok as f64 / ch as f64, effort / n as f64, p(0.5), p(0.95), p(0.99), p(1.0));
+    if let Some(h) = sum { println!("  checksum {:016x}", h.finish()); }
     if !unspelled.is_empty() { println!("  no keys for {unspelled:?}"); }
     #[cfg(feature = "prof")] prof();
+}
+/// English words and Japanese names may turn up within sentences, as they do on the phone.
+fn english(z: &mut Zh, bin: &str) { if let Ok(d) = Container::open(&Path::new(bin).with_file_name("en.bin")).and_then(typemore_core::en::EnDict::new) { z.set_english(Some(&Arc::new(d))); } if let Ok(j) = typemore_core::japan::Japan::open(&Path::new(bin).with_file_name("jp.bin")) { z.japan = Some(Arc::new(j)); } }
+/// What it takes to get `text` out of the candidates, always choosing the one that gets furthest: every choice counts 1, and
+/// every candidate in front of it, which has to be read first, a tenth.
+fn effort(z: &mut Zh, text: &str) -> f64 {
+    let (mut left, mut sum) = (text, 0.0);
+    while !left.is_empty() {
+        let Some((i, l)) = (0..z.count().min(200)).filter_map(|i| z.text(i).filter(|t| left.starts_with(t.as_str())).map(|t| (i, t.len()))).max_by_key(|x| (x.1, std::cmp::Reverse(x.0))) else { sum += 5.0; break };
+        sum += 1.0 + 0.1 * i as f64; left = &left[l..]; z.select(i); if !z.is_composing() { break; }
+    }
+    z.committed_other(); sum
 }
 fn slipped(mut k: Vec<u8>, how: &str, rnd: &mut impl FnMut(usize) -> usize) -> Vec<u8> {
     const ADJ: [&str; 26] = ["qwsz", "vghn", "xdfv", "serfcx", "wsdr", "drtgvc", "ftyhbv", "gyujnb", "ujko", "huikmn", "jiolm", "kop", "njk", "bhjm", "iklp", "ol", "wa", "edft", "awedxz", "rfgy", "yhji", "cfgb", "qase", "zsdc", "tghu", "asx"];
@@ -40,7 +57,7 @@ fn slipped(mut k: Vec<u8>, how: &str, rnd: &mut impl FnMut(usize) -> usize) -> V
 /// Interactive-ish: print candidates for each input.
 pub fn show(bin: &str, inputs: &[&str]) {
     let d = Arc::new(ZhDict::open(Path::new(bin)).unwrap());
-    let mut z = Zh::new(d, User::default());
+    let mut z = Zh::new(d, User::default()); english(&mut z, bin);
     for i in inputs {
         z.committed_other(); if i.bytes().next().is_some_and(|c| c.is_ascii_digit()) { z.configure(Scheme::T9, 0, true) } else if z.scheme() == Scheme::T9 { z.configure(Scheme::Full, 0, true) }
         for c in i.bytes() { z.push(c, &[]); }

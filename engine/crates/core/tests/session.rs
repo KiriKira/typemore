@@ -34,6 +34,54 @@ macro_rules! need { ($n:expr) => { match open($n) { Some(x) => x, None => { epri
     pick(&mut s, &other); committed(&mut s); fresh(&mut s, "shishi"); assert_eq!(s.text(0).unwrap(), other);
     s.save().unwrap(); let mut t = Session::new(&u); load(&mut t, &dict().unwrap()); ty(&mut t, "shishi"); assert_eq!(t.text(0).unwrap(), other, "survives restart");
 }
+/// English words within a sentence, but not where the letters are plain pinyin or initials.
+#[test] fn english_within_sentences() {
+    let (mut s, _u) = need!("latin");
+    for (k, w) in [("woyongpythonxiedaima", "我用Python写代码"), ("jintiandeadlinedaole", "今天deadline到了"), ("fayigepdfgeiwo", "发一个PDF给我"), ("iphonehuaile", "iPhone坏了")] { fresh(&mut s, k); assert_eq!(s.text(0).unwrap(), w); }
+    assert_eq!(s.preedit(), "iphone'huai'le"); pick(&mut s, "iPhone"); assert_eq!(s.text(0).unwrap(), "坏了"); s.select(0); committed(&mut s);
+    for (k, w) in [("womenkaishi", "我们开始"), ("nanrenhenduo", "男人很多"), ("tahenhao", "他很好"), ("shanghaidaxue", "上海大学")] { fresh(&mut s, k); assert_eq!(s.text(0).unwrap(), w); }
+    // The English word is not learned, what stands around it is; and deleting counts its letters.
+    // Where there is a Japanese name for it as well, that goes first until the English was chosen twice.
+    s.clear_learned(); for _ in 0..2 { fresh(&mut s, "womenqukfc"); assert_eq!(top(&s, 2), ["我们去ケンタッキー", "我们去KFC"]); pick(&mut s, "我们去KFC"); assert_eq!(committed(&mut s), "我们去KFC"); }
+    fresh(&mut s, "womenqukfc"); assert_eq!(s.text(0).unwrap(), "我们去KFC"); s.zh.as_mut().unwrap().user.clear(); fresh(&mut s, "womenqukfc"); pick(&mut s, "我们去KFC"); committed(&mut s); let used = |s: &Session| s.zh.as_ref().unwrap().user.len(); assert_eq!(used(&s), 2); s.erased(3); assert_eq!(used(&s), 2); s.erased(1); assert_eq!(used(&s), 1);
+    // Typing on, deleting and typing again come to the same.
+    fresh(&mut s, "womenqukfcchifan"); let v = top(&s, 6); for _ in 0..8 { s.backspace(); } ty(&mut s, "fcchifan"); assert_eq!(top(&s, 6), v); s.reset();
+    s.mix_english = false; fresh(&mut s, "womenqukfc"); assert!(top(&s, 9).iter().all(|t| t.is_ascii() || !t.contains("KFC"))); s.mix_english = true; fresh(&mut s, "womenqukfc"); assert_eq!(s.text(0).unwrap(), "我们去KFC");
+    // Deleting a name counts what it looks like, not what was typed for it.
+    s.clear_learned(); fresh(&mut s, "qutangjihede"); pick(&mut s, "去ドンキ"); committed(&mut s); let two = used(&s); s.erased(3); assert!(used(&s) < two && used(&s) > 0); s.erased(1); assert_eq!(used(&s), 0);
+}
+/// A longer word that was picked once is offered early for its beginning, whether the dictionary has it or not, and keeps its whole reading.
+#[test] fn completions_follow_use() {
+    let (mut s, u) = need!("complete");
+    for (k, w, full) in [("zhiyuan", "志愿者", "zhiyuanzhe"), ("yanjiu", "研究所", "yanjiusuo")] {
+        fresh(&mut s, k); let first = s.text(0).unwrap(); pick(&mut s, w); assert_eq!(committed(&mut s), w); fresh(&mut s, k); assert_eq!(top(&s, 2), [first, w.to_string()]);
+        pick(&mut s, w); committed(&mut s); fresh(&mut s, full); assert_eq!(s.text(0).unwrap(), w); fresh(&mut s, &k[..k.len() - 2]); s.select(0); committed(&mut s);
+    }
+    s.reset(); ty(&mut s, "chenwuyou"); for c in ["晨", "雾", "悠"] { pick(&mut s, c); } committed(&mut s); fresh(&mut s, "chenwu"); assert!(top(&s, 3).contains(&"晨雾悠".into()), "{:?}", top(&s, 5)); pick(&mut s, "晨雾悠"); assert_eq!(committed(&mut s), "晨雾悠");
+    s.save().unwrap(); let mut t = Session::new(&u); load(&mut t, &dict().unwrap()); ty(&mut t, "zhiyuan"); assert_eq!(t.text(1).unwrap(), "志愿者");
+}
+/// A damaged file costs what was learned since the save before, not everything; and clearing leaves no copy.
+#[test] fn learned_words_have_a_backup() {
+    let (mut s, u) = need!("backup"); let has = |u: &Path| { let mut t = Session::new(u); load(&mut t, &dict().unwrap()); ty(&mut t, "gongji"); t.text(0).unwrap() == "公鸡" };
+    ty(&mut s, "gongji"); pick(&mut s, "公鸡"); s.save_soon(); ty(&mut s, "shishi"); s.select(1); s.save().unwrap(); assert!(has(&u));
+    let f = u.join("zh.user"); let mut b = std::fs::read(&f).unwrap(); let n = b.len(); b[n / 2] ^= 4; std::fs::write(&f, b).unwrap(); assert!(has(&u), "from the backup"); std::fs::remove_file(&f).ok(); assert!(has(&u), "nothing but the backup");
+    s.clear_learned(); assert_eq!(std::fs::read_dir(&u).unwrap().count(), 0); s.save().unwrap(); assert!(!has(&u));
+    // As when the disk is full: what could not be written is written later.
+    std::fs::create_dir(u.join("zh.user.tmp")).unwrap(); s.reset(); ty(&mut s, "gongji"); pick(&mut s, "公鸡"); assert!(s.save().is_err()); std::fs::remove_dir(u.join("zh.user.tmp")).unwrap(); s.save().unwrap(); assert!(has(&u));
+}
+/// What is deleted right after it was written was a mistake and leaves no trace; what stays keeps what it taught.
+#[test] fn deleting_takes_back() {
+    let (mut s, _u) = need!("undo"); let used = |s: &Session| { let mut v: Vec<(String, String)> = s.zh.as_ref().unwrap().user.iter().map(|w| (w.1.to_string(), format!("{:.4}", w.2))).collect(); v.sort(); v };
+    ty(&mut s, "gongji"); let first = s.text(0).unwrap(); pick(&mut s, "公鸡"); committed(&mut s); s.erased(1); assert!(used(&s).is_empty()); s.erased(1); s.set_context(Some("")); ty(&mut s, "gongji"); assert_eq!(s.text(0).unwrap(), first);
+    // Only the last word of two goes, and what follows a deletion is learned as ever.
+    s.reset(); ty(&mut s, "women"); pick(&mut s, "我们"); let kept = used(&s); ty(&mut s, "gongji"); pick(&mut s, "公鸡"); assert_eq!(used(&s).len(), 2); s.erased(2); s.set_context(Some("我们")); assert_eq!(used(&s), kept);
+    ty(&mut s, "gongji"); pick(&mut s, "攻击"); let two = used(&s); assert_eq!(two.len(), 2); s.erased(1); assert_eq!(used(&s), kept);
+    // A phrase put together from pieces goes with its last piece.
+    s.clear_learned(); s.reset(); ty(&mut s, "chenwuyou"); for c in ["晨", "雾", "悠"] { pick(&mut s, c); } assert_eq!(used(&s).len(), 4); s.erased(1); assert_eq!(used(&s).iter().map(|x| x.0.as_str()).collect::<Vec<_>>(), ["晨", "雾"]);
+    // Text that was there before, or behind a comma, is none of our business.
+    s.clear_learned(); s.reset(); ty(&mut s, "gongji"); pick(&mut s, "公鸡"); let kept = used(&s); s.committed_other(); s.erased(3); assert_eq!(used(&s), kept); ty(&mut s, "gongji"); pick(&mut s, "公鸡"); let kept = used(&s); s.reset(); s.erased(2); assert_eq!(used(&s), kept);
+    s.set_lang(Lang::Ja); ty(&mut s, "hashi"); let i = (1..s.count()).find(|&i| s.text(i).unwrap() == "橋").unwrap(); s.select(i); assert!(!s.ja.as_ref().unwrap().user.is_empty()); s.erased(1); assert!(s.ja.as_ref().unwrap().user.is_empty());
+}
 #[test] fn builds_new_phrases_and_forgets() {
     let (mut s, _u) = need!("phrase"); let w = "晨雾悠".to_string();
     ty(&mut s, "chenwuyou"); for c in ["晨", "雾", "悠"] { pick(&mut s, c); } assert_eq!(committed(&mut s), w);
@@ -60,6 +108,16 @@ macro_rules! need { ($n:expr) => { match open($n) { Some(x) => x, None => { epri
     let (mut s, _u) = need!("before");
     for (b, k, w) in [("行李", "xiang", "箱"), ("我刚买了个行李", "xiang", "箱"), ("坐东海道新干", "xian", "线"), ("OK，不好意", "si", "思"), ("在秋叶", "yuan", "原")] { s.reset(); s.set_context(Some(b)); assert_eq!(s.count(), 0, "nothing pops up by itself"); ty(&mut s, k); assert_eq!(s.text(0).unwrap(), w, "{b}"); }
     for b in [None, Some(""), Some("行李，"), Some("行李 "), Some("abc"), Some("😀"), Some("𠮷")] { s.reset(); s.set_context(b); ty(&mut s, "xiang"); assert_ne!(s.text(0).unwrap(), "箱", "{b:?}"); }
+}
+/// Sentences that differ only at their beginning, which the lattice itself does not keep apart.
+#[test] fn other_readings_of_a_sentence() {
+    let (mut s, _u) = need!("rivals");
+    for (k, a, b) in [("tadeshoujihuaile", "他的手机坏了", "她的手机坏了"), ("tamenxianghuijia", "他们想回家", "她们想回家")] {
+        fresh(&mut s, k); let v = top(&s, 6); assert!(v.contains(&a.into()) && v.contains(&b.into()), "{v:?}"); let u: std::collections::HashSet<_> = v.iter().collect(); assert_eq!(u.len(), v.len(), "nothing twice");
+        pick(&mut s, b); assert_eq!(committed(&mut s), b); fresh(&mut s, k); for _ in 0..2 { s.backspace(); } assert!(s.is_composing());
+    }
+    // Keys that nothing can be made of, at the front and in between.
+    for k in ["vtadeshoujihuaile", "tadeshoujivhuaile", "vvv", "vuivuivui"] { fresh(&mut s, k); for i in 0..s.count().min(8) { assert!(!s.text(i).unwrap().is_empty()); } if s.count() > 1 { s.select(1); } }
 }
 #[test] fn schemes() {
     let (mut s, _u) = need!("schemes");

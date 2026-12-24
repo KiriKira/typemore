@@ -33,6 +33,9 @@ pub struct ZhDict {
     extra: [Option<Box<ZhDict>>; 2],
 }
 
+/// Where a row is, for those who come back to it.
+#[derive(Clone, Copy, Default, Debug)]
+pub struct RowAt { from: u32, to: u32, pub bo: f32 }
 #[derive(Clone, Copy)]
 pub struct Row<'a> { pub e: &'a [u32], pub bo: f32 }
 impl Row<'_> {
@@ -120,11 +123,12 @@ impl ZhDict {
         }
         key.reverse(); key
     }
-    pub fn row(&self, lm: u32) -> Row<'_> {
-        if lm == LM_NONE || lm as usize + 1 >= self.bi_row.len() { return Row { e: &[], bo: 0.0 }; }
-        let (a, b) = (self.bi_row[lm as usize] as usize, self.bi_row[lm as usize + 1] as usize);
-        Row { e: &self.bi[a..b], bo: self.bi_bo[lm as usize] as f32 * 0.02 }
+    pub fn row(&self, lm: u32) -> Row<'_> { self.follow(self.row_at(lm)) }
+    pub fn row_at(&self, lm: u32) -> RowAt {
+        if lm == LM_NONE || lm as usize + 1 >= self.bi_row.len() { return RowAt::default(); }
+        RowAt { from: self.bi_row[lm as usize], to: self.bi_row[lm as usize + 1], bo: self.bi_bo[lm as usize] as f32 * 0.02 }
     }
+    #[inline(always)] pub fn follow(&self, r: RowAt) -> Row<'_> { Row { e: &self.bi[r.from as usize..r.to as usize], bo: r.bo } }
     /// Exact lookup of (syllables, text).
     pub fn find(&self, syl: &[u16], text: &str) -> Option<u32> {
         let mut buf = String::new();
@@ -134,21 +138,21 @@ impl ZhDict {
         })
     }
     /// Every reading of a character, from the words that are just this character.
-    fn readings(&self, c: u16) -> Vec<u16> {
+    pub fn readings(&self, c: u16) -> Vec<u16> {
         let (a, b, o) = (self.level[2] as usize, self.level.get(4).map_or(self.cost.len(), |&x| x as usize), self.level[3] as usize);
         let mut v: Vec<u16> = self.text[o..o + b - a].iter().enumerate().filter(|x| *x.1 == c).map(|(i, _)| self.key_of((a + i) as u32)[0]).collect(); v.sort_unstable(); v.dedup(); v
     }
     /// Nodes that could spell `text`, in both tries. Not all of them have a word with this very text.
-    fn spellings(&self, text: &[u16]) -> Vec<u32> {
+    fn spellings<'a>(&self, readings: impl Iterator<Item = &'a Vec<u16>>) -> Vec<u32> {
         let mut at: Vec<u32> = [0].into_iter().chain(self.roots()).collect();
-        for &c in text { let r = self.readings(c); at = at.iter().flat_map(|&n| r.iter().flat_map(move |&s| self.step(n, s, s + 1))).collect(); if at.is_empty() { break; } }
+        for r in readings { at = at.iter().flat_map(|&n| r.iter().flat_map(move |&s| self.step(n, s, s + 1))).collect(); if at.is_empty() { break; } }
         at
     }
     /// The likeliest word with exactly this text.
-    pub fn word_for(&self, text: &[u16]) -> Option<u32> { self.spellings(text).into_iter().flat_map(|n| self.node_words(n)).filter(|&w| self.text(w) == text).min_by(|&a, &b| self.cost(a).total_cmp(&self.cost(b))) }
-    /// Longer words that begin with `text`: (syllables of the rest, word, cost), and the cost of `text` itself.
-    pub fn longer(&self, text: &[u16], reach: f32) -> (f32, Vec<(Vec<u16>, u32, f32)>) {
-        let from = self.spellings(text); let own = from.iter().flat_map(|&n| self.node_words(n)).filter(|&w| self.text(w) == text).map(|w| self.cost(w)).fold(f32::MAX, f32::min);
+    pub fn word_for(&self, text: &[u16]) -> Option<u32> { self.spellings(text.iter().map(|&c| self.readings(c)).collect::<Vec<_>>().iter()).into_iter().flat_map(|n| self.node_words(n)).filter(|&w| self.text(w) == text).min_by(|&a, &b| self.cost(a).total_cmp(&self.cost(b))) }
+    /// Longer words that begin with `text`: (syllables of the rest, word, cost), and the cost of `text` itself. `readings`: of its characters.
+    pub fn longer(&self, text: &[u16], readings: &[&Vec<u16>], reach: f32) -> (f32, Vec<(Vec<u16>, u32, f32)>) {
+        let from = self.spellings(readings.iter().copied()); let own = from.iter().flat_map(|&n| self.node_words(n)).filter(|&w| self.text(w) == text).map(|w| self.cost(w)).fold(f32::MAX, f32::min);
         let limit = if own == f32::MAX { 17.0 } else { own + reach }; let mut out = vec![]; let mut stack: Vec<(u32, Vec<u16>)> = from.into_iter().map(|n| (n, vec![])).collect(); let mut budget = 6000;
         while let Some((n, key)) = stack.pop() {
             for c in self.children(n) {

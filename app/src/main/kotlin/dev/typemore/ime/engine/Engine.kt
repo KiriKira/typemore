@@ -51,7 +51,10 @@ class Engine(private val ctx: Context) {
     fun forget(i: Int) = Native.op(h, 5, i)
     fun modify() = Native.op(h, 6, 0)
     fun clearLearned() = Native.op(h, 7, 0)
+    /** Everything learned is on disk once this returns. */
     fun save() = Native.op(h, 8, 0)
+    /** The same while typing goes on. */
+    fun saveSoon() = Native.op(h, 15, 0)
     fun syllable(i: Int) = Native.op(h, 9, i)
     /** Whether [side] is wanted on keyboards with letters too. */
     fun firsts(on: Boolean) = Native.op(h, 13, if (on) 1 else 0)
@@ -60,6 +63,8 @@ class Engine(private val ctx: Context) {
     fun release() = Native.op(h, 11, 0)
     /** Word lists were imported or deleted. */
     fun booksChanged() = Native.op(h, 12, 0)
+    /** [n] characters in front of the cursor were deleted by hand, spaces not counted. */
+    fun erased(n: Int) = Native.op(h, 14, n)
     fun context(word: String?) = Native.context(h, word)
     fun reverted(word: String) = Native.reverted(h, word)
     fun close() { if (h != 0L) { save(); Native.destroy(h); h = 0; loaded = 0; lang = -1 } }

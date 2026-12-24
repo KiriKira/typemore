@@ -100,9 +100,12 @@ impl Taste {
     }
     pub fn clear(&mut self) { self.dirty |= !self.m.is_empty(); self.m.clear(); }
     pub fn load(p: &Path) -> Self { let mut t = Self::default(); if let Ok(s) = std::fs::read_to_string(p) { for l in s.lines() { let mut f = l.split('\t'); if let (Some(w), Some(j), Some(Ok(n))) = (f.next(), f.next(), f.next().map(str::parse)) { t.m.insert(w.into(), (j.into(), n)); } } } t }
-    pub fn save(&mut self, p: &Path) -> io::Result<()> {
-        if !self.dirty { return Ok(()); } let mut v: Vec<_> = self.m.iter().collect(); v.sort(); let s: String = v.into_iter().map(|(w, (j, n))| format!("{w}\t{j}\t{n}\n")).collect();
-        let t = p.with_extension("tmp"); std::fs::write(&t, s)?; std::fs::rename(&t, p)?; self.dirty = false; Ok(())
+    pub fn is_dirty(&self) -> bool { self.dirty }
+    /// There is something to save again.
+    pub fn touch(&mut self) { self.dirty = true; }
+    /// What `load` reads. Counts as saved from here on.
+    pub fn image(&mut self) -> Vec<u8> {
+        let mut v: Vec<_> = self.m.iter().collect(); v.sort(); let s: String = v.into_iter().map(|(w, (j, n))| format!("{w}\t{j}\t{n}\n")).collect(); self.dirty = false; s.into_bytes()
     }
 }
 
@@ -141,6 +144,6 @@ mod tests {
     }
     #[test] fn taste() {
         let mut t = Taste::default(); assert!(t.get("千叶").is_none()); t.choose("千叶", None, 1); assert_eq!(t.get("千叶"), Some(("", 0))); t.choose("千叶", None, 1); assert_eq!(t.get("千叶").unwrap().1, -1); t.choose("千叶", Some("千葉"), 1); assert_eq!(t.get("千叶"), Some(("千葉", 1)));
-        let p = std::env::temp_dir().join(format!("tm-taste-{}", std::process::id())); t.save(&p).unwrap(); assert_eq!(Taste::load(&p).get("千叶"), Some(("千葉", 1))); std::fs::remove_file(&p).unwrap();
+        let p = std::env::temp_dir().join(format!("tm-taste-{}", std::process::id())); std::fs::write(&p, t.image()).unwrap(); assert!(!t.is_dirty()); assert_eq!(Taste::load(&p).get("千叶"), Some(("千葉", 1))); std::fs::remove_file(&p).unwrap();
     }
 }
