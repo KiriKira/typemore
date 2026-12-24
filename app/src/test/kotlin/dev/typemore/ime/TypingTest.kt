@@ -58,6 +58,10 @@ class TypingTest {
     @Test fun learnsNewPhrase() { open(Lang.ZH).run {
         fun cands() = Harness::class.java.let { val f = service.javaClass.getDeclaredField("latest").apply { isAccessible = true }.get(service) as dev.typemore.ime.ime.Snap; f.cands }
         type("shi"); val second = cands()[3]; repeat(3) { val i = cands().indexOf(second); service.onPick(i); settle(1); type("shi") }; assertEquals("the word I keep choosing moves to the front", second, cands()[0]) } }
+    @Test fun deletingAMistakeUnlearnsIt() { open(Lang.ZH).run {
+        type("gongji"); val first = cands()[0]; val other = cands().indexOf("公鸡"); assertTrue(other > 0); service.onPick(other); settle(1); assertEquals("公鸡", text)
+        repeat(2) { key(K.DEL) }; assertEquals("", text); type("gongji"); assertEquals("deleted at once, so it was a mistake", first, cands()[0])
+        service.onPick(cands().indexOf("公鸡")); settle(1); type("gongji"); assertEquals("kept, so it was meant", "公鸡", cands()[0]) } }
     @Test fun outsideCursorMoveEndsComposition() { open(Lang.ZH).run { type("ni"); edit.setSelection(0); service.onUpdateSelection(2, 2, 0, 0, 0, 2); settle(); type("hao"); assertFalse(text, text.contains("ni'hao")) } }
     @Test fun incognito() { open(Lang.ZH).run { service.onTool(dev.typemore.ime.ui.StripView.Tool.MODES); settle(400); assertTrue(stage.panel != null); service.closePanel(); settle(400); assertEquals(null, stage.panel) } }
 }

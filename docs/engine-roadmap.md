@@ -10,7 +10,7 @@
 |---|---|---|---|
 | ✅ | 1. 真正的整句多候选 | 每个位置、每个末词只留一条最好的前文，差别在句子前半段的整句就丢了。`tadeshoujihuaile` 只有“他的手机坏了”，没有“她的手机坏了” | libime 一直有回溯式多候选，[1.1.16 又提速](https://groups.google.com/g/fcitx-dev/c/0s5WelfwsrM)；librime [1.17](https://newreleases.io/project/github/rime/librime/release/1.17.0) 起支持多个整句 |
 | ✅ | 2. 补全词跟着学习记录排 | `zhiyuan` 选“志愿者”，连选两次仍排第五：补全只看词典词频，自造词也补不出来 | librime [1.11](https://newreleases.io/project/github/rime/librime/release/1.11.0) 给用户词典加了词语预测 |
-| ⬜ | 3. 选错后马上退格，撤销这次学习 | 误选一次“公鸡”，“我们要攻击他们”会变成“我们要公鸡他们”，退格只删字 | librime [先缓存新词，下一次输入开始才存](https://src.opensuse.org/pool/librime/src/branch/factory/librime.changes) |
+| ✅ | 3. 选错后马上退格，撤销这次学习 | 误选一次“公鸡”，“我们要攻击他们”会变成“我们要公鸡他们”，退格只删字 | librime [先缓存新词，下一次输入开始才存](https://src.opensuse.org/pool/librime/src/branch/factory/librime.changes) |
 | ⬜ | 4. 整句里夹英文 | 只有整串都是英文时才出英文。`womenqukfc` 出“我们去开封菜” | libime [1.1.15](https://groups.google.com/g/fcitx-dev/c/n6E3W5zK4Mc) 的拼音词典可以收英文字母 |
 | ⬜ | 5. 学习记录留备份 | 用户文件坏掉一个比特，学过的词全部归零 | librime 0.9.2 起自动恢复损坏的用户词典 |
 | ✅ | 6. 固定的评测集 | 评测工具有了，但没有不属于训练语料的评测句子 | librime 1.19 新增 `rime_bench` |

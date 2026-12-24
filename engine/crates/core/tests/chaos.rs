@@ -11,7 +11,7 @@ fn never_panics() {
         for _ in 0..rounds {
             match rnd(100) {
                 0 => s.set_lang([Lang::Zh, Lang::En, Lang::Ja][rnd(3)]),
-                1..=9 => { s.backspace(); } 10..=17 => { s.select(rnd(20)); } 18 => { s.commit_raw(); } 19 => { s.reset(); } 20 => { s.committed_other(); } 21 => { s.forget(rnd(8)); } 22 => { s.modify(); } 23 => { s.save().unwrap(); s.release(); }
+                1..=9 => { s.backspace(); } 10..=17 => { s.select(rnd(20)); } 18 => { s.commit_raw(); } 19 => { s.reset(); } 20 => { s.committed_other(); } 29 | 30 => { s.erased(rnd(6)); } 21 => { s.forget(rnd(8)); } 22 => { s.modify(); } 23 => { s.save().unwrap(); s.release(); }
                 28 => { let t = ["行李", "东海道新干", "的", "abc ", "，", "𠮷野", ""][rnd(7)]; s.set_context(if rnd(8) == 0 { None } else { Some(t) }); }
                 24..=26 => { let c = ['\'', ';', '2', '9', 'あ', 'ー', 'é', '한', '😀', '\0'][rnd(10)]; s.key(c, &[]); }
                 27 => { let n = rnd(40); let path: Vec<(f32, f32)> = (0..n).map(|_| (rnd(1300) as f32 / 100.0 - 1.5, rnd(500) as f32 / 100.0 - 1.0)).collect(); s.glide(&path, rnd(2) == 0); if rnd(2) == 0 { s.end_glide(); } }

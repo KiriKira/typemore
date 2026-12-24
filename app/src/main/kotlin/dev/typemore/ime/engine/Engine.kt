@@ -56,6 +56,8 @@ class Engine(private val ctx: Context) {
     fun release() = Native.op(h, 11, 0)
     /** Word lists were imported or deleted. */
     fun booksChanged() = Native.op(h, 12, 0)
+    /** [n] characters in front of the cursor were deleted by hand, spaces not counted. */
+    fun erased(n: Int) = Native.op(h, 13, n)
     fun context(word: String?) = Native.context(h, word)
     fun reverted(word: String) = Native.reverted(h, word)
     fun close() { if (h != 0L) { save(); Native.destroy(h); h = 0; loaded = 0; lang = -1 } }

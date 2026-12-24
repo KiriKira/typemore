@@ -236,7 +236,7 @@ impl Ja {
         let text: String = segs.iter().map(|s| s.text.as_str()).collect();
         if self.learn {
             let mut prev = self.ctx;
-            for s in &segs { if s.key.is_empty() { prev = NONE; continue; } let sid = if s.sid != NONE { s.sid } else { self.d.find(&s.key, &s.text).unwrap_or(NONE) }; prev = self.user.observe(prev, &key_units(&s.key), &s.text, sid, if i > 0 && segs.len() <= 2 { 4.0 } else { 1.0 }); }
+            for s in &segs { self.user.say(s.text.chars().count()); if s.key.is_empty() { prev = NONE; continue; } let sid = if s.sid != NONE { s.sid } else { self.d.find(&s.key, &s.text).unwrap_or(NONE) }; prev = self.user.observe(prev, &key_units(&s.key), &s.text, sid, if i > 0 && segs.len() <= 2 { 4.0 } else { 1.0 }); }
             self.ctx = prev;
             let key: Vec<char> = segs.iter().flat_map(|s| s.key.iter().copied()).collect();
             if segs.len() > 1 && key.len() <= 16 { self.user.observe(NONE, &key_units(&key), &text, NONE, if i > 0 { 3.0 } else { 1.0 }); }
@@ -246,6 +246,8 @@ impl Ja {
         if self.predict && self.ctx != NONE { self.cands = self.user.nexts(self.ctx).into_iter().take(12).map(|(w, _)| Cand { r: Ref::Next(w), consumed: 0, text: self.user.word(w).text.to_string() }).collect(); }
         Some(text)
     }
-    pub fn committed_other(&mut self) { self.ctx = NONE; self.clear(); }
+    pub fn committed_other(&mut self) { self.user.settle(); self.erased(0); }
+    /// The user deleted `n` characters in front of the cursor, right after what was committed last.
+    pub fn erased(&mut self, n: usize) { self.user.unsay(n); self.ctx = NONE; self.clear(); }
     pub fn forget(&mut self, i: usize) { if let Some(t) = self.text(i) { self.user.forget(&t); self.ctx = NONE; self.reset(); if self.comp.is_empty() { self.cands.retain(|c| c.text != t); } else { self.refresh(); } } }
 }

@@ -616,9 +616,11 @@ impl Zh {
 
     fn finish(&mut self, segs: Vec<Seg>, picked: usize) {
         let pieces = segs.len();
+        if !self.learn { for s in &segs { self.user.say(s.text.chars().count()); } }
         if self.learn {
             let mut prev = self.ctx.1;
             for s in &segs {
+                self.user.say(s.text.chars().count());
                 if s.key.is_empty() { prev = NONE; continue; }
                 // Going past the first candidate is a correction: weigh it so it leads next time.
                 let w = if picked > 0 && pieces <= 2 { 4.0 } else { 1.0 };
@@ -645,7 +647,9 @@ impl Zh {
         let sid = self.d.find(&key, &text).unwrap_or(NONE); self.user.observe(NONE, &key, &text, sid, 2.0);
     }
     /// Punctuation or other text went in: sentence start for the model.
-    pub fn committed_other(&mut self) { self.ctx = (LM_BOS, NONE); self.last_seg = None; self.said.clear(); self.clear(); }
+    pub fn committed_other(&mut self) { self.user.settle(); self.ctx = (LM_BOS, NONE); self.last_seg = None; self.said.clear(); self.clear(); }
+    /// The user deleted `n` characters in front of the cursor, right after what was committed last.
+    pub fn erased(&mut self, n: usize) { self.user.unsay(n); self.ctx = (LM_BOS, NONE); self.last_seg = None; self.said.clear(); self.clear(); }
     /// The cursor came to stand after `before`, which this engine may never have seen: go on from the word it ends with.
     pub fn set_context(&mut self, before: &str) {
         if self.is_composing() { return; } self.forget_context();

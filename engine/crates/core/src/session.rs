@@ -118,9 +118,11 @@ impl Session {
         }
         true
     }
-    pub fn reset(&mut self) { if let Some(z) = &mut self.zh { z.clear(); z.forget_context(); } if let Some(z) = &mut self.en { z.committed_other(); } if let Some(z) = &mut self.ja { z.clear(); z.forget_context(); } }
+    pub fn reset(&mut self) { if let Some(z) = &mut self.zh { z.clear(); z.committed_other(); } if let Some(z) = &mut self.en { z.committed_other(); } if let Some(z) = &mut self.ja { z.clear(); z.committed_other(); } }
     /// Punctuation, emoji, pasted text...: context is gone, nothing is composing.
     pub fn committed_other(&mut self) { match self.lang { Lang::Zh => { if let Some(z) = &mut self.zh { z.committed_other(); } } Lang::En => { if let Some(z) = &mut self.en { z.committed_other(); } } Lang::Ja => { if let Some(z) = &mut self.ja { z.committed_other(); } } } }
+    /// `n` characters in front of the cursor were deleted by hand, spaces not counted. Those that were only just written take back what was learned from them.
+    pub fn erased(&mut self, n: usize) { match self.lang { Lang::Zh => { if let Some(z) = &mut self.zh { z.erased(n); } } Lang::Ja => { if let Some(z) = &mut self.ja { z.erased(n); } } Lang::En => self.committed_other() } }
     /// What stands before the cursor when that is not simply what was committed last: the previous word in English, any text in Chinese.
     pub fn set_context(&mut self, before: Option<&str>) { match self.lang { Lang::En => { if let Some(e) = &mut self.en { e.set_context(before); } } Lang::Zh => { if let Some(z) = &mut self.zh { z.set_context(before.unwrap_or("")); } } Lang::Ja => {} } }
     pub fn forget(&mut self, i: usize) { match self.lang { Lang::Zh => { if let Some(z) = &mut self.zh { z.forget(i); } } Lang::En => { if let Some(z) = &mut self.en { z.forget(i); } } Lang::Ja => { if let Some(z) = &mut self.ja { z.forget(i); } } } }

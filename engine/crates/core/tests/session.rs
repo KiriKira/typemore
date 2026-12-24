@@ -44,6 +44,19 @@ macro_rules! need { ($n:expr) => { match open($n) { Some(x) => x, None => { epri
     s.reset(); ty(&mut s, "chenwuyou"); for c in ["晨", "雾", "悠"] { pick(&mut s, c); } committed(&mut s); fresh(&mut s, "chenwu"); assert!(top(&s, 3).contains(&"晨雾悠".into()), "{:?}", top(&s, 5)); pick(&mut s, "晨雾悠"); assert_eq!(committed(&mut s), "晨雾悠");
     s.save().unwrap(); let mut t = Session::new(&u); load(&mut t, &dict().unwrap()); ty(&mut t, "zhiyuan"); assert_eq!(t.text(1).unwrap(), "志愿者");
 }
+/// What is deleted right after it was written was a mistake and leaves no trace; what stays keeps what it taught.
+#[test] fn deleting_takes_back() {
+    let (mut s, _u) = need!("undo"); let used = |s: &Session| { let mut v: Vec<(String, String)> = s.zh.as_ref().unwrap().user.iter().map(|w| (w.1.to_string(), format!("{:.4}", w.2))).collect(); v.sort(); v };
+    ty(&mut s, "gongji"); let first = s.text(0).unwrap(); pick(&mut s, "公鸡"); committed(&mut s); s.erased(1); assert!(used(&s).is_empty()); s.erased(1); s.set_context(Some("")); ty(&mut s, "gongji"); assert_eq!(s.text(0).unwrap(), first);
+    // Only the last word of two goes, and what follows a deletion is learned as ever.
+    s.reset(); ty(&mut s, "women"); pick(&mut s, "我们"); let kept = used(&s); ty(&mut s, "gongji"); pick(&mut s, "公鸡"); assert_eq!(used(&s).len(), 2); s.erased(2); s.set_context(Some("我们")); assert_eq!(used(&s), kept);
+    ty(&mut s, "gongji"); pick(&mut s, "攻击"); let two = used(&s); assert_eq!(two.len(), 2); s.erased(1); assert_eq!(used(&s), kept);
+    // A phrase put together from pieces goes with its last piece.
+    s.clear_learned(); s.reset(); ty(&mut s, "chenwuyou"); for c in ["晨", "雾", "悠"] { pick(&mut s, c); } assert_eq!(used(&s).len(), 4); s.erased(1); assert_eq!(used(&s).iter().map(|x| x.0.as_str()).collect::<Vec<_>>(), ["晨", "雾"]);
+    // Text that was there before, or behind a comma, is none of our business.
+    s.clear_learned(); s.reset(); ty(&mut s, "gongji"); pick(&mut s, "公鸡"); let kept = used(&s); s.committed_other(); s.erased(3); assert_eq!(used(&s), kept); ty(&mut s, "gongji"); pick(&mut s, "公鸡"); let kept = used(&s); s.reset(); s.erased(2); assert_eq!(used(&s), kept);
+    s.set_lang(Lang::Ja); ty(&mut s, "hashi"); let i = (1..s.count()).find(|&i| s.text(i).unwrap() == "橋").unwrap(); s.select(i); assert!(!s.ja.as_ref().unwrap().user.is_empty()); s.erased(1); assert!(s.ja.as_ref().unwrap().user.is_empty());
+}
 #[test] fn builds_new_phrases_and_forgets() {
     let (mut s, _u) = need!("phrase"); let w = "晨雾悠".to_string();
     ty(&mut s, "chenwuyou"); for c in ["晨", "雾", "悠"] { pick(&mut s, c); } assert_eq!(committed(&mut s), w);

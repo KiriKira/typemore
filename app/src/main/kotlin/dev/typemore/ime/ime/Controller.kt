@@ -211,12 +211,15 @@ class Controller(private val ctx: Context, private val out: Out) {
         val x = fix; fix = null
         if (x != null && repeat == 0 && before(x.fixed.length + x.tail.length) == x.fixed + x.tail) { batch { erase(x.fixed.length + x.tail.length); commit(x.typed) }; engine.reverted(x.typed); engine.other(); publish(); return@post }
         autoSpace = false
-        val t = tr; if (t != null && t.text.isNotEmpty()) { t.erase(last(t.text)); engine.other(); publish(); caps(); return@post }
+        val t = tr; if (t != null && t.text.isNotEmpty()) { val n = last(t.text); val gone = letters(t.text.takeLast(n)); t.erase(n); engine.erased(gone); publish(); caps(); return@post }
+        var gone = 0
         if (selection > 0) { val n = selection; ic?.commitText("", 1); cursor = if (cursor >= 0) cursor - n else -1; selection = 0 }
-        else { val b = ic?.getTextBeforeCursor(24, 0); if (b.isNullOrEmpty()) { if (f.raw || b == null || cursor != 0) key(KeyEvent.KEYCODE_DEL) } else if (repeat > 24) erase(wordLength(b.toString())) else erase(last(b.toString())) }
-        engine.other(); if (engine.lang == Lang.EN && repeat == 0 && f.fixes) resume() else wordContext(); publish(); caps()
+        else { val b = ic?.getTextBeforeCursor(24, 0)?.toString(); if (b.isNullOrEmpty()) { if (f.raw || b == null || cursor != 0) key(KeyEvent.KEYCODE_DEL) } else { val n = if (repeat > 24) wordLength(b) else last(b); gone = letters(b.takeLast(n)); erase(n) } }
+        // Words deleted right after they were written were a mistake, and must not come first next time.
+        if (gone > 0) engine.erased(gone) else engine.other(); if (engine.lang == Lang.EN && repeat == 0 && f.fixes) resume() else wordContext(); publish(); caps()
     }
     private fun erase(n: Int) { val t = tr; if (t != null) { t.erase(n); return }; ic?.deleteSurroundingText(n, 0); if (cursor >= 0) cursor = maxOf(0, cursor - n) }
+    private fun letters(s: String) = s.codePoints().filter { !Character.isWhitespace(it) }.count().toInt()
     private fun lastCluster(s: String): Int { val b = BreakIterator.getCharacterInstance(); b.setText(s); val e = b.last(); val p = b.previous(); return if (p == BreakIterator.DONE) 1 else e - p }
     private fun wordLength(s: String): Int { val e = s.trimEnd(); val i = e.indexOfLast { it.isWhitespace() || it in "，。！？、,.!?" }; return s.length - (i + 1).coerceAtMost(s.length - 1) }
     /** Back inside a word: make it editable again so that suggestions refer to all of it. */
@@ -234,7 +237,7 @@ class Controller(private val ctx: Context, private val out: Out) {
         if (dragFrom < 0) return@post
         val a = maxOf(0, dragFrom - n); if (!done) { c.setSelection(a, dragFrom); cursor = dragFrom; selection = dragFrom - a } else { if (n > 0) { c.setSelection(a, dragFrom); c.commitText("", 1) } else c.setSelection(dragFrom, dragFrom); cursor = a; selection = 0; dragFrom = -1; engine.other(); wordContext(); publish(); caps() }
     }
-    fun moveCursor(dx: Int) = handler.post { if (tr != null) return@post; if (engine.composing) { settle(); publish() }; repeat(minOf(abs(dx), 40)) { key(if (dx < 0) KeyEvent.KEYCODE_DPAD_LEFT else KeyEvent.KEYCODE_DPAD_RIGHT) }; cursor = -1 }
+    fun moveCursor(dx: Int) = handler.post { if (tr != null) return@post; if (engine.composing) { settle(); publish() } else if (engine.lang >= 0) { engine.other(); publish() }; repeat(minOf(abs(dx), 40)) { key(if (dx < 0) KeyEvent.KEYCODE_DPAD_LEFT else KeyEvent.KEYCODE_DPAD_RIGHT) }; cursor = -1 }
     fun press(code: Int, meta: Int = 0) = handler.post { settle(); publish(); key(code, meta); cursor = -1 }
     fun edit(menuId: Int) = handler.post { settle(); publish(); ic?.performContextMenuAction(menuId); cursor = -1 }
 

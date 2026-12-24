@@ -16,12 +16,16 @@ pub const NONE: u32 = u32::MAX;
 const HALF_LIFE: f32 = 3000.0;
 const MAX_WORDS: usize = 24_000;
 const MAX_NEXT: usize = 24;
+/// How many pieces of text can be taken back.
+const MAX_SAID: usize = 64;
 const MAGIC: &[u8; 8] = b"TMDUSR01";
 
 #[derive(Clone)]
 pub struct Word { pub text: Box<str>, pub key: Box<[u16]>, pub sid: u32, count: f32, last: u32 }
 #[derive(Clone, Copy)]
 struct Next { w: u32, count: f32, last: u32 }
+/// What one use changed, to put it back as it was.
+struct Undo { i: u32, fresh: bool, was: (f32, u32), prev: u32, next: Option<Next>, dropped: Option<Next>, unblocked: bool, clock: (u32, f32, u32) }
 
 #[derive(Default)]
 pub struct User {
@@ -32,6 +36,8 @@ pub struct User {
     next: FxMap<u32, Vec<Next>>,
     blocked: std::collections::HashSet<Box<str>>,
     tick: u32, total: f32, total_at: u32, dirty: bool,
+    /// What went into the text last: how many characters are left of each piece, and where in `log` its learning begins.
+    said: Vec<(usize, usize)>, log: Vec<Undo>,
 }
 
 #[inline] fn decay(c: f32, dt: u32) -> f32 { if dt == 0 { c } else { c * (-(dt as f32) / HALF_LIFE).exp2() } }
@@ -90,12 +96,40 @@ impl User {
         self.order[s..].iter().take_while(|&&i| *self.words[i as usize].key == *key).find(|&&i| &*self.words[i as usize].text == text).copied().unwrap_or(NONE)
     }
 
+    /// A piece of `chars` characters goes into the text; what is observed from here on belongs to it.
+    pub fn say(&mut self, chars: usize) {
+        if self.said.len() >= MAX_SAID { self.said.drain(..MAX_SAID / 2); let from = self.said[0].1; self.log.drain(..from); for x in &mut self.said { x.1 -= from; } }
+        self.said.push((chars, self.log.len()));
+    }
+    /// The text goes on somewhere else, or indices are about to change.
+    pub fn settle(&mut self) { self.said.clear(); self.log.clear(); }
+    /// `n` characters were deleted right after they were written: whatever they are part of was a mistake, so it is unlearned.
+    pub fn unsay(&mut self, mut n: usize) {
+        while n > 0 {
+            let Some(&(left, from)) = self.said.last() else { break };
+            while self.log.len() > from { let u = self.log.pop().unwrap(); self.undo(u); }
+            if left > n { self.said.last_mut().unwrap().0 -= n; break; } n -= left; self.said.pop();
+        }
+    }
+    fn undo(&mut self, u: Undo) {
+        if u.prev != NONE { if let Some(v) = self.next.get_mut(&u.prev) {
+            if let Some(k) = v.iter().position(|n| n.w == u.i) { match u.next { Some(n) => v[k] = n, None => { v.swap_remove(k); } } }
+            v.extend(u.dropped); if v.is_empty() { self.next.remove(&u.prev); }
+        } }
+        if u.fresh {
+            let pos = self.order.iter().position(|&o| o == u.i).unwrap(); self.order.remove(pos); let w = self.words.pop().unwrap(); debug_assert_eq!(self.words.len(), u.i as usize);
+            if w.sid != NONE { self.sid.remove(&w.sid); } for f in &mut self.first[w.key[0] as usize + 1..] { *f -= 1; }
+            if u.unblocked { self.blocked.insert(w.text); }
+        } else { let w = &mut self.words[u.i as usize]; (w.count, w.last) = u.was; if u.unblocked { let t = w.text.clone(); self.blocked.insert(t); } }
+        (self.tick, self.total, self.total_at) = u.clock; self.dirty = true;
+    }
+
     /// Record one use. `weight` > 1 when the user had to go looking for the word.
     pub fn observe(&mut self, prev: u32, key: &[u16], text: &str, sid: u32, weight: f32) -> u32 {
         if key.is_empty() || text.is_empty() { return NONE; }
-        self.blocked.remove(text);
-        let mut i = self.find(key, text);
-        if i == NONE {
+        let unblocked = self.blocked.remove(text); let clock = (self.tick, self.total, self.total_at);
+        let mut i = self.find(key, text); let fresh = i == NONE;
+        if fresh {
             i = self.words.len() as u32;
             let pos = self.order.partition_point(|&o| *self.words[o as usize].key <= *key);
             self.words.push(Word { text: text.into(), key: key.into(), sid, count: 0.0, last: self.tick });
@@ -107,23 +141,26 @@ impl User {
         }
         self.tick += 1; self.dirty = true;
         self.total = self.total() + weight; self.total_at = self.tick;
-        let c = self.eff(i) + weight; let w = &mut self.words[i as usize]; w.count = c; w.last = self.tick;
+        let c = self.eff(i) + weight; let w = &mut self.words[i as usize]; let was = (w.count, w.last); w.count = c; w.last = self.tick;
+        let (mut next, mut dropped) = (None, None);
         if prev != NONE {
             let t = self.tick; let v = self.next.entry(prev).or_default();
             match v.iter_mut().find(|n| n.w == i) {
-                Some(n) => { n.count = decay(n.count, t - n.last) + 1.0; n.last = t; }
+                Some(n) => { next = Some(*n); n.count = decay(n.count, t - n.last) + 1.0; n.last = t; }
                 None => {
-                    if v.len() >= MAX_NEXT { let k = v.iter().enumerate().min_by(|a, b| decay(a.1.count, t - a.1.last).total_cmp(&decay(b.1.count, t - b.1.last))).unwrap().0; v.swap_remove(k); }
+                    if v.len() >= MAX_NEXT { let k = v.iter().enumerate().min_by(|a, b| decay(a.1.count, t - a.1.last).total_cmp(&decay(b.1.count, t - b.1.last))).unwrap().0; dropped = Some(v.swap_remove(k)); }
                     v.push(Next { w: i, count: 1.0, last: t });
                 }
             }
         }
+        if !self.said.is_empty() { self.log.push(Undo { i, fresh, was, prev, next, dropped, unblocked, clock }); }
         i
     }
     /// Look all words up again after the dictionaries behind them changed.
-    pub fn relink(&mut self, resolve: impl Fn(&[u16], &str) -> u32) { for w in &mut self.words { w.sid = resolve(&w.key, &w.text); } self.sid = self.words.iter().enumerate().filter(|(_, x)| x.sid != NONE).map(|(i, x)| (x.sid, i as u32)).collect(); if !self.words.is_empty() { self.dirty = true; } }
+    pub fn relink(&mut self, resolve: impl Fn(&[u16], &str) -> u32) { self.settle(); for w in &mut self.words { w.sid = resolve(&w.key, &w.text); } self.sid = self.words.iter().enumerate().filter(|(_, x)| x.sid != NONE).map(|(i, x)| (x.sid, i as u32)).collect(); if !self.words.is_empty() { self.dirty = true; } }
     /// Take in words used elsewhere, with how often. They count as used just now, but no more than a few dozen times.
     pub fn merge(&mut self, es: Vec<(Vec<u16>, String, u32, f32)>) {
+        self.settle();
         let at: std::collections::HashMap<(Box<[u16]>, Box<str>), usize> = self.words.iter().enumerate().map(|(i, w)| ((w.key.clone(), w.text.clone()), i)).collect(); let mut sum = self.total(); let mut fresh: std::collections::HashMap<(Box<[u16]>, Box<str>), usize> = Default::default();
         for (key, text, sid, n) in es {
             if key.is_empty() || key.len() > 255 || text.is_empty() || text.len() > 1000 || !n.is_finite() || n <= 0.0 { continue; } let n = n.min(40.0); self.blocked.remove(text.as_str());
@@ -146,6 +183,7 @@ impl User {
         self.keep(&v);
     }
     fn keep(&mut self, v: &[u32]) {
+        self.settle();
         let map: FxMap<u32, u32> = v.iter().enumerate().map(|(n, &o)| (o, n as u32)).collect();
         self.words = v.iter().map(|&o| self.words[o as usize].clone()).collect();
         let old = std::mem::take(&mut self.next);
@@ -154,6 +192,7 @@ impl User {
     }
     /// "Never suggest this again."
     pub fn forget(&mut self, text: &str) {
+        self.settle();
         let v: Vec<u32> = (0..self.words.len() as u32).filter(|&i| &*self.words[i as usize].text != text).collect();
         if v.len() != self.words.len() { self.keep(&v); }
         self.blocked.insert(text.into()); self.dirty = true;
@@ -206,6 +245,19 @@ impl User {
 #[cfg(test)]
 mod tests {
     use super::*;
+    /// Taking back has to leave exactly what was there, whatever was learned in between.
+    #[test] fn take_back() {
+        let image = |u: &User| { let mut v: Vec<String> = u.words.iter().map(|w| format!("{} {:?} {} {} {}", w.text, w.key, w.sid, w.count, w.last)).collect(); v.push(format!("{:?} {} {} {}", u.order, u.tick, u.total, u.total_at));
+            let mut n: Vec<_> = u.next.iter().map(|(p, v)| { let mut v: Vec<_> = v.iter().map(|n| (n.w, n.count.to_bits(), n.last)).collect(); v.sort(); (*p, v) }).collect(); n.sort(); v.push(format!("{n:?}")); let mut b: Vec<_> = u.blocked.iter().collect(); b.sort(); v.push(format!("{b:?}")); for k in 0..9 { v.push(format!("{:?} {}", u.step(u.root(), 0, k, k + 1), u.by_sid(k as u32))); } v };
+        let mut u = User::default(); let mut r = 0x9E37_79B9_7F4A_7C15u64; let mut rnd = |n: u64| { r ^= r << 13; r ^= r >> 7; r ^= r << 17; r % n };
+        let mut was = vec![image(&u)]; let mut prev = NONE;
+        for round in 0..400 {
+            if round == 100 { u.forget("w7"); prev = NONE; was = vec![image(&u)]; }
+            if rnd(3) > 0 || was.len() < 2 || was.len() > 24 { if was.len() > 24 { u.settle(); was = vec![image(&u)]; } u.say(2); for _ in 0..1 + rnd(3) { let w = rnd(if round > 200 { 60 } else { 9 }); prev = u.observe(prev, &[(w % 7) as u16, w as u16], &format!("w{w}"), if w < 9 { w as u32 } else { NONE }, 1.0 + rnd(4) as f32); } was.push(image(&u)); }
+            else { u.unsay(1); was.pop(); assert_eq!(&image(&u), was.last().unwrap(), "round {round}"); u.unsay(1); assert_eq!(&image(&u), was.last().unwrap(), "the other half has nothing left to take back"); prev = NONE; }
+        }
+        for _ in 0..200 { u.say(1); u.observe(NONE, &[1], "z", NONE, 1.0); } u.unsay(500); assert!(u.find(&[1], "z") != NONE); u.unsay(1);
+    }
     #[test] fn learn_save_load_forget() {
         let mut u = User::default();
         let a = u.observe(NONE, &[3, 5], "ab", 7, 1.0); let b = u.observe(a, &[3, 9], "ac", NONE, 1.0); u.observe(a, &[3, 9], "ac", NONE, 1.0); u.observe(NONE, &[1], "z", NONE, 1.0);
