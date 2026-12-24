@@ -1,0 +1,63 @@
+# 开发
+
+## 构建
+
+需要 JDK 17、Android SDK 36、NDK、Rust。
+
+```bash
+rustup target add aarch64-linux-android
+```
+
+词典压缩后放在 `app/src/main/assets/dict/`，克隆下来就能编。
+
+想从原始数据重新生成，看 [data/README.md](../data/README.md)。然后：
+
+```bash
+scripts/build-native.sh arm64-v8a
+```
+
+```bash
+gradle :app:assembleRelease -Pkeystore=你的.jks -PkeystorePass=密码
+```
+
+不给密钥库就用调试签名。密钥的别名要是 `typemore`。模拟器用 `-Pabis=x86_64`，原生库也要编对应的架构。
+
+## 发布
+
+每次推送，GitHub Actions 都会编译并跑完所有测试，产物是调试签名的测试包。
+
+发新版：把发布说明写进 `docs/releases/next.md`（第一行是标题，版本号处写 `{version}`），然后在 Actions 页面运行“构建与发布”，选升哪一位：
+
+- `patch`：修正，0.0.4 → 0.0.5
+- `minor`：加功能，0.0.4 → 0.1.0
+- `major`：大改，0.0.4 → 1.0.0
+
+版本号按 semver 从最新的标签往后数，`versionCode` 由它换算，都不用改源码。标签、发布页和安装包一起生成。同一个提交不会发两次，发布说明没有更新也不会发。要指定别的版本号（比如 `v1.0.0-beta.1`），推送那个标签即可。
+
+自己编译时版本号是 `0.0.0-dev`，用 `-PappVersion=0.0.4` 指定。
+正式签名要用仓库的 Actions 密钥 `SIGNING_KEY`，格式见 `scripts/signing-key.sh`。
+
+## 测试
+
+```bash
+scripts/dict.sh unpack /tmp/dict && cd engine && TYPEMORE_DICT=/tmp/dict cargo test --release -p typemore-core
+```
+
+```bash
+cd engine && cargo build --release -p typemore-jni && cd .. && scripts/ut.sh 'dev.typemore.ime.*Test'
+```
+
+`tests/chaos.rs` 用随机操作压引擎，`ROUNDS=2000000` 可以跑久一点。
+
+第二条在电脑上跑真的输入法服务和真的引擎（Robolectric），往真的输入框里打字。加一个目录参数会把各种布局的截图存进去。
+
+## 结构
+
+| 目录 | 内容 |
+|---|---|
+| `engine/crates/core` | 引擎：拼音切分、整句解码、日语变换、英语更正、滑动解码、用户学习 |
+| `engine/crates/jni` | 给 Android 用的接口 |
+| `engine/crates/tools` | 生成词典、评测 |
+| `app/src/main/kotlin/…/ime` | 输入法服务。引擎和输入框操作都在一条单独的线程上 |
+| `app/src/main/kotlin/…/ui` | 键盘、候选栏、面板、弹簧动画 |
+| `app/src/main/kotlin/…/{clip,llm,sensor,settings}` | 剪贴板、翻译、甩动检测、设置 |
