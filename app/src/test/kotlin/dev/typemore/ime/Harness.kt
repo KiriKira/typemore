@@ -5,6 +5,7 @@ import android.graphics.Canvas
 import android.os.Looper
 import android.os.SystemClock
 import android.text.InputType
+import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.inputmethod.EditorInfo
 import android.widget.EditText
@@ -29,14 +30,19 @@ class Harness(type: Int = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_
 
     init {
         Prefs.init(app); Prefs.sp.edit().clear().commit(); Prefs.prefs()
-        edit = EditText(app).apply { inputType = type; imeOptions = action }; ic = edit.onCreateInputConnection(info)!!
+        edit = EditText(app).apply { inputType = type; imeOptions = action }; ic = connect(edit)
         service = Robolectric.buildService(TypemoreService::class.java).create().get(); stage = service.onCreateInputView() as Stage
         // Attach to a real window: View.post, layout passes and animations then behave as they do on a device.
         val a = Robolectric.buildActivity(android.app.Activity::class.java).setup().get(); a.setContentView(android.widget.FrameLayout(a).apply { addView(stage, android.widget.FrameLayout.LayoutParams(-1, -2, android.view.Gravity.BOTTOM)) }); settle(); start()
     }
+    /** Key events the keyboard sent. The field is in no window, so the delete key is handed to it here, on the UI thread as in an app. */
+    val sent = java.util.concurrent.CopyOnWriteArrayList<Int>()
+    private fun connect(e: EditText) = object : android.view.inputmethod.InputConnectionWrapper(e.onCreateInputConnection(info)!!, false) {
+        override fun sendKeyEvent(event: KeyEvent): Boolean { if (event.action == KeyEvent.ACTION_DOWN) sent += event.keyCode; if (event.keyCode == KeyEvent.KEYCODE_DEL) android.os.Handler(Looper.getMainLooper()).post { e.dispatchKeyEvent(event) }; return true }
+    }
     fun start() { info.initialSelStart = edit.selectionStart; info.initialSelEnd = edit.selectionEnd; val f = android.inputmethodservice.InputMethodService::class.java.getDeclaredField("mStartedInputConnection").apply { isAccessible = true }; f.set(service, ic); service.onStartInputView(info, false); settle() }
     /** Moves on to another field. */
-    fun focus(e: EditText) { service.onFinishInputView(false); settle(); edit = e; ic = e.onCreateInputConnection(info)!!; start() }
+    fun focus(e: EditText) { service.onFinishInputView(false); settle(); edit = e; ic = connect(e); start() }
     /** The candidate at [x], without choosing it. */
     fun stripText(x: Float): String {
         val s = stage.strip; val i = StripView::class.java.getDeclaredMethod("candAt", Float::class.javaPrimitiveType).apply { isAccessible = true }.invoke(s, x) as Int
