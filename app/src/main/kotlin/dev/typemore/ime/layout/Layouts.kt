@@ -60,7 +60,10 @@ object Layouts {
         return Layout("ja_kana", "日语 12 键", Layout.Kind.KANA, pad(mark(1.4375f), Key(K.LANG, w = .8125f)), 5.75f, halves = thumb to listOf(Block(pad(Key(K.NUM, label = "123"), mark(1.25f)), 5.75f, 0f, 5f))) }
 
     private fun syms(s: String, d: Key? = null, last: Key? = null) = listOfNotNull(d) + s.split(' ').map { Key(text = it, more = pairs[it] ?: emptyList()) } + listOfNotNull(last)
-    private val pairs = mapOf("$" to listOf("¢", "£", "€", "¥", "₩"), "￥" to listOf("$", "€", "£", "円"), "%" to listOf("‰"), "-" to listOf("–", "—", "·"), "+" to listOf("±"), "?" to listOf("¿"), "!" to listOf("¡"), "1" to listOf("¹", "½", "①"), "2" to listOf("²", "②"), "3" to listOf("³", "③"), "0" to listOf("∅", "〇"), "=" to listOf("≠", "≈", "≡"), "<" to listOf("≤", "«"), ">" to listOf("≥", "»"), "（" to listOf("【", "《", "「"), "）" to listOf("】", "》", "」"))
+    private val pairs = mapOf("$" to listOf("¢", "£", "€", "¥", "₩"), "￥" to listOf("$", "¥", "€", "£", "円"), "%" to listOf("‰"), "-" to listOf("–", "—", "·"), "+" to listOf("±"), "?" to listOf("¿"), "!" to listOf("¡"), "1" to listOf("¹", "½", "①"), "2" to listOf("²", "②"), "3" to listOf("³", "③"), "0" to listOf("∅", "〇"), "=" to listOf("≠", "≈", "≡"), "<" to listOf("≤", "«"), ">" to listOf("≥", "»"), 
+        // Full-width: the half-width one comes first, so that holding and letting go types it.
+        "（" to listOf("(", "【", "《", "「"), "）" to listOf(")", "】", "》", "」"), "？" to listOf("?", "¿"), "！" to listOf("!", "¡"), "：" to listOf(":"), "；" to listOf(";"), "、" to listOf(","), "“" to listOf("\"", "'", "‘"), "”" to listOf("\"", "'", "’"),
+        "～" to listOf("~"), "＆" to listOf("&"), "ー" to listOf("-", "—"), "・" to listOf("·"), "【" to listOf("["), "】" to listOf("]"), "《" to listOf("<"), "》" to listOf(">"), "〈" to listOf("<"), "〉" to listOf(">"), "「" to listOf("｢"), "」" to listOf("｣"), "……" to listOf("…", "..."), "——" to listOf("—", "-"))
     private fun symbols(lang: Int, page: Int): Layout {
         val del = Key(K.DEL, w = 1.5f); val sw = Key(if (page == 1) K.SYM2 else K.SYM, label = if (page == 1) "=\\<" else "?123", w = 1.5f); val abc = Key(K.ABC, label = if (lang == Lang.EN) "ABC" else if (lang == Lang.ZH) "拼音" else "あいう", w = 1.5f)
         val rows = if (page == 1) when (lang) {

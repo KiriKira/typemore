@@ -36,6 +36,8 @@ class KeyboardView(ctx: Context, var theme: Theme, private val overlay: Overlay,
     interface Host {
         /** [near] packs up to four neighbouring letters: 8 bits letter + 8 bits cost (1/8 nat) each. */
         fun onKey(key: Key, text: String, near: Long)
+        /** Picked from the menu that holding a key opens. */
+        fun onPick(text: String)
         fun onHold(key: Key)
         fun onRepeat(key: Key, count: Int)
         fun onCursor(dx: Int)
@@ -158,22 +160,20 @@ class KeyboardView(ctx: Context, var theme: Theme, private val overlay: Overlay,
         val s = if (k.code == K.ENTER) enterText else if (shift != 0 && k.letter != 0) k.label.uppercase() else k.label.ifEmpty { K.names[k.code] ?: "" }
         if (k.code != K.TEXT) { fn.color = fg; fn.textSize = type(16f, room * .7f); lines(cv, s, cx, cy, fn, w - ix * 2 - dp(4f)) }
         else { text.color = fg; val big = layout?.kind; val hs = Prefs.hints && k.hint.isNotEmpty(); val corner = big != Layout.Kind.T9; val y = cy + lower(k); val rose = big == Layout.Kind.KANA && k.flick.size >= 4 && Prefs.hints; text.textSize = letter(k, s, room, rose)
-            // Full-width punctuation sits in one corner of its square: centre what is visible of it.
-            val off = if (s.length == 1 && s[0] in "，。、；：！？") { text.getTextBounds(s, 0, 1, glyph); text.measureText(s) / 2 - glyph.exactCenterX() } else 0f
-            lines(cv, s, cx + off, y, text, w - ix * 2 - dp(if (rose) 26f else 2f))
-            if (hs) { small.color = dim; small.textSize = type(11.5f, room * .28f); val up = small.textSize; if (corner) cv.drawText(k.hint, w - ix - maxOf(dp(3f) + up * .36f, small.measureText(k.hint) / 2 + dp(2f)), iy + dp(3f) + up * .73f, small) else cv.drawText(k.hint, cx, iy + dp(4f) + up * .73f, small) }
-            if (rose) { small.color = dim; small.textSize = type(10.5f, room * .24f); val fx = ix + minOf(small.textSize * .95f, w * .13f); cv.drawText(k.flick[0], fx, small.baseline(cy), small); cv.drawText(k.flick[1], cx, iy + small.textSize * .95f, small); cv.drawText(k.flick[2], w - fx, small.baseline(cy), small); cv.drawText(k.flick[3], cx, h - iy - dp(2f), small) } }
+            lines(cv, s, cx, y, text, w - ix * 2 - dp(if (rose) 26f else 2f))
+            if (hs) { small.color = dim; small.textSize = type(11.5f, room * .28f); val up = small.textSize; val off = small.nudge(k.hint); if (corner) cv.drawText(k.hint, off + w - ix - maxOf(dp(3f) + up * .36f, small.measureText(k.hint) / 2 + dp(2f)), iy + dp(3f) + up * .73f, small) else cv.drawText(k.hint, cx + off, iy + dp(4f) + up * .73f, small) }
+            if (rose) { small.color = dim; small.textSize = type(10.5f, room * .24f); val fx = ix + minOf(small.textSize * .95f, w * .13f); cv.drawText(k.flick[0], fx + small.nudge(k.flick[0]), small.baseline(cy), small); cv.drawText(k.flick[1], cx + small.nudge(k.flick[1]), iy + small.textSize * .95f, small); cv.drawText(k.flick[2], w - fx + small.nudge(k.flick[2]), small.baseline(cy), small); cv.drawText(k.flick[3], cx + small.nudge(k.flick[3]), h - iy - dp(2f), small) } }
     }
     private fun lines(cv: Canvas, s: String, cx: Float, cy: Float, p: Paint, max: Float) {
         val i = s.indexOf('\n'); if (i >= 0) { p.textSize *= .82f; cv.drawText(s, 0, i, cx, p.baseline(cy - p.textSize * .58f), p); cv.drawText(s, i + 1, s.length, cx, p.baseline(cy + p.textSize * .58f), p); return }
-        val w = p.measureText(s); if (w > max) p.textSize *= max / w; cv.drawText(s, cx, p.baseline(cy), p)
+        val w = p.measureText(s); if (w > max) p.textSize *= max / w; cv.drawText(s, cx + p.nudge(s), p.baseline(cy), p)
     }
     private val sideDefault = arrayOf("，", "。", "？", "！", "、")
     private val sideItems get() = if (side.isEmpty()) sideDefault else side
     private fun sideStep(c: Cell) = (c.h - dp(8f)) / 4.4f
     private fun drawSide(cv: Canvas, c: Cell, ix: Float, iy: Float) {
         cv.save(); cv.clipRect(ix, iy, c.w - ix, c.h - iy); val st = sideStep(c); text.color = if (side.isEmpty()) theme.onKey else theme.link
-        for ((i, s) in sideItems.withIndex()) { val y = iy + st * (i + .5f) - sideScroll; if (y < -st || y > c.h + st) continue; text.textSize = type(if (side.isEmpty()) 21.5f else 18.5f, st * .8f); val w = text.measureText(s); if (w > c.w - ix * 2 - dp(4f)) text.textSize *= (c.w - ix * 2 - dp(4f)) / w; cv.drawText(s, c.w / 2, text.baseline(y), text) }
+        for ((i, s) in sideItems.withIndex()) { val y = iy + st * (i + .5f) - sideScroll; if (y < -st || y > c.h + st) continue; text.textSize = type(if (side.isEmpty()) 21.5f else 18.5f, st * .8f); val w = text.measureText(s); if (w > c.w - ix * 2 - dp(4f)) text.textSize *= (c.w - ix * 2 - dp(4f)) / w; cv.drawText(s, c.w / 2 + text.nudge(s), text.baseline(y), text) }
         cv.restore()
     }
 
@@ -306,7 +306,7 @@ class KeyboardView(ctx: Context, var theme: Theme, private val overlay: Overlay,
                 val near = if (k.letter != 0 && t.flick < 0 && !c.extra) { touches.saw(k.letter, (t.x - c.cx) / c.w, (t.y - c.cy) / c.h); near(c, t.x, t.y) } else 0L
                 host.onKey(k, s, near); if (shift == 1 && k.code == K.TEXT) shift = 0 }
             M.SHIFT -> if (t.used && shift == 1) shift = 0
-            M.MENU -> overlay.closeMenu()?.let { host.onKey(Key(text = it), it, 0); if (shift == 1) shift = 0 }
+            M.MENU -> overlay.closeMenu()?.let { host.onPick(it); if (shift == 1) shift = 0 }
             M.GLIDE -> { add(t.x, t.y); overlay.trailEnd(); glider = null; host.onGlide(path, points, true) }
             M.DELETE -> host.onDeleteDrag(t.steps, true)
             M.SIDE -> if (!t.used) { val i = ((t.y - c.t - dp(4.5f) + sideScroll) / sideStep(c)).toInt(); if (i in sideItems.indices) { if (side.isEmpty()) host.onKey(Key(text = sideItems[i]), sideItems[i], 0) else host.onSide(i) } }
