@@ -87,7 +87,7 @@ class StripView(ctx: Context, var theme: Theme, private val host: Host) : View(c
     private fun draw(c: Canvas, o: Offer) {
         lay(o); val cy = height / 2f; val r = dp(17f); Icons.draw(c, context, R.drawable.ic_grid_view, theme.textDim, head + side / 2, cy, dp(20f)); Icons.draw(c, context, R.drawable.ic_close, theme.textDim, tail - side / 2, cy, dp(20f))
         fill.color = theme.chip; fill.alpha = (fill.alpha * appear).toInt(); c.drawRoundRect(pillL, cy - r, pillR, cy + r, r, r, fill); val t = o.thumb; val x = pillL + r
-        if (t == null) Icons.draw(c, context, o.icon, theme.accent, x + dp(2f), cy, dp(19f)) else { val q = dp(14f); val s = 2 * q / minOf(t.width, t.height); round.shader = BitmapShader(t, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP).apply { setLocalMatrix(Matrix().apply { setScale(s, s); postTranslate(x - t.width * s / 2, cy - t.height * s / 2) }) }; c.drawCircle(x, cy, q, round) }
+        if (t == null) Icons.draw(c, context, o.icon, theme.link, x + dp(2f), cy, dp(19f)) else { val q = dp(14f); val s = 2 * q / minOf(t.width, t.height); round.shader = BitmapShader(t, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP).apply { setLocalMatrix(Matrix().apply { setScale(s, s); postTranslate(x - t.width * s / 2, cy - t.height * s / 2) }) }; c.drawCircle(x, cy, q, round) }
         text.textSize = dp(15.5f); text.color = theme.text; c.drawText(pillT, pillL + dp(38f), text.baseline(cy), text); text.textSize = dp(20f)
         if (o.more != null) { fill.color = theme.chip; fill.alpha = (fill.alpha * appear).toInt(); c.drawCircle(pillR + dp(27f), cy, r, fill); Icons.draw(c, context, o.more.first, theme.text, pillR + dp(27f), cy, dp(18f)) }
     }
@@ -123,8 +123,8 @@ class StripView(ctx: Context, var theme: Theme, private val host: Host) : View(c
         if (p != null) {
             var x = right; label.textAlign = Paint.Align.CENTER; Icons.draw(c, context, R.drawable.ic_close, theme.textDim, tail - side / 2, cy, dp(20f)); val o = head
             for ((i, act) in p.actions.withIndex().reversed()) { val w = label.measureText(act.first) + dp(26f); fill.color = if (i == 0) theme.accent else theme.chip; c.drawRoundRect(x - w, dp(7f), x - dp(4f), height - dp(7f), dp(16f), dp(16f), fill); label.color = if (i == 0) theme.onAccent else theme.text; c.drawText(act.first, x - w / 2 - dp(2f), label.baseline(cy), label); x -= w }
-            if (p.onText != null) { fill.color = theme.key; c.drawRoundRect(o, dp(6f), x - dp(4f), height - dp(6f), dp(18f), dp(18f), fill) }
-            Icons.draw(c, context, p.icon, theme.accent, o + dp(18f), cy, dp(18f)); text.textSize = dp(15f); text.color = theme.text; c.drawText(text.ellipsize(p.text, x - o - dp(46f)), o + dp(34f), text.baseline(cy), text); text.textSize = dp(20f); return
+            if (p.onText != null) { fill.color = theme.card; c.drawRoundRect(o, dp(6f), x - dp(4f), height - dp(6f), dp(18f), dp(18f), fill) }
+            Icons.draw(c, context, p.icon, theme.link, o + dp(18f), cy, dp(18f)); text.textSize = dp(15f); text.color = theme.text; c.drawText(text.ellipsize(p.text, x - o - dp(46f)), o + dp(34f), text.baseline(cy), text); text.textSize = dp(20f); return
         }
         if (filling) { Icons.draw(c, context, R.drawable.ic_grid_view, theme.textDim, head + side / 2, cy, dp(20f)); Icons.draw(c, context, R.drawable.ic_close, theme.textDim, tail - side / 2, cy, dp(20f)); return }
         if (showingCands) {
@@ -192,8 +192,8 @@ class TranslateBar(ctx: Context, var theme: Theme, private val onTarget: () -> U
     private val chipW get() = b.measureText(Prefs.trTarget) + dp(28f)
     override fun onDraw(c: Canvas) {
         val cy = height / 2f; val close = width - dp(22f); val chipR = width - dp(42f); val chipL = chipR - chipW
-        fill.color = theme.key; c.drawRoundRect(dp(6f), dp(4f), chipL - dp(6f), height - dp(4f), dp(12f), dp(12f), fill)
-        if (st == Outgoing.State.BUSY) { ring.color = theme.accent; c.drawArc(dp(15f), cy - dp(8f), dp(31f), cy + dp(8f), spin, 250f, false, ring) } else Icons.draw(c, context, if (st == Outgoing.State.ERROR) R.drawable.ic_info else R.drawable.ic_translate, if (st == Outgoing.State.ERROR) theme.danger else theme.accent, dp(23f), cy, dp(18f))
+        fill.color = theme.card; c.drawRoundRect(dp(6f), dp(4f), chipL - dp(6f), height - dp(4f), dp(12f), dp(12f), fill)
+        if (st == Outgoing.State.BUSY) { ring.color = theme.accent; c.drawArc(dp(15f), cy - dp(8f), dp(31f), cy + dp(8f), spin, 250f, false, ring) } else Icons.draw(c, context, if (st == Outgoing.State.ERROR) R.drawable.ic_info else R.drawable.ic_translate, if (st == Outgoing.State.ERROR) theme.danger else theme.link, dp(23f), cy, dp(18f))
         val x = dp(40f); val max = chipL - dp(16f) - x; val err = st == Outgoing.State.ERROR
         if (err) { p.textSize = dp(13f); p.color = theme.danger; c.drawText(p.ellipsize("$msg（点此重试）", max), x, p.baseline(cy), p); p.textSize = dp(16f) }
         else if (text.isEmpty()) { p.color = theme.textDim; c.drawText(p.ellipsize("输入要翻译的内容", max), x, p.baseline(cy), p) }

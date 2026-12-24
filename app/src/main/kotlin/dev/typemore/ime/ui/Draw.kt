@@ -14,7 +14,7 @@ fun dp(v: Int) = (v * density + .5f).toInt()
 /** Tinted icons, decoded once. */
 object Icons {
     private val cache = HashMap<Long, Drawable>()
-    fun get(ctx: Context, id: Int, color: Int): Drawable = cache.getOrPut(id.toLong() shl 32 or (color.toLong() and 0xFFFFFFFFL)) { ctx.getDrawable(id)!!.mutate().apply { setTint(color); isAutoMirrored = false } }
+    fun get(ctx: Context, id: Int, color: Int): Drawable = (if (cache.size > 200) cache.also { it.clear() } /* colours being tried out */ else cache).getOrPut(id.toLong() shl 32 or (color.toLong() and 0xFFFFFFFFL)) { ctx.getDrawable(id)!!.mutate().apply { setTint(color); isAutoMirrored = false } }
     fun draw(c: Canvas, ctx: Context, id: Int, color: Int, cx: Float, cy: Float, size: Float) { val d = get(ctx, id, color); val h = size / 2; d.setBounds((cx - h).toInt(), (cy - h).toInt(), (cx + h).toInt(), (cy + h).toInt()); d.draw(c) }
     fun clear() = cache.clear()
 }

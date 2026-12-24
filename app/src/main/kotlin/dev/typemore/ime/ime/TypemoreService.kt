@@ -150,7 +150,7 @@ class TypemoreService : InputMethodService(), KeyboardView.Host, StripView.Host,
     override fun onSharedPreferenceChanged(sp: SharedPreferences, k: String?) {
         // Only what is listed here may touch a running keyboard: other settings change while someone is typing into them.
         when { k == null -> return
-            k in setOf("theme", "dynamic", "borders", "hints") -> { theme = Theme(this); Icons.clear(); stage?.restyle(theme); navIcons() }
+            k in setOf("theme", "dynamic", "borders", "hints", "look", "looks") -> { theme = Theme(this); Icons.clear(); stage?.restyle(theme); navIcons() }
             k in setOf("dup_keys", "split_space") -> { setInputView(onCreateInputView()) }
             k in setOf("clip", "clip_images", "clip_shots", "clip_days", "clip_brief") -> store.watch()
             k == "flick_hand" || k == "walk_assist" -> sense()
