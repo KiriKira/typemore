@@ -62,4 +62,23 @@ class FeedbackTest {
         val h = Harness(); h.type("shishi"); val g = h.keys.geometry!!; val l = g.cells.filter { it.half == 0 && it.key.letter != 0 }.maxOf { it.r }; val r = g.cells.filter { it.half == 1 && it.key.letter != 0 }.minOf { it.l }
         val first = h.stripText(dp(75f)); assertTrue(first.isNotEmpty()); assertEquals("nothing in the middle", "", h.stripText((l + r) / 2)); assertTrue("nothing at the very edge", h.stripText(dp(20f)).isEmpty())
         h.type("shi"); assertTrue(h.stripText(r + dp(40f)).isNotEmpty()); h.shot("inner_cands"); h.close() }
+
+    private fun Harness.expand(what: String) { type(what); service.onExpand(); settle(400); assertTrue("expanded", stage.panel != null && stage.strip.expanded) }
+    private fun Harness.collapsed(why: String) { settle(400); assertTrue(why, stage.panel == null && !stage.strip.expanded && keys.visibility == View.VISIBLE) }
+    /** All candidates give way to the keys as soon as one is chosen, even when some of the input is left or other words are suggested. */
+    @Test fun choosingCollapses() { val h = Harness(); h.expand("houxuanci"); h.shot("collapse_before")
+        // The second one, by touch: it leaves "ci".
+        val p = h.stage.panel!!; val w = h.cands()[1]; val x = dp(30f) + (0 until 1080 step 6).first { i -> (p.javaClass.getDeclaredMethod("at", Int::class.javaPrimitiveType, Float::class.javaPrimitiveType).apply { isAccessible = true }.invoke(p, 0, i.toFloat()) as Int) == 1 }
+        for (a in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) { val t = android.os.SystemClock.uptimeMillis(); val e = MotionEvent.obtain(t, t, a, x, dp(23f), 0); p.dispatchTouchEvent(e); e.recycle() }
+        h.collapsed("some input is left"); assertTrue("${h.text} $w", h.text.startsWith(w) && h.text.length > w.length); assertTrue(h.cands().isNotEmpty()); h.shot("collapse_after")
+        h.service.onExpand(); h.settle(400); h.service.onPick(0); h.collapsed("everything is chosen, others are suggested"); assertTrue(h.text.none { it in 'a'..'z' })
+        h.expand("xingli"); h.stripTap(dp(40f)); h.collapsed("chosen from the strip above"); h.close() }
+    @Test fun tappingTheTextCollapses() { val h = Harness(); val s = h.service
+        h.expand("houxuanci"); val t = h.text; @Suppress("DEPRECATION") s.onViewClicked(false); h.collapsed("the field was tapped"); assertEquals("still composing", t, h.text)
+        s.onExpand(); h.settle(400); s.onShowInputRequested(0, false); h.collapsed("the app asked for the keyboard"); assertEquals(t, h.text)
+        // Late news of our own typing is no tap.
+        s.onExpand(); h.settle(400); val n = h.text.length; s.onUpdateSelection(n - 1, n - 1, n, n, 0, n); h.settle(400); assertTrue("typing", h.stage.panel != null)
+        h.edit.setSelection(3); s.onUpdateSelection(n, n, 3, 3, 0, n); h.collapsed("the cursor went elsewhere")
+        // Asking what to do with a word is not choosing it, and other panels stay.
+        h.edit.setText(""); h.focus(h.edit); h.expand("shi"); s.onCandHold(1, "x"); h.settle(400); assertTrue(h.stage.panel != null); s.closePanel(); h.settle(400); s.onTool(dev.typemore.ime.ui.StripView.Tool.EMOJI); h.settle(400); s.onShowInputRequested(0, false); h.settle(400); assertTrue("emoji", h.stage.panel != null); h.close() }
 }

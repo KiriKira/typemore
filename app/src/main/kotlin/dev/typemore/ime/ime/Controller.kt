@@ -41,7 +41,7 @@ class Field(val ic: InputConnection?, val info: EditorInfo) {
  * slow app can never make the keyboard drop a frame. Requests are handled strictly in order.
  */
 class Controller(private val ctx: Context, private val out: Out) {
-    interface Out { fun publish(s: Snap); fun caps(on: Boolean); fun outgoing(text: String, state: Outgoing.State, message: String) ; fun language(l: Int); fun dictionary(waiting: Boolean, ready: Boolean) }
+    interface Out { fun publish(s: Snap); fun caps(on: Boolean); fun cursorMoved(); fun outgoing(text: String, state: Outgoing.State, message: String) ; fun language(l: Int); fun dictionary(waiting: Boolean, ready: Boolean) }
 
     private val thread = HandlerThread("typemore-engine", Process.THREAD_PRIORITY_URGENT_DISPLAY).apply { start() }
     val handler: Handler = Handler.createAsync(thread.looper)
@@ -245,7 +245,7 @@ class Controller(private val ctx: Context, private val out: Out) {
         val late = was >= 0 && ns == ne && os == oe && (ne - oe).toLong() * (was - ne) > 0
         if (ours || late) { if (was < 0) cursor = ne; return@post }
         cursor = ne; selection = abs(ne - ns); if (was < 0 && shown.isEmpty()) return@post
-        fix = null; autoSpace = false
+        out.cursorMoved(); fix = null; autoSpace = false
         if (tr == null) { if (shown.isNotEmpty() || engine.composing) { ic?.finishComposingText(); shown = ""; start = -1; hl = -1 }; engine.reset(); wordContext(); publish(); caps() }
     }
 

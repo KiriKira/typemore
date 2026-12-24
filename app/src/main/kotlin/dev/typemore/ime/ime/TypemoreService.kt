@@ -196,10 +196,16 @@ class TypemoreService : InputMethodService(), KeyboardView.Host, StripView.Host,
 
     // ---------------------------------------------------------------- strip and panels
 
-    override fun onPick(i: Int) { ctl.select(i) }
+    override fun onPick(i: Int) { ctl.select(i); collapse() }
+    /** From all candidates back to the keys. */
+    private fun collapse() { if (cands != null && stage?.panel === cands) closePanel() }
+    // Three signs that somebody tapped the text: the cursor went elsewhere, the field says so, or the app asks for the keyboard that is already there. No kind of text field gives all of them.
+    override fun cursorMoved() { ui.post(::collapse) }
+    @Deprecated("Deprecated in Java") override fun onViewClicked(focusChanged: Boolean) { @Suppress("DEPRECATION") super.onViewClicked(focusChanged); collapse() }
+    override fun onShowInputRequested(flags: Int, configChange: Boolean): Boolean { collapse(); return super.onShowInputRequested(flags, configChange) }
     override fun onCandHold(i: Int, text: String) { stage?.strip?.prompt(StripView.Prompt(R.drawable.ic_delete, "不再推荐「$text」？", null, listOf("移除" to { ctl.forget(i) }))) }
     override fun onExpand() { val s = stage ?: return; if (s.panel === cands && cands != null) { closePanel(); return }; val snap = latest ?: return
-        val p = cands ?: CandPanel(this, theme, { from -> ctl.page(from, 120) { a -> ui.post { cands?.add(from, a) } } }, { i -> ctl.select(i) }, { i, t -> onCandHold(i, t) }).also { cands = it }; p.theme = theme; show(p); arrange(false); p.set(snap.total); s.strip.expanded = true }
+        val p = cands ?: CandPanel(this, theme, { from -> ctl.page(from, 120) { a -> ui.post { cands?.add(from, a) } } }, ::onPick, ::onCandHold).also { cands = it }; p.theme = theme; show(p); arrange(false); p.set(snap.total); s.strip.expanded = true }
     override fun onTool(t: StripView.Tool) { val s = stage ?: return
         when (t) { StripView.Tool.EMOJI -> if (s.panel === emoji && emoji != null) closePanel() else openEmoji(); StripView.Tool.CLIP -> if (s.panel === clips && clips != null) closePanel() else openClips(); StripView.Tool.TRANSLATE -> translate(!translating)
             StripView.Tool.HAND -> { val m = Prefs.mode(posture); setMode(if (m == Mode.LEFT || m == Mode.RIGHT) (if (posture.inner) Mode.SPLIT else Mode.FULL) else Prefs.lastHand) }
