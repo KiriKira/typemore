@@ -3,7 +3,7 @@ use typemore_core::{bin::Container, pinyin::{fuzzy, Scheme}, session::{Lang, Ses
 use std::path::{Path, PathBuf};
 
 fn dict() -> Option<PathBuf> { std::env::var_os("TYPEMORE_DICT").map(PathBuf::from) }
-fn load(s: &mut Session, d: &Path) { if let Ok(p) = Container::open(&d.join("moe.bin")) { s.add_pack(p); } for (l, f) in [(Lang::Zh, "zh.bin"), (Lang::En, "en.bin"), (Lang::Ja, "ja.bin")] { s.load(l, Container::open(&d.join(f)).unwrap()).unwrap(); } }
+fn load(s: &mut Session, d: &Path) { if let Ok(p) = Container::open(&d.join("moe.bin")) { s.add_pack(p); } if let Ok(p) = Container::open(&d.join("jp.bin")) { s.add_japan(p).unwrap(); } for (l, f) in [(Lang::Zh, "zh.bin"), (Lang::En, "en.bin"), (Lang::Ja, "ja.bin")] { s.load(l, Container::open(&d.join(f)).unwrap()).unwrap(); } }
 fn open(name: &str) -> Option<(Session, PathBuf)> {
     let d = dict()?; let u = std::env::temp_dir().join(format!("typemore-{}-{name}", std::process::id())); std::fs::create_dir_all(&u).unwrap();
     let mut s = Session::new(&u); load(&mut s, &d); Some((s, u))
@@ -37,14 +37,18 @@ macro_rules! need { ($n:expr) => { match open($n) { Some(x) => x, None => { epri
 /// English words within a sentence, but not where the letters are plain pinyin or initials.
 #[test] fn english_within_sentences() {
     let (mut s, _u) = need!("latin");
-    for (k, w) in [("womenqukfc", "我们去KFC"), ("woyongpythonxiedaima", "我用Python写代码"), ("jintiandeadlinedaole", "今天deadline到了"), ("fayigepdfgeiwo", "发一个PDF给我"), ("iphonehuaile", "iPhone坏了")] { fresh(&mut s, k); assert_eq!(s.text(0).unwrap(), w); }
+    for (k, w) in [("woyongpythonxiedaima", "我用Python写代码"), ("jintiandeadlinedaole", "今天deadline到了"), ("fayigepdfgeiwo", "发一个PDF给我"), ("iphonehuaile", "iPhone坏了")] { fresh(&mut s, k); assert_eq!(s.text(0).unwrap(), w); }
     assert_eq!(s.preedit(), "iphone'huai'le"); pick(&mut s, "iPhone"); assert_eq!(s.text(0).unwrap(), "坏了"); s.select(0); committed(&mut s);
     for (k, w) in [("womenkaishi", "我们开始"), ("nanrenhenduo", "男人很多"), ("tahenhao", "他很好"), ("shanghaidaxue", "上海大学")] { fresh(&mut s, k); assert_eq!(s.text(0).unwrap(), w); }
     // The English word is not learned, what stands around it is; and deleting counts its letters.
-    s.clear_learned(); fresh(&mut s, "womenqukfc"); s.select(0); assert_eq!(committed(&mut s), "我们去KFC"); let used = |s: &Session| s.zh.as_ref().unwrap().user.len(); assert_eq!(used(&s), 2); s.erased(3); assert_eq!(used(&s), 2); s.erased(1); assert_eq!(used(&s), 1);
+    // Where there is a Japanese name for it as well, that goes first until the English was chosen twice.
+    s.clear_learned(); for _ in 0..2 { fresh(&mut s, "womenqukfc"); assert_eq!(top(&s, 2), ["我们去ケンタッキー", "我们去KFC"]); pick(&mut s, "我们去KFC"); assert_eq!(committed(&mut s), "我们去KFC"); }
+    fresh(&mut s, "womenqukfc"); assert_eq!(s.text(0).unwrap(), "我们去KFC"); s.zh.as_mut().unwrap().user.clear(); fresh(&mut s, "womenqukfc"); pick(&mut s, "我们去KFC"); committed(&mut s); let used = |s: &Session| s.zh.as_ref().unwrap().user.len(); assert_eq!(used(&s), 2); s.erased(3); assert_eq!(used(&s), 2); s.erased(1); assert_eq!(used(&s), 1);
     // Typing on, deleting and typing again come to the same.
     fresh(&mut s, "womenqukfcchifan"); let v = top(&s, 6); for _ in 0..8 { s.backspace(); } ty(&mut s, "fcchifan"); assert_eq!(top(&s, 6), v); s.reset();
     s.mix_english = false; fresh(&mut s, "womenqukfc"); assert!(top(&s, 9).iter().all(|t| t.is_ascii() || !t.contains("KFC"))); s.mix_english = true; fresh(&mut s, "womenqukfc"); assert_eq!(s.text(0).unwrap(), "我们去KFC");
+    // Deleting a name counts what it looks like, not what was typed for it.
+    s.clear_learned(); fresh(&mut s, "qutangjihede"); pick(&mut s, "去ドンキ"); committed(&mut s); let two = used(&s); s.erased(3); assert!(used(&s) < two && used(&s) > 0); s.erased(1); assert_eq!(used(&s), 0);
 }
 /// A longer word that was picked once is offered early for its beginning, whether the dictionary has it or not, and keeps its whole reading.
 #[test] fn completions_follow_use() {
@@ -63,7 +67,7 @@ macro_rules! need { ($n:expr) => { match open($n) { Some(x) => x, None => { epri
     let f = u.join("zh.user"); let mut b = std::fs::read(&f).unwrap(); let n = b.len(); b[n / 2] ^= 4; std::fs::write(&f, b).unwrap(); assert!(has(&u), "from the backup"); std::fs::remove_file(&f).ok(); assert!(has(&u), "nothing but the backup");
     s.clear_learned(); assert_eq!(std::fs::read_dir(&u).unwrap().count(), 0); s.save().unwrap(); assert!(!has(&u));
     // As when the disk is full: what could not be written is written later.
-    std::fs::create_dir(u.join("zh.tmp")).unwrap(); s.reset(); ty(&mut s, "gongji"); pick(&mut s, "公鸡"); assert!(s.save().is_err()); std::fs::remove_dir(u.join("zh.tmp")).unwrap(); s.save().unwrap(); assert!(has(&u));
+    std::fs::create_dir(u.join("zh.user.tmp")).unwrap(); s.reset(); ty(&mut s, "gongji"); pick(&mut s, "公鸡"); assert!(s.save().is_err()); std::fs::remove_dir(u.join("zh.user.tmp")).unwrap(); s.save().unwrap(); assert!(has(&u));
 }
 /// What is deleted right after it was written was a mistake and leaves no trace; what stays keeps what it taught.
 #[test] fn deleting_takes_back() {

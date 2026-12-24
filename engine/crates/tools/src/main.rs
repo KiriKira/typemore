@@ -2,6 +2,7 @@ mod lm;
 mod build_en;
 mod build_ja;
 mod build_zh;
+mod build_jp;
 mod eval;
 fn main() {
     let a: Vec<String> = std::env::args().skip(1).collect();
@@ -9,6 +10,7 @@ fn main() {
     match r.as_slice() {
         ["lm", lex, t2s, out, corpora @ ..] => lm::train(lex, t2s, out, corpora),
         ["build-zh", lex, counts, bigrams, emoji, out, pack] => build_zh::build(lex, counts, bigrams, emoji, out, pack),
+        ["build-jp", tsv, zh, out] => build_jp::build(tsv, zh, out),
         ["build-ja", dir, out] => build_ja::build(dir, out),
         ["show-ja", bin, inputs @ ..] => eval::show_ja(bin, inputs),
         ["build-en", aosp, corpus, out, extra @ ..] => build_en::build(aosp, corpus, extra, out),

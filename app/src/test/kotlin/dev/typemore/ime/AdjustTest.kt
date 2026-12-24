@@ -56,6 +56,18 @@ class AdjustTest {
     @Test fun keySpacing() { val h = Harness(); h.service.adjust(); h.settle(50); val a = h.stage.adjust!!; @Suppress("UNCHECKED_CAST") val p = a.javaClass.getDeclaredMethod("corner").apply { isAccessible = true }.invoke(a) as Pair<Float, Float>; val was = h.stage.arrange!!
         h.drag(p, p.first - dp(2f) to p.second - dp(3f), p.first - dp(8f) to p.second - dp(3f), p.first - dp(2f) to p.second - dp(3f)); val now = h.stage.arrange!!; assertEquals("the corner follows the finger", was.padX + 2f, now.padX, .3f); assertEquals(was.padY + 3f, now.padY, .3f); assertEquals(was.gap, now.gap, 0f); h.close() }
 
+    /** The corner of a letter makes all of them larger or smaller, and each screen keeps its own size. */
+    private fun Harness.letter(): Pair<Float, Float> { val a = stage.adjust!!; fun m(n: String, vararg p: Any): Any? { return a.javaClass.declaredMethods.first { it.name == n && it.parameterCount == p.size }.apply { isAccessible = true }.invoke(a, *p) }
+        val r = m("frame", m("spelled")!!) as android.graphics.RectF; return r.right to r.bottom }
+    @Test fun letterSize() { val h = Harness(); h.service.adjust(); h.settle(50); val e = h.cell("e"); val was = h.keys.ink(e)!!.width(); val p = h.letter(); assertEquals(1f, h.stage.arrange!!.font, 0f)
+        h.drag(p, p.first + dp(21f) to p.second + dp(21f), lift = false); h.shot("adjust_font"); assertEquals(1.3f, h.stage.arrange!!.font, .001f); h.stage.adjust!!.dispatchTouchEvent(MotionEvent.obtain(0, 0, MotionEvent.ACTION_UP, p.first + dp(21f), p.second + dp(21f), 0)); h.settle(16)
+        assertEquals("every letter grows", was * 1.3f, h.keys.ink(h.cell("e"))!!.width(), 2f); assertEquals("keys stay where they are", e.r, h.cell("e").r, .5f)
+        h.letter().let { h.drag(it, it.first - dp(300f) to it.second) }; assertEquals(Arrange.SMALLEST, h.stage.arrange!!.font, .001f); h.press("撤销"); assertEquals(1.3f, h.stage.arrange!!.font, .001f); h.press("完成"); h.shot("font_split"); h.type("nihao "); assertEquals("你好", h.text); h.close()
+        Arranges.forget(); assertEquals(1.3f, Arranges.get(Posture.INNER_LAND, split, 0f).font, .001f); assertEquals(1f, Arranges.get(Posture.INNER_LAND, split.copy(mode = Mode.FULL), 0f).font, 0f) }
+    /** At any size a letter stays on its key, clear of its neighbours. */
+    @Test @Config(sdk = [34], qualifiers = OUTER) fun lettersStayOnTheirKeys() { val h = Harness(); for (f in listOf(Arrange.SMALLEST, 1f, 1.3f, Arrange.LARGEST)) { h.service.arranged(h.stage.arrange!!.lettered(f), true); h.settle(50); h.shot("font_${(f * 100).toInt()}")
+        for (c in h.keys.geometry!!.cells) { val i = h.keys.ink(c) ?: continue; val r = h.keys.face(c); assertTrue("$f ${c.key.label}: $i in $r", i.left >= r.left - 1 && i.right <= r.right + 1 && i.top >= r.top && i.bottom <= r.bottom) } }; h.close() }
+
     @Test fun keyIntoTheGapAndBack() {
         val h = Harness { jaRomaji = false }; assertEquals(0, h.extras.size); h.service.adjust(); h.settle(50); val g = h.keys.geometry!!; val k = g.cells.first { it.key.text == "h" }
         h.drag(h.at(k.cx, k.cy), h.at(h.gapX() + dp(3f), g.rowH * 1.45f), lift = false); h.shot("adjust_carry"); val m = h.at(h.gapX() + dp(3f), g.rowH * 1.45f); h.stage.adjust!!.dispatchTouchEvent(MotionEvent.obtain(0, 0, MotionEvent.ACTION_UP, m.first, m.second, 0)); h.settle(16)
@@ -92,7 +104,7 @@ class AdjustTest {
 
     // ---- arithmetic
     private val split = Screen(Mode.SPLIT, 840f, 4f, true, 500f)
-    @Test fun survivesStorage() { val a = Arrange(50f, 20f, 30f, 200f, 0f, 3f, 5f, listOf(Extra(Key(text = "h", hint = "-", more = listOf("-")), 400f, 60f, 50f, 50f), Extra(Key(K.LEFT), 400f, 110f, 40f, 40f))); val b = Arrange.fromJson(JSONObject(a.toJson().toString())); assertEquals(a.copy(extras = null), b.copy(extras = null)); assertEquals(listOf("h", ""), b.extras!!.map { it.key.text }); assertEquals(a.placed(split).map { it.second }, b.placed(split).map { it.second }) }
+    @Test fun survivesStorage() { val a = Arrange(50f, 20f, 30f, 200f, 0f, 3f, 5f, listOf(Extra(Key(text = "h", hint = "-", more = listOf("-")), 400f, 60f, 50f, 50f), Extra(Key(K.LEFT), 400f, 110f, 40f, 40f)), 1.15f); val b = Arrange.fromJson(JSONObject(a.toJson().toString())); assertEquals(a.copy(extras = null), b.copy(extras = null)); assertEquals(listOf("h", ""), b.extras!!.map { it.key.text }); assertEquals(a.placed(split).map { it.second }, b.placed(split).map { it.second }) }
     @Test fun brokenStorageIsIgnored() { Prefs.init(org.robolectric.RuntimeEnvironment.getApplication()); for (s in listOf("", "{}", "{\"row\":-5}", "[1]")) { Prefs.sp.edit().putString("arr_il_s", s).commit(); Arranges.forget(); assertEquals(54f, Arranges.get(Posture.INNER_LAND, split, 0f).row, .1f) }; Prefs.sp.edit().clear().commit() }
     /** Whatever is dragged wherever, extra keys stay inside empty space, apart from each other, and usable. */
     @Test fun nothingEverOverlaps() {

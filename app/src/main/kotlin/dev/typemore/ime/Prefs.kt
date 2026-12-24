@@ -40,6 +40,7 @@ object Prefs {
     class S(private val k: String, private val d: String) { operator fun getValue(o: Any?, p: KProperty<*>) = sp.getString(k, d)!!; operator fun setValue(o: Any?, p: KProperty<*>, v: String) = sp.edit().putString(k, v).apply() }
 
     // languages
+    /** Japanese names and words while typing Chinese: 0 never, 1 in front when typed on their own, 2 in sentences too. */ var japanese by I("zh_japanese", 1)
     var langs by I("langs", 7); var lang by I("lang", 0)
     var scheme by I("scheme", 0); var fuzzy by I("fuzzy", 0); var typos by B("typos", true)
     var mixEnglish by B("mix_en", true); var pangu by B("pangu", true); var emojiCands by B("emoji_cands", true); var predict by B("predict", true)
@@ -49,10 +50,11 @@ object Prefs {
     var glide by B("glide", true); var trail by B("trail", true); var preview by B("preview", true); var hints by B("hints", true); var numberRow by B("number_row", false)
     var haptic by I("haptic", 1); var sound by B("sound", false); var longPressMs by I("long_press", 300)
     var theme by I("theme", 0); var dynamicColor by B("dynamic", true); var keyBorders by B("borders", true)
+    /** Which of ui/Looks, or empty; and the ones made here. */ var look by S("look", ""); var looks by S("looks", "[]")
     /** Which of ui/Girls. */ var girl by I("girl", 0)
     // hands
     var dupKeys by B("dup_keys", true); var splitSpace by B("split_space", false)
-    var flickHand by B("flick_hand", true); /** 0 to 100: how hard a flick has to be. */ var flickLevel by I("flick_level", 25); var walkAssist by B("walk_assist", true)
+    var flickHand by B("flick_hand", true); /** 0 to 100: how hard a flick has to be. */ var flickLevel by I("flick_level", 17); var walkAssist by B("walk_assist", true)
     // clipboard
     var clip by B("clip", true); var clipImages by B("clip_images", true); var clipSensitive by B("clip_sensitive", true); var clipDays by I("clip_days", 0); var clipSuggest by B("clip_suggest", true)
     /** What a password manager has for the field, in the candidate strip. */

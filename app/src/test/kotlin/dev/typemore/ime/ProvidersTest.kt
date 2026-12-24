@@ -74,7 +74,7 @@ class ProvidersTest {
 
     private fun views(v: View): List<View> = listOf(v) + if (v is ViewGroup) (0 until v.childCount).flatMap { views(v.getChildAt(it)) } else emptyList()
     private inner class Form(p: Profile) { val c = Robolectric.buildActivity(SettingsScreen::class.java, Intent()).setup(); val a: SettingsScreen = c.get()
-        init { SettingsScreen::class.java.getDeclaredField("editing").apply { isAccessible = true }.set(a, p); SettingsScreen::class.java.getDeclaredMethod("go", String::class.java).apply { isAccessible = true }.invoke(a, "profile") }
+        init { SettingsScreen::class.java.getDeclaredField("editing").apply { isAccessible = true }.set(a, p); SettingsScreen::class.java.getDeclaredMethod("go", String::class.java, Boolean::class.java).invoke(a, "profile", false) }
         fun field(n: String) = views(a.window.decorView).first { it is EditText && it.contentDescription == n } as EditText
         fun shows(s: String) = views(a.window.decorView).any { it is TextView && s in it.text }
         fun until(what: String, ok: () -> Boolean) { val end = System.nanoTime() + 10_000_000_000; while (!ok()) { check(System.nanoTime() < end) { "timed out: $what; " + views(a.window.decorView).filterIsInstance<TextView>().joinToString("|") { it.text } }; Thread.sleep(15); shadowOf(android.os.Looper.getMainLooper()).idleFor(20, TimeUnit.MILLISECONDS) } }

@@ -40,7 +40,7 @@ class GirlCards(ctx: Context, private val theme: Theme, now: Girls, pick: (Girls
             addView(LinearLayout(context).apply { gravity = Gravity.CENTER_VERTICAL; setPadding(0, dp(14), 0, 0); addView(ImageView(context).apply { setImageResource(girl.icon) }, LayoutParams(dp(44), dp(44)).apply { marginEnd = dp(10) })
                 addView(LinearLayout(context).apply { orientation = VERTICAL; addView(name); addView(TextView(context).apply { text = girl.note; setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f); setTextColor(theme.textDim) }) }, LayoutParams(0, -2, 1f)) }); mark()
         }
-        fun mark() { val me = on == girl; back.setStroke(dp(2), if (me) theme.accent else theme.card); name.setTextColor(if (me) theme.accent else theme.text); isSelected = me; contentDescription = girl.title + "，" + girl.note + if (me) "，当前" else "" }
+        fun mark() { val me = on == girl; back.setStroke(dp(2), if (me) theme.link else theme.card); name.setTextColor(if (me) theme.link else theme.text); isSelected = me; contentDescription = girl.title + "，" + girl.note + if (me) "，当前" else "" }
     }
 
     private val at = IntArray(2); private val me = IntArray(2)

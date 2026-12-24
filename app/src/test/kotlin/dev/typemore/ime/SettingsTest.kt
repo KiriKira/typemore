@@ -41,8 +41,8 @@ class SettingsTest {
         fun Activity.asked(): android.window.OnBackInvokedCallback? = onBackInvokedDispatcher.let { p -> p.javaClass.getDeclaredField("mActualDispatcher").apply { isAccessible = true }.get(p)!! }.let { d -> d.javaClass.getMethod("getTopCallback").invoke(d) as android.window.OnBackInvokedCallback? }
         fun modern() { val i = app.applicationInfo; val f = i.javaClass.getField("privateFlagsExt"); f.setInt(i, f.getInt(i) or (1 shl 3)) }
         fun title(a: Activity) = texts(a.window.decorView).first().text.toString()
-        val go = SettingsScreen::class.java.getDeclaredMethod("go", String::class.java).apply { isAccessible = true }
-        for (new in listOf(false, true)) { if (new) modern(); val c = Robolectric.buildActivity(SettingsScreen::class.java, Intent()).setup(); val a = c.get(); val home = title(a); val none = a.asked(); go.invoke(a, "input"); go.invoke(a, "feel"); val deep = title(a); assertTrue(deep != home)
+        val go = SettingsScreen::class.java.getDeclaredMethod("go", String::class.java, Boolean::class.java).apply { isAccessible = true }
+        for (new in listOf(false, true)) { if (new) modern(); val c = Robolectric.buildActivity(SettingsScreen::class.java, Intent()).setup(); val a = c.get(); val home = title(a); val none = a.asked(); go.invoke(a, "input", false); go.invoke(a, "feel", false); val deep = title(a); assertTrue(deep != home)
             fun back() { @Suppress("DEPRECATION") if (new) a.asked()!!.onBackInvoked() else a.onBackPressed() }
             if (new) assertTrue(a.asked() !== none); back(); assertEquals("语言与输入", title(a)); back(); assertEquals(home, title(a)); assertTrue(!a.isFinishing); if (new) assertTrue("the system leaves by itself", a.asked() === none) else { back(); assertTrue(a.isFinishing) } }
         // The layout editor asks before it throws changes away.
@@ -52,7 +52,7 @@ class SettingsTest {
     @Test fun missingSystemPages() { org.robolectric.Shadows.shadowOf(app).checkActivities(true); val v = Robolectric.buildActivity(SettingsScreen::class.java, Intent()).setup().get().window.decorView
         texts(v).first { it.text.startsWith("启用") }.performClick(); assertTrue("" + org.robolectric.shadows.ShadowToast.getTextOfLatestToast(), "系统设置" in org.robolectric.shadows.ShadowToast.getTextOfLatestToast())
         val l = Robolectric.buildActivity(SettingsScreen::class.java, Intent().putExtra("section", "layouts")).setup().get().window.decorView; var r: View = texts(l).first { it.text == "从文件导入" }; while (!r.hasOnClickListeners()) r = r.parent as View; r.performClick(); assertTrue("应用" in org.robolectric.shadows.ShadowToast.getTextOfLatestToast()) }
-    @Test fun everyPageOpens() { for (p in listOf(null, "input", "feel", "girl", "hands", "adjust", "clip", "words", "translate", "layouts", "about", "licenses")) { val c = Robolectric.buildActivity(SettingsScreen::class.java, Intent().putExtra("section", p)).setup(); assertTrue("$p", texts(c.get().window.decorView).size > 3); shot(c.get(), "settings_${p ?: "home"}"); @Suppress("DEPRECATION") c.get().onBackPressed(); c.pause().stop().destroy() } }
+    @Test fun everyPageOpens() { for (p in listOf(null, "input", "feel", "girl", "hands", "adjust", "clip", "words", "translate", "layouts", "about", "licenses", "looks")) { val c = Robolectric.buildActivity(SettingsScreen::class.java, Intent().putExtra("section", p)).setup(); assertTrue("$p", texts(c.get().window.decorView).size > 3); shot(c.get(), "settings_${p ?: "home"}"); @Suppress("DEPRECATION") c.get().onBackPressed(); c.pause().stop().destroy() } }
     /** One tap changes who is in the space bar and on the launcher icon, and there is always exactly one icon. */
     @Test fun girls() {
         val pm = app.packageManager; val main = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setPackage(app.packageName)
@@ -66,7 +66,7 @@ class SettingsTest {
     /** The page tells how hard the phone was just flicked, and what the setting makes of it. */
     @Test fun flickGauge() { val c = Robolectric.buildActivity(SettingsScreen::class.java, Intent().putExtra("section", "hands")).setup(); val a = c.get(); val v = a.window.decorView
         fun bars(v: View): List<android.widget.SeekBar> = if (v is android.widget.SeekBar) listOf(v) else if (v is ViewGroup) (0 until v.childCount).flatMap { bars(v.getChildAt(it)) } else emptyList()
-        val bar = bars(v).first { it.contentDescription == "甩动力度" }; assertEquals(100, bar.max); assertEquals(25, bar.progress)
+        val bar = bars(v).first { it.contentDescription == "甩动力度" }; assertEquals(100, bar.max); assertEquals(17, bar.progress)
         @Suppress("UNCHECKED_CAST") val f = SettingsScreen::class.java.getDeclaredField("flicked").apply { isAccessible = true }.get(a) as (dev.typemore.ime.sensor.HandLogic.Side, Float) -> Unit
         f(dev.typemore.ime.sensor.HandLogic.Side.RIGHT, .62f); assertTrue(texts(v).any { it.text.startsWith("刚才向右甩") && "会换边" in it.text }); org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle(); shot(a, "settings_flick")
         f(dev.typemore.ime.sensor.HandLogic.Side.LEFT, .1f); assertTrue(texts(v).any { it.text.startsWith("刚才向左甩") && "力度不够" in it.text }); c.pause().stop().destroy() }

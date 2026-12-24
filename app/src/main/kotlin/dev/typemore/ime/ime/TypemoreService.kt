@@ -126,7 +126,7 @@ class TypemoreService : InputMethodService(), KeyboardView.Host, StripView.Host,
     private fun flicked(side: HandLogic.Side, h: HandLogic) {
         val s = stage ?: return; val to = if (side == HandLogic.Side.LEFT) Mode.LEFT else Mode.RIGHT; if (!visible || s.adjust != null || Prefs.mode(posture) == to) return
         // The thumb often rests on the keyboard while the arm swings. Tapping shakes the phone too, though, so then it takes a clearer flick.
-        if (s.keyboard.isTouched || SystemClock.uptimeMillis() - lastKey < 350) { if (h.force < maxOf(Prefs.flickLevel / 100f + .2f, .46f)) return; s.keyboard.cancelTouches() }
+        if (s.keyboard.isTouched || SystemClock.uptimeMillis() - lastKey < 350) { if (h.force < maxOf(Prefs.flickLevel / 100f + .13f, .31f)) return; s.keyboard.cancelTouches() }
         s.performHapticFeedback(if (Build.VERSION.SDK_INT >= 30) android.view.HapticFeedbackConstants.CONFIRM else android.view.HapticFeedbackConstants.CLOCK_TICK)
         s.push = (if (to == Mode.RIGHT) 1 else -1) * dp(900).toFloat() * minOf(h.speed, 1.5f); setMode(to)
     }
@@ -150,7 +150,7 @@ class TypemoreService : InputMethodService(), KeyboardView.Host, StripView.Host,
     override fun onSharedPreferenceChanged(sp: SharedPreferences, k: String?) {
         // Only what is listed here may touch a running keyboard: other settings change while someone is typing into them.
         when { k == null -> return
-            k in setOf("theme", "dynamic", "borders", "hints") -> { theme = Theme(this); Icons.clear(); stage?.restyle(theme); navIcons() }
+            k in setOf("theme", "dynamic", "borders", "hints", "look", "looks") -> { theme = Theme(this); Icons.clear(); stage?.restyle(theme); navIcons() }
             k in setOf("dup_keys", "split_space") -> { setInputView(onCreateInputView()) }
             k in setOf("clip", "clip_images", "clip_shots", "clip_days", "clip_brief") -> store.watch()
             k == "flick_hand" || k == "walk_assist" -> sense()
@@ -286,11 +286,11 @@ class TypemoreService : InputMethodService(), KeyboardView.Host, StripView.Host,
         /** The keyboard opens ready to be rearranged the next time it appears. */
         @Volatile var adjustNext = false
         /** The engine owns the learned data while the keyboard runs; otherwise the files are simply removed. */
-        fun clearLearned(c: android.content.Context, done: () -> Unit) { val e = Prefs.sp.edit(); for (k in Prefs.sp.all.keys) if (k.startsWith("touch_")) e.remove(k); e.apply(); val s = live; if (s != null) { s.stage?.keyboard?.touches?.forget(); s.ctl.clearLearned(done) } else { for (n in listOf("zh", "en", "ja")) for (x in listOf("user", "bak", "damaged", "tmp")) java.io.File(c.filesDir, "$n.$x").delete(); java.io.File(c.filesDir, "books").listFiles()?.forEach { if (it.extension == "used") it.delete() }; done() } }
+        fun clearLearned(c: android.content.Context, done: () -> Unit) { val e = Prefs.sp.edit(); for (k in Prefs.sp.all.keys) if (k.startsWith("touch_")) e.remove(k); e.apply(); val s = live; if (s != null) { s.stage?.keyboard?.touches?.forget(); s.ctl.clearLearned(done) } else { for (n in listOf("zh.user", "en.user", "ja.user", "zh.jp")) for (x in listOf("", ".bak", ".damaged", ".tmp")) java.io.File(c.filesDir, n + x).delete(); for (n in listOf("zh", "en", "ja")) for (x in listOf(".damaged", ".tmp")) java.io.File(c.filesDir, n + x).delete(); java.io.File(c.filesDir, "books").listFiles()?.forEach { if (it.extension == "used") it.delete() }; done() } }
         /** Runs [done] once what the keyboard has learned is on disk; on whatever thread. */
         fun saved(done: () -> Unit) { val s = live; if (s != null) s.ctl.saved(done) else done() }
         fun booksChanged() { live?.ctl?.booksChanged() }
-        private val ENGINE = setOf("langs", "scheme", "fuzzy", "typos", "mix_en", "emoji_cands", "predict", "learn", "autocorrect", "inline_preedit")
+        private val ENGINE = setOf("langs", "scheme", "fuzzy", "typos", "mix_en", "zh_japanese", "emoji_cands", "predict", "learn", "autocorrect", "inline_preedit")
         private val KEYS = setOf("ja_romaji", "number_row", "arr_", "layout_")
         val TARGETS = listOf("日本語", "English", "简体中文", "繁體中文", "한국어", "Français", "Deutsch", "Español", "Italiano", "Português", "Русский", "Tiếng Việt", "ไทย", "Bahasa Indonesia", "العربية", "Українська")
     }

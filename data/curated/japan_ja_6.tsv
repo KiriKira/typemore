@@ -1,0 +1,791 @@
+# —— 签证 / 在留手续
+在留期間更新|ビザ更新	在留期间更新|-续签|-更新签证	zairyukikankoshin|bizakoshin
+在留資格変更|ビザ変更	在留资格变更|-转签证|-换签证	zairyushikakuhenko|bizahenko
+配偶者ビザ|日本人の配偶者等	配偶者签证|-配偶签证|-配偶签	haigushabiza|nihonjinnohaigushato
+定住者	定住者	teijusha
+特別永住者	特别永住者	tokubetsueijusha
+特定活動	特定活动	tokuteikatsudo
+育成就労	育成就劳	ikuseishuro
+技能実習生	技能实习生	ginojisshusei
+短期滞在	短期滞在	tankitaizai
+観光ビザ	观光签证|-旅游签证|-旅游签	kankobiza|kankovisa
+身元保証人	身元保证人	mimotohoshonin
+身元保証書	身元保证书	mimotohoshosho
+収入印紙	收入印纸	shunyuinshi
+証明写真	证明写真|-证件照	shomeishashin
+必要書類	必要书类	hitsuyoshorui
+申請書	-申请书	shinseisho
+委任状	委任状|-委托书	ininjo
+理由書	理由书	riyusho
+在職証明書	在职证明书|-在职证明	zaishokushomeisho
+不法滞在	不法滞在|-非法滞留	fuhotaizai
+オーバーステイ	-逾期滞留	overstay
+仮放免	假放免	karihomen
+強制送還	强制送还|-遣返	kyoseisokan
+入国審査	入国审查|-入境审查	nyukokushinsa
+税関	-海关	zeikan
+パスポート|旅券	-护照	passport|ryoken
+大使館	-大使馆	taishikan
+領事館|総領事館	-领事馆|-总领事馆	ryojikan|soryojikan
+公証役場	公证役场	koshoyakuba
+アポスティーユ	-海牙认证	apostille
+# —— 市役所 / 区役所
+身分証明書|身分証	-身份证明|-身份证	mibunshomeisho|mibunsho
+本人確認書類|本人確認	~本人确认|-身份验证	honninkakuninshorui|honninkakunin
+窓口	-窗口	madoguchi
+受付	受付|-接待处	uketsuke
+整理券	整理券|-排队号	seiriken
+番号札	-号码牌	bangofuda
+戸籍	-户籍|-户口	koseki
+住民登録	住民登录	jumintoroku
+世帯主	世带主|-户主	setainushi
+世帯全員	世带全员	setaizenin
+転出証明書	转出证明书|转出证明	tenshutsushomeisho
+印鑑登録	印鉴登录	inkantoroku
+受理証明書	受理证明书	jurishomeisho
+所得証明書|所得証明	所得证明书|所得证明|-收入证明	shotokushomeisho|shotokushomei
+国勢調査	国势调查|-人口普查	kokuseichosa
+給付金	给付金	kyufukin
+児童扶養手当	儿童扶养手当	jidofuyoteate
+出産育児一時金	出产育儿一时金	shussanikujiichijikin
+母子手帳|母子健康手帳	母子手帐|母子健康手帐|-母子手册	boshitecho|boshikenkotecho
+待機児童	待机儿童	taikijido
+生活保護	生活保护|-低保	seikatsuhogo
+市民課	市民课	shiminka
+町役場	町役场	machiyakuba
+防犯登録	防犯登录	bohantoroku
+厚生労働省|厚労省	厚生劳动省|厚劳省	koseirodosho|korosho
+国税庁	国税厅	kokuzeicho
+文部科学省|文科省	文部科学省|文科省	monbukagakusho|monkasho|mext
+外務省	外务省	gaimusho
+警視庁	警视厅	keishicho
+気象庁	气象厅	kishocho
+# —— 税金 / 年金 / 保险
+年金	年金|-养老金	nenkin
+年金手帳	年金手帐	nenkintecho
+基礎年金番号	基础年金番号	kisonenkinbango
+ねんきんネット		nenkinnet
+学生納付特例	学生纳付特例	gakuseinofutokurei
+適格請求書	适格请求书	tekikakuseikyusho
+納付書	纳付书|-缴费单	nofusho
+督促状	督促状|-催缴通知	tokusokujo
+滞納	~滞纳|-欠费	taino
+口座振替	口座振替	kozafurikae
+還付金	还付金|-退税款	kanpukin|kampukin
+控除	控除	kojo
+基礎控除	基础控除	kisokojo
+源泉所得税	源泉所得税	gensenshotokuzei
+贈与税	-赠与税	zoyozei
+法人税	-法人税	hojinzei
+介護保険	介护保险	kaigohoken
+生命保険	生命保险|-人寿保险	seimeihoken
+自動車保険	自动车保险|-车险	jidoshahoken
+自賠責保険|自賠責	自赔责保险|自赔责	jibaisekihoken|jibaiseki
+日本生命	日本生命	nihonseimei|nissay
+東京海上日動|東京海上	东京海上日动|东京海上	tokyokaijonichido|tokyokaijo|tokiomarine
+# —— 租房 / 买房
+UR賃貸		urchintai
+都営住宅	都营住宅	toeijutaku
+公営住宅	公营住宅	koeijutaku
+新築	新筑|-新房	shinchiku
+中古	中古|-二手	chuko
+中古マンション	-二手公寓|-二手房	chukomanshon|chukomansion
+物件	物件|-房源	bukken
+事故物件	事故物件|-凶宅	jikobukken
+大家さん|大家	-房东	oyasan|oya
+管理会社	管理会社|-物业公司|-物业	kanrigaisha
+管理人	-管理员	kanrinin
+入居	入居|-入住	nyukyo
+入居審査	入居审查	nyukyoshinsa
+契約書	契约书|-合同	keiyakusho
+重要事項説明	重要事项说明	juyojikosetsumei
+解約	-解约	kaiyaku
+違約金	-违约金	iyakukin
+鍵交換	-换锁	kagikokan
+合鍵	-备用钥匙	aikagi
+ユニットバス	-整体卫浴|-整体浴室	unitbath
+バス・トイレ別|風呂トイレ別	浴厕分离|厕浴分离	basutoirebetsu|furotoirebetsu
+独立洗面台	独立洗面台	dokuritsusenmendai
+オール電化	全电化	orudenka
+都市ガス	都市瓦斯|都市燃气|-管道煤气	toshigasu
+プロパンガス|LPガス	-液化气|-煤气罐	propanegas|lpgasu
+給湯器	给汤器|-热水器	kyutoki
+床暖房|床暖	床暖|-地暖	yukadanbo|yukadan
+換気扇	-换气扇|-排气扇	kankisen
+浄水器	-净水器	josuiki
+家具家電付き	-带家具家电	kagukadentsuki
+ゴミ出し	-扔垃圾|-倒垃圾	gomidashi
+生ゴミ|生ごみ	生垃圾|-厨余垃圾|-湿垃圾	namagomi
+分別	-垃圾分类	bunbetsu
+不用品回収	不用品回收	fuyohinkaishu
+リサイクルショップ	-二手店|-旧货店	recycleshop
+ジモティー		jmty|jimoty
+マンスリーマンション	-短租公寓|-月租公寓	monthlymansion
+住宅ローン	-房贷|-住房贷款	jutakuron|jutakuloan
+頭金	头金|-首付	atamakin
+アパマンショップ		apamanshop
+大東建託	大东建托	daitokentaku
+三井不動産	三井不动产	mitsuifudosan
+三菱地所	三菱地所	mitsubishijisho
+住友不動産	住友不动产	sumitomofudosan
+野村不動産	野村不动产	nomurafudosan
+大和ハウス	大和房屋	daiwahausu|daiwahouse
+積水ハウス	积水住宅	sekisuihausu|sekisuihouse
+# —— 水电 / 网络 / 手机
+水道局	水道局|-自来水公司	suidokyoku
+検針票	检针票	kenshinhyo
+停電	-停电	teiden
+断水	-停水	dansui
+フレッツ光		furettsuhikari|fletshikari
+ポケットWi-Fi|ポケットWiFi		pocketwifi
+NTT東日本		ntthigashinihon|ntteast
+NTT西日本		nttnishinihon|nttwest
+ドコモ光		docomohikari
+ソフトバンク光	软银光	softbankhikari
+UQモバイル		uqmobile
+ナンバーポータビリティ|MNP	-携号转网	mnp
+機種変更|機種変	机种变更|-换手机	kishuhenko|kishuhen
+着信拒否	着信拒否|-拉黑	chakushinkyohi
+留守番電話|留守電	-语音信箱|-电话留言	rusubandenwa|rusuden
+圏外	~圈外|-没信号	kengai
+マナーモード	-静音模式	mannermode
+テザリング	-手机热点|-共享热点	tethering
+通信料	-流量费|-话费	tsushinryo
+会員登録	-注册会员	kaiintoroku
+スクショ|スクリーンショット	-截图	screenshot
+既読スルー|既読無視	-已读不回	kidokusuru|kidokumushi
+# —— 银行 / 支付
+残高	残高|-余额	zandaka
+残高不足	残高不足|-余额不足	zandakabusoku
+普通預金	普通预金|-活期存款	futsuyokin
+定期預金	定期预金|-定期存款	teikiyokin
+預金	预金|-存款	yokin
+入金	入金|-存钱	nyukin
+引き出し	-取钱|-取款	hikidashi
+出金		shukkin
+海外送金	海外送金|-国际汇款	kaigaisokin
+送金	送金|-汇款	sokin
+ウエスタンユニオン	~西联汇款|~西联	westernunion
+為替レート|為替	-汇率	kawasereto|kawase
+円安	-日元贬值	enyasu
+円高	-日元升值	endaka
+支店	支店|-分行	shiten
+口座番号	口座番号|-银行账号	kozabango
+口座名義|名義人	口座名义|名义人|-户名	kozameigi|meiginin
+ネットバンキング|インターネットバンキング	-网银|-网上银行	netbanking
+PayPay銀行		paypayginko
+auじぶん銀行		aujibunginko|jibunginko
+三井住友カード	三井住友卡	mitsuisumitomocard|mitsuisumitomokado
+イオンカード	永旺卡	aeoncard
+エポスカード		eposcard
+アメックス|アメリカン・エキスプレス	~美国运通|~运通	amex|americanexpress
+マスターカード	-万事达	mastercard
+銀聯カード|銀聯	-银联卡|-银联	ginrenkado|ginren|unionpay
+アリペイ	-支付宝	alipay
+WeChat|ウィーチャット	-微信	wechat
+WeChat Pay	-微信支付	wechatpay
+au PAY		aupay
+ファミペイ		famipay
+電子マネー	-电子货币	denshimane|denshimoney
+キャッシュレス	-无现金支付	cashless
+タッチ決済	-非接触支付	tatchikessai|touchkessai
+決済	-结算	kessai
+分割払い	-分期付款|-分期	bunkatsubarai
+リボ払い	-循环信用	ribobarai
+一括払い	-一次付清|-一次性付款	ikkatsubarai
+後払い	-先用后付|-后付款	atobarai
+チャージ	-充值	
+お釣り|おつり	-找零|-找钱	otsuri
+請求書	请求书|-账单	seikyusho
+限度額	限度额|-额度	gendogaku
+投資信託|投信	投资信托|-基金	toshishintaku|toshin
+証券口座	证券口座|-证券账户	shokenkoza
+SBI証券	思佰益证券	sbishoken
+楽天証券	乐天证券	rakutenshoken
+日経平均株価|日経平均	日经平均|日经指数|日经平均指数	nikkeiheikinkabuka|nikkeiheikin
+日本銀行|日銀	日本银行|日银|日本央行	nihonginko|nipponginko|nichigin|boj
+# —— 快递 / 邮政
+日本通運|日通	日本通运|日通	nihontsuun|nittsu
+福山通運	福山通运	fukuyamatsuun
+西濃運輸	西浓运输	seinounyu|seino
+ゆうパケット		yupacket
+ネコポス		nekopos
+EMS|国際スピード郵便	-国际特快专递	ems|kokusaisupidoyubin
+国際郵便	国际邮便|-国际邮件	kokusaiyubin
+船便	船便|-海运	funabin
+航空便	航空便|-空运	kokubin
+普通郵便	普通邮便|-平信	futsuyubin
+切手	切手|-邮票	kitte
+はがき|ハガキ	-明信片	hagaki
+封筒	-信封	futo
+郵便受け	-信箱	yubinuke
+小包	-包裹	kozutsumi
+追跡番号	-快递单号|-运单号	tsuisekibango
+お問い合わせ番号		otoiawasebango
+送り状	-快递单|-面单	okurijo
+伝票		denpyo
+元払い	-寄付	motobarai
+集荷	集荷|-上门取件	shuka
+置き配	置配|-放门口	okihai
+時間指定	时间指定|-指定时间	jikanshitei
+配達	-派送|-配送	haitatsu
+営業所	~营业所	eigyosho
+転送届	转送届	tensotodoke
+梱包	捆包|-打包装箱	konpo
+段ボール|ダンボール	-纸箱	danboru
+割れ物	-易碎品	waremono
+クール便	-冷藏快递	kurubin|coolbin
+コンビニ受取|コンビニ受け取り	-便利店取货	konbiniuketori
+# —— 医院 / 药品
+小児科	~小儿科|-儿科	shonika
+婦人科	妇人科|-妇科	fujinka
+泌尿器科	泌尿器科|-泌尿科	hinyokika
+脳神経外科|脳外科	-脑外科	noshinkeigeka|nogeka
+循環器内科	循环器内科|-心内科	junkankinaika
+消化器内科	消化器内科|-消化内科|-消化科	shokakinaika
+呼吸器内科	呼吸器内科|-呼吸内科|-呼吸科	kokyukinaika
+美容外科|美容整形	美容外科|-整容|-医美	biyogeka|biyoseikei
+美容皮膚科	美容皮肤科	biyohifuka
+大学病院	大学病院	daigakubyoin
+総合病院	-综合医院	sogobyoin
+救急外来	救急外来|-急诊	kyukyugairai
+紹介状	绍介状|-转诊单|-介绍信	shokaijo
+初診	-初诊	shoshin
+医療証	~医疗证	iryosho
+予約	-预约	yoyaku
+入院	-住院	nyuin
+手術	-手术	shujutsu
+採血	-抽血|-采血	saiketsu
+点滴	-输液|-打点滴	tenteki
+注射	-打针	chusha
+胃カメラ	-胃镜	ikamera
+大腸カメラ	-肠镜	daichokamera
+レントゲン	-拍片子	
+インフルエンザ|インフル	-流感	influenza
+予防接種	-打疫苗|-预防接种	yobosesshu
+ワクチン	-疫苗	vaccine
+アレルギー	-过敏	allergy
+熱中症	热中症|-中暑	netchusho|necchusho
+虫歯	虫齿|-蛀牙	mushiba
+親知らず	-智齿	oyashirazu
+歯石取り	-洗牙	shisekitori
+歯列矯正	-牙齿矫正|-正畸	shiretsukyosei
+インプラント	-种植牙	implant
+妊娠検査薬	-验孕棒	ninshinkensayaku
+生理痛	-痛经	seiritsu
+ピル	-避孕药	
+アフターピル	-紧急避孕药|-事后药	afterpill
+無痛分娩	-无痛分娩	mutsubunben
+市販薬	市贩药|-非处方药	shihanyaku
+漢方薬|漢方	汉方药|汉方	kanpoyaku|~kanpo|kampo
+ジェネリック|ジェネリック医薬品	-仿制药	generic|generikkuiyakuhin
+湿布	-膏药	shippu
+熱さまシート	冰宝贴	netsusamashito
+冷えピタ	-退热贴|-退烧贴	hiepita
+カロナール	-对乙酰氨基酚	calonal
+バンテリン	万特力	vantelin
+ボルタレン	~扶他林	voltaren
+コンタック	~康泰克	contac
+ベンザブロック		benzablock
+葛根湯	葛根汤	kakkonto
+キャベジン		cabagin
+エビオス		ebios
+アリナミン	合利他命	alinamin
+チョコラBB	俏正美	chocolabb|chokorabb
+ハイチオールC		hythiolc|haichioruc
+トランシーノ	传皙诺	transino
+アンメルツ|アンメルツヨコヨコ	安美露	ammeltz
+サカムケア|液体絆創膏	-液体创可贴	sakamukea|ekitaibansoko
+オロナイン	娥罗纳英	oronine
+ユースキン	悠斯晶	yuskin
+メンソレータム	~曼秀雷敦	mentholatum
+命の母	命之母	inochinohaha
+養命酒	养命酒	yomeishu
+青汁	青汁	aojiru
+サプリ|サプリメント	-保健品	supplement
+小林製薬	小林制药	kobayashiseiyaku
+第一三共	第一三共	daiichisankyo
+武田薬品|武田薬品工業	武田制药|武田药品	takedayakuhin|takeda
+大正製薬	大正制药	taishoseiyaku
+大塚製薬	大冢制药	otsukaseiyaku
+久光製薬	久光制药	hisamitsuseiyaku
+参天製薬	参天制药	santenseiyaku|santen
+生理用品	-生理用品	seiriyohin
+ナプキン	-卫生巾	napkin
+コンタクトレンズ|コンタクト	-隐形眼镜	contactlens
+カラコン	-美瞳	
+体温計	-体温计	taionkei
+綿棒	-棉签	menbo
+# —— 美妆 / 日用
+化粧水	-化妆水|-爽肤水	keshosui
+美容液	美容液|-精华液	biyoeki
+日焼け止め	-防晒霜|-防晒	hiyakedome
+洗顔フォーム|洗顔	-洗面奶	senganfomu|sengan
+クレンジング	-卸妆	cleansing
+口紅	-口红	kuchibeni
+入浴剤	入浴剂|-泡澡粉	nyuyokuzai
+カイロ|ホッカイロ	-暖宝宝	
+歯磨き粉	-牙膏	hamigakiko
+歯ブラシ	-牙刷	haburashi
+クレ・ド・ポー ボーテ	肌肤之钥	cledepeaubeaute|cledepeau
+エリクシール	怡丽丝尔	elixir
+マキアージュ	心机彩妆	maquillage
+SENKA|洗顔専科	珊珂	senka|sengansenka
+アクアレーベル	水之印	aqualabel
+dプログラム	安肌心语	dprogram
+イプサ|IPSA	茵芙莎	ipsa
+TSUBAKI	丝蓓绮	tsubaki
+フィーノ	芬浓	fino
+シュウウエムラ	植村秀	shuuemura
+アナスイ	安娜苏	annasui
+ポーラ|POLA	宝丽	~pola
+メナード	美伊娜多	menard
+ノエビア	诺薇雅	noevir
+ドクターシーラボ	城野医生	drcilabo
+ミノン	蜜浓	minon
+ニベア	~妮维雅	nivea
+ギャツビー	杰士派	gatsby
+牛乳石鹸	牛乳石碱	gyunyusekken
+ライオン	~狮王	lion
+サンスター	盛势达	sunstar
+オーラツー|Ora2	皓乐齿	
+クリニカ	齿力佳	clinica
+システマ	细齿洁	systema
+シュミテクト	~舒适达	shumitect
+ユニ・チャーム	尤妮佳	unicharm
+ソフィ	~苏菲	sofy
+ロリエ	乐而雅	laurier
+メリーズ	妙而舒	merries
+マミーポコ	妈咪宝贝	mamypoko
+ピジョン	贝亲	pigeon
+コンビ	康贝	combi
+アップリカ	阿普丽佳	aprica
+アカチャンホンポ|赤ちゃん本舗	阿卡将本铺|阿卡将	akachanhonpo|akachanhompo
+西松屋	西松屋	nishimatsuya
+アタック	洁霸	attack
+ファブリーズ	~风倍清	febreze
+アース製薬	安速	asuseiyaku
+金鳥|KINCHO	金鸟	kincho
+サーモス	~膳魔师	thermos
+象印	象印	zojirushi
+タイガー魔法瓶	~虎牌	taigamahobin|tiger
+バルミューダ	巴慕达	balmuda
+アイリスオーヤマ	爱丽思欧雅玛|爱丽思	irisohyama
+パイロット	~百乐	pilot
+ゼブラ	~斑马	zebra
+ぺんてる	派通	pentel
+コクヨ	国誉	kokuyo
+ほぼ日手帳		hobonichitecho|hobonichi
+タニタ	百利达	tanita
+オムロン	欧姆龙	omron
+ヤーマン	雅萌	yaman
+ReFa|リファ	黎珐	refa
+TOTO	东陶	toto
+LIXIL|リクシル	骊住	lixil
+ダイキン	~大金|大金空调	daikin
+# —— 交通
+駅	-车站	eki
+電車	-电车	densha
+地下鉄	-地铁	chikatetsu
+私鉄	私铁	shitetsu
+ホーム	-站台|-月台	
+番線	番线	bansen
+時刻表	-时刻表	jikokuhyo
+路線図	-线路图|-路线图	rosenzu
+運賃	运赁|-车费	unchin
+乗り越し	-坐过站	norikoshi
+精算機	精算机|-补票机	seisanki
+回数券	回数券	kaisuken
+往復	-往复|-往返	ofuku
+片道	片道|-单程	katamichi
+途中下車	途中下车	tochugesha
+一日乗車券|1日乗車券	一日乘车券|-一日券	ichinichijoshaken
+駅弁	驿弁|铁路便当	ekiben
+JRパス|ジャパン・レール・パス		jrpass
+えきねっと		ekinet
+EX予約		exyoyaku
+京阪電車|京阪	京阪电车|京阪	keihandensha|keihan
+相鉄線|相鉄	相铁线|相铁	sotetsusen|sotetsu
+東急電鉄|東急	东急电铁|东急	tokyudentetsu|tokyu
+上野東京ライン	上野东京线	uenotokyorain|uenotokyoline
+多摩モノレール	多摩单轨电车	tamamonorail|tamamonoreru
+東京モノレール	东京单轨电车	tokyomonorail|tokyomonoreru
+根岸線	根岸线	negishisen
+青梅線	青梅线	omesen
+路面電車	路面电车|-有轨电车	romendensha
+東海道新幹線	东海道新干线	tokaidoshinkansen
+東北新幹線	东北新干线	tohokushinkansen
+北陸新幹線	北陆新干线	hokurikushinkansen
+山陽新幹線	山阳新干线	sanyoshinkansen
+九州新幹線	九州新干线	kyushushinkansen
+かがやき	光辉号	
+はくたか	白鹰号	
+やまびこ	山彦号	
+サンダーバード	雷鸟号	thunderbird
+ロマンスカー	浪漫特快	romancecar
+はるか	关空特快	
+サンライズ出雲	日出出云号|日出出云	sanraizuizumo|sunriseizumo
+リニア|リニア中央新幹線	磁悬浮新干线|-磁悬浮	liniachuoshinkansen|linearchuoshinkansen
+スターフライヤー	星悦航空	starflyer
+ZIPAIR|ジップエア		zipair
+LCC|格安航空会社	-廉价航空|-廉航	lcc|kakuyasukokugaisha
+搭乗券	搭乘券|-登机牌	tojoken
+搭乗口	搭乘口|-登机口	tojoguchi
+預け荷物|受託手荷物	-托运行李	azukenimotsu|jutakutenimotsu
+LUUP|ループ		luup
+電動キックボード	-电动滑板车	dendokikkubodo
+原付|原付バイク	原付|-轻便摩托车	gentsuki|gentsukibaiku
+バイク	-摩托车	
+踏切	踏切|-道口	fumikiri
+横断歩道	横断步道|-斑马线	odanhodo
+信号	-红绿灯	shingo
+渋滞	涩滞|-堵车	jutai
+# —— 驾照 / 开车
+国際免許証|国際免許	国际免许证|国际免许|-国际驾照	kokusaimenkyosho|kokusaimenkyo
+仮免|仮免許	假免|假免许	karimen|karimenkyo
+合宿免許	合宿免许	gasshukumenkyo
+免許センター	免许中心	menkyosenta|menkyocenter
+運転免許試験場	运转免许试验场	untenmenkyoshikenjo
+学科試験	学科试验|-笔试	gakkashiken
+技能試験	技能试验|-路考	ginoshiken
+ペーパードライバー	-本本族	paperdriver
+ゴールド免許	金免许	gorudomenkyo|goldmenkyo
+初心者マーク|若葉マーク	-新手标志	shoshinshamaku|wakabamaku
+交通違反	-交通违章|-违章	kotsuihan
+駐車違反|駐禁	-违章停车|-违停	chushaihan|chukin
+反則金	-交通罚款	hansokukin
+罰金	-罚款	bakkin
+飲酒運転	-酒驾|-酒后驾驶	inshuunten
+スピード違反	-超速	supidoihan|speedihan
+ドラレコ|ドライブレコーダー	-行车记录仪	driverecorder
+カーナビ	-车载导航	carnavi
+軽自動車	轻自动车	keijidosha
+車庫証明	车库证明	shakoshomei
+ナンバープレート	-车牌|-牌照	numberplate
+ハイオク	-高标号汽油	
+満タン	-加满油	~mantan
+ENEOS|エネオス	引能仕	eneos
+出光	出光	idemitsu
+オートバックス		autobacs
+タイムズ|タイムズカー		timescar
+トヨタレンタカー	丰田租车	toyotarentacar
+JAF		jaf
+# —— 职场 / 求职
+求人	求人|-招聘	kyujin
+応募	应募|-投简历	obo
+採用	-录用	saiyo
+書類選考	书类选考|-简历筛选	shoruisenko
+一次面接	-一面|-初面	ichijimensetsu
+最終面接	-终面	saishumensetsu
+グループディスカッション|グルディス	-群面|-小组讨论	groupdiscussion
+適性検査|SPI	适性检查	tekiseikensa|spi
+インターン|インターンシップ	-实习	intern|internship
+内々定	内内定	nainaitei
+内定通知書	内定通知书	naiteitsuchisho
+お祈りメール	-拒信	oinorimeru|oinorimail
+志望動機	志望动机	shibodoki
+自己分析	自己分析	jikobunseki
+自己紹介	自己绍介|-自我介绍	jikoshokai
+就職活動	就职活动	shushokukatsudo
+就職	~就职|-找工作|-就业	shushoku
+入社	入社|-入职	nyusha
+入社式	入社式	nyushashiki
+新入社員	新入社员|-新员工	shinnyushain
+試用期間	-试用期间|-试用期	shiyokikan
+雇用契約書	雇佣契约书|雇用契约书|-劳动合同	koyokeiyakusho
+退職届|退職願	退职届|退职愿|-辞职信	taishokutodoke|taishokunegai
+退職代行	退职代行	taishokudaiko
+リストラ	-裁员	
+解雇	-解雇|-炒鱿鱼	kaiko
+クビ		~kubi
+交通費	-交通费	kotsuhi
+経費精算|経費	经费精算|-报销	keihiseisan|keihi
+出張	出张|-出差	shutcho|shuccho
+打ち合わせ|打合せ	-碰头会	uchiawase
+議事録	议事录|-会议纪要	gijiroku
+稟議書|稟議	禀议书|禀议	ringisho|ringi
+報連相|ホウレンソウ	报连相	horenso
+サービス残業|サビ残	-免费加班|-无偿加班	sabisuzangyo|sabizan
+定時	-定时|-准点下班	teiji
+退勤	退勤|-下班	taikin
+出勤	-上班	shukkin
+遅刻	迟刻|-迟到	chikoku
+欠勤	欠勤|-缺勤	kekkin
+休憩	休憩|-休息	kyukei
+完全週休二日制|週休二日	-双休	kanzenshukyufutsukasei|shukyufutsuka
+祝日	祝日|-法定节假日	shukujitsu
+振替休日	振替休日|-调休	furikaekyujitsu
+フレックスタイム|フレックス	-弹性工作制	flextime
+直行直帰	直行直归	chokkochokki
+福利厚生	福利厚生|-福利待遇	fukurikosei
+基本給	基本给|-基本工资|-底薪	kihonkyu
+固定残業代	固定残业代	koteizangyodai
+みなし残業		minashizangyo
+最低賃金	最低赁金|-最低工资	saiteichingin
+昇給	升给|-涨工资	shokyu
+総務|総務部	总务部|-行政部	somu|somubu
+経理|経理部	-财务部	keiri|keiribu
+営業|営業部	-营业部|-销售部	eigyo|eigyobu
+係長	系长	kakaricho
+次長	次长	jicho
+取締役	取缔役|-董事	torishimariyaku
+店長	-店长	tencho
+上場企業	上场企业|-上市公司	jojokigyo
+大手企業|大手	大手企业|-大公司|-大厂	otekigyo|ote
+外資系	外资系|-外企	gaishikei
+子会社	子会社|-子公司	kogaisha
+本社	本社|-总部	honsha
+派遣会社	派遣会社	hakengaisha
+取引先	取引先|-客户	torihikisaki
+納期	纳期|-交货期	noki
+見積書|見積もり	见积书|见积|-报价单|-报价	mitsumorisho|mitsumori
+発注	发注|-下单	hatchu|hacchu
+納品書	纳品书	nohinsho
+捺印|押印	捺印|押印|-盖章	natsuin|oin
+パワハラ	职权骚扰|-职场霸凌	powerharassment
+セクハラ	-性骚扰	
+カスハラ	-顾客骚扰	
+過労死	-过劳死	karoshi
+社畜	-社畜	shachiku
+フリーター	飞特族	freeter
+ニート	-尼特族|-啃老族	neet
+副業	-副业	fukugyo
+ビズリーチ		bizreach
+Indeed|インディード		indeed
+敬語	敬语	keigo
+かしこまりました	-明白了	
+承知しました|承知いたしました	-收到	shochishimashita|shochiitashimashita
+お先に失礼します	-我先走了	osakinishitsureishimasu
+ご査収ください	-请查收	gosashukudasai
+添付ファイル	-附件	tenpufile|tenpufairu
+# —— 学校 / 升学
+共通テスト|大学入学共通テスト	共通考试|大学入学共通考试	kyotsutesuto|kyotsutest
+センター試験	中心考试	sentashiken|centershiken
+一橋大学|一橋	一桥大学|一桥	hitotsubashidaigaku|hitotsubashi
+上智大学	上智大学	jochidaigaku|sophia
+東京理科大学|東京理科大	东京理科大学|东理大	tokyorikadaigaku|tokyorikadai
+東京外国語大学|東京外大	东京外国语大学|东外大	tokyogaikokugodaigaku|tokyogaidai
+明治大学	明治大学	meijidaigaku
+青山学院大学|青学	青山学院大学|青学	aoyamagakuindaigaku|aogaku
+立教大学	立教大学	rikkyodaigaku
+中央大学	中央大学	chuodaigaku
+法政大学	法政大学	hoseidaigaku
+学習院大学	学习院大学	gakushuindaigaku
+早慶上智|早慶	早庆上智|早庆	sokeijochi|sokei
+旧帝大|旧帝国大学	旧帝大|旧帝国大学	kyuteidai|kyuteikokudaigaku
+国公立大学	国公立大学|国公立	kokkoritsudaigaku
+大阪大学|阪大	大阪大学|阪大	osakadaigaku|~handai
+東北大学	~东北大学	tohokudaigaku
+名古屋大学|名大	名古屋大学|名大	nagoyadaigaku|~meidai
+北海道大学|北大	北海道大学	hokkaidodaigaku|hokudai
+九州大学|九大	九州大学|九大	kyushudaigaku|kyudai
+神戸大学	神户大学	kobedaigaku
+筑波大学	筑波大学	tsukubadaigaku
+千葉大学	千叶大学	chibadaigaku
+横浜国立大学|横国	横滨国立大学|横国	yokohamakokuritsudaigaku|yokokoku
+東京都立大学|都立大	东京都立大学|都立大	tokyotoritsudaigaku|toritsudai
+同志社大学	同志社大学	doshishadaigaku
+立命館大学|立命館	立命馆大学|立命馆	ritsumeikandaigaku|ritsumeikan
+関西大学|関大	关西大学	kansaidaigaku|~kandai
+関西学院大学|関学	关西学院大学|关学	kanseigakuindaigaku|kangaku
+近畿大学|近大	近畿大学|近大	kinkidaigaku|kindai
+日本大学|日大	日本大学|日大	nihondaigaku|nichidai
+東洋大学	东洋大学	toyodaigaku
+東京藝術大学|東京芸術大学|藝大|芸大	东京艺术大学|东艺大|~艺大	tokyogeijutsudaigaku|geidai
+武蔵野美術大学|武蔵美|ムサビ	武藏野美术大学|武藏美|武藏野美	musashinobijutsudaigaku|musabi
+多摩美術大学|多摩美	多摩美术大学|多摩美	tamabijutsudaigaku|tamabi
+お茶の水女子大学	御茶水女子大学	ochanomizujoshidaigaku|ochadai
+修士	修士|-硕士	~shushi
+修士課程	修士课程	shushikatei
+博士課程	博士课程	hakushikatei|hakasekatei
+学部	学部|-本科	gakubu
+学部生	学部生|-本科生	gakubusei
+大学院生|院生	大学院生	daigakuinsei|insei
+研究室	-研究室	kenkyushitsu
+指導教員|指導教官	指导教员|指导教官|-导师	shidokyoin|shidokyokan
+ゼミ|ゼミナール	-研讨课	seminar
+単位	-学分	tan'i|tani
+履修登録|履修	履修登录|履修|-选课	rishutoroku|~rishu
+休講	休讲|-停课	kyuko
+授業料	授业料	jugyoryo
+学費	-学费	gakuhi
+入学金	入学金	nyugakukin
+入学式	入学式|-开学典礼	nyugakushiki
+卒業	卒业|-毕业	sotsugyo
+卒業式	卒业式|-毕业典礼	sotsugyoshiki
+卒業論文|卒論	卒业论文|卒论|-毕业论文	sotsugyoronbun|sotsuron
+卒業証明書	卒业证明书|-毕业证明	sotsugyoshomeisho
+成績証明書	成绩证明书|-成绩单	seisekishomeisho
+学生証	-学生证	gakuseisho
+出席率	出席率	shussekiritsu
+願書	愿书|-报名表	gansho
+募集要項	募集要项|-招生简章	boshuyoko
+オープンキャンパス|オーキャン	-校园开放日	opencampus
+合格発表	合格发表|-放榜	gokakuhappyo
+滑り止め	-保底学校	suberidome
+浪人	浪人|-复读	ronin
+予備校	预备校	yobiko
+偏差値	偏差值	hensachi
+英検	英检	eiken
+漢検	汉检	kanken
+TOEIC	-托业	toeic
+学園祭	学园祭	gakuensai
+修学旅行	修学旅行	shugakuryoko
+ランドセル	-小学生书包	
+給食	给食	kyushoku
+学童保育|学童	学童保育	gakudohoiku|gakudo
+こども園|認定こども園	认定儿童园	kodomoen|ninteikodomoen
+認可保育園	认可保育园	ninkahoikuen
+中学校	中学校|-初中	chugakko
+高校	-高中	koko
+中学受験	中学受验	chugakujuken
+受験	受验	juken
+公文式|くもん	公文式	kumonshiki|kumon
+ベネッセ	倍乐生	benesse
+しまじろう	巧虎	shimajiro
+国費留学生|国費留学	国费留学生|国费留学|国费生	kokuhiryugakusei|kokuhiryugaku
+日本学生支援機構|JASSO	日本学生支援机构	nihongakuseishienkiko|jasso
+学習奨励費	学习奖励费	gakushushoreihi
+# —— 节日 / 文化
+節分	节分	setsubun
+豆まき	-撒豆子	mamemaki
+ひな祭り|雛祭り	雏祭|-女儿节	hinamatsuri
+こどもの日	-儿童节	kodomonohi
+鯉のぼり	鲤鱼旗	koinobori
+七夕	-七夕	tanabata
+母の日	-母亲节	hahanohi
+父の日	-父亲节	chichinohi
+敬老の日	敬老日|敬老之日	keironohi
+海の日	海之日	uminohi
+山の日	山之日	yamanohi
+文化の日	文化之日	bunkanohi
+勤労感謝の日	勤劳感谢日|勤劳感谢之日	kinrokanshanohi
+成人の日	成人日|成人之日	seijinnohi
+建国記念の日	建国纪念日|建国纪念之日	kenkokukinennohi
+春分の日	春分之日	shunbunnohi
+昭和の日	昭和之日	showanohi
+天皇誕生日	天皇诞生日	tennotanjobi
+大晦日	大晦日|-除夕|-大年三十	omisoka
+元旦	-元旦	~gantan
+元日		ganjitsu
+除夜の鐘	除夜之钟	joyanokane
+鏡餅	镜饼	kagamimochi
+門松	门松	kadomatsu
+しめ縄|注連縄	注连绳	shimenawa
+お雑煮|雑煮	杂煮	ozoni|zoni
+初日の出	初日之出|-新年日出	hatsuhinode
+お月見|月見	月见|-赏月	otsukimi|tsukimi
+十五夜	十五夜	jugoya
+クリスマス	-圣诞节	christmas
+クリスマスイブ	-平安夜	christmaseve
+ハロウィン	-万圣节	halloween
+お中元	-中元礼	ochugen
+お歳暮	岁暮	oseibo
+お彼岸	~彼岸	ohigan
+祇園祭	祇园祭	gionmatsuri
+天神祭	天神祭	tenjinmatsuri
+神田祭	神田祭	kandamatsuri
+ねぶた祭|ねぶた	睡魔祭	nebutamatsuri
+阿波おどり|阿波踊り	阿波舞	awaodori
+さっぽろ雪まつり|雪まつり	札幌雪祭|雪祭	sapporoyukimatsuri|yukimatsuri
+よさこい	夜来祭	
+屋台	屋台|-路边摊	~yatai
+縁日	缘日	ennichi
+神輿|お神輿	神舆	mikoshi|omikoshi
+金魚すくい	捞金鱼	kingyosukui
+線香花火	线香花火	senkohanabi
+甚平	甚平	jinbei
+振袖	振袖	furisode
+袴	袴	hakama
+足袋	足袋	~tabi
+生け花	-插花	ikebana
+華道	~花道	kado
+書道	书道|-书法	shodo
+剣道	~剑道	kendo
+柔道	柔道	judo
+茶道	茶道	sado
+将棋	将棋|日本将棋	shogi
+浮世絵	浮世绘	ukiyoe
+かるた	歌牌	
+こけし	小芥子|木芥子	
+風呂敷	风吕敷	furoshiki
+芸者|芸妓	艺伎	geisha|geiko|geigi
+舞妓|舞妓さん	舞伎|舞妓	maiko|maikosan
+参拝	-参拜	~sanpai
+お賽銭|賽銭	赛钱|-香油钱	osaisen|saisen
+厄年	厄年	yakudoshi
+厄払い|厄除け	除厄	yakubarai|yakuyoke
+お宮参り	宫参	omiyamairi
+還暦	还历	kanreki
+ご祝儀	-份子钱	goshugi
+香典	香典|-奠仪|-帛金	koden
+お墓参り|墓参り	-扫墓	ohakamairi|hakamairi
+合コン	-联谊	gokon
+婚活	婚活	konkatsu
+女子会	女子会	joshikai
+ママ友	妈妈友	mamatomo
+箱根駅伝	箱根驿传	hakoneekiden
+芥川賞	芥川奖	akutagawasho
+直木賞	直木奖	naokisho
+令和	令和	reiwa
+平成	平成	heisei
+昭和	昭和	showa
+南海トラフ地震|南海トラフ	南海海槽地震|南海海槽	nankaitorafujishin|nankaitorafu
+警報	-警报	keiho
+避難指示	避难指示	hinanshiji
+非常用持ち出し袋|防災グッズ	-防灾包|-防灾用品	hijoyomochidashibukuro|bosaiguzzu
+# —— 企业
+三菱	三菱	mitsubishi
+三菱自動車	三菱汽车	mitsubishijidosha|mitsubishimotors
+三菱重工	三菱重工	mitsubishijuko
+住友商事	住友商事	sumitomoshoji
+丸紅	丸红	marubeni
+豊田通商	丰田通商	toyotatsusho
+大和証券	大和证券	daiwashoken
+ブリヂストン	普利司通	bridgestone
+横浜ゴム|ヨコハマタイヤ	优科豪马|横滨橡胶	yokohamagomu|yokohamatire
+ダンロップ	邓禄普	dunlop
+ブラザー	~兄弟|兄弟牌	brother
+エプソン	爱普生	epson
+コニカミノルタ	柯尼卡美能达	konicaminolta
+NEC|日本電気	日本电气	nec|nippondenki
+NTT|日本電信電話	日本电信电话	ntt|nippondenshindenwa
+ニデック|日本電産	尼得科|日本电产	nidec|nihondensan
+日東電工	日东电工	nittodenko|nitto
+東レ	~东丽	tore|toray
+旭化成	旭化成	asahikasei
+信越化学	信越化学	shinetsukagaku
+ローム	罗姆	rohm
+ルネサス	瑞萨|瑞萨电子	renesas
+キオクシア	铠侠	kioxia
+東京エレクトロン	东京电子	tokyoelectron|tokyoerekutoron
+コマツ|小松製作所	小松制作所	komatsu|komatsuseisakusho
+クボタ	~久保田	kubota
+ヤンマー	~洋马	yanmar
+Yahoo! JAPAN|ヤフー	~雅虎|日本雅虎	yahoo|yahoojapan
+ZOZOTOWN|ゾゾタウン		zozotown
+クックパッド		cookpad
+# —— 媒体
+TBS|TBSテレビ	东京放送	tbs|tbsterebi
+関西テレビ|カンテレ	关西电视台	kansaiterebi|kantele
+毎日放送|MBS	每日放送	mainichihoso|mbs
+TVer|ティーバー		tver
+ABEMA|アベマ		abema
+ニコニコ動画|ニコ動	~妮可动画	nikonikodoga|niconico|nikodo
+YouTube|ユーチューブ	-油管	youtube
+Netflix|ネトフリ|ネットフリックス	-网飞|-奈飞	netflix
+インスタ|インスタグラム		instagram|insta
+Twitter|ツイッター	-推特	twitter
+週刊少年ジャンプ|ジャンプ	周刊少年跳跃|少年跳跃	shukanshonenjanpu|shonenjump
+週刊文春|文春	周刊文春|文春	shukanbunshun|bunshun
+文藝春秋	文艺春秋	bungeishunju
+岩波書店	岩波书店	iwanamishoten
+共同通信|共同通信社	共同社|共同通信社	kyodotsushin|kyodotsushinsha
+オリコン	公信榜	oricon
+エイベックス	艾回	avex
+フジロック	富士摇滚|富士摇滚音乐节	fujirock
+サマソニ|サマーソニック	夏日音速|夏日音速音乐节	summersonic
+レコード大賞|日本レコード大賞	日本唱片大赏|唱片大赏	rekodotaisho|nihonrekodotaisho
+流行語大賞	流行语大赏	ryukogotaisho
+新聞	-报纸	shinbun|shimbun
+雑誌	-杂志	zasshi

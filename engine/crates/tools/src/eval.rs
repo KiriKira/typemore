@@ -32,8 +32,8 @@ pub fn zh(bin: &str, test: &str, scheme: &str) {
     if !unspelled.is_empty() { println!("  no keys for {unspelled:?}"); }
     #[cfg(feature = "prof")] prof();
 }
-/// English words may turn up within sentences, as they do on the phone.
-fn english(z: &mut Zh, bin: &str) { if let Ok(d) = Container::open(&Path::new(bin).with_file_name("en.bin")).and_then(typemore_core::en::EnDict::new) { z.set_english(Some(&Arc::new(d))); } }
+/// English words and Japanese names may turn up within sentences, as they do on the phone.
+fn english(z: &mut Zh, bin: &str) { if let Ok(d) = Container::open(&Path::new(bin).with_file_name("en.bin")).and_then(typemore_core::en::EnDict::new) { z.set_english(Some(&Arc::new(d))); } if let Ok(j) = typemore_core::japan::Japan::open(&Path::new(bin).with_file_name("jp.bin")) { z.japan = Some(Arc::new(j)); } }
 /// What it takes to get `text` out of the candidates, always choosing the one that gets furthest: every choice counts 1, and
 /// every candidate in front of it, which has to be read first, a tenth.
 fn effort(z: &mut Zh, text: &str) -> f64 {

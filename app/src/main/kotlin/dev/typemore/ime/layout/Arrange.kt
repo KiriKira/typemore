@@ -33,7 +33,8 @@ enum class Edge { TOP, BOTTOM, OUTER, INNER }
  * One-handed, x is measured from the edge the hand is on, so that both hands get mirrored versions of the same thing.
  */
 data class Arrange(val row: Float, /** Empty space below the keys. */ val chin: Float, val side: Float, /** Between the halves. */ val gap: Float,
-    /** One-handed: how far the keys reach in. Floating: width of the window. */ val wide: Float, val padX: Float, val padY: Float, val extras: List<Extra>? = null) {
+    /** One-handed: how far the keys reach in. Floating: width of the window. */ val wide: Float, val padX: Float, val padY: Float, val extras: List<Extra>? = null,
+    /** Size of the characters on the keys, 1 for the usual. */ val font: Float = 1f) {
     fun width(s: Screen) = if (s.float) wide else s.width
     fun keysH(s: Screen) = row * s.rows
     fun height(s: Screen) = keysH(s) + chin
@@ -87,21 +88,24 @@ data class Arrange(val row: Float, /** Empty space below the keys. */ val chin: 
     }
     fun spaced(x: Float, y: Float, unit: Float) = copy(padX = x.coerceIn(.5f, minOf(10f, unit * .22f)), padY = y.coerceIn(.5f, minOf(14f, row * .2f)))
 
+    fun lettered(f: Float) = copy(font = (Math.round(f * 20) / 20f).coerceIn(SMALLEST, LARGEST))
+
     /** Within what [s] allows: a stored arrangement may meet a different display size. */
     fun sane(s: Screen): Arrange { val w = if (s.float) wide.coerceIn(KEYS, maxOf(KEYS, s.width)) else if (s.hand) wide.coerceIn(KEYS, maxOf(KEYS, s.width - RAIL)) else wide
         val g = if (s.split) gap.coerceIn(28f, maxOf(28f, s.width - KEYS)) else gap; val sd = side.coerceIn(0f, maxOf(0f, if (s.hand) w - KEYS else (width(s) - KEYS - if (s.split) g else 0f) / 2)); val r = row.coerceIn(30f, maxOf(30f, (s.maxH - chin) / s.rows))
         return if (w == wide && g == gap && sd == side && r == row) this else copy(row = r, side = sd, gap = g, wide = w) }
 
-    fun toJson(): JSONObject = JSONObject().put("row", row.toDouble()).put("chin", chin.toDouble()).put("side", side.toDouble()).put("gap", gap.toDouble()).put("wide", wide.toDouble()).put("px", padX.toDouble()).put("py", padY.toDouble()).also { j ->
+    fun toJson(): JSONObject = JSONObject().put("row", row.toDouble()).put("chin", chin.toDouble()).put("side", side.toDouble()).put("gap", gap.toDouble()).put("wide", wide.toDouble()).put("px", padX.toDouble()).put("py", padY.toDouble()).put("font", font.toDouble()).also { j ->
         if (extras != null) j.put("keys", JSONArray().also { a -> for (e in extras) a.put(JSONObject().put("x", e.x.toDouble()).put("y", e.y.toDouble()).put("w", e.w.toDouble()).put("h", e.h.toDouble()).put("key", e.key.toJson())) }) }
 
     companion object {
         /** Smallest extra key, narrowest key area, and what one-handed mode always leaves free beside the keys. */
-        const val MIN = 26f; const val KEYS = 220f; const val RAIL = 40f; private const val SNAP = 6f
+        const val MIN = 26f; const val KEYS = 220f; const val RAIL = 40f; const val SMALLEST = .7f; const val LARGEST = 1.5f; private const val SNAP = 6f
         fun fromJson(j: JSONObject): Arrange {
             fun JSONObject.f(k: String, lo: Double, hi: Double): Float { val v = getDouble(k); require(v in lo..hi) { k }; return v.toFloat() }
             return Arrange(j.f("row", 20.0, 200.0), j.f("chin", 0.0, 400.0), j.f("side", 0.0, 2000.0), j.f("gap", 0.0, 3000.0), j.f("wide", 0.0, 4000.0), j.f("px", 0.0, 20.0), j.f("py", 0.0, 30.0),
-                j.optJSONArray("keys")?.let { a -> List(minOf(a.length(), 60)) { i -> val e = a.getJSONObject(i); Extra(keyFromJson(e.getJSONObject("key")), e.f("x", -100.0, 4000.0), e.f("y", -400.0, 2000.0), e.f("w", 1.0, 2000.0), e.f("h", 1.0, 2000.0)) } })
+                j.optJSONArray("keys")?.let { a -> List(minOf(a.length(), 60)) { i -> val e = a.getJSONObject(i); Extra(keyFromJson(e.getJSONObject("key")), e.f("x", -100.0, 4000.0), e.f("y", -400.0, 2000.0), e.f("w", 1.0, 2000.0), e.f("h", 1.0, 2000.0)) } },
+                if (j.has("font")) j.f("font", .1, 5.0).coerceIn(SMALLEST, LARGEST) else 1f)
         }
     }
 }

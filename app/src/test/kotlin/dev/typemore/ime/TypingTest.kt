@@ -20,6 +20,9 @@ class TypingTest {
     @After fun close() { if (::h.isInitialized) h.close() }
     private fun Harness.key(c: Int) { tap(code(c)); settle(1) }
 
+    /** Names of shops, places and people as they are written in Japan, from their Chinese names and from romaji. */
+    @Test fun japaneseNamesWhileTypingChinese() { val h = Harness(); h.type("tangjihede"); h.shot("japanese_names"); assertEquals("ドンキ", h.cands()[0]); assertTrue(h.cands().contains("ドン・キホーテ")); h.type(" "); h.type("donki "); assertEquals("ドンキドンキ", h.text); h.type("qianye "); h.type("chiba "); assertEquals("ドンキドンキ千葉千葉", h.text); h.type("kawaii "); assertEquals("ドンキドンキ千葉千葉可愛い", h.text); h.close()
+        val off = Harness { japanese = 0 }; off.type("tangjihede "); off.type("qianye "); assertEquals("堂吉诃德千叶", off.text); Prefs.japanese = 1; off.settle(); off.type("youyiku "); assertEquals("堂吉诃德千叶ユニクロ", off.text); off.close() }
     @Test fun chinese() { open(Lang.ZH).run {
         type("nihao"); assertEquals("ni'hao", text); type(" "); assertEquals("你好", text)
         tap(cell("，")); settle(); assertEquals("你好，", text)

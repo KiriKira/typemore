@@ -1,0 +1,149 @@
+//! Names and words as they are written in Japan, for people who live there and type Chinese: what they are called in
+//! Chinese (唐吉诃德) or in Latin letters (donki, chiba) leads to ドンキ and 千葉.
+use crate::bin::{Container, Pod, Sec};
+use std::{collections::HashMap, io, path::Path};
+
+/// In what a Chinese word leads to: it has another use in Chinese, so the Japanese comes second.
+const SECOND: u32 = 1 << 31;
+
+struct Table<T: Pod> { at: Sec<u32>, data: Sec<T>, to: Sec<u32> }
+impl<T: Pod + Ord> Table<T> {
+    fn load(c: &Container, at: &[u8; 4], data: &[u8; 4], to: &[u8; 4]) -> io::Result<Self> {
+        let t = Self { at: c.sec(at)?, data: c.sec(data)?, to: c.sec(to)? };
+        if t.at.len() != t.to.len() + 1 || t.at.windows(2).any(|w| w[0] > w[1]) || t.at.last().copied().unwrap_or(0) as usize > t.data.len() { return Err(io::ErrorKind::InvalidData.into()); } Ok(t)
+    }
+    fn key(&self, i: usize) -> &[T] { &self.data[self.at[i] as usize..self.at[i + 1] as usize] }
+    fn first(&self, k: &[T]) -> usize { let (mut a, mut b) = (0, self.to.len()); while a < b { let m = (a + b) / 2; if self.key(m) < k { a = m + 1 } else { b = m } } a }
+}
+
+pub struct Japan { c: Container, zh: Table<u16>, latin: Table<u8>, form_at: Sec<u32>, forms: Sec<u16>, rank: Sec<u8> }
+
+impl Japan {
+    pub fn new(c: Container) -> io::Result<Self> {
+        let s = Self { zh: Table::load(&c, b"JZAT", b"JZTX", b"JZTO")?, latin: Table::load(&c, b"JLAT", b"JLTX", b"JLTO")?, form_at: c.sec(b"JFAT")?, forms: c.sec(b"JFTX")?, rank: c.sec(b"JRNK")?, c };
+        let n = s.rank.len() as u32; if s.form_at.len() != n as usize + 1 || s.form_at[n as usize] as usize > s.forms.len() || s.zh.to.iter().any(|x| x & !SECOND >= n) || s.latin.to.iter().any(|x| x & !SECOND >= n) { return Err(io::ErrorKind::InvalidData.into()); } Ok(s)
+    }
+    pub fn open(path: &Path) -> io::Result<Self> { Self::new(Container::open(path)?) }
+    pub fn len(&self) -> usize { self.rank.len() }
+    pub fn is_empty(&self) -> bool { self.rank.is_empty() }
+    pub fn release(&self) { self.c.release(); }
+    /// Ways of writing entry `e`, the usual one first.
+    pub fn forms(&self, e: u32) -> impl Iterator<Item = String> + '_ { self.forms[self.form_at[e as usize] as usize..self.form_at[e as usize + 1] as usize].split(|&c| c == 0).map(String::from_utf16_lossy) }
+    /// 0: a place, shop or word everybody there knows, 2: one that few people type.
+    pub fn rank(&self, e: u32) -> u8 { self.rank[e as usize] }
+    /// Entries for a Chinese word, and whether they go in front of it.
+    pub fn chinese(&self, w: &[u16]) -> impl Iterator<Item = (u32, bool)> + '_ { let a = self.zh.first(w); let n = (a..self.zh.to.len()).take_while(|&i| self.zh.key(i) == w).count(); self.zh.to[a..a + n].iter().map(|&x| (x & !SECOND, x & SECOND == 0)) }
+    /// Entries for romaji or an English name (in the spelling of `canon`), and whether they may go in front of what it is as pinyin.
+    pub fn latin(&self, k: &str) -> impl Iterator<Item = (u32, bool)> + '_ { let k = k.as_bytes(); let a = self.latin.first(k); let n = (a..self.latin.to.len()).take_while(|&i| self.latin.key(i) == k).count(); self.latin.to[a..a + n].iter().map(|&x| (x & !SECOND, x & SECOND == 0)) }
+    /// The best known entries among those that begin like this.
+    pub fn begins(&self, k: &str, max: usize) -> Vec<u32> {
+        let k = k.as_bytes(); let a = self.latin.first(k); let mut v: Vec<(u8, usize, u32)> = (a..self.latin.to.len()).take_while(|&i| self.latin.key(i).starts_with(k)).take(3000).filter(|&i| self.latin.key(i).len() > k.len()).map(|i| { let e = self.latin.to[i] & !SECOND; (self.rank(e), self.latin.key(i).len(), e) }).collect();
+        v.sort_unstable(); let mut o: Vec<u32> = vec![]; for (_, _, e) in v { if !o.contains(&e) { o.push(e); if o.len() == max { break; } } } o
+    }
+}
+
+/// People write long vowels, し, ち, ん in many ways; what they mean is the same. Applied to both sides.
+pub fn canon(s: &str) -> String {
+    let b: Vec<u8> = s.bytes().filter(u8::is_ascii_alphabetic).map(|c| c.to_ascii_lowercase()).collect(); let mut o: Vec<u8> = vec![]; let mut i = 0; let at = |i: usize| b.get(i).copied().unwrap_or(0); let vowel = |c: u8| b"aiueo".contains(&c);
+    while i < b.len() {
+        match (b[i], at(i + 1), at(i + 2)) {
+            // matcha
+            (b't' | b'c', b'c', b'h') => { o.push(b't'); i += 1; }
+            (x @ (b's' | b'c'), b'h', v) if vowel(v) => { o.push(if x == b's' { b's' } else { b't' }); if v != b'i' { o.push(b'y'); } i += 2; }
+            (b't', b's', b'u') => { o.push(b't'); i += 2; }
+            (b'f', b'u', _) => { o.push(b'h'); i += 1; }
+            (b'j', b'i', _) => { o.push(b'z'); i += 1; } (b'j', b'y', _) => { o.push(b'z'); i += 1; } (b'j', v, _) if vowel(v) => { o.extend(b"zy"); i += 1; }
+            // Shimbashi, Namba, and nn typed for ん
+            (b'm', b'b' | b'p' | b'm', _) => { o.push(b'n'); i += 1; } (b'n', b'n', _) => i += 1,
+            // Ohtani
+            (b'h', n, _) if !vowel(n) && n != b'y' && o.last() == Some(&b'o') => i += 1,
+            (b'u', ..) if o.last() == Some(&b'o') => i += 1,
+            (v, ..) if vowel(v) && o.last() == Some(&v) => i += 1,
+            (c, ..) => { o.push(c); i += 1; }
+        }
+    }
+    String::from_utf8(o).unwrap()
+}
+
+/// Kana in the spelling `canon` arrives at.
+pub fn romaji(kana: &str) -> String {
+    const ROWS: &[(&str, &str)] = &[("", "あいうえお"), ("k", "かきくけこ"), ("g", "がぎぐげご"), ("s", "さしすせそ"), ("z", "ざじずぜぞ"), ("t", "たちつてと"), ("d", "だ  でど"), ("n", "なにぬねの"), ("h", "はひふへほ"), ("b", "ばびぶべぼ"), ("p", "ぱぴぷぺぽ"), ("m", "まみむめも"), ("r", "らりるれろ"), ("v", "  ゔ  ")];
+    let hira = |c: char| if ('ァ'..='ヶ').contains(&c) { char::from_u32(c as u32 - 0x60).unwrap() } else { c }; let mut o = String::new(); let mut double = false;
+    for c in kana.chars().map(hira) {
+        let small = "ぁぃぅぇぉゃゅょゎ".chars().position(|x| x == c);
+        let s = if let Some((k, i)) = ROWS.iter().find_map(|(k, r)| r.chars().position(|x| x == c).map(|i| (k, i))) { format!("{k}{}", b"aiueo"[i] as char) }
+            else if let Some(i) = small {
+                // Small vowels replace the one before them: ファ, ティ; ゃゅょ go with a y: きゃ. After し, ち, じ both do: シェ.
+                let b = o.pop(); let y = if (5..8).contains(&i) || i < 5 && b == Some('i') && o.ends_with(['s', 't', 'z']) { "y" } else { "" }; if b == Some('u') && o.is_empty() | o.ends_with(['a', 'i', 'u', 'e', 'o', 'n']) { o.push('w'); } if b == Some('u') && o.ends_with('h') { o.pop(); o.push('f'); }
+                format!("{y}{}", ["a", "i", "u", "e", "o", "a", "u", "o", "a"][i])
+            }
+            else { match c { 'や' => "ya", 'ゆ' => "yu", 'よ' => "yo", 'わ' => "wa", 'を' => "o", 'ん' => "n", 'ぢ' => "zi", 'づ' => "zu", 'ゐ' => "i", 'ゑ' => "e", 'っ' => { double = true; continue } _ => "" }.to_string() };
+        if double { if let Some(f) = s.chars().next().filter(|f| !"aiueon".contains(*f)) { o.push(f); } double = false; }
+        o += &s;
+    }
+    canon(&o)
+}
+
+/// What Chinese and Japanese stations, prefectures and the like end with. The first one a name ends with counts.
+pub const ENDINGS: &[(&str, &str)] = &[("机场", "空港"), ("车站", "駅"), ("东口", "東口"), ("西口", "西口"), ("南口", "南口"), ("北口", "北口"), ("大学", "大学"), ("神社", "神社"), ("温泉", "温泉"), ("公园", "公園"), ("站", "駅"), ("县", "県"), ("线", "線"), ("市", "市"), ("区", "区"), ("町", "町"), ("村", "村"), ("店", "店")];
+
+/// Which way of writing somebody prefers: for a Chinese word or something typed in Latin letters, how often the Japanese was chosen
+/// over the Chinese, and which form of it.
+#[derive(Default)]
+pub struct Taste { m: HashMap<Box<str>, (Box<str>, i8)>, dirty: bool }
+impl Taste {
+    pub fn get(&self, w: &str) -> Option<(&str, i8)> { self.m.get(w).map(|x| (&*x.0, x.1)) }
+    /// `form`: the Japanese that was chosen, or None for the Chinese. `from`: where counting starts.
+    pub fn choose(&mut self, w: &str, form: Option<&str>, from: i8) {
+        if self.m.len() > 4000 && !self.m.contains_key(w) { return; }
+        let x = self.m.entry(w.into()).or_insert(("".into(), from)); if let Some(f) = form { x.0 = f.into(); x.1 = (x.1 + 1).clamp(1, 3); } else { x.1 = (x.1 - 1).max(-2); } self.dirty = true;
+    }
+    pub fn clear(&mut self) { self.dirty |= !self.m.is_empty(); self.m.clear(); }
+    pub fn load(p: &Path) -> Self { let mut t = Self::default(); if let Ok(s) = std::fs::read_to_string(p) { for l in s.lines() { let mut f = l.split('\t'); if let (Some(w), Some(j), Some(Ok(n))) = (f.next(), f.next(), f.next().map(str::parse)) { t.m.insert(w.into(), (j.into(), n)); } } } t }
+    pub fn is_dirty(&self) -> bool { self.dirty }
+    /// There is something to save again.
+    pub fn touch(&mut self) { self.dirty = true; }
+    /// What `load` reads. Counts as saved from here on.
+    pub fn image(&mut self) -> Vec<u8> {
+        let mut v: Vec<_> = self.m.iter().collect(); v.sort(); let s: String = v.into_iter().map(|(w, (j, n))| format!("{w}\t{j}\t{n}\n")).collect(); self.dirty = false; s.into_bytes()
+    }
+}
+
+/// Writing what the rest of this file reads.
+pub mod build {
+    use super::{canon, romaji, SECOND};
+    use crate::bin::Writer;
+    pub struct Entry { pub forms: Vec<String>, pub rank: u8, pub zh: Vec<(String, bool)>, pub keys: Vec<String> }
+
+    pub fn emit(es: &[Entry]) -> Writer {
+        let mut w = Writer::default(); let (mut fa, mut ft) = (vec![0u32], vec![]);
+        for e in es { for (i, f) in e.forms.iter().enumerate() { if i > 0 { ft.push(0u16); } ft.extend(f.encode_utf16()); } fa.push(ft.len() as u32); }
+        let mut zh: Vec<(Vec<u16>, u32)> = es.iter().enumerate().flat_map(|(i, e)| e.zh.iter().map(move |(z, second)| (z.encode_utf16().collect(), i as u32 | if *second { SECOND } else { 0 }))).collect(); zh.sort_by(|a, b| a.0.cmp(&b.0)); zh.dedup();
+        let mut la: Vec<(Vec<u8>, u8, u32)> = es.iter().enumerate().flat_map(|(i, e)| e.keys.iter().map(move |k| { let second = k.starts_with('~'); let k = k.trim_start_matches('~'); (if k.is_ascii() { canon(k) } else { romaji(k) }.into_bytes(), e.rank, i as u32 | if second { SECOND } else { 0 }) })).filter(|k| k.0.len() > 1).collect(); la.sort_by(|a, b| a.0.cmp(&b.0).then(a.1.cmp(&b.1)).then((a.2 & !SECOND).cmp(&(b.2 & !SECOND))).then(b.2.cmp(&a.2))); la.dedup_by(|a, b| a.0 == b.0 && a.2 & !SECOND == b.2 & !SECOND);
+        let (mut at, mut tx) = (vec![0u32], Vec::<u16>::new()); for k in &zh { tx.extend(&k.0); at.push(tx.len() as u32); } w.add(b"JZAT", &at); w.add(b"JZTX", &tx); w.add(b"JZTO", &zh.iter().map(|k| k.1).collect::<Vec<_>>());
+        let (mut at, mut tx) = (vec![0u32], Vec::<u8>::new()); for k in &la { tx.extend(&k.0); at.push(tx.len() as u32); } w.add(b"JLAT", &at); w.add(b"JLTX", &tx); w.add(b"JLTO", &la.iter().map(|k| k.2).collect::<Vec<_>>());
+        w.add(b"JFAT", &fa); w.add(b"JFTX", &ft); w.add(b"JRNK", &es.iter().map(|e| e.rank).collect::<Vec<_>>()); w
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test] fn spellings_agree() {
+        for (kana, typed) in [("ちば", "chiba tiba"), ("とうきょう", "tokyo toukyou tookyoo toukyo"), ("しんじゅく", "shinjuku sinjuku shinnjuku sinzyuku"), ("しぶや", "shibuya sibuya"), ("しんばし", "shimbashi shinbashi sinbasi"), ("おおたに", "ohtani ootani otani"), ("きょうと", "kyoto kyouto"),
+            ("ふじさん", "fujisan huzisan"), ("まっちゃ", "matcha maccha mattya"), ("ドンキ", "donki"), ("ファミマ", "famima"), ("ジェットスター", "jettosuta"), ("スターバックス", "sutabakkusu suta-bakkusu"), ("チケット", "chiketto tiketto"), ("ウィ", "wi"), ("ちょうふ", "chofu choufu tyouhu"), ("つくば", "tsukuba tukuba"), ("ディズニー", "dizuni"), ("ヴァンガード", "vangado"), ("にいがた", "niigata"), ("さっぽろ", "sapporo"), ("こういち", "koichi kouichi"), ("シェア", "shea")] {
+            for t in typed.split(' ') { assert_eq!(romaji(kana), canon(t), "{kana} {t}"); }
+        }
+    }
+    #[test] fn finds() {
+        let e = |f: &str, rank, zh: &str, keys: &str| build::Entry { forms: f.split('|').map(Into::into).collect(), rank, zh: zh.split('|').map(|z| (z.trim_start_matches('~').to_string(), z.starts_with('~'))).collect(), keys: keys.split('|').map(Into::into).collect() };
+        let b = build::emit(&[e("ドンキ|ドン・キホーテ", 0, "唐吉诃德|唐吉", "donki|donquijote"), e("千葉", 1, "千叶", "ちば"), e("コンビニ", 0, "~便利店", "コンビニ"), e("千早", 2, "", "ちはや|~chihaya")]).to_bytes(); let j = Japan::new(Container::from_bytes(&b).unwrap()).unwrap();
+        let z = |s: &str| j.chinese(&s.encode_utf16().collect::<Vec<_>>()).collect::<Vec<_>>();
+        assert_eq!(z("唐吉"), [(0, true)]); assert_eq!(z("便利店"), [(2, false)]); assert!(z("唐").is_empty()); let l = |s: &str| j.latin(&canon(s)).collect::<Vec<_>>(); assert_eq!(l("chiba"), [(1, true)]); assert_eq!(l("tiba"), [(1, true)]); assert_eq!(l("chihaya"), [(3, false)]); assert!(l("chi").is_empty()); assert_eq!(j.begins(&canon("chi"), 5), [1, 3]); assert_eq!(j.begins("donk", 5), [0]); assert_eq!(j.forms(0).collect::<Vec<_>>(), ["ドンキ", "ドン・キホーテ"]);
+        assert!(Japan::new(Container::from_bytes(&build::emit(&[]).to_bytes()).unwrap()).unwrap().latin("tiba").next().is_none());
+    }
+    #[test] fn taste() {
+        let mut t = Taste::default(); assert!(t.get("千叶").is_none()); t.choose("千叶", None, 1); assert_eq!(t.get("千叶"), Some(("", 0))); t.choose("千叶", None, 1); assert_eq!(t.get("千叶").unwrap().1, -1); t.choose("千叶", Some("千葉"), 1); assert_eq!(t.get("千叶"), Some(("千葉", 1)));
+        let p = std::env::temp_dir().join(format!("tm-taste-{}", std::process::id())); std::fs::write(&p, t.image()).unwrap(); assert!(!t.is_dirty()); assert_eq!(Taste::load(&p).get("千叶"), Some(("千葉", 1))); std::fs::remove_file(&p).unwrap();
+    }
+}

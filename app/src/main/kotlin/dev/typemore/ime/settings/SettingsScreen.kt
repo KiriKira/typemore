@@ -35,7 +35,8 @@ import org.json.JSONObject
 
 class SettingsScreen : Activity() {
     private val name get() = getString(R.string.app_name)
-    private val stack = ArrayList<String>(); private lateinit var theme: Theme; private var editing: Profile? = null; private var exporting: Layout? = null
+    private val stack = ArrayList<String>(); lateinit var theme: Theme; private set
+     private var editing: Profile? = null; private var exporting: Layout? = null
     override fun onCreate(b: Bundle?) { super.onCreate(b); Prefs.init(this); runCatching { Girls.settle(this) }; dev.typemore.ime.engine.Dicts.prepare(this); theme = Theme(this); Page.bars(this, theme); val s = b?.getStringArrayList("stack")?.filter { it != "profile" }; if (s.isNullOrEmpty()) { stack += "home"; intent.getStringExtra("section")?.let { stack += it } } else stack += s; show(); if (b == null) asked(intent) }
     override fun onNewIntent(i: Intent) { super.onNewIntent(i); stack.clear(); stack += "home"; i.getStringExtra("section")?.let { stack += it }; show(); asked(i) }
     /** Straight to a question the keyboard cannot ask itself. */
@@ -48,26 +49,29 @@ class SettingsScreen : Activity() {
     private var front = false; private var flicked: ((HandLogic.Side, Float) -> Unit)? = null; private var hands: HandDetector? = null
     private fun listen() { val on = front && Prefs.flickHand && stack.last() == "hands"; if (!on && hands == null) return
         @Suppress("DEPRECATION") val h = hands ?: HandDetector(this, { 0f }, { windowManager.defaultDisplay.rotation }, { s, l -> flicked?.invoke(s, l.force) }, {}).also { hands = it }; h.set(on, on) }
-    @Suppress("OVERRIDE_DEPRECATION") override fun onBackPressed() { if (stack.size > 1) { stack.removeAt(stack.size - 1); show() } else @Suppress("DEPRECATION") super.onBackPressed() }
+    @Suppress("OVERRIDE_DEPRECATION") override fun onBackPressed() { if (stack.size > 1) { if (stack.removeAt(stack.size - 1).startsWith("look")) retheme(); show() } else @Suppress("DEPRECATION") super.onBackPressed() }
     private val guard = BackGuard(this) { back() }
-    private fun go(s: String) { stack += s; show() }
-    @Suppress("DEPRECATION") private fun back() = onBackPressed()
-    private fun toast(s: String) = Toast.makeText(this, s, Toast.LENGTH_SHORT).show()
+    /** With [instead], in place of a page of the same kind: a copy does not lie on top of what it was copied from. */
+    fun go(s: String, instead: Boolean = false) { if (instead && ':' in s && stack.last().substringBefore(':') == s.substringBefore(':')) stack.removeAt(stack.size - 1); stack += s; show() }
+    @Suppress("DEPRECATION") fun back() = onBackPressed()
+    fun toast(s: String) = Toast.makeText(this, s, Toast.LENGTH_SHORT).show()
     private var scroll = HashMap<String, Int>(); private var shown = ""; private var page: Page? = null
 
-    private fun show() {
+    fun show() {
         (page?.list?.parent as? android.view.View)?.let { scroll[shown] = it.scrollY }; val n = stack.last(); if (n != "profile") editing = null; guard.on = stack.size > 1
-        val p = Page(this, theme, titles[n] ?: name, if (stack.size > 1) ({ back() }) else null)
-        when (n) { "home" -> home(p); "input" -> input(p); "feel" -> feel(p); "girl" -> girl(p); "hands" -> hands(p); "adjust" -> adjust(p); "clip" -> clip(p); "words" -> words(p); "translate" -> translate(p); "profile" -> profile(p); "layouts" -> layouts(p); "about" -> about(p); "licenses" -> licenses(p); else -> home(p) }
+        val p = Page(this, theme, if (n.startsWith("look:")) dev.typemore.ime.ui.Looks.byId(n.substring(5))?.name ?: "配色" else titles[n] ?: name, if (stack.size > 1) ({ back() }) else null)
+        when (n) { "home" -> home(p); "input" -> input(p); "feel" -> feel(p); "girl" -> girl(p); "hands" -> hands(p); "adjust" -> adjust(p); "clip" -> clip(p); "words" -> words(p); "translate" -> translate(p); "profile" -> profile(p); "layouts" -> layouts(p); "about" -> about(p); "licenses" -> licenses(p); "looks" -> colours.list(p); else -> if (n.startsWith("look:")) colours.edit(p, n.substring(5)) else home(p) }
         setContentView(p.root); page = p; shown = n; listen(); val y = scroll[n] ?: 0; if (y > 0) (p.list.parent as android.view.View).let { it.post { it.scrollY = y } }; @Suppress("DEPRECATION") p.root.requestApplyInsets()
     }
 
+    fun retheme() { theme = Theme(this); Page.bars(this, theme) }
+    private val colours = LookPages(this)
     private fun home(p: Page) {
         val m = getSystemService(InputMethodManager::class.java); val on = m.enabledInputMethodList.any { it.packageName == packageName }; val picked = Settings.Secure.getString(contentResolver, Settings.Secure.DEFAULT_INPUT_METHOD)?.startsWith("$packageName/") == true
         if (!on) { p.note("第一步：在系统里启用“$name”。系统会提示“可能收集输入内容”，这是对所有第三方输入法的统一提示。本应用只有翻译功能会联网，且只连接你配置的服务商。"); p.button("启用$name") { startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS)) } }
         else if (!picked) { p.note("最后一步：切换到“$name”。"); p.button("切换输入法") { m.showInputMethodPicker() } }
         else { p.section("试一试"); p.field("在这里打字", "中文 / English / 日本語", "", lines = 2) }
-        p.section("设置"); p.row("语言与输入", "输入方案、模糊音、联想、纠错") { go("input") }; p.row("词库", "导入、导出，兼容搜狗、百度、Rime、Gboard 等格式") { go("words") }; p.row("外观与手感", "主题、滑行输入、震动、高度") { go("feel") }; p.row("折叠屏与单手", "分体、单手、甩动换边、走路防抖") { go("hands") }; p.row("剪贴板", "截图、密码、粘贴提示、保留时间") { go("clip") }; p.row("翻译", "服务商、优先级、目标语言、语气") { go("translate") }; p.row("看板娘", "桌面图标一起更换", Girls.now.title) { go("girl") }
+        p.section("设置"); p.row("语言与输入", "输入方案、模糊音、联想、纠错") { go("input") }; p.row("词库", "导入、导出，兼容搜狗、百度、Rime、Gboard 等格式") { go("words") }; p.row("外观与手感", "配色、深浅、滑行输入、震动、高度") { go("feel") }; p.row("折叠屏与单手", "分体、单手、甩动换边、走路防抖") { go("hands") }; p.row("剪贴板", "截图、密码、粘贴提示、保留时间") { go("clip") }; p.row("翻译", "服务商、优先级、目标语言、语气") { go("translate") }; p.row("看板娘", "桌面图标一起更换", Girls.now.title) { go("girl") }
         p.section("高级"); p.row("自定义布局", "可视化编辑、导入导出") { go("layouts") }; p.row("关于与许可") { go("about") }
     }
 
@@ -76,6 +80,7 @@ class SettingsScreen : Activity() {
         p.section("中文"); p.choice("输入方案", null, SCHEMES, Prefs.scheme) { Prefs.scheme = it; show() }; p.multi("模糊音", null, FUZZY, Prefs.fuzzy, false) { Prefs.fuzzy = it; show() }
         p.toggle("自动纠正误触", "例如把 nihap 识别成 nihao", Prefs.typos) { Prefs.typos = it }; p.toggle("混输英文", "无需切换键盘即可输入英文单词", Prefs.mixEnglish) { Prefs.mixEnglish = it }
         p.toggle("中英文之间自动加空格", "汉字与英文、数字之间自动插入空格", Prefs.pangu) { Prefs.pangu = it }
+        p.choice("直接打出日文", "店名、地名、人名打中文说法或罗马字都行：tangjihede、donki → ドンキ，qianye、chiba → 千葉。一般的词打罗马字：kawaii → 可愛い", listOf("关闭", "单独打时日文在前", "整句里也优先用日文"), Prefs.japanese) { Prefs.japanese = it; show() }
         p.section("日本語"); p.choice("输入方式", null, listOf("罗马字（与拼音、英文同布局）", "五十音滑键"), if (Prefs.jaRomaji) 0 else 1) { Prefs.jaRomaji = it == 0; show() }
         p.section("English"); p.toggle("空格自动更正", "退格一次可撤回更正", Prefs.autocorrect) { Prefs.autocorrect = it }; p.toggle("句首自动大写", null, Prefs.autocap) { Prefs.autocap = it }
         p.section("通用"); p.toggle("联想下一个词", null, Prefs.predict) { Prefs.predict = it }; p.toggle("候选栏显示表情", null, Prefs.emojiCands) { Prefs.emojiCands = it }; p.toggle("双击空格输入句号", null, Prefs.doubleSpace) { Prefs.doubleSpace = it }; p.toggle("在输入框中显示拼写", "关闭后仅在候选栏显示", Prefs.inlinePreedit) { Prefs.inlinePreedit = it }
@@ -85,9 +90,9 @@ class SettingsScreen : Activity() {
     }
 
     private fun feel(p: Page) {
-        p.section("外观"); p.choice("主题", null, listOf("跟随系统", "浅色", "深色", "纯黑"), Prefs.theme) { Prefs.theme = it; theme = Theme(this); Page.bars(this, theme); show() }; if (android.os.Build.VERSION.SDK_INT >= 31) p.toggle("使用壁纸配色", null, Prefs.dynamicColor) { Prefs.dynamicColor = it; theme = Theme(this); Page.bars(this, theme); show() }
+        p.section("外观"); p.choice("深浅", null, listOf("跟随系统", "浅色", "深色", "纯黑"), Prefs.theme) { Prefs.theme = it; retheme(); show() }; p.row("配色", "换一套，或者自己配", colours.name) { go("looks") }
         p.toggle("按键边框", null, Prefs.keyBorders) { Prefs.keyBorders = it }; p.toggle("显示按键角标", "长按按键可输入的字符", Prefs.hints) { Prefs.hints = it }; p.toggle("数字行", null, Prefs.numberRow) { Prefs.numberRow = it }
-        p.section("大小与位置"); p.row("调整键盘", "直接在键盘上拖动：高度、留空、键距，空白处还能多放几个键") { go("adjust") }
+        p.section("大小与位置"); p.row("调整键盘", "直接在键盘上拖动：高度、留空、键距、字号，空白处还能多放几个键") { go("adjust") }
         p.section("手感"); p.toggle("滑行输入", "手指滑过字母即可输入，支持中文和英文", Prefs.glide) { Prefs.glide = it }; p.toggle("显示滑行轨迹", null, Prefs.trail) { Prefs.trail = it }; p.toggle("按键气泡", null, Prefs.preview) { Prefs.preview = it }
         p.choice("震动", null, listOf("关闭", "轻", "强"), Prefs.haptic) { Prefs.haptic = it; show() }; p.toggle("按键声音", null, Prefs.sound) { Prefs.sound = it }; p.slider("长按时间", 150, 600, 25, Prefs.longPressMs, { "$it 毫秒" }) { Prefs.longPressMs = it }
     }
@@ -103,7 +108,7 @@ class SettingsScreen : Activity() {
         p.section("默认键盘形态"); for (x in Posture.entries) if (!x.inner || hasInner()) p.choice(x.title, null, Mode.names.toList(), Prefs.mode(x)) { Prefs.setMode(x, it); show() }
         p.section("分体键盘"); p.toggle("两侧重复中间按键", "G、V 等按键在左右两侧各显示一个", Prefs.dupKeys) { Prefs.dupKeys = it }; p.toggle("拆分空格键", "关闭时空格键横跨中缝", Prefs.splitSpace) { Prefs.splitSpace = it }; p.row("调整键盘", "中缝、两侧留空、键距，都能直接拖") { go("adjust") }
         p.section("单手键盘"); p.row("调整键盘", "宽度、离屏幕边缘的距离，空出来的一侧还能放键") { go("adjust") }
-        p.toggle("甩动换边", "像甩手腕或小臂那样向左、向右一甩，键盘移到对应一侧。与手机角度无关，躺着也能用", Prefs.flickHand) { Prefs.flickHand = it; listen() }
+        p.toggle("甩动换边", "向左或向右甩一下，键盘移到对应一侧。甩小臂、只转手腕、整个手平着甩都可以。与手机角度无关，躺着也能用", Prefs.flickHand) { Prefs.flickHand = it; listen() }
         val (bar, line) = p.gauge("甩动力度", "轻轻一甩", "用力甩", Prefs.flickLevel, "拿着手机甩一下试试，条上会标出刚才的力度。") { Prefs.flickLevel = it }
         flicked = { side, force -> val f = (force * 100).toInt().coerceIn(0, 100); bar.mark = f; line.text = "刚才${if (side == HandLogic.Side.LEFT) "向左" else "向右"}甩，" + if (f >= Prefs.flickLevel) "够力度，会换边。" else "力度不够。把滑块拖到标记左边就会换边。" }
         p.section("走路打字"); p.toggle("走路防抖", "检测到走动时放宽触摸判定，减少误触。仅在键盘显示时使用传感器", Prefs.walkAssist) { Prefs.walkAssist = it }
@@ -113,8 +118,8 @@ class SettingsScreen : Activity() {
         p.section("试一试"); val e = p.field("在这里打字", "点一下就会弹出键盘", "", lines = 2)
         p.button("开始调整") { val m = getSystemService(InputMethodManager::class.java); val on = Settings.Secure.getString(contentResolver, Settings.Secure.DEFAULT_INPUT_METHOD)?.startsWith("$packageName/") == true
             if (!on) toast("请先切换到$name") else { TypemoreService.adjustNext = true; e.requestFocus(); m.hideSoftInputFromWindow(e.windowToken, 0); e.postDelayed({ m.showSoftInput(e, 0) }, 250) } }
-        p.section("怎么调"); p.note("拖边框：改键的高度、底部和两侧留空、分体时的中缝、单手时的宽度。\n拖带圆点的键角：改键与键之间的距离。\n把任意键拖到空白处：多放一个。点空白处：放空格、退格、光标、复制粘贴等功能键。\n放好的键可以再拖动、拉大，拖回键盘上就去掉。\n\n每块屏幕、每种键盘形态各记各的；单手靠左和靠右是镜像的同一套。键盘上也能随时进入：工具栏 → 键盘模式 → 调整键盘。")
-        p.section("恢复"); p.row("全部恢复默认", "所有屏幕和形态的大小、留空和多放的键") { p.confirm("全部恢复默认？", "调整过的大小、留空和多放的键都会清除，且无法恢复。", "恢复") { dev.typemore.ime.layout.Arranges.clear(); toast("已恢复") } }
+        p.section("怎么调"); p.note("拖边框：改键的高度、底部和两侧留空、分体时的中缝、单手时的宽度。\n拖带圆点的键角：改键与键之间的距离。\n拖字母旁的圆点：改键上字符的大小，角标和图标跟着变。\n把任意键拖到空白处：多放一个。点空白处：放空格、退格、光标、复制粘贴等功能键。\n放好的键可以再拖动、拉大，拖回键盘上就去掉。\n\n每块屏幕、每种键盘形态各记各的；单手靠左和靠右是镜像的同一套。键盘上也能随时进入：工具栏 → 键盘模式 → 调整键盘。")
+        p.section("恢复"); p.row("全部恢复默认", "所有屏幕和形态的大小、留空、字号和多放的键") { p.confirm("全部恢复默认？", "调整过的大小、留空、字号和多放的键都会清除，且无法恢复。", "恢复") { dev.typemore.ime.layout.Arranges.clear(); toast("已恢复") } }
     }
 
     private fun clip(p: Page) {
@@ -217,16 +222,16 @@ class SettingsScreen : Activity() {
     @Suppress("OVERRIDE_DEPRECATION", "DEPRECATION") override fun startActivityForResult(i: Intent, req: Int, o: Bundle?) { try { super.startActivityForResult(i, req, o) } catch (_: android.content.ActivityNotFoundException) { toast(if (i.action == Settings.ACTION_INPUT_METHOD_SETTINGS) "请在系统设置中启用“$name”" else "未找到可执行此操作的应用") } }
     @Suppress("OVERRIDE_DEPRECATION") override fun onActivityResult(req: Int, res: Int, d: Intent?) { @Suppress("DEPRECATION") super.onActivityResult(req, res, d); if (res != RESULT_OK) return
         if (req == 3) { val many = d?.clipData; val l = if (many != null) List(many.itemCount) { many.getItemAt(it).uri }.filterNotNull() else listOfNotNull(d?.data); if (l.isNotEmpty()) Books.import(this, l); return }
-        val u = d?.data ?: return; if (req == 4) { val (from, f) = saving ?: return; Books.export(this, from, f, u); return }
+        val u = d?.data ?: return; if (req == 5 || req == 6) { colours.file(req, u); return }; if (req == 4) { val (from, f) = saving ?: return; Books.export(this, from, f, u); return }
         try { if (req == 1) { val t = contentResolver.openInputStream(u)!!.use { val b = it.readNBytesCompat(1 shl 20); String(b) }; val l = Layouts.import(this, t); toast("已导入「${l.name}」"); show() } else if (req == 2) { val x = exporting ?: return; contentResolver.openOutputStream(u, "wt")!!.use { it.write(x.toJson().toString(2).toByteArray()) }; toast("已导出") } } catch (e: Exception) { toast("失败：${e.message ?: "文件无法读取"}") } }
-    private fun java.io.InputStream.readNBytesCompat(max: Int): ByteArray { val o = java.io.ByteArrayOutputStream(); val b = ByteArray(8192); while (o.size() <= max) { val n = read(b); if (n < 0) return o.toByteArray(); o.write(b, 0, n) }; throw java.io.IOException("文件太大") }
+    fun java.io.InputStream.readNBytesCompat(max: Int): ByteArray { val o = java.io.ByteArrayOutputStream(); val b = ByteArray(8192); while (o.size() <= max) { val n = read(b); if (n < 0) return o.toByteArray(); o.write(b, 0, n) }; throw java.io.IOException("文件太大") }
 
     private fun about(p: Page) { p.section(if (name == "Typemore") name else "$name · Typemore"); val v = packageManager.getPackageInfo(packageName, 0).versionName; p.row("版本", null, v) {}; p.row("源代码", "github.com/KiriKira/typemore") { try { startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://github.com/KiriKira/typemore"))) } catch (_: android.content.ActivityNotFoundException) { toast("未找到可打开网页的应用") } }
         p.section("词库与数据"); p.note(assets.open("NOTICE.txt").bufferedReader().use { it.readText() }); p.row("许可证全文", "GPL-3.0 与各数据、组件的许可证") { go("licenses") } }
     private fun licenses(p: Page) { for (s in assets.open("LICENSES.txt").bufferedReader().use { it.readText() }.split("=".repeat(60) + "\n").filter { it.isNotBlank() }) p.note(s.trim()) }
 
     companion object {
-        private val titles = mapOf("input" to "语言与输入", "feel" to "外观与手感", "girl" to "看板娘", "hands" to "折叠屏与单手", "adjust" to "调整键盘", "clip" to "剪贴板", "words" to "词库", "translate" to "翻译", "profile" to "翻译服务商", "layouts" to "自定义布局", "about" to "关于与许可", "licenses" to "许可证全文")
+        private val titles = mapOf("input" to "语言与输入", "feel" to "外观与手感", "girl" to "看板娘", "hands" to "折叠屏与单手", "adjust" to "调整键盘", "clip" to "剪贴板", "words" to "词库", "translate" to "翻译", "profile" to "翻译服务商", "layouts" to "自定义布局", "about" to "关于与许可", "licenses" to "许可证全文", "looks" to "配色")
         private val SCHEMES = listOf("全拼", "小鹤双拼", "自然码双拼", "微软双拼", "搜狗双拼", "九宫格"); private val FUZZY = listOf("zh = z", "ch = c", "sh = s", "n = l", "f = h", "r = l", "ang = an", "eng = en", "ing = in")
     }
 }

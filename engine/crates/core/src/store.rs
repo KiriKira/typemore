@@ -3,11 +3,14 @@
 use crate::user::{User, NONE};
 use std::{fs, io::{self, Write}, path::{Path, PathBuf}, sync::{mpsc::{channel, Sender}, Arc, Mutex}, thread::JoinHandle};
 
-fn aside(p: &Path) -> PathBuf { p.with_extension("bak") }
+fn beside(p: &Path, what: &str) -> PathBuf { let mut n = p.as_os_str().to_owned(); n.push(what); n.into() }
+fn aside(p: &Path) -> PathBuf { beside(p, ".bak") }
+/// The file, or its backup if that is all there is.
+pub fn current(p: &Path) -> PathBuf { if p.exists() { p.into() } else { aside(p) } }
 
 /// Put `b` in place of the file `p`, which becomes the backup. At every moment one of the two is whole.
 pub fn replace(p: &Path, b: &[u8]) -> io::Result<()> {
-    let tmp = p.with_extension("tmp"); { let mut f = fs::File::create(&tmp)?; f.write_all(b)?; f.sync_data()?; }
+    let tmp = beside(p, ".tmp"); { let mut f = fs::File::create(&tmp)?; f.write_all(b)?; f.sync_data()?; }
     match fs::rename(p, aside(p)) { Err(e) if e.kind() != io::ErrorKind::NotFound => return Err(e), _ => {} }
     fs::rename(&tmp, p)
 }
@@ -15,21 +18,21 @@ pub fn replace(p: &Path, b: &[u8]) -> io::Result<()> {
 pub fn load(p: &Path, id: u32, resolve: impl Fn(&[u16], &str) -> u32) -> User {
     match User::load(p, id, &resolve) {
         Ok(u) => return u,
-        Err(e) if e.kind() == io::ErrorKind::InvalidData => { let _ = fs::rename(p, p.with_extension("damaged")); }
+        Err(e) if e.kind() == io::ErrorKind::InvalidData => { let _ = fs::rename(p, beside(p, ".damaged")); }
         Err(_) => {}
     }
     User::load(&aside(p), id, &resolve).map_or_else(|_| User::default(), |mut u| { u.touch(); u })
 }
 /// The same, only looking.
 pub fn peek(p: &Path) -> User { User::load(p, 0, |_, _| NONE).or_else(|_| User::load(&aside(p), 0, |_, _| NONE)).unwrap_or_default() }
-/// Nothing learned stays behind, in no file.
-pub fn erase(p: &Path) { for f in [p.to_path_buf(), aside(p), p.with_extension("damaged"), p.with_extension("tmp")] { let _ = fs::remove_file(f); } }
+/// Nothing learned stays behind, in no file; the last two are from earlier versions.
+pub fn erase(p: &Path) { for f in [p.to_path_buf(), aside(p), beside(p, ".damaged"), beside(p, ".tmp"), p.with_extension("damaged"), p.with_extension("tmp")] { let _ = fs::remove_file(f); } }
 
 type Failed = Arc<Mutex<Vec<(usize, io::Error)>>>;
-enum Job { Write(usize, PathBuf, Vec<u8>), Done(Sender<()>) }
+enum Job { Write(usize, PathBuf, Vec<u8>, bool), Done(Sender<()>) }
 fn run(j: Job, failed: &Failed) {
     match j {
-        Job::Write(n, p, mut b) => { User::seal(&mut b); let r = replace(&p, &b); let mut f = failed.lock().unwrap(); f.retain(|x| x.0 != n); if let Err(e) = r { f.push((n, e)); } }
+        Job::Write(n, p, mut b, seal) => { if seal { User::seal(&mut b); } let r = replace(&p, &b); let mut f = failed.lock().unwrap(); f.retain(|x| x.0 != n); if let Err(e) = r { f.push((n, e)); } }
         Job::Done(tx) => { let _ = tx.send(()); }
     }
 }
@@ -42,8 +45,8 @@ impl Store {
         // Without a thread it takes a little longer, that is all.
         match &self.thread { Some((tx, _)) => if let Err(e) = tx.send(j) { run(e.0, &self.failed) }, None => run(j, &self.failed) }
     }
-    /// File number `n` is to contain `b`, soon.
-    pub fn write(&mut self, n: usize, p: PathBuf, b: Vec<u8>) { self.send(Job::Write(n, p, b)); }
+    /// File number `n` is to contain `b`, soon. `seal`: with the checksum that `User` wants.
+    pub fn write(&mut self, n: usize, p: PathBuf, b: Vec<u8>, seal: bool) { self.send(Job::Write(n, p, b, seal)); }
     /// Waits until everything is on disk or has failed.
     pub fn wait(&mut self) { if self.thread.is_some() { let (tx, rx) = channel(); self.send(Job::Done(tx)); let _ = rx.recv(); } }
     /// Files that could not be written, each told once.
@@ -57,15 +60,15 @@ mod tests {
     #[test] fn backup() {
         let dir = std::env::temp_dir().join(format!("typemore-store-{}", std::process::id())); let _ = fs::remove_dir_all(&dir); fs::create_dir_all(&dir).unwrap(); let p = dir.join("zh.user"); let get = || load(&p, 1, |_, _| NONE);
         let mut st = Store::default(); let mut u = User::default(); assert!(get().is_empty());
-        for w in ["a", "b", "c"] { u.observe(NONE, &[1], w, NONE, 1.0); st.write(0, p.clone(), u.image(1)); assert!(!u.is_dirty()); } st.wait(); assert!(st.failed().is_empty()); assert_eq!(get().len(), 3);
+        for w in ["a", "b", "c"] { u.observe(NONE, &[1], w, NONE, 1.0); st.write(0, p.clone(), u.image(1), true); assert!(!u.is_dirty()); } st.wait(); assert!(st.failed().is_empty()); assert_eq!(get().len(), 3);
         // Damaged: one save is lost, and the good file is written again without touching the backup.
-        let mut b = fs::read(&p).unwrap(); b[20] ^= 1; fs::write(&p, &b).unwrap(); let mut v = get(); assert_eq!(v.len(), 2); assert!(v.is_dirty()); assert!(p.with_extension("damaged").exists());
-        st.write(0, p.clone(), v.image(1)); st.wait(); assert_eq!(get().len(), 2); assert_eq!(User::load(&aside(&p), 1, |_, _| NONE).unwrap().len(), 2);
+        let mut b = fs::read(&p).unwrap(); b[20] ^= 1; fs::write(&p, &b).unwrap(); let mut v = get(); assert_eq!(v.len(), 2); assert!(v.is_dirty()); assert!(beside(&p, ".damaged").exists());
+        st.write(0, p.clone(), v.image(1), true); st.wait(); assert_eq!(get().len(), 2); assert_eq!(User::load(&aside(&p), 1, |_, _| NONE).unwrap().len(), 2);
         // Interrupted between the two renames.
         fs::remove_file(&p).unwrap(); assert_eq!(get().len(), 2);
         fs::write(&p, b"").unwrap(); fs::write(aside(&p), b"rubbish").unwrap(); assert!(get().is_empty());
         erase(&p); assert_eq!(fs::read_dir(&dir).unwrap().count(), 0);
-        st.write(2, dir.join("no/such/x.user"), u.image(1)); st.wait(); assert_eq!(st.failed().iter().map(|x| x.0).collect::<Vec<_>>(), [2]); assert!(st.failed().is_empty());
-        st.write(0, p.clone(), u.image(1)); drop(st); assert_eq!(get().len(), 3, "written before we go"); fs::remove_dir_all(dir).unwrap();
+        st.write(2, dir.join("no/such/x.user"), u.image(1), true); st.wait(); assert_eq!(st.failed().iter().map(|x| x.0).collect::<Vec<_>>(), [2]); assert!(st.failed().is_empty());
+        st.write(0, p.clone(), u.image(1), true); drop(st); assert_eq!(get().len(), 3, "written before we go"); fs::remove_dir_all(dir).unwrap();
     }
 }

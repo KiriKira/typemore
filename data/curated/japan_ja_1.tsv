@@ -1,0 +1,253 @@
+# 日文原词 <TAB> 中文说法 <TAB> 拉丁字母写法。同一栏里用 | 分隔，排在前面的先出。
+# 假名写法的罗马字会自动生成，不用写；汉字词的读音写在第三栏。
+# 中文说法前：不加 = 日本特有的专名，日文排在中文前面；~ = 是专名，但这个中文词另有常用意思，日文排在它后面；- = 普通词，打拼音不出日文，只作记录。
+# —— 便利店 / 超市 / 折扣店
+コンビニ|コンビニエンスストア	-便利店	
+セブン|セブンイレブン|セブン-イレブン	七一一|七幺幺|七仔|~小七|~七十一	seven|seveneleven
+ファミマ|ファミリーマート	~全家|全家便利店	famima|familymart
+ローソン	罗森|罗森便利店	lawson
+ナチュラルローソン		naturallawson
+ミニストップ	迷你岛	ministop
+セイコーマート|セコマ		seicomart|secoma
+NewDays|ニューデイズ		newdays
+デイリーヤマザキ		dailyyamazaki
+ドンキ|ドン・キホーテ|メガドンキ	唐吉诃德|唐吉柯德|堂吉诃德|唐吉|唐吉轲德|堂吉柯德	donki|donkihote|donquijote
+激安の殿堂	激安殿堂|激安的殿堂	gekiyasunodendo
+スーパー|スーパーマーケット	-超市	supermarket
+ドラッグストア	-药妆店	drugstore
+薬局	-药店|-药局	yakkyoku
+イオン	永旺|永旺超市	aeon
+イオンモール	永旺梦乐城	aeonmall
+イトーヨーカドー|ヨーカドー	伊藤洋华堂|华堂	itoyokado
+西友	西友	seiyu
+ライフ		
+業務スーパー|業スー	业务超市|业超	gyomusupa|gyomusuper|gyosu
+成城石井	成城石井	seijoishii
+マルエツ	丸悦	maruetsu
+オーケーストア|オーケー		okstore
+サミット		summit
+まいばすけっと		mybasket
+ロピア	乐比亚	lopia
+オオゼキ		ozeki
+東急ストア	东急超市	tokyusutoa|tokyustore
+コープ	生协超市	coop
+生協	生协	seikyo
+カルディ|カルディコーヒーファーム	咖乐迪|卡尔迪	kaldi
+コストコ	开市客|~好市多	costco
+トライアル		trial
+バロー		valor
+ベイシア		beisia
+ダイソー	~大创|大创百货	daiso
+セリア		seria
+キャンドゥ		cando
+100均|百均|100円ショップ|百円ショップ	百元店|百均|百日元店	hyakkin|hyakuenshoppu|hyakuenshop
+3COINS|スリーコインズ|スリコ		threecoins|suriko|surikoinzu
+スタンダードプロダクツ		standardproducts
+スリーピー		threeppy
+# —— 百货 / 商场 / 电器 / 生活杂货
+デパート|百貨店	-百货店|-百货商店	depato|hyakkaten
+三越	三越	mitsukoshi
+伊勢丹	伊势丹	isetan
+三越伊勢丹	三越伊势丹	mitsukoshiisetan
+高島屋	高岛屋	takashimaya
+大丸	大丸	daimaru
+松坂屋	松坂屋	matsuzakaya
+そごう	崇光|崇光百货	sogo
+西武|西武百貨店	西武百货	seibu|seibuhyakkaten
+東武百貨店	东武百货	tobuhyakkaten|tobu
+阪急百貨店	阪急百货	hankyuhyakkaten
+阪神百貨店	阪神百货	hanshinhyakkaten
+小田急百貨店	小田急百货	odakyuhyakkaten
+京王百貨店	京王百货	keiohyakkaten
+近鉄百貨店	近铁百货	kintetsuhyakkaten
+あべのハルカス	阿倍野海阔天空	abenoharukasu|abenoharukas|harukas
+パルコ	巴而可	parco
+ルミネ		lumine
+ルミネエスト		lumineest
+アトレ		atre
+マルイ|丸井	丸井|丸井百货	marui
+渋谷ヒカリエ|ヒカリエ		shibuyahikarie|hikarie
+渋谷スクランブルスクエア|スクランブルスクエア		shibuyasukuranburusukuea|shibuyascramblesquare|scramblesquare
+スクランブル交差点|渋谷スクランブル交差点	涩谷十字路口|涩谷全向十字路口	sukuranburukosaten|shibuyascramble|scramble
+渋谷スカイ|SHIBUYA SKY	涩谷天空	shibuyasukai|shibuyasky
+スカイツリー|東京スカイツリー	晴空塔|东京晴空塔|天空树|东京天空树	skytree|tokyosukaitsuri|tokyoskytree
+ソラマチ|東京ソラマチ	晴空街道|东京晴空街道	solamachi|tokyosoramachi|tokyosolamachi
+東京タワー	东京塔|东京铁塔	tokyotawa|tokyotower
+六本木ヒルズ	六本木之丘|六本木新城	roppongihiruzu|roppongihills
+表参道ヒルズ	表参道之丘	omotesandohiruzu|omotesandohills
+虎ノ門ヒルズ	虎之门之丘|虎之门新城	toranomonhiruzu|toranomonhills
+麻布台ヒルズ	麻布台之丘|麻布台新城	azabudaihiruzu|azabudaihills
+ミッドタウン|東京ミッドタウン	东京中城	midtown|tokyomiddotaun|tokyomidtown
+GINZA SIX|ギンザシックス		ginzasix
+東急プラザ	东急广场	tokyupuraza|tokyuplaza
+なんばパークス	难波公园	nambaparks
+グランフロント大阪|グランフロント		guranfurontoosaka|grandfront|grandfrontosaka
+グラングリーン大阪		guranguriinosaka|grandgreen|grandgreenosaka
+ららぽーと	啦啦宝都|拉拉宝都	lalaport
+アウトレット|アウトレットモール	-奥特莱斯	outlet
+三井アウトレットパーク	三井奥特莱斯	mitsuiautorettopaku|mitsuioutlet|mitsuioutletpark
+御殿場アウトレット|御殿場プレミアム・アウトレット	御殿场奥特莱斯	gotenbaautoretto|gotembaoutlet|gotembapremiumoutlet
+りんくうプレミアム・アウトレット	临空城奥特莱斯	rinkuoutlet
+ビックカメラ|ビック	必酷	biccamera
+ヨドバシカメラ|ヨドバシ	友都八喜|淀桥相机	yodobashi|yodobashicamera
+ヤマダデンキ|ヤマダ電機	山田电机	yamadadenki
+エディオン	爱电王	edion
+ジョーシン|上新電機	上新电机	joshin|joshindenki
+ノジマ	野岛电器	nojima
+ケーズデンキ		ksdenki
+ソフマップ		sofmap
+じゃんぱら		janpara
+ニトリ	宜得利|似鸟|尼达利	nitori
+無印良品|無印	无印良品|无印	muji|mujirushiryohin|mujirushi
+イケア|IKEA	~宜家|~宜家家居	ikea
+ロフト		loft
+ハンズ|東急ハンズ	东急手创馆|手创馆|东急手创	hands|tokyuhanzu|tokyuhands
+フランフラン|Francfranc		francfranc
+ホームセンター	-建材超市|-家居建材店	homecenter
+カインズ	家迎知	cainz
+コーナン	港南商事	kohnan
+コメリ		komeri
+# —— 药妆 / 眼镜 / 衣服
+マツキヨ|マツモトキヨシ	松本清	matsukiyo|matsumotokiyoshi
+ココカラファイン|ココカラ	可开嘉来	cocokarafine|cocokara
+ツルハドラッグ|ツルハ	鹤羽|鹤羽药妆	tsuruha|tsuruhadrug
+ウエルシア		welcia
+スギ薬局	杉药局	sugiyakkyoku
+サンドラッグ	尚都乐客	sundrug
+ダイコクドラッグ	大国药妆	daikokudrug
+サツドラ|サッポロドラッグストアー	札幌药妆	satudora|satsudora|sapporodrugstore
+コスモス|ドラッグストアコスモス|コスモス薬品		kosumosu|kosumosuyakuhin|cosmos
+クリエイト|クリエイトSD		createsd
+トモズ	特美事	tomods
+アインズ&トルペ|アインズ		ainz|ainztulpe
+アットコスメ		atcosme|cosme
+ユニクロ	优衣库	uniqlo
+GU|ジーユー	极优	
+しまむら	思梦乐|饰梦乐|岛村服饰|~岛村	shimamura
+ワークマン		workman
+ジーンズメイト		jeansmate
+アベイル		avail
+ビームス|BEAMS		beams
+ユナイテッドアローズ	联合艾诺	unitedarrows
+ベイプ|A BATHING APE	猿人头	bape|abathingape
+セカンドストリート|セカスト	二街|~第二街	secondstreet
+メルカリ	煤炉|煤炉网	mercari
+ラクマ		rakuma
+ヤフオク|Yahoo!オークション|ヤフーオークション	日拍|雅虎拍卖|雅虎日拍|日本雅虎拍卖	yahuoku|yafuoku|yahooauction
+ブックオフ		bookoff
+ハードオフ	海德沃福	hardoff
+コメ兵	米兵	komehyo
+大黒屋	大黑屋	daikokuya
+ジンズ|JINS	睛姿	jins
+ゾフ|Zoff		zoff
+眼鏡市場	~眼镜市场	meganeichiba
+ABCマート		abcmart
+アルペン		alpen
+ゼビオ|スーパースポーツゼビオ		xebio
+アシックス	亚瑟士	asics
+ミズノ	美津浓	mizuno
+デサント	迪桑特	descente
+オニツカタイガー	鬼冢虎	onitsukatiger
+コンバース	~匡威	converse
+モンベル	梦倍路|蒙贝尔	montbell
+サンリオ	三丽鸥	sanrio
+ピューロランド|サンリオピューロランド	三丽鸥彩虹乐园|彩虹乐园	puroland|sanriopuroland
+# —— 书 / 动漫 / 娱乐
+ツタヤ|TSUTAYA	茑屋	tsutaya
+蔦屋書店	茑屋书店	tsutayashoten|tsutaya
+紀伊國屋書店|紀伊國屋	纪伊国屋|纪伊国屋书店	kinokuniyashoten|kinokuniya
+ジュンク堂|ジュンク堂書店	淳久堂|淳久堂书店	junkudo|junkudoshoten
+三省堂書店|三省堂	三省堂	sanseidoshoten|sanseido
+丸善	丸善	maruzen
+有隣堂	有邻堂	yurindo
+ヴィレヴァン|ヴィレッジヴァンガード		villagevanguard|virevan
+アニメイト	安利美特	animate
+とらのあな	虎之穴	toranoana
+メロンブックス	蜜瓜书店|~蜜瓜	melonbooks
+駿河屋	骏河屋	surugaya
+まんだらけ	曼达拉克	mandarake
+らしんばん	~罗针盘	lashinbang
+ゲーマーズ		gamers
+ボークス		volks
+コトブキヤ|壽屋	寿屋	kotobukiya
+グッドスマイルカンパニー|グッスマ	良笑社	goodsmile|goodsmilecompany
+バンダイ	万代	bandai
+バンダイナムコ	万代南梦宫	bandainamco
+ガチャガチャ|ガチャ|ガシャポン	-扭蛋|-扭蛋机	gacha|gachapon|gashapon
+カプセルトイ	-胶囊玩具	capsuletoy
+グッズ	-周边|-谷子	goods
+推し活	推活	oshikatsu
+推し	-本命|-我推	oshi
+オタク	-宅男|-御宅族	otaku
+コミケ|コミックマーケット	-漫展|-同人展	comiket|komike|comicmarket
+同人誌即売会	-同人志即卖会	dojinshisokubaikai
+同人誌	-同人志	dojinshi
+コスプレ	-角色扮演	cosplay
+アニメ	-动漫|-动画	anime
+漫画|マンガ	-漫画	manga
+ラノベ|ライトノベル	-轻小说	ranobe|lightnovel
+ゲーセン|ゲームセンター	-游戏厅|-电玩城	gamecenter
+UFOキャッチャー|クレーンゲーム	-抓娃娃机|-娃娃机|-抓娃娃	ufocatcher|cranegame
+プリクラ	-大头贴	purikura
+カラオケ		karaoke
+カラオケ館|カラ館		karaokekan|karakan
+ビッグエコー		bigecho
+まねきねこ|カラオケまねきねこ		manekineko
+ジャンカラ|ジャンボカラオケ広場		jankara|janbokaraokehiroba
+ラウンドワン	朗玩	roundone
+ネカフェ|ネットカフェ	-网咖|-网吧	netcafe|internetcafe
+漫喫|漫画喫茶|マン喫	漫画咖啡|漫画咖啡店	mankitsu|mangakissa
+快活CLUB|快活クラブ	快活俱乐部	kaikatsu|kaikatsuclub|kaikatsukurabu
+メイドカフェ|メイド喫茶	女仆咖啡|女仆咖啡厅|女仆咖啡店	maidcafe|meidokissa
+パチンコ	柏青哥|弹珠店|弹子机|小钢珠	pachinko
+スロット|パチスロ	-老虎机	pachislo|slot
+宝くじ	-彩票	takarakuji
+競馬	-赛马|日本赛马	keiba
+ウマ娘	赛马娘|马娘	umamusume
+ポケモン|ポケットモンスター	宝可梦|口袋妖怪	pokemon
+ポケモンセンター|ポケセン	宝可梦中心	pokemoncenter|pokesen
+スイッチ|ニンテンドースイッチ		switch|nintendoswitch
+プレステ|プレイステーション		playstation|puresute
+ジブリ|スタジオジブリ	吉卜力|吉卜力工作室	ghibli|studioghibli
+ジブリパーク	吉卜力公园	ghiblipark
+ジブリ美術館|三鷹の森ジブリ美術館	吉卜力美术馆|三鹰之森吉卜力美术馆	jiburibijutsukan|mitakanomorijiburibijutsukan|ghiblimuseum
+チームラボ		teamlab
+ディズニー	~迪士尼	disney
+ディズニーランド|東京ディズニーランド	东京迪士尼|东京迪士尼乐园|~迪士尼乐园	disneyland|tokyodizunirando|tokyodisneyland
+ディズニーシー|東京ディズニーシー	迪士尼海洋|东京迪士尼海洋	disneysea|tokyodizunishi|tokyodisneysea
+USJ|ユニバ|ユニバーサル・スタジオ・ジャパン	日本环球影城|大阪环球影城|~环球影城	usj|universalstudiosjapan
+スーパー・ニンテンドー・ワールド	任天堂世界|超级任天堂世界	nintendoworld|supernintendoworld
+富士急ハイランド|富士急	富士急乐园|富士急	fujikyuhairando|fujikyu|fujikyuhighland
+よみうりランド	读卖乐园	yomiuriland
+ナガシマスパーランド	长岛温泉乐园	nagashimaspaland|nagashima
+ハウステンボス	豪斯登堡	huistenbosch
+ひらかたパーク|ひらパー	枚方公园	hirakatapark
+八景島シーパラダイス	八景岛海岛乐园|八景岛|横滨八景岛	hakkeijimashiparadaisu|hakkeijima|seaparadise
+江の島	江之岛	enoshima
+江ノ電	江之电	enoden
+海遊館	海游馆	kaiyukan
+美ら海水族館|沖縄美ら海水族館	美丽海水族馆|冲绳美丽海水族馆	churaumisuizokukan|okinawachuraumisuizokukan|churaumi
+サンシャイン水族館	阳光水族馆	sanshainsuizokukan|sunshinesuizokukan|sunshineaquarium
+サンシャインシティ|サンシャイン	~阳光城|池袋阳光城	sunshinecity|sunshine
+乙女ロード	乙女路|池袋乙女路	otomerodo|otomeroad
+中野ブロードウェイ	中野百老汇	nakanoburodowei|nakanobroadway
+浅草寺	浅草寺	sensoji
+雷門	雷门	kaminarimon
+仲見世通り|仲見世	仲见世|仲见世通|仲见世商店街	nakamisedori|nakamise
+アメ横|アメヤ横丁	阿美横町|阿美横丁|阿美横	ameyoko|ameyayokocho
+竹下通り	竹下通|竹下街	takeshitadori
+歌舞伎町	歌舞伎町	kabukicho
+ゴールデン街|新宿ゴールデン街	新宿黄金街|~黄金街	gorudengai|shinjukugorudengai|goldengai
+思い出横丁	回忆横丁	omoideyokocho
+お台場	台场	odaiba
+築地場外市場	筑地场外市场	tsukijijogaishijo
+豊洲市場	丰洲市场	toyosushijo
+黒門市場	黑门市场	kuromonichiba
+錦市場	锦市场	nishikiichiba
+道頓堀	道顿堀	dotonbori
+心斎橋	心斋桥	shinsaibashi
+難波|なんば	难波	nanba|namba
+千と千尋の神隠し	千与千寻	sentochihironokamikakushi|sentochihiro
+トトロ|となりのトトロ	~龙猫	totoro|tonarinototoro
+ハウルの動く城	哈尔的移动城堡	haurunougokushiro|hauru
+もののけ姫	幽灵公主	mononokehime

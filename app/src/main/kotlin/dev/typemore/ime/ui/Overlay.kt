@@ -14,6 +14,8 @@ class Overlay(ctx: Context, var theme: Theme) : View(ctx), Ticker.Anim {
     private class Bubble { var on = false; var a = 0f; var s = 1f; var cx = 0f; var top = 0f; var w = 0f; var h = 0f; var text = ""; var since = 0L; var token = 0 }
     private val bubbles = Array(6) { Bubble() }
     private var tokens = 0
+    /** Size of the characters on the keys: what pops up above them is never smaller. */
+    var font = 1f
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG); private val label = textPaint(dp(26f)); private val shade = Paint(Paint.ANTI_ALIAS_FLAG)
 
     // menu
@@ -70,14 +72,14 @@ class Overlay(ctx: Context, var theme: Theme) : View(ctx), Ticker.Anim {
             val a = (b.a * 255).toInt(); c.save(); c.scale(b.s, b.s, b.cx, b.top + b.h); val r = dp(10f); val l = b.cx - b.w / 2
             shade.color = 0; shade.setShadowLayer(dp(3f), 0f, dp(1f), 0x40000000); fill.color = theme.bubble; fill.alpha = a
             if (b.a == 1f) { shade.color = theme.bubble; c.drawRoundRect(l, b.top, l + b.w, b.top + b.h, r, r, shade) } else c.drawRoundRect(l, b.top, l + b.w, b.top + b.h, r, r, fill)
-            label.color = theme.text; label.alpha = a; label.textSize = if (b.text.length > 2) dp(18f) else dp(27f); c.drawText(b.text, b.cx, label.baseline(b.top + b.h / 2), label); c.restore()
+            label.color = theme.onBubble; label.alpha = a; label.textSize = minOf(dp((if (b.text.length > 2) 19f else 29f) * maxOf(1f, font)), b.h * .72f); val tw = label.measureText(b.text); if (tw > b.w - dp(4f)) label.textSize *= (b.w - dp(4f)) / tw; c.drawText(b.text, b.cx, label.baseline(b.top + b.h / 2), label); c.restore()
         }
         if (menuA > 0f) {
             val a = (menuA * 255).toInt(); val rows = (items.size + cols - 1) / cols; val r = dp(14f); c.save(); c.translate(0f, (1 - menuA) * dp(8f))
             shade.color = theme.bubble; shade.alpha = a; shade.setShadowLayer(dp(5f), 0f, dp(2f), 0x50000000); c.drawRoundRect(mx, my, mx + cw * cols, my + ch * rows, r, r, shade)
             for (i in items.indices) { val x = mx + cw * (i % cols); val y = my + ch * (i / cols); val on = i == sel
                 if (on) { fill.color = theme.accent; fill.alpha = a; c.drawRoundRect(x + dp(3f), y + dp(3f), x + cw - dp(3f), y + ch - dp(3f), r - dp(3f), r - dp(3f), fill) }
-                val s = items[i]; label.color = if (on) theme.onAccent else theme.text; label.alpha = a; label.textSize = dp(22f); val w = label.measureText(s); if (w > cw - dp(6f)) label.textSize = dp(22f) * (cw - dp(6f)) / w; c.drawText(s, x + cw / 2, label.baseline(y + ch / 2), label) }
+                val s = items[i]; label.color = if (on) theme.onAccent else theme.onBubble; label.alpha = a; label.textSize = dp(22f); val w = label.measureText(s); if (w > cw - dp(6f)) label.textSize = dp(22f) * (cw - dp(6f)) / w; c.drawText(s, x + cw / 2, label.baseline(y + ch / 2), label) }
             c.restore()
         }
     }

@@ -58,7 +58,7 @@ class Stage(ctx: Context, var theme: Theme, kbHost: KeyboardView.Host, stripHost
 
     fun configure(layout: Layout, lang: Int, a: Arrange, s: Screen, animate: Boolean) {
         val was = screen; val old = arrange; val h = (dp(a.height(s)) + .5f).toInt(); val sameHands = s.hand == was.hand && s.float == was.float
-        val resize = h != kbH || !sameHands || (s.hand || s.float) && a.wide != old?.wide; arrange = a; screen = s; kbH = h; chin = dp(a.chin).toInt()
+        val resize = h != kbH || !sameHands || (s.hand || s.float) && a.wide != old?.wide; arrange = a; overlay.font = a.font; screen = s; kbH = h; chin = dp(a.chin).toInt()
         // The window may keep its size while the keys inside move, so it is the card that has to ask.
         if (resize) { card.requestLayout(); if (adjust == null) host.onInsetsChanged() }
         val edge = if (s.split) dp(a.side) else dp(maxOf(a.side, 8f)); strip.bounds(edge, if (s.split) dp(a.gap) else 0f); (panel as? CandPanel)?.bounds(edge, if (s.split) dp(a.gap) else 0f)

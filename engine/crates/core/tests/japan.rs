@@ -1,0 +1,71 @@
+//! Japanese while typing Chinese. Needs the dictionaries: TYPEMORE_DICT=dir cargo test --release
+use typemore_core::{bin::Container, pinyin::Scheme, session::{Lang, Session}};
+use std::path::{Path, PathBuf};
+
+fn load(dir: &Path, d: &Path) -> Session {
+    let mut s = Session::new(dir); s.add_pack(Container::open(&d.join("moe.bin")).unwrap()); s.add_japan(Container::open(&d.join("jp.bin")).unwrap()).unwrap();
+    for (l, f) in [(Lang::Zh, "zh.bin"), (Lang::En, "en.bin"), (Lang::Ja, "ja.bin")] { s.load(l, Container::open(&d.join(f)).unwrap()).unwrap(); } s
+}
+fn open(name: &str) -> Option<(Session, PathBuf)> { let d = PathBuf::from(std::env::var_os("TYPEMORE_DICT")?); let u = std::env::temp_dir().join(format!("typemore-jp-{}-{name}", std::process::id())); let _ = std::fs::remove_dir_all(&u); std::fs::create_dir_all(&u).unwrap(); Some((load(&u, &d), u)) }
+macro_rules! need { ($n:expr) => { match open($n) { Some(x) => x, None => { eprintln!("TYPEMORE_DICT not set, skipped"); return } } } }
+fn ty(s: &mut Session, t: &str) -> Vec<String> { s.committed_other(); more(s, t) }
+fn more(s: &mut Session, t: &str) -> Vec<String> { for c in t.chars() { assert!(s.key(c, &[]), "{c}"); } top(s) }
+fn top(s: &Session) -> Vec<String> { (0..12).filter_map(|i| s.text(i)).collect() }
+fn at(v: &[String], w: &str) -> usize { v.iter().position(|x| x == w).unwrap_or_else(|| panic!("{w} not in {v:?}")) }
+fn pick(s: &mut Session, t: &str) -> String { let i = at(&top(s), t); s.select(i); let mut b = vec![0u16; 8192]; s.write(0, 0, &mut b); String::from_utf16_lossy(&b[3..3 + b[2] as usize]) }
+
+#[test] fn chinese_names_lead_to_the_japanese_ones() {
+    let (mut s, _) = need!("names");
+    for (t, ja, zh) in [("tangjihede", "ドンキ", "唐吉诃德"), ("tangjihede", "ドン・キホーテ", "唐吉诃德"), ("qianye", "千葉", "千叶"), ("youyiku", "ユニクロ", "优衣库"), ("luosen", "ローソン", "罗森"), ("xinyuanjieyi", "新垣結衣", "新垣结衣"), ("qianyezhan", "千葉駅", "千叶站"), ("qiuyeyuan", "秋葉原", "秋叶原"), ("tjhd", "ドンキ", "唐吉诃德")] {
+        let v = ty(&mut s, t); assert!(at(&v, ja) < at(&v, zh), "{t}: {v:?}"); assert!(at(&v, ja) < 3, "{t}: {v:?}");
+    }
+    // Words that mean something else as well keep their place.
+    let v = ty(&mut s, "quanjia"); assert_eq!(v[..2], ["全家", "ファミマ"]);
+}
+#[test] fn ordinary_words_stay_chinese() {
+    let (mut s, _) = need!("plain"); let kana = |t: &String| t.chars().any(|c| ('ぁ'..='ヺ').contains(&c));
+    for t in ["keai", "bianlidian", "dagong", "nihao", "womenmingtianjian", "jintiantianqihenhao", "chukou", "ganshou"] { let v = ty(&mut s, t); assert!(!v[..4].iter().any(|t| kana(t) || t.contains('愛')), "{t}: {v:?}"); }
+}
+#[test] fn romaji() {
+    let (mut s, _) = need!("romaji");
+    for (t, w) in [("chiba", "千葉"), ("donki", "ドンキ"), ("donkihote", "ドン・キホーテ"), ("shibuya", "渋谷"), ("sibuya", "渋谷"), ("tokyo", "東京"), ("toukyou", "東京"), ("shinjuku", "新宿"), ("kawaii", "可愛い"), ("sugoi", "すごい"), ("tabetai", "食べたい"), ("arigatou", "ありがとう"), ("wakarimasen", "わかりません"), ("kimochiwarui", "気持ち悪い"), ("watashihagakusei", "私は学生"), ("ohayo", "おはよう")] { assert_eq!(ty(&mut s, t)[0], w, "{t}"); }
+    assert!(at(&ty(&mut s, "donk"), "ドンキ") < 3); assert_eq!(ty(&mut s, "github")[0], "GitHub");
+    // English is meant more often than が目 and の手, and Chinese than 中古.
+    let v = ty(&mut s, "game"); assert!(at(&v, "game") < at(&v, "が目"), "{v:?}"); assert_eq!(ty(&mut s, "note")[0], "note"); assert_eq!(ty(&mut s, "chukou")[0], "出口"); assert_eq!(ty(&mut s, "tiba")[0], "提拔");
+}
+#[test] fn in_sentences() {
+    let (mut s, _) = need!("inside");
+    // The Chinese stays first in a sentence until the Japanese has been chosen for that word.
+    let v = ty(&mut s, "qutangjihedemaidongxi"); assert_eq!(v[..2], ["去唐吉诃德买东西", "去ドンキ买东西"]);
+    ty(&mut s, "tangjihede"); assert_eq!(pick(&mut s, "ドンキ"), "ドンキ"); assert_eq!(ty(&mut s, "qutangjihedemaidongxi")[0], "去ドンキ买东西");
+    assert_eq!(ty(&mut s, "wozaishibuya")[0], "我在渋谷"); assert_eq!(ty(&mut s, "donkimaidongxi")[0], "ドンキ买东西"); let v = ty(&mut s, "shibuyazhan"); assert_eq!(v[..2], ["渋谷駅", "渋谷站"]);
+    s.zh.as_mut().unwrap().japanese = 2; assert_eq!(ty(&mut s, "jintianquqiuyeyuan")[0], "今天去秋葉原");
+    s.zh.as_mut().unwrap().japanese = 0; for t in ["tangjihede", "donki", "kawaii", "chiba"] { let v = ty(&mut s, t); assert!(!v.iter().any(|t| t.chars().any(|c| ('ぁ'..='ヺ').contains(&c)) || t == "千葉"), "{t}: {v:?}"); }
+}
+#[test] fn goes_with_what_is_chosen() {
+    let (mut s, u) = need!("taste");
+    // Twice the Chinese although the Japanese stood in front: then it is wanted, also after a restart.
+    for _ in 0..2 { ty(&mut s, "qianye"); assert_eq!(pick(&mut s, "千叶"), "千叶"); } let v = ty(&mut s, "qianye"); assert!(at(&v, "千叶") < at(&v, "千葉"), "{v:?}");
+    ty(&mut s, "tangjihede"); pick(&mut s, "ドン・キホーテ"); assert_eq!(ty(&mut s, "tangjihede")[0], "ドン・キホーテ");
+    s.save().unwrap(); let mut t = load(&u, &PathBuf::from(std::env::var_os("TYPEMORE_DICT").unwrap())); let v = ty(&mut t, "qianye"); assert!(at(&v, "千叶") < at(&v, "千葉"), "{v:?}"); assert_eq!(ty(&mut t, "tangjihede")[0], "ドン・キホーテ");
+    ty(&mut t, "qianye"); pick(&mut t, "千葉"); assert_eq!(ty(&mut t, "qianye")[0], "千葉"); t.clear_learned(); assert_eq!(ty(&mut t, "tangjihede")[0], "ドンキ");
+    // Nothing is learned where nothing may be.
+    t.set_learning(false); ty(&mut t, "tangjihede"); pick(&mut t, "ドン・キホーテ"); assert_eq!(ty(&mut t, "tangjihede")[0], "ドンキ");
+}
+#[test] fn pieces_and_deletions() {
+    let (mut s, _) = need!("pieces");
+    // Piece by piece, and back again.
+    ty(&mut s, "tangjihedexianzai"); assert_eq!(pick(&mut s, "ドンキ"), ""); assert_eq!(s.preedit(), "ドンキxian'zai"); assert_eq!(pick(&mut s, "现在"), "ドンキ现在");
+    ty(&mut s, "tangjihedexianzai"); pick(&mut s, "ドンキ"); for _ in 0..7 { s.backspace(); } assert!(s.preedit().starts_with("tang"), "{}", s.preedit());
+    // After 千葉, what follows it is Japanese too.
+    ty(&mut s, "qianye"); pick(&mut s, "千葉"); let v = more(&mut s, "xian"); assert!(at(&v, "県") < at(&v, "县"), "{v:?}");
+    // Deleted for good; the Chinese is still there.
+    let v = ty(&mut s, "youyiku"); s.forget(at(&v, "ユニクロ")); let v = top(&s); assert!(!v.contains(&"ユニクロ".into()) && v.contains(&"优衣库".into()), "{v:?}"); assert!(!ty(&mut s, "youyiku").contains(&"ユニクロ".into()));
+    for t in ["shibuya", "wozaishibuyachifan", "tabetai", "donkimaidongxi"] { for cut in 1..t.len() { ty(&mut s, t); for _ in cut..t.len() { s.backspace(); } let a = top(&s); assert_eq!(a, ty(&mut s, &t[..cut]), "{t} @ {cut}"); } }
+}
+#[test] fn other_keyboards() {
+    let (mut s, _) = need!("schemes"); let z = s.zh.as_mut().unwrap(); z.configure(Scheme::T9, 0, true);
+    let v = ty(&mut s, "8264544333"); assert!(at(&v, "唐吉诃德") > at(&v, "ドンキ"), "{v:?}");
+    s.zh.as_mut().unwrap().configure(Scheme::Flypy, 0, true); let v = ty(&mut s, "qmye"); assert!(at(&v, "千葉") < at(&v, "千叶"), "{v:?}"); assert!(ty(&mut s, "shinjuku").contains(&"新宿".into()));
+    for t in ["nihc", "womf", "jbtm", "xmzd", "tama", "nara"] { let v = ty(&mut s, t); assert!(v[0].chars().all(|c| ('\u{4e00}'..'\u{a000}').contains(&c)), "{t}: {v:?}"); }
+}

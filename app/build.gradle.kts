@@ -1,5 +1,9 @@
 plugins { id("com.android.application"); id("org.jetbrains.kotlin.android") }
 
+// Given by the release workflow, which counts on from the last tag: scripts/version.sh. The number Android compares follows from it.
+val appVersion = findProperty("appVersion") as String? ?: "0.0.0-dev"
+val appCode = appVersion.substringBefore('-').split('.').map { it.toInt() }.let { (a, b, c) -> require(b < 1000 && c < 1000); (a * 1_000_000 + b * 1_000 + c) * 10 }
+
 android {
     namespace = "dev.typemore.ime"
     compileSdk = 36
@@ -7,8 +11,8 @@ android {
         applicationId = "dev.typemore.ime"
         minSdk = 29
         targetSdk = 36
-        versionCode = 5
-        versionName = "0.0.3.1"
+        versionCode = maxOf(1, appCode)
+        versionName = appVersion
         ndk { abiFilters += (findProperty("abis") as String? ?: "arm64-v8a").split(",") }
     }
     signingConfigs {

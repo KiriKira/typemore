@@ -27,8 +27,8 @@ class DictsTest {
 
     @Test fun unpacksExactly() {
         val dir = tmp.newFolder(); Dicts.testDir = dir; val t = System.nanoTime()
-        for (n in listOf("zh", "moe", "en", "ja")) { val f = Dicts.await(app, n)!!; assertEquals(f.name, "$n-${sum(f)}.bin") }
-        println("unpacked in ${(System.nanoTime() - t) / 1000000} ms with hashing"); assertEquals(4, dir.list()!!.size)
+        for (n in listOf("zh", "moe", "jp", "en", "ja")) { val f = Dicts.await(app, n)!!; assertEquals(f.name, "$n-${sum(f)}.bin") }
+        println("unpacked in ${(System.nanoTime() - t) / 1000000} ms with hashing"); assertEquals(5, dir.list()!!.size)
     }
     @Test fun keysWaitForTheDictionary() {
         val h = Harness { lang = Lang.EN; jaRomaji = false }; Dicts.testDir = tmp.newFolder()

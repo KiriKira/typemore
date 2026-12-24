@@ -29,7 +29,7 @@ fn unpack(xz: &[u8], path: &Path, at: u64) -> std::io::Result<u64> {
 #[no_mangle]
 pub extern "system" fn Java_dev_typemore_ime_engine_Native_load(mut env: JNIEnv, _: JClass, h: jlong, lang: jint, path: JString) -> jboolean {
     let h = unsafe { host(h) }; let Ok(p) = env.get_string(&path) else { return 0 }; let p: String = p.into();
-    Container::open(Path::new(&p)).and_then(|c| if lang == 3 { h.s.add_pack(c); Ok(()) } else { h.s.load(Lang::from_u8(lang as u8), c) }).is_ok() as jboolean
+    Container::open(Path::new(&p)).and_then(|c| if lang == 3 { h.s.add_pack(c); Ok(()) } else if lang == 4 { h.s.add_japan(c) } else { h.s.load(Lang::from_u8(lang as u8), c) }).is_ok() as jboolean
 }
 #[no_mangle]
 pub extern "system" fn Java_dev_typemore_ime_engine_Native_prefetch(_: JNIEnv, _: JClass, h: jlong, lang: jint) {
@@ -39,7 +39,7 @@ pub extern "system" fn Java_dev_typemore_ime_engine_Native_prefetch(_: JNIEnv, _
 #[no_mangle]
 pub extern "system" fn Java_dev_typemore_ime_engine_Native_config(_: JNIEnv, _: JClass, h: jlong, scheme: jint, fuzzy: jint, flags: jint, tz: jint) {
     let s = unsafe { &mut host(h).s }; let on = |b: i32| flags & b != 0;
-    if let Some(z) = &mut s.zh { z.configure(Scheme::from_u8(scheme as u8), fuzzy as u32, on(1)); z.emoji = on(2); }
+    if let Some(z) = &mut s.zh { z.configure(Scheme::from_u8(scheme as u8), fuzzy as u32, on(1)); z.emoji = on(2); z.japanese = (flags >> 6 & 3) as u8; }
     s.mix_english = on(4); s.set_learning(on(8)); s.set_predict(on(16)); if let Some(e) = &mut s.en { e.autocorrect = on(32); } s.tz_minutes = tz;
 }
 #[no_mangle]

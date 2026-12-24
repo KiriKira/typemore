@@ -25,7 +25,7 @@ class FillBar(ctx: Context, private val strip: StripView) : ViewGroup(ctx) {
     /** [pinned] ones stay at the end of the row while the others move. */
     fun set(views: List<View>, pinned: List<View>) { all = views; pins = pinned; deal(); scroll.scrollTo(0, 0) }
     /** A button of our own before the entries, for something that was just copied. */
-    fun lead(icon: Int, desc: String, theme: Theme, f: () -> Unit) { lead = ImageView(context).apply { setImageDrawable(Icons.get(context, icon, theme.accent).constantState!!.newDrawable().mutate().apply { setTint(theme.accent) }); contentDescription = desc; val p = dp(8); setPadding(p, p, p, p)
+    fun lead(icon: Int, desc: String, theme: Theme, f: () -> Unit) { lead = ImageView(context).apply { setImageDrawable(Icons.get(context, icon, theme.link).constantState!!.newDrawable().mutate().apply { setTint(theme.link) }); contentDescription = desc; val p = dp(8); setPadding(p, p, p, p)
         background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(theme.chip) }; layoutParams = LayoutParams(dp(34), dp(34)); setOnClickListener { unlead(); f() } }; deal() }
     fun unlead() { if (lead == null) return; lead = null; deal() }
     val leading get() = lead != null
