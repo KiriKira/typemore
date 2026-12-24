@@ -7,8 +7,8 @@ android {
         applicationId = "dev.typemore.ime"
         minSdk = 29
         targetSdk = 36
-        versionCode = 4
-        versionName = "0.0.3"
+        versionCode = 5
+        versionName = "0.0.3.1"
         ndk { abiFilters += (findProperty("abis") as String? ?: "arm64-v8a").split(",") }
     }
     signingConfigs {
@@ -43,5 +43,7 @@ dependencies {
     // Lets ART compile the keyboard ahead of time even when the APK was not installed by a store.
     implementation("androidx.profileinstaller:profileinstaller:1.4.1")
     testImplementation("junit:junit:4.13.2")
+    // Reads the style the keyboard writes for password managers.
+    testImplementation("androidx.autofill:autofill:1.3.0")
     testImplementation("org.robolectric:robolectric:4.15.1")
 }
