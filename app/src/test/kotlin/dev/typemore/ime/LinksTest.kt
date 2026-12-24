@@ -127,6 +127,13 @@ class LinksTest {
         // Something else was copied before the answer came.
         (Links::class.java.getDeclaredField("known").apply { isAccessible = true }.get(null) as MutableMap<*, *>).clear(); val m = w.asked.size; copy(raw); h.sync(); copy("别的"); h.sync(); until("the answer") { w.asked.size >= m + 2 && list(s).none { it.text == raw } }; assertEquals("别的", system()); assertEquals("别的", h.offer()); h.close()
     } }
+    /** A web page pastes what the system's clipboard says, so that has to be the cleaned text too, also when it was only known later. */
+    @Test fun pastedByWebPages() { FakeWeb(100, ::xhs).use {
+        val h = Harness(); fun web() = android.widget.EditText(app).apply { inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_WEB_EDIT_TEXT or android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE }
+        fun dated(t: String) = ClipData.newPlainText("a", t).also { c -> android.content.ClipDescription::class.java.getDeclaredMethod("setTimestamp", Long::class.javaPrimitiveType).invoke(c.description, ClipStore.now()) }
+        h.focus(web()); cm.setPrimaryClip(dated("一\nhttps://x.com/a/status/1?s=1")); h.sync(); h.service.paste(list(ClipStore.get(app))[0], false); h.sync(); h.sync(); assertEquals("一\nhttps://fixupx.com/a/status/1", h.text)
+        h.focus(web()); cm.setPrimaryClip(dated("二\nhttp://xhslink.com/o/52juVN711J")); h.sync(); until("the answer") { list(ClipStore.get(app))[0].text.endsWith(note) }; h.service.paste(list(ClipStore.get(app))[0], false); h.sync(); h.sync(); assertEquals("二\n$note", h.text); h.close()
+    } }
     /** What was saved before there was a column for the original. */
     @Test fun olderHistory() { val f = app.getDatabasePath("clips.db"); f.parentFile!!.mkdirs(); android.database.sqlite.SQLiteDatabase.openOrCreateDatabase(f, null).use { d -> d.execSQL("CREATE TABLE clip(id INTEGER PRIMARY KEY, text TEXT NOT NULL, html TEXT, file TEXT, mime TEXT, time INTEGER NOT NULL, pinned INTEGER NOT NULL DEFAULT 0, w INTEGER NOT NULL DEFAULT 0, h INTEGER NOT NULL DEFAULT 0, hash TEXT NOT NULL UNIQUE)"); d.execSQL("INSERT INTO clip(text,time,hash) VALUES('以前的',5,'x')"); d.version = 1 }
         val c = list(ClipStore.get(app)).single(); assertEquals("以前的", c.text); assertEquals(null, c.raw) }

@@ -63,10 +63,10 @@ class ClipStore private constructor(private val ctx: Context) {
     /** Whatever was copied while nobody listened, as long as that was only just now. */
     fun catchUp() { if (!Prefs.clip && !Prefs.links) return; io.post { val t = runCatching { manager.primaryClipDescription?.timestamp }.getOrNull() ?: return@post; if (t > Prefs.clipSeen && now() - t in 0..FRESH) capture() } }
     fun capture() {
-        val c = runCatching { manager.primaryClip }.getOrNull() ?: return; val d = c.description; if (d != null) Prefs.clipSeen = d.timestamp
+        val c = runCatching { manager.primaryClip }.getOrNull() ?: return; val d = c.description; val at = d?.timestamp ?: 0L; if (d != null) Prefs.clipSeen = at; held = null
         if (c.itemCount == 0 || d?.label == OWN) return
         if (d?.extras?.getBoolean("android.content.extra.IS_SENSITIVE", false) == true) { val t = c.getItemAt(0).text?.toString(); if (Prefs.clip && Prefs.clipSensitive && !t.isNullOrBlank()) new { listOf(secret(t.take(MAX_TEXT))) }; return }
-        new { val f = runCatching { cleaned(c) }.getOrNull(); if (f != null && f.any) swap(c, f.clip); val got = if (!Prefs.clip) emptyList() else (0 until minOf(c.itemCount, 20)).map { i -> runCatching { store(f?.clip ?: c, i, f?.raw?.get(i)) }.getOrNull() }; if (f != null && f.short) later(c, f, got); got.filterNotNull() }
+        new { val f = runCatching { cleaned(c) }.getOrNull(); if (f != null && f.any) swap(c, f.clip); val got = if (!Prefs.clip) emptyList() else (0 until minOf(c.itemCount, 20)).map { i -> runCatching { store(f?.clip ?: c, i, f?.raw?.get(i)) }.getOrNull() }; if (c.itemCount == 1 && at > 0 && f?.any != true) held = got.firstOrNull()?.let { it.id to at }; if (f != null && f.short) later(c, f, got); got.filterNotNull() }
     }
 
     /** A copy with its links cleaned, what each changed text was before, and whether some links only the network knows. */
@@ -85,7 +85,7 @@ class ClipStore private constructor(private val ctx: Context) {
     /** Short links are followed on a thread of their own, the history does not wait. The entries and the system's clipboard change once it is known where they lead. */
     private fun later(c: ClipData, was: Cleaned, got: List<Clip?>) = kotlin.concurrent.thread(name = "links") { Process.setThreadPriority(Process.THREAD_PRIORITY_BACKGROUND)
         val all = (0 until c.itemCount).flatMap { i -> val it = c.getItemAt(i); listOfNotNull(it.text?.let { t -> t.toString() to false }, html(it)?.let { h -> h to true }) }
-        if (runCatching { Links.settle(all) }.getOrDefault(false)) io.post { runCatching { val f = cleaned(c) ?: return@post; if (!f.any) return@post; swap(was.clip, f.clip)
+        if (runCatching { Links.settle(all) }.getOrDefault(false)) io.post { runCatching { val f = cleaned(c) ?: return@post; if (!f.any) return@post; held = null; swap(was.clip, f.clip)
             val new = got.mapIndexedNotNull { i, x -> if (x == null || x.image) null else f.clip.getItemAt(i).let { replace(x, (it.text ?: "").toString().take(MAX_TEXT), html(it)?.takeIf { h -> h.length < MAX_TEXT * 2 }, f.raw[i]) } }; if (new.isNotEmpty()) ui.post { new.forEach { onEdited?.invoke(it) }; onChanged?.invoke() } } } }
     /** The entry stays the same one. An older one that says just this goes, and hands on its pin. */
     private fun replace(x: Clip, text: String, html: String?, raw: String?): Clip? {
@@ -157,8 +157,12 @@ class ClipStore private constructor(private val ctx: Context) {
     fun clearUnpinned() = change { secrets.clear(); remove("pinned=0", emptyArray()) }
     private fun change(f: () -> Unit) { io.post { f(); ui.post { onChanged?.invoke() } } }
 
-    /** Put an entry back on the system clipboard without recording it again. */
+    /** The entry that the system clipboard has as its app copied it, and since when. */
+    @Volatile private var held: Pair<Long, Long>? = null
+    private fun holds(c: Clip) = held.let { it != null && it.first == c.id && it.second == runCatching { manager.primaryClipDescription?.timestamp }.getOrNull() }
+    /** Put an entry back on the system clipboard without recording it again. Text that is still there stays as it is: its app may have said more about it than is kept here. */
     fun toSystem(c: Clip) {
+        if (!c.image && holds(c)) return
         manager.setPrimaryClip(if (c.image) ClipData(ClipDescription(OWN, arrayOf(c.mime ?: "image/*")), ClipData.Item(c.uri())) else if (c.html != null) ClipData.newHtmlText(OWN, c.text, c.html) else ClipData.newPlainText(OWN, c.text)) }
     fun copyText(s: String) = manager.setPrimaryClip(ClipData.newPlainText("text", s))
     /** Exactly this, for other apps only: neither recorded nor cleaned. */

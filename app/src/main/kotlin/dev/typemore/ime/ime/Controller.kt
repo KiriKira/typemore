@@ -30,6 +30,8 @@ class Field(val ic: InputConnection?, val info: EditorInfo) {
     val numeric = cls == InputType.TYPE_CLASS_NUMBER || cls == InputType.TYPE_CLASS_PHONE || cls == InputType.TYPE_CLASS_DATETIME
     val latin = password || cls == InputType.TYPE_CLASS_TEXT && (v == InputType.TYPE_TEXT_VARIATION_URI || v == InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS || v == InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS)
     val raw = info.inputType == InputType.TYPE_NULL
+    /** Text on a web page. */
+    val web = cls == InputType.TYPE_CLASS_TEXT && v == InputType.TYPE_TEXT_VARIATION_WEB_EDIT_TEXT
     val compose = !password && !numeric
     val learn = !password && info.imeOptions and EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING == 0
     val fixes = !latin && !raw && info.inputType and InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS == 0
@@ -222,7 +224,14 @@ class Controller(private val ctx: Context, private val out: Out) {
         val t = tr; if (t != null && t.text.isNotEmpty()) { val n = last(t.text); val gone = letters(t.text.takeLast(n)); t.erase(n); engine.erased(gone); publish(); caps(); return@post }
         var gone = 0
         if (selection > 0) { val n = selection; ic?.commitText("", 1); cursor = if (cursor >= 0) cursor - n else -1; selection = 0 }
-        else { val b = ic?.getTextBeforeCursor(24, 0)?.toString(); if (b.isNullOrEmpty()) { if (f.raw || b == null || cursor != 0) key(KeyEvent.KEYCODE_DEL) } else { val n = if (repeat > 24) wordLength(b) else last(b); gone = letters(b.takeLast(n)); erase(n) } }
+        else { val b = ic?.getTextBeforeCursor(24, 0)?.toString()
+            when {
+                // Nothing before the cursor may still be a list that a real key press ends. A key held down stops here.
+                b.isNullOrEmpty() -> if (f.raw || b == null || cursor != 0 || repeat == 0) key(KeyEvent.KEYCODE_DEL)
+                // At the start of a line only the app knows what goes: the line break, or just the bullet or number in front, which is not in the text. Where the cursor ends up is reported.
+                b.last() == '\n' -> { key(KeyEvent.KEYCODE_DEL); cursor = -1 }
+                else -> { val n = if (repeat > 24) wordLength(b) else last(b); gone = letters(b.takeLast(n)); erase(n) }
+            } }
         // Words deleted right after they were written were a mistake, and must not come first next time.
         if (gone > 0) engine.erased(gone) else engine.other(); if (engine.lang == Lang.EN && repeat == 0 && f.fixes) resume() else wordContext(); publish(); caps()
     }
@@ -291,8 +300,8 @@ class Controller(private val ctx: Context, private val out: Out) {
     fun retranslate() = handler.post { tr?.redo() }
 
     fun paste(text: String) = handler.post { if (field == null) return@post; settle(); commit(text); engine.other(); publish(); caps() }
-    /** Rich text goes through the app's own paste so that it keeps its formatting. */
-    fun pasteRich(fallback: CharSequence) = handler.post { settle(); if (tr != null || ic?.performContextMenuAction(android.R.id.paste) != true) commit(fallback.toString()); cursor = -1; publish() }
+    /** The app's own paste of what is on the system clipboard, which says [text]. */
+    fun pasteSystem(text: String) = handler.post { settle(); if (tr != null || ic?.performContextMenuAction(android.R.id.paste) != true) commit(text); cursor = -1; engine.other(); publish() }
     fun pasteImage(uri: android.net.Uri, mime: String, done: (Boolean) -> Unit) = handler.post {
         settle(); val f = field; val ok = f != null && (f.info.contentMimeTypes?.any { ClipDescription.compareMimeTypes(mime, it) } == true) && f.ic?.commitContent(InputContentInfo(uri, ClipDescription("image", arrayOf(mime)), null), InputConnection.INPUT_CONTENT_GRANT_READ_URI_PERMISSION, null) == true
         done(ok || f != null && f.ic?.performContextMenuAction(android.R.id.paste) == true && f.info.contentMimeTypes?.isNotEmpty() == true); publish()

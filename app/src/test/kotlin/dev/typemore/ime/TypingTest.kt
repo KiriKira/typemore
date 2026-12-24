@@ -53,6 +53,15 @@ class TypingTest {
         key(K.DEL); assertEquals("行李", text); assertTrue("no suggestions after deleting", cands().isEmpty()); type("xjang "); assertEquals("行李箱", text)
         type("bianli "); tap(cell("，")); settle(); type("dian"); assertFalse("a comma ends it", cands()[0] == "店"); repeat(4) { key(K.DEL) }; key(K.DEL); type("dian "); assertTrue(text, text.endsWith("便利店"))
         edit.setText("我的行李不见了"); edit.setSelection(4); service.onUpdateSelection(9, 9, 4, 4, -1, -1); settle(); type("xiang "); assertEquals("我的行李箱不见了", text) } }
+    /** In an empty list item of a web editor only a key press takes the bullet away; deleting text through the connection does nothing there or takes the whole line. */
+    @Test fun deleteAtTheStartOfALineIsAKeyPress() { open(Lang.ZH).run {
+        val del = android.view.KeyEvent.KEYCODE_DEL
+        edit.setText("一\n"); edit.setSelection(2); service.onUpdateSelection(0, 0, 2, 2, -1, -1); settle()
+        key(K.DEL); assertEquals("一", text); assertEquals(listOf(del), sent.toList()); service.onUpdateSelection(2, 2, 1, 1, -1, -1); settle()
+        key(K.DEL); assertEquals("", text); assertEquals("characters go through the connection", 1, sent.size)
+        key(K.DEL); assertEquals("nothing left, but there may be a list", listOf(del, del), sent.toList())
+        ctl.delete(5); settle(); assertEquals("a key held down stops at the start", 2, sent.size)
+        type("nihao "); assertEquals("你好", text) } }
     @Test fun hidingKeepsWorking() { open(Lang.ZH).run { type("nihao "); service.onFinishInputView(false); settle(); start(); type("shijie "); assertEquals("你好世界", text) } }
     @Test fun keysAfterAStroke() { open(Lang.EN) { autocap = false }.run { glide("keyboard"); settle(1); type("s"); type(" "); assertTrue(text, text.trim() == "keyboards" || text.startsWith("keyboard")); repeat(12) { tap(code(K.DEL)); settle(1) }; assertEquals("", text) } }
     @Test fun glideChinese() { open(Lang.ZH).run { glide("women"); type(" "); assertEquals("我们", text) } }
