@@ -286,7 +286,7 @@ class TypemoreService : InputMethodService(), KeyboardView.Host, StripView.Host,
         /** The keyboard opens ready to be rearranged the next time it appears. */
         @Volatile var adjustNext = false
         /** The engine owns the learned data while the keyboard runs; otherwise the files are simply removed. */
-        fun clearLearned(c: android.content.Context, done: () -> Unit) { val e = Prefs.sp.edit(); for (k in Prefs.sp.all.keys) if (k.startsWith("touch_")) e.remove(k); e.apply(); val s = live; if (s != null) { s.stage?.keyboard?.touches?.forget(); s.ctl.clearLearned(done) } else { for (n in listOf("zh.user", "en.user", "ja.user")) java.io.File(c.filesDir, n).delete(); java.io.File(c.filesDir, "books").listFiles()?.forEach { if (it.extension == "used") it.delete() }; done() } }
+        fun clearLearned(c: android.content.Context, done: () -> Unit) { val e = Prefs.sp.edit(); for (k in Prefs.sp.all.keys) if (k.startsWith("touch_")) e.remove(k); e.apply(); val s = live; if (s != null) { s.stage?.keyboard?.touches?.forget(); s.ctl.clearLearned(done) } else { for (n in listOf("zh", "en", "ja")) for (x in listOf("user", "bak", "damaged", "tmp")) java.io.File(c.filesDir, "$n.$x").delete(); java.io.File(c.filesDir, "books").listFiles()?.forEach { if (it.extension == "used") it.delete() }; done() } }
         /** Runs [done] once what the keyboard has learned is on disk; on whatever thread. */
         fun saved(done: () -> Unit) { val s = live; if (s != null) s.ctl.saved(done) else done() }
         fun booksChanged() { live?.ctl?.booksChanged() }
