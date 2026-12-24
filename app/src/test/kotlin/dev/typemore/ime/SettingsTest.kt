@@ -16,6 +16,7 @@ import dev.typemore.ime.settings.LayoutEditorActivity
 import dev.typemore.ime.settings.SettingsScreen
 import dev.typemore.ime.settings.TranslateActivity
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -35,6 +36,19 @@ class SettingsTest {
     private fun shot(a: Activity, name: String) { val dir = System.getProperty("typemore.shots").orEmpty(); if (dir.isEmpty()) return; val v = a.window.decorView; val b = Bitmap.createBitmap(v.width, v.height, Bitmap.Config.ARGB_8888); v.draw(Canvas(b)); File(dir, "$name.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) } }
     @Test fun namedForTheLanguage() { val name = { RuntimeEnvironment.getApplication().getString(R.string.app_name) }; for ((q, n) in listOf("zh-rCN" to "文乃输入法", "b+zh+Hant+TW" to "文乃輸入法", "ja-rJP" to "文乃入力", "en-rUS" to "Typemore", "fr-rFR" to "Typemore")) { RuntimeEnvironment.setQualifiers(q); assertEquals(q, n, name()) }
         RuntimeEnvironment.setQualifiers("zh-rCN"); val c = Robolectric.buildActivity(SettingsScreen::class.java, Intent()).setup(); assertTrue(texts(c.get().window.decorView).any { it.text.toString() == "文乃输入法" }); shot(c.get(), "settings_named") }
+    /** Android 16 asks a callback instead of calling onBackPressed. Before that, both have to work. */
+    @Test fun backGoesOnePageBack() {
+        fun Activity.asked(): android.window.OnBackInvokedCallback? = onBackInvokedDispatcher.let { p -> p.javaClass.getDeclaredField("mActualDispatcher").apply { isAccessible = true }.get(p)!! }.let { d -> d.javaClass.getMethod("getTopCallback").invoke(d) as android.window.OnBackInvokedCallback? }
+        fun modern() { val i = app.applicationInfo; val f = i.javaClass.getField("privateFlagsExt"); f.setInt(i, f.getInt(i) or (1 shl 3)) }
+        fun title(a: Activity) = texts(a.window.decorView).first().text.toString()
+        val go = SettingsScreen::class.java.getDeclaredMethod("go", String::class.java).apply { isAccessible = true }
+        for (new in listOf(false, true)) { if (new) modern(); val c = Robolectric.buildActivity(SettingsScreen::class.java, Intent()).setup(); val a = c.get(); val home = title(a); val none = a.asked(); go.invoke(a, "input"); go.invoke(a, "feel"); val deep = title(a); assertTrue(deep != home)
+            fun back() { @Suppress("DEPRECATION") if (new) a.asked()!!.onBackInvoked() else a.onBackPressed() }
+            if (new) assertTrue(a.asked() !== none); back(); assertEquals("语言与输入", title(a)); back(); assertEquals(home, title(a)); assertTrue(!a.isFinishing); if (new) assertTrue("the system leaves by itself", a.asked() === none) else { back(); assertTrue(a.isFinishing) } }
+        // The layout editor asks before it throws changes away.
+        val l = Layouts.main(app, Lang.ZH, false); val own = Layout("own", "自己的", l.kind, l.rows, l.units, true); Layouts.save(app, own); val e = Robolectric.buildActivity(LayoutEditorActivity::class.java, Intent().putExtra("id", "own")).setup().get(); val none = e.asked()
+        LayoutEditorActivity::class.java.getDeclaredMethod("change", List::class.java).apply { isAccessible = true }.invoke(e, l.rows.drop(1)); e.asked()!!.let { assertTrue(it !== none); it.onBackInvoked() }; org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle(); assertTrue(!e.isFinishing); assertNotNull(org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog())
+    }
     @Test fun missingSystemPages() { org.robolectric.Shadows.shadowOf(app).checkActivities(true); val v = Robolectric.buildActivity(SettingsScreen::class.java, Intent()).setup().get().window.decorView
         texts(v).first { it.text.startsWith("启用") }.performClick(); assertTrue("" + org.robolectric.shadows.ShadowToast.getTextOfLatestToast(), "系统设置" in org.robolectric.shadows.ShadowToast.getTextOfLatestToast())
         val l = Robolectric.buildActivity(SettingsScreen::class.java, Intent().putExtra("section", "layouts")).setup().get().window.decorView; var r: View = texts(l).first { it.text == "从文件导入" }; while (!r.hasOnClickListeners()) r = r.parent as View; r.performClick(); assertTrue("应用" in org.robolectric.shadows.ShadowToast.getTextOfLatestToast()) }

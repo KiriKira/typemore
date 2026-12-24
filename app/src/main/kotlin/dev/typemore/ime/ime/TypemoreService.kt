@@ -1,11 +1,13 @@
 package dev.typemore.ime.ime
 
+import android.annotation.TargetApi
 import android.content.Intent
 import android.content.SharedPreferences
 import android.content.res.Configuration
 import android.graphics.Color
 import android.inputmethodservice.InputMethodService
 import android.os.Build
+import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
@@ -14,6 +16,8 @@ import android.view.KeyEvent
 import android.view.View
 import android.view.WindowInsets
 import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InlineSuggestionsRequest
+import android.view.inputmethod.InlineSuggestionsResponse
 import android.view.inputmethod.InputMethodManager
 import android.widget.Toast
 import dev.typemore.ime.Lang
@@ -89,7 +93,8 @@ class TypemoreService : InputMethodService(), KeyboardView.Host, StripView.Host,
         val l = if (f.latin && lang != Lang.EN) Lang.EN else lang; ctl.begin(f, l); shownLang = l; posture = Posture.of(resources.configuration); arrange(false); enterKey(f); if (adjustNext) { adjustNext = false; ui.post { adjust() } }; stage?.keyboard?.canGlide = f.compose; sense(); if (!restarting) { store.catchUp(); offer() }
     }
     private var shownLang = 0
-    override fun onFinishInputView(finishing: Boolean) { super.onFinishInputView(finishing); visible = false; retract.run(); adjusted(); stage?.dismiss(); heard = ""; if (translating) translate(false); ctl.end(); hands.set(false, false); stage?.run { keyboard.cancelTouches(); keyboard.touches.save(); overlay.reset(); if (panel === clips) clips?.closed(); closePanel() } }
+    override fun onStartInput(info: EditorInfo, restarting: Boolean) { super.onStartInput(info, restarting); if (!restarting) fill(emptyList(), emptyList()) }
+    override fun onFinishInputView(finishing: Boolean) { super.onFinishInputView(finishing); visible = false; retract.run(); fill(emptyList(), emptyList()); adjusted(); stage?.dismiss(); heard = ""; if (translating) translate(false); ctl.end(); hands.set(false, false); stage?.run { keyboard.cancelTouches(); keyboard.touches.save(); overlay.reset(); if (panel === clips) clips?.closed(); closePanel() } }
     override fun onUpdateSelection(os: Int, oe: Int, ns: Int, ne: Int, cs: Int, ce: Int) { super.onUpdateSelection(os, oe, ns, ne, cs, ce); ctl.selectionChanged(os, oe, ns, ne, cs, ce) }
     override fun onConfigurationChanged(c: Configuration) { posture = Posture.of(c); Icons.clear(); super.onConfigurationChanged(c) }
     override fun onTrimMemory(level: Int) { super.onTrimMemory(level); if (level >= TRIM_MEMORY_UI_HIDDEN) { val p = stage?.panel; if (p !== emoji) emoji = null; if (p !== clips) clips = null; if (p !== cands) cands = null; if (p !== tiles) tiles = null; if (p !== result) result = null; if (p !== picker) picker = null } }
@@ -218,11 +223,14 @@ class TypemoreService : InputMethodService(), KeyboardView.Host, StripView.Host,
         if (!c.image && !c.secret && Prefs.trAutoClip && stage != null && !locked()) { fresh = null; translateIncoming(c.text) } else offer()
     }
     private fun locked() = getSystemService(android.app.KeyguardManager::class.java)?.isKeyguardLocked == true
-    private val retract = Runnable { stage?.strip?.let { if (it.offering) it.prompt(null) } }
+    private val retract = Runnable { stage?.fills?.unlead(); stage?.strip?.let { if (it.offering) it.prompt(null) } }
     private fun offer() {
         val c = fresh ?: return; val s = stage?.strip ?: return; if (!visible || !Prefs.clip || !Prefs.clipSuggest || s.asking || stage?.adjust != null || clips != null && stage?.panel === clips || locked()) return
         if (ClipStore.now() - c.time > ClipStore.FRESH) { fresh = null; return }
-        val o = StripView.Offer(if (c.secret) R.drawable.ic_key else if (c.image) R.drawable.ic_image else R.drawable.ic_content_paste, if (c.secret) ClipPanel.DOTS else if (c.image) c.name else c.text.trim().take(120).replace(Regex("\\s+"), " "),
+        val icon = if (c.secret) R.drawable.ic_key else if (c.image) R.drawable.ic_image else R.drawable.ic_content_paste
+        // Next to what a password manager offers there is only room for a button.
+        stage?.fills?.let { f -> f.lead(icon, if (c.secret) "粘贴密码" else "粘贴", theme) { fresh = null; paste(c, false) }; ui.removeCallbacks(retract); ui.postDelayed(retract, 60_000); return }
+        val o = StripView.Offer(icon, if (c.secret) ClipPanel.DOTS else if (c.image) c.name else c.text.trim().take(120).replace(Regex("\\s+"), " "),
             { fresh = null; paste(c, false) }, if (c.image || c.secret) null else R.drawable.ic_translate to { fresh = null; translateIncoming(c.text) }) { fresh = null }
         s.prompt(o); if (c.image) store.thumb(c, dp(28)) { o.thumb = it; s.invalidate() }; ui.removeCallbacks(retract); ui.postDelayed(retract, 60_000)
     }
@@ -233,6 +241,23 @@ class TypemoreService : InputMethodService(), KeyboardView.Host, StripView.Host,
     override fun translate(c: Clip) { if (!c.secret) store.full(c.id) { translateIncoming(it.text) } }
     override fun openClipSettings() = openSettings("clip")
     override fun askForShots() = openSettings("clip", "shots")
+
+    // ---------------------------------------------------------------- password managers
+
+    /** Counts answers, so that a late part of an old one is not shown with the new. */
+    private var fillRound = 0
+    @TargetApi(30) override fun onCreateInlineSuggestionsRequest(extras: Bundle): InlineSuggestionsRequest? = if (Prefs.fills) Fills.request(this, theme, stage?.strip?.let { if (it.width == 0) 0 else { val (l, r, hl, hr) = it.room(); (if (hr > hl) hl - l else r - l).toInt() } } ?: 0) else null
+    @TargetApi(30) override fun onInlineSuggestionsResponse(r: InlineSuggestionsResponse): Boolean {
+        val all = r.inlineSuggestions; if (!Prefs.fills || all.isEmpty()) { fill(emptyList(), emptyList()); return true }
+        val round = ++fillRound; val got = arrayOfNulls<View>(all.size); var left = all.size
+        // They are drawn by other processes. One that takes too long joins the others later.
+        val show = Runnable { if (round == fillRound) { val (pin, rest) = all.indices.filter { got[it] != null }.partition { all[it].info.isPinned }; put(rest.map { got[it]!! }, pin.map { got[it]!! }) } }
+        for ((i, x) in all.withIndex()) runCatching { x.inflate(this, Fills.size(), mainExecutor) { v -> got[i] = v; if (--left <= 0) { ui.removeCallbacks(show); show.run() } } }.onFailure { left-- }
+        if (left > 0) ui.postDelayed(show, 400); return true
+    }
+    private fun fill(views: List<View>, pinned: List<View>) { fillRound++; put(views, pinned) }
+    private fun put(views: List<View>, pinned: List<View>) { val s = stage ?: return; val had = s.fills != null; s.fill(views, pinned); if (!had && s.fills != null) { if (s.strip.offering) s.strip.prompt(null); offer() } }
+    override fun onFillsClosed() = fill(emptyList(), emptyList())
 
     // ---------------------------------------------------------------- translation
 

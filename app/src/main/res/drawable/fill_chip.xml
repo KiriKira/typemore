@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Behind an entry of a password manager. The entry is as high as the strip, the pill 34dp. -->
+<ripple xmlns:android="http://schemas.android.com/apk/res/android" android:color="#40808080">
+    <item><inset android:insetTop="6dp" android:insetBottom="6dp"><shape android:shape="rectangle"><solid android:color="#FFFFFFFF"/><corners android:radius="17dp"/></shape></inset></item>
+</ripple>

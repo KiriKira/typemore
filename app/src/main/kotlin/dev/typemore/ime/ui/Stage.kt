@@ -35,12 +35,12 @@ class Stage(ctx: Context, var theme: Theme, kbHost: KeyboardView.Host, stripHost
     var screen = Screen(Mode.FULL, 400f, 4f, true, 400f); private set
     private val mode get() = screen.mode
     private var kbH = 0; private var chin = 0; private var bottom = 0; private var trOn = false
-    private val headroom = dp(64); private val stripH = dp(46); private val trH = dp(50)
+    private val headroom = dp(64); private val stripH = dp(STRIP); private val trH = dp(50)
 
     // One-handed, everything above the keys is as wide as the keys and moves with them between the hands.
     private var handX = 0f
     private val slide = Spring(430f, .86f, .3f) { handX = it; follow() }
-    private fun follow() { strip.translationX = handX; translate.translationX = handX; panel?.translationX = handX; leaving?.translationX = handX; keyboard.slideX = if (screen.hand) handX - handTarget() else 0f }
+    private fun follow() { strip.translationX = handX; fills?.translationX = handX; translate.translationX = handX; panel?.translationX = handX; leaving?.translationX = handX; keyboard.slideX = if (screen.hand) handX - handTarget() else 0f }
     private fun handTarget() = if (mode == Mode.RIGHT) (card.width - barW(card.width)).toFloat() else 0f
     private fun barW(w: Int) = if (screen.hand) minOf(w, dp(arrange!!.wide).toInt()) else w
 
@@ -51,7 +51,7 @@ class Stage(ctx: Context, var theme: Theme, kbHost: KeyboardView.Host, stripHost
 
     init {
         clipChildren = false; clipToPadding = false; card.clipChildren = false; setWillNotDraw(false); addView(card)
-        for (v in listOf(translate, strip, keyboard, overlay)) card.addView(v); trSlide.snap(0f); translate.visibility = GONE
+        for (v in listOf(translate, strip, keyboard, overlay)) card.addView(v); trSlide.snap(0f); translate.visibility = GONE; strip.onChanged = ::showFills
     }
 
     fun restyle(t: Theme) { theme = t; strip.restyle(t); keyboard.restyle(t); overlay.theme = t; translate.theme = t; translate.invalidate(); adjust?.let { it.theme = t; it.invalidate() }; mascot?.let { it.theme = t; it.invalidate() }; invalidate(); when (val p = panel) { is EmojiPanel -> p.restyle(t); is ClipPanel -> p.restyle(t); is ResultPanel -> p.restyle(t); is RowList -> { p.theme = t; p.reload(true) } } }
@@ -62,7 +62,7 @@ class Stage(ctx: Context, var theme: Theme, kbHost: KeyboardView.Host, stripHost
         // The window may keep its size while the keys inside move, so it is the card that has to ask.
         if (resize) { card.requestLayout(); if (adjust == null) host.onInsetsChanged() }
         val edge = if (s.split) dp(a.side) else dp(maxOf(a.side, 8f)); strip.bounds(edge, if (s.split) dp(a.gap) else 0f); (panel as? CandPanel)?.bounds(edge, if (s.split) dp(a.gap) else 0f)
-        keyboard.setKeys(layout, lang, a, s, animate); seat()
+        fills?.requestLayout(); keyboard.setKeys(layout, lang, a, s, animate); seat()
         if (card.width > 0) { val x = handTarget(); if (animate && s.hand && was.hand) { if (push != 0f) slide.v = push; slide.to(x) } else slide.snap(x); push = 0f; follow() }
         invalidate()
     }
@@ -74,6 +74,14 @@ class Stage(ctx: Context, var theme: Theme, kbHost: KeyboardView.Host, stripHost
 
     fun openPanel(v: View) { if (panel === v) return; closePanel(); if (v === leaving) { panelOut.snap(0f) }; (v.parent as? ViewGroup)?.removeView(v); panel = v; card.addView(v, card.indexOfChild(overlay)); v.translationX = handX; keyboard.cancelTouches(); panelIn.snap(0f); panelIn.to(1f); keyboard.visibility = INVISIBLE; mascot?.visibility = INVISIBLE }
     fun closePanel() { val p = panel ?: return; panel = null; panelOut.snap(0f); leaving = p; p.translationY = 0f; panelOut.snap(1f); panelOut.to(0f); keyboard.visibility = VISIBLE; mascot?.visibility = VISIBLE }
+
+    // What a password manager offers lies on the strip.
+    var fills: FillBar? = null; private set
+    fun fill(views: List<View>, pinned: List<View>) {
+        if (views.isEmpty() && pinned.isEmpty()) { val f = fills ?: return; fills = null; strip.filled = false; card.removeView(f); return }
+        val f = fills ?: FillBar(context, strip).also { fills = it; it.translationX = handX; card.addView(it, card.indexOfChild(strip) + 1) }; f.set(views, pinned); strip.filled = true; showFills()
+    }
+    private fun showFills() { fills?.visibility = if (strip.filling && strip.visibility == VISIBLE) VISIBLE else INVISIBLE }
 
     // A visitor between the halves of the keyboard.
     var mascot: Mascot? = null; private set
@@ -92,10 +100,10 @@ class Stage(ctx: Context, var theme: Theme, kbHost: KeyboardView.Host, stripHost
     // While the keyboard is being adjusted its window fills the screen and the app underneath keeps the space it had, so that dragging moves nothing but keys.
     var adjust: Adjust? = null; private set
     private var frozen = 0
-    fun startAdjust(v: Adjust) { if (adjust != null) return; closePanel(); dismiss(); keyboard.cancelTouches(); frozen = visibleH; adjust = v; addView(v); strip.visibility = INVISIBLE; requestLayout(); host.onInsetsChanged() }
-    fun stopAdjust() { val v = adjust ?: return; adjust = null; removeView(v); strip.visibility = VISIBLE; requestLayout(); host.onInsetsChanged(); invalidate() }
+    fun startAdjust(v: Adjust) { if (adjust != null) return; closePanel(); dismiss(); keyboard.cancelTouches(); frozen = visibleH; adjust = v; addView(v); strip.visibility = INVISIBLE; showFills(); requestLayout(); host.onInsetsChanged() }
+    fun stopAdjust() { val v = adjust ?: return; adjust = null; removeView(v); strip.visibility = VISIBLE; showFills(); requestLayout(); host.onInsetsChanged(); invalidate() }
     /** Picking a key takes the place of the keys for a moment. */
-    fun pauseAdjust(on: Boolean) { val v = adjust ?: return; v.visibility = if (on) GONE else VISIBLE; strip.visibility = if (on) VISIBLE else INVISIBLE }
+    fun pauseAdjust(on: Boolean) { val v = adjust ?: return; v.visibility = if (on) GONE else VISIBLE; strip.visibility = if (on) VISIBLE else INVISIBLE; showFills() }
     /** Where the keyboard view begins in the window. */
     val keysX get() = card.left + card.translationX; val keysY get() = card.top + card.translationY + keyboard.top
 
@@ -107,7 +115,7 @@ class Stage(ctx: Context, var theme: Theme, kbHost: KeyboardView.Host, stripHost
         val cw = if (screen.float) minOf(w, dp(arrange?.wide ?: 380f).toInt()) else w; val bw = barW(cw)
         fun ex(v: Int) = MeasureSpec.makeMeasureSpec(maxOf(0, v), MeasureSpec.EXACTLY)
         val ch = if (screen.float) fullH - bottom + dp(18) else h; card.measure(ex(cw), ex(ch)); adjust?.measure(ex(w), ex(h)); val ph = ex(kbH - chin)
-        translate.measure(ex(bw), ex(trH)); strip.measure(ex(bw), ex(stripH)); keyboard.measure(ex(cw), ex(kbH)); overlay.measure(ex(cw), ex(ch)); panel?.measure(ex(bw), ph); leaving?.measure(ex(bw), ph)
+        translate.measure(ex(bw), ex(trH)); strip.measure(ex(bw), ex(stripH)); fills?.measure(ex(bw), ex(stripH)); keyboard.measure(ex(cw), ex(kbH)); overlay.measure(ex(cw), ex(ch)); panel?.measure(ex(bw), ph); leaving?.measure(ex(bw), ph)
     }
     override fun onLayout(c: Boolean, l: Int, t: Int, r: Int, b: Int) {
         val w = r - l; val h = b - t; val cw = card.measuredWidth
@@ -115,7 +123,7 @@ class Stage(ctx: Context, var theme: Theme, kbHost: KeyboardView.Host, stripHost
         else { card.layout(0, 0, cw, h); card.translationX = 0f; card.translationY = 0f; val x = handTarget(); if (slide.target != x || c) slide.snap(x) }
         adjust?.layout(0, 0, w, h); if (adjust == null) host.onInsetsChanged()
     }
-    private fun place(w: Int, h: Int) { val b = if (screen.float) h - dp(18) else h - bottom; val k = b - kbH; val bw = barW(w); keyboard.layout(0, k, w, b); panel?.layout(0, k, bw, b - chin); leaving?.layout(0, k, bw, b - chin); strip.layout(0, k - stripH, bw, k); translate.layout(0, k - stripH - trH, bw, k - stripH); overlay.layout(0, 0, w, h); mascot?.let { it.layout(0, 0, w, h); seat() } }
+    private fun place(w: Int, h: Int) { val b = if (screen.float) h - dp(18) else h - bottom; val k = b - kbH; val bw = barW(w); keyboard.layout(0, k, w, b); panel?.layout(0, k, bw, b - chin); leaving?.layout(0, k, bw, b - chin); strip.layout(0, k - stripH, bw, k); fills?.layout(0, k - stripH, bw, k); translate.layout(0, k - stripH - trH, bw, k - stripH); overlay.layout(0, 0, w, h); mascot?.let { it.layout(0, 0, w, h); seat() } }
     private fun moveFloat(dx: Float, dy: Float) { fx = (fx + dx).coerceIn(0f, maxOf(0f, (width - card.width).toFloat())); fy = (fy + dy).coerceIn(-(headroom + trH).toFloat(), maxOf(0f, (height - card.height - bottom).toFloat())); card.translationX = fx; card.translationY = fy; invalidate() }
 
     /** Space the app must give up, and the area that takes touches. */
@@ -137,5 +145,6 @@ class Stage(ctx: Context, var theme: Theme, kbHost: KeyboardView.Host, stripHost
     @SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(e: MotionEvent): Boolean { when (e.actionMasked) { MotionEvent.ACTION_DOWN -> { lx = e.x; ly = e.y; dragging = screen.float && e.y > fy + card.height - dp(18f) }; MotionEvent.ACTION_MOVE -> if (dragging) { moveFloat(e.x - lx, e.y - ly); lx = e.x; ly = e.y }; MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> if (dragging) { dragging = false; requestLayout() } }; return true }
 
+    companion object { const val STRIP = 46 }
     fun visibleRect(out: Rect) { val r = Region(); insets(IntArray(1), r); out.set(r.bounds) }
 }

@@ -4,6 +4,7 @@ import android.app.Activity
 import android.app.AlertDialog
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import android.view.inputmethod.InputMethodManager
@@ -48,13 +49,14 @@ class SettingsScreen : Activity() {
     private fun listen() { val on = front && Prefs.flickHand && stack.last() == "hands"; if (!on && hands == null) return
         @Suppress("DEPRECATION") val h = hands ?: HandDetector(this, { 0f }, { windowManager.defaultDisplay.rotation }, { s, l -> flicked?.invoke(s, l.force) }, {}).also { hands = it }; h.set(on, on) }
     @Suppress("OVERRIDE_DEPRECATION") override fun onBackPressed() { if (stack.size > 1) { stack.removeAt(stack.size - 1); show() } else @Suppress("DEPRECATION") super.onBackPressed() }
+    private val guard = BackGuard(this) { back() }
     private fun go(s: String) { stack += s; show() }
     @Suppress("DEPRECATION") private fun back() = onBackPressed()
     private fun toast(s: String) = Toast.makeText(this, s, Toast.LENGTH_SHORT).show()
     private var scroll = HashMap<String, Int>(); private var shown = ""; private var page: Page? = null
 
     private fun show() {
-        (page?.list?.parent as? android.view.View)?.let { scroll[shown] = it.scrollY }; val n = stack.last(); if (n != "profile") editing = null
+        (page?.list?.parent as? android.view.View)?.let { scroll[shown] = it.scrollY }; val n = stack.last(); if (n != "profile") editing = null; guard.on = stack.size > 1
         val p = Page(this, theme, titles[n] ?: name, if (stack.size > 1) ({ back() }) else null)
         when (n) { "home" -> home(p); "input" -> input(p); "feel" -> feel(p); "girl" -> girl(p); "hands" -> hands(p); "adjust" -> adjust(p); "clip" -> clip(p); "words" -> words(p); "translate" -> translate(p); "profile" -> profile(p); "layouts" -> layouts(p); "about" -> about(p); "licenses" -> licenses(p); else -> home(p) }
         setContentView(p.root); page = p; shown = n; listen(); val y = scroll[n] ?: 0; if (y > 0) (p.list.parent as android.view.View).let { it.post { it.scrollY = y } }; @Suppress("DEPRECATION") p.root.requestApplyInsets()
@@ -77,6 +79,7 @@ class SettingsScreen : Activity() {
         p.section("日本語"); p.choice("输入方式", null, listOf("罗马字（与拼音、英文同布局）", "五十音滑键"), if (Prefs.jaRomaji) 0 else 1) { Prefs.jaRomaji = it == 0; show() }
         p.section("English"); p.toggle("空格自动更正", "退格一次可撤回更正", Prefs.autocorrect) { Prefs.autocorrect = it }; p.toggle("句首自动大写", null, Prefs.autocap) { Prefs.autocap = it }
         p.section("通用"); p.toggle("联想下一个词", null, Prefs.predict) { Prefs.predict = it }; p.toggle("候选栏显示表情", null, Prefs.emojiCands) { Prefs.emojiCands = it }; p.toggle("双击空格输入句号", null, Prefs.doubleSpace) { Prefs.doubleSpace = it }; p.toggle("在输入框中显示拼写", "关闭后仅在候选栏显示", Prefs.inlinePreedit) { Prefs.inlinePreedit = it }
+        if (Build.VERSION.SDK_INT >= 30) { p.section("自动填充"); p.toggle("显示密码管理器的条目", "在账号和密码框里，候选栏显示 Bitwarden 等密码管理器提供的条目，点一下即可填入", Prefs.fills) { Prefs.fills = it } }
         p.section("个性化"); p.toggle("学习用词习惯", "仅保存在本机，密码框和无痕模式下不学习", Prefs.learn) { Prefs.learn = it }
         p.row("清除学习记录", "包括词汇、词频和触摸习惯") { p.confirm("清除学习记录？", "将删除已学习的词汇、词频和触摸习惯，且无法恢复。", "清除") { TypemoreService.clearLearned(this) { runOnUiThread { toast("已清除") } } } }
     }

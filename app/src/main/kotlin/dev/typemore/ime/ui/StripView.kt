@@ -23,7 +23,7 @@ import kotlin.math.abs
 
 @SuppressLint("ViewConstructor")
 class StripView(ctx: Context, var theme: Theme, private val host: Host) : View(ctx), Ticker.Anim {
-    interface Host { fun onPick(i: Int); fun onCandHold(i: Int, text: String); fun onTool(t: Tool); fun onExpand() }
+    interface Host { fun onPick(i: Int); fun onCandHold(i: Int, text: String); fun onTool(t: Tool); fun onExpand(); fun onFillsClosed() }
     enum class Tool(val icon: Int, val title: String) { EMOJI(R.drawable.ic_emoji, "表情"), CLIP(R.drawable.ic_content_paste, "剪贴板"), TRANSLATE(R.drawable.ic_translate, "翻译"), HAND(R.drawable.ic_back_hand, "单手"), MODES(R.drawable.ic_grid_view, "键盘模式"), SETTINGS(R.drawable.ic_settings, "设置"), HIDE(R.drawable.ic_keyboard_hide, "收起") }
     /** One with [onClose] is a question that stays until it is answered; others give way to candidates. */
     open class Prompt(val icon: Int, val text: String, val onText: (() -> Unit)?, val actions: List<Pair<String, () -> Unit>>, val onClose: (() -> Unit)? = null)
@@ -39,7 +39,16 @@ class StripView(ctx: Context, var theme: Theme, private val host: Host) : View(c
     private val tools = listOf(Tool.EMOJI, Tool.CLIP, Tool.TRANSLATE, Tool.HAND, Tool.MODES, Tool.SETTINGS)
     private val side get() = dp(44f)
 
-    val showingCands get() = prompt == null && !toolsForced && snap.let { it != null && it.cands.isNotEmpty() }
+    /** There are entries of a password manager for this field. They come before predictions, but give way to what is being typed. */
+    var filled = false; set(v) { if (field == v) return; field = v; if (v) toolsForced = false; appear = .35f; Ticker.start(this); invalidate(); changed() }
+    /** [FillBar] has the room between the buttons to itself. */
+    val filling get() = filled && prompt == null && !toolsForced && snap?.composing != true
+    var onChanged: (() -> Unit)? = null
+    private fun changed() { onChanged?.invoke() }
+    /** That room: its two ends, and between them the two sides of the gap in a split keyboard. */
+    fun room() = floatArrayOf(head + side, right, if (split) to(0) else 0f, if (split) from(1) else 0f)
+
+    val showingCands get() = prompt == null && !toolsForced && !filling && snap.let { it != null && it.cands.isNotEmpty() }
     /** The buttons at both ends may use some of the empty margin of a split keyboard, but never touch the edge of the screen. */
     private val head get() = maxOf(margin - dp(34f), minOf(margin, dp(8f))); private val tail get() = width - maxOf(margin - dp(18f), minOf(margin, dp(8f)))
     private val idle get() = showingCands && snap?.composing == false
@@ -64,9 +73,9 @@ class StripView(ctx: Context, var theme: Theme, private val host: Host) : View(c
     fun show(s: Snap) {
         val was = showingCands; snap = s; if (s.composing) toolsForced = false; if (prompt?.onClose == null && (s.composing || s.cands.isNotEmpty() && prompt !is Offer)) prompt = null
         scroller.abortAnimation(); scroll = 0f; lay(); if (s.hl >= 0 && s.hl < n) scroll = if (split) (xs[s.hl] / span(part[s.hl])).toInt() * span(0) else (xs[s.hl] - dp(40f)).coerceIn(0f, max)
-        if (was != showingCands) { appear = .35f; Ticker.start(this) }; invalidate()
+        if (was != showingCands) { appear = .35f; Ticker.start(this) }; invalidate(); changed()
     }
-    fun prompt(p: Prompt?) { prompt = p; appear = .35f; Ticker.start(this); invalidate() }
+    fun prompt(p: Prompt?) { prompt = p; appear = .35f; Ticker.start(this); invalidate(); changed() }
     val prompting get() = prompt != null; val offering get() = prompt is Offer; val asking get() = prompt?.onClose != null
     // Where the parts of an offer are: the pill, and the round button next to it.
     private var pillL = 0f; private var pillR = 0f; private var pillT = ""
@@ -117,6 +126,7 @@ class StripView(ctx: Context, var theme: Theme, private val host: Host) : View(c
             if (p.onText != null) { fill.color = theme.key; c.drawRoundRect(o, dp(6f), x - dp(4f), height - dp(6f), dp(18f), dp(18f), fill) }
             Icons.draw(c, context, p.icon, theme.accent, o + dp(18f), cy, dp(18f)); text.textSize = dp(15f); text.color = theme.text; c.drawText(text.ellipsize(p.text, x - o - dp(46f)), o + dp(34f), text.baseline(cy), text); text.textSize = dp(20f); return
         }
+        if (filling) { Icons.draw(c, context, R.drawable.ic_grid_view, theme.textDim, head + side / 2, cy, dp(20f)); Icons.draw(c, context, R.drawable.ic_close, theme.textDim, tail - side / 2, cy, dp(20f)); return }
         if (showingCands) {
             if (snap?.composing == false) Icons.draw(c, context, R.drawable.ic_grid_view, theme.textDim, head + side / 2, cy, dp(20f))
             if (c.isHardwareAccelerated && !nodes[parts - 1].hasDisplayList()) snap?.let { record(it) }
@@ -155,10 +165,10 @@ class StripView(ctx: Context, var theme: Theme, private val host: Host) : View(c
         val v = vt ?: VelocityTracker.obtain().also { vt = it }; v.addMovement(e)
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN -> { drag = !scroller.isFinished; scroller.abortAnimation(); x0 = e.x; s0 = scroll; down = true; held = false; hotA = 1f
-                hot = if (prompt != null) -1 else if (showingCands) candAt(e.x) else toolAt(e.x); if (hot >= 0 && showingCands) postDelayed(hold, 420); if (Prefs.haptic > 0) performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP); invalidate() }
+                hot = if (prompt != null || filling) -1 else if (showingCands) candAt(e.x) else toolAt(e.x); if (hot >= 0 && showingCands) postDelayed(hold, 420); if (Prefs.haptic > 0) performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP); invalidate() }
             MotionEvent.ACTION_MOVE -> if (showingCands) { if (!drag && abs(e.x - x0) > dp(7f)) { drag = true; x0 = e.x; s0 = scroll; down = false; removeCallbacks(hold); Ticker.start(this) }; if (drag) { scroll = (s0 + x0 - e.x).coerceIn(0f, max); invalidate() } }
             MotionEvent.ACTION_UP -> { removeCallbacks(hold); down = false; Ticker.start(this)
-                if (drag) { v.computeCurrentVelocity(1000); if (showingCands && split) turnPage(-v.xVelocity) else if (showingCands) { scroller.fling(scroll.toInt(), 0, -v.xVelocity.toInt(), 0, 0, max.toInt(), 0, 0); Ticker.start(this) } } else if (!held) tapped(e.x); vt?.recycle(); vt = null }
+                if (drag) { v.computeCurrentVelocity(1000); if (showingCands && split) turnPage(-v.xVelocity) else if (showingCands) { scroller.fling(scroll.toInt(), 0, -v.xVelocity.toInt(), 0, 0, max.toInt(), 0, 0); Ticker.start(this) } } else if (!held) { tapped(e.x); changed() }; vt?.recycle(); vt = null }
             MotionEvent.ACTION_CANCEL -> { removeCallbacks(hold); down = false; if (drag && split && showingCands) turnPage(0f); Ticker.start(this); vt?.recycle(); vt = null }
         }
         return true
@@ -166,6 +176,7 @@ class StripView(ctx: Context, var theme: Theme, private val host: Host) : View(c
     private fun tapped(x: Float) {
         val p = prompt; if (p is Offer) { tapped(p, x); return }
         if (p != null) { if (x > right) { prompt(null); p.onClose?.invoke(); return }; var r = right; for (act in p.actions.reversed()) { val w = label.measureText(act.first) + dp(26f); if (x > r - w && x <= r) { prompt = null; invalidate(); act.second(); return }; r -= w }; if (x < r) p.onText?.let { prompt = null; invalidate(); it() }; return }
+        if (filling) { if (x > right) host.onFillsClosed() else if (x < head + side) { toolsForced = true; appear = .35f; Ticker.start(this) }; return }
         if (showingCands) { if (x > right) host.onExpand() else if (idle && x < head + side) { toolsForced = true; appear = .35f; Ticker.start(this) } else if (hot >= 0) host.onPick(hot) }
         else if (x > right) host.onTool(Tool.HIDE) else if (hot in tools.indices) host.onTool(tools[hot])
     }

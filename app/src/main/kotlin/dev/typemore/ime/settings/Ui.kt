@@ -20,10 +20,24 @@ import android.widget.ScrollView
 import android.widget.SeekBar
 import android.widget.Switch
 import android.widget.TextView
+import android.window.OnBackInvokedCallback
+import android.window.OnBackInvokedDispatcher
 import dev.typemore.ime.ui.Icons
 import dev.typemore.ime.ui.Theme
 import dev.typemore.ime.ui.dp
 import dev.typemore.ime.ui.medium
+
+/**
+ * From Android 16 on the system does not call onBackPressed any more. It asks here instead, and only while [on]:
+ * with nothing to go back to it leaves the app by itself, and shows what is behind while the finger moves.
+ */
+class BackGuard(private val act: Activity, private val back: () -> Unit) {
+    private var held: Any? = null
+    var on = false; set(v) {
+        if (Build.VERSION.SDK_INT < 33 || v == field) return; field = v; val d = act.onBackInvokedDispatcher
+        if (v) held = OnBackInvokedCallback { back() }.also { d.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT, it) } else d.unregisterOnBackInvokedCallback(held as OnBackInvokedCallback)
+    }
+}
 
 /** A handful of helpers instead of a UI framework: settings share the keyboard's process, so every class here costs it memory. */
 class Page(val act: Activity, val theme: Theme, title: String, onBack: (() -> Unit)?) {

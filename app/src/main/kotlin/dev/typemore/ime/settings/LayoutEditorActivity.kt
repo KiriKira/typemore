@@ -33,17 +33,18 @@ class LayoutEditorActivity : Activity() {
         id = l.id; name = l.name; kind = l.kind; units = l.units; rows = l.rows; saved = rows; b?.getString("draft")?.let { d -> runCatching { rows = Layout.fromJson(org.json.JSONObject(d)).rows } }; view = Preview(this); show() }
     override fun onSaveInstanceState(o: Bundle) { super.onSaveInstanceState(o); if (rows.isNotEmpty()) o.putString("draft", layout().toJson().toString()) }
     @Suppress("OVERRIDE_DEPRECATION") override fun onBackPressed() { if (rows === saved) finish() else AlertDialog.Builder(this).setTitle("保存修改？").setPositiveButton("保存") { _, _ -> if (save()) finish() }.setNegativeButton("不保存") { _, _ -> finish() }.setNeutralButton("继续编辑", null).show() }
+    @Suppress("DEPRECATION") private val guard = BackGuard(this) { onBackPressed() }
     private fun layout() = Layout(id, name, kind, rows, units, true)
     private fun key() = rows[r].keys[k]
     private fun change(n: List<Row>) { undo += rows; if (undo.size > 60) undo.removeAt(0); rows = n; r = r.coerceIn(rows.indices); k = k.coerceIn(rows[r].keys.indices); show() }
     private fun row(f: (Row) -> Row) = change(rows.mapIndexed { i, x -> if (i == r) f(x) else x })
     private fun edit(f: (Key) -> Key) = row { x -> Row(x.keys.mapIndexed { i, y -> if (i == k) f(y) else y }, x.split, x.h) }
-    private fun save(): Boolean = try { val ok = Layout.fromJson(layout().toJson()); Layouts.save(this, ok); saved = rows; Toast.makeText(this, "已保存", Toast.LENGTH_SHORT).show(); true } catch (e: Exception) { Toast.makeText(this, e.message ?: "布局无效", Toast.LENGTH_LONG).show(); false }
+    private fun save(): Boolean = try { val ok = Layout.fromJson(layout().toJson()); Layouts.save(this, ok); saved = rows; guard.on = false; Toast.makeText(this, "已保存", Toast.LENGTH_SHORT).show(); true } catch (e: Exception) { Toast.makeText(this, e.message ?: "布局无效", Toast.LENGTH_LONG).show(); false }
     private fun ask(title: String, now: String, hint: String, f: (String) -> Unit) { val e = android.widget.EditText(this).apply { setText(now); this.hint = hint; setSelection(text.length) }; AlertDialog.Builder(this).setTitle(title).setView(LinearLayout(this).apply { setPadding(dp(20), dp(8), dp(20), 0); addView(e, LinearLayout.LayoutParams(-1, -2)) }).setPositiveButton("确定") { _, _ -> f(e.text.toString()) }.setNegativeButton("取消", null).show() }
 
     private var page: Page? = null
     private fun show() {
-        page?.let { scrollY = (it.list.parent as View).scrollY }; (view.parent as? android.view.ViewGroup)?.removeView(view); val p = Page(this, theme, name) { @Suppress("DEPRECATION") onBackPressed() }; page = p; p.root.addView(view, 1, LinearLayout.LayoutParams(-1, dp(230))); view.rebuild(); val x = key()
+        page?.let { scrollY = (it.list.parent as View).scrollY }; (view.parent as? android.view.ViewGroup)?.removeView(view); val p = Page(this, theme, name) { @Suppress("DEPRECATION") onBackPressed() }; page = p; p.root.addView(view, 1, LinearLayout.LayoutParams(-1, dp(230))); view.rebuild(); val x = key(); guard.on = rows !== saved
         p.section("选中的键"); val codes = K.names.keys.toList(); p.choice("功能", null, K.names.values.toList(), codes.indexOf(x.code)) { i -> edit { it.copy(code = codes[i], label = if (codes[i] == K.TEXT) it.text else "") } }
         if (x.code == K.TEXT) p.row("输入的内容", "可以是一个字、一个词或一段话", x.text) { ask("输入的内容", x.text, "") { s -> if (s.isNotEmpty()) edit { it.copy(text = s, label = if (it.label == it.text) s else it.label) } } }
         p.row("显示的文字", null, x.label.ifEmpty { "默认图标" }) { ask("显示的文字", x.label, "留空用默认") { s -> edit { it.copy(label = if (s.isEmpty() && it.code == K.TEXT) it.text else s) } } }
