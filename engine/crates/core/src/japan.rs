@@ -88,7 +88,8 @@ pub fn romaji(kana: &str) -> String {
 pub const ENDINGS: &[(&str, &str)] = &[("机场", "空港"), ("车站", "駅"), ("东口", "東口"), ("西口", "西口"), ("南口", "南口"), ("北口", "北口"), ("大学", "大学"), ("神社", "神社"), ("温泉", "温泉"), ("公园", "公園"), ("站", "駅"), ("县", "県"), ("线", "線"), ("市", "市"), ("区", "区"), ("町", "町"), ("村", "村"), ("店", "店")];
 
 /// Which way of writing somebody prefers: for a Chinese word or something typed in Latin letters, how often the Japanese was chosen
-/// over the Chinese, and which form of it.
+/// over the Chinese, and which form of it. What was chosen last goes first next time; only when the Japanese was chosen again and again
+/// does it take the Chinese twice.
 #[derive(Default)]
 pub struct Taste { m: HashMap<Box<str>, (Box<str>, i8)>, dirty: bool }
 impl Taste {
@@ -96,7 +97,7 @@ impl Taste {
     /// `form`: the Japanese that was chosen, or None for the Chinese. `from`: where counting starts.
     pub fn choose(&mut self, w: &str, form: Option<&str>, from: i8) {
         if self.m.len() > 4000 && !self.m.contains_key(w) { return; }
-        let x = self.m.entry(w.into()).or_insert(("".into(), from)); if let Some(f) = form { x.0 = f.into(); x.1 = (x.1 + 1).clamp(1, 3); } else { x.1 = (x.1 - 1).max(-2); } self.dirty = true;
+        let x = self.m.entry(w.into()).or_insert(("".into(), from)); if let Some(f) = form { x.0 = f.into(); x.1 = (x.1 + 1).clamp(1, 3); } else { x.1 = if x.1 > 2 { 1 } else { (x.1 - 1).clamp(-2, 0) }; } self.dirty = true;
     }
     pub fn clear(&mut self) { self.dirty |= !self.m.is_empty(); self.m.clear(); }
     pub fn load(p: &Path) -> Self { let mut t = Self::default(); if let Ok(s) = std::fs::read_to_string(p) { for l in s.lines() { let mut f = l.split('\t'); if let (Some(w), Some(j), Some(Ok(n))) = (f.next(), f.next(), f.next().map(str::parse)) { t.m.insert(w.into(), (j.into(), n)); } } } t }
@@ -144,6 +145,7 @@ mod tests {
     }
     #[test] fn taste() {
         let mut t = Taste::default(); assert!(t.get("千叶").is_none()); t.choose("千叶", None, 1); assert_eq!(t.get("千叶"), Some(("", 0))); t.choose("千叶", None, 1); assert_eq!(t.get("千叶").unwrap().1, -1); t.choose("千叶", Some("千葉"), 1); assert_eq!(t.get("千叶"), Some(("千葉", 1)));
+        let mut n = |f: Option<&str>| { t.choose("东京塔", f, 2); t.get("东京塔").unwrap().1 }; assert_eq!(n(None), 0); assert_eq!([Some("東京タワー"); 4].map(&mut n), [1, 2, 3, 3]); assert_eq!([None; 4].map(&mut n), [1, 0, -1, -2]); assert_eq!(n(Some("東京タワー")), 1); assert_eq!(n(None), 0);
         let p = std::env::temp_dir().join(format!("tm-taste-{}", std::process::id())); std::fs::write(&p, t.image()).unwrap(); assert!(!t.is_dirty()); assert_eq!(Taste::load(&p).get("千叶"), Some(("千葉", 1))); std::fs::remove_file(&p).unwrap();
     }
 }

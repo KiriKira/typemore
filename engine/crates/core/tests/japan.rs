@@ -44,13 +44,23 @@ fn pick(s: &mut Session, t: &str) -> String { let i = at(&top(s), t); s.select(i
 }
 #[test] fn goes_with_what_is_chosen() {
     let (mut s, u) = need!("taste");
-    // Twice the Chinese although the Japanese stood in front: then it is wanted, also after a restart.
-    for _ in 0..2 { ty(&mut s, "qianye"); assert_eq!(pick(&mut s, "千叶"), "千叶"); } let v = ty(&mut s, "qianye"); assert!(at(&v, "千叶") < at(&v, "千葉"), "{v:?}");
+    // The Chinese although the Japanese stood in front: then it is wanted, also after a restart.
+    ty(&mut s, "qianye"); assert_eq!(pick(&mut s, "千叶"), "千叶"); let v = ty(&mut s, "qianye"); assert!(at(&v, "千叶") < at(&v, "千葉"), "{v:?}");
     ty(&mut s, "tangjihede"); pick(&mut s, "ドン・キホーテ"); assert_eq!(ty(&mut s, "tangjihede")[0], "ドン・キホーテ");
     s.save().unwrap(); let mut t = load(&u, &PathBuf::from(std::env::var_os("TYPEMORE_DICT").unwrap())); let v = ty(&mut t, "qianye"); assert!(at(&v, "千叶") < at(&v, "千葉"), "{v:?}"); assert_eq!(ty(&mut t, "tangjihede")[0], "ドン・キホーテ");
     ty(&mut t, "qianye"); pick(&mut t, "千葉"); assert_eq!(ty(&mut t, "qianye")[0], "千葉"); t.clear_learned(); assert_eq!(ty(&mut t, "tangjihede")[0], "ドンキ");
     // Nothing is learned where nothing may be.
     t.set_learning(false); ty(&mut t, "tangjihede"); pick(&mut t, "ドン・キホーテ"); assert_eq!(ty(&mut t, "tangjihede")[0], "ドンキ");
+}
+#[test] fn in_front_only_to_begin_with() {
+    let (mut s, _) = need!("first"); let (zh, ja) = ("东京塔", "東京タワー"); let first = |s: &mut Session, t: &str, w: &str| { let v = ty(s, t); assert_eq!(v[0], w, "{t}: {v:?}"); };
+    first(&mut s, "dongjingta", ja); pick(&mut s, zh); first(&mut s, "dongjingta", zh); assert_eq!(top(&s)[1], ja); pick(&mut s, ja); first(&mut s, "dongjingta", ja);
+    // However often the Japanese was taken, twice the Chinese is enough.
+    for _ in 0..5 { ty(&mut s, "dongjingta"); pick(&mut s, ja); } for _ in 0..2 { first(&mut s, "dongjingta", ja); pick(&mut s, zh); } first(&mut s, "dongjingta", zh);
+    // In a sentence it is the same, and what was not wanted can still be had.
+    s.zh.as_mut().unwrap().japanese = 2; let v = ty(&mut s, "qudongjingta"); assert_eq!(v[..2], ["去东京塔", "去東京タワー"]); pick(&mut s, "去東京タワー"); first(&mut s, "qudongjingta", "去東京タワー"); pick(&mut s, "去东京塔"); first(&mut s, "qudongjingta", "去东京塔");
+    // ドンキ is there once, for 堂吉诃德 and 唐吉诃德 alike.
+    first(&mut s, "tangjihede", "ドンキ"); pick(&mut s, "唐吉诃德"); first(&mut s, "tangjihede", "唐吉诃德");
 }
 #[test] fn pieces_and_deletions() {
     let (mut s, _) = need!("pieces");
