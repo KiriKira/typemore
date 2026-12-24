@@ -31,7 +31,7 @@
 
 | 整句夹英文 | 拼音打日文 | 单手 |
 |:---:|:---:|:---:|
-| <img src="docs/images/mixed.png" alt="输入 fayigepdfgeiwo，得到“发一个PDF给我”"> | <img src="docs/images/japanese.png" alt="输入 tangjihede，得到“ドンキ”"> | <img src="docs/images/one-handed.png" alt="靠右的单手键盘，银发文乃配色"> |
+| <img src="docs/images/mixed.png" width="260" alt="输入 fayigepdfgeiwo，得到“发一个PDF给我”"> | <img src="docs/images/japanese.png" width="260" alt="输入 tangjihede，得到“ドンキ”"> | <img src="docs/images/one-handed.png" width="260" alt="靠右的单手键盘，银发文乃配色"> |
 | `fayigepdfgeiwo` | `tangjihede` | 甩一下就换边 |
 
 ## 安装
@@ -41,7 +41,7 @@
 
 ## 隐私
 
-你打的字、剪贴板和学习记录都存在本机。应用只在这几种时候联网：
+学习记录和剪贴板都只存在本机。应用只在这几种时候联网：
 
 - 你用了翻译，或在翻译设置里获取模型列表：只连你自己填的接口。
 - 你复制了短链接：访问短链接自己的网站，把它展开。可以在设置里关掉。

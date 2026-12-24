@@ -31,7 +31,7 @@ An Android keyboard for Chinese, English and Japanese, made for foldables and on
 
 | English inside pinyin | Japanese from pinyin | One-handed |
 |:---:|:---:|:---:|
-| <img src="docs/images/mixed.png" alt="Typing fayigepdfgeiwo gives 发一个PDF给我"> | <img src="docs/images/japanese.png" alt="Typing tangjihede gives ドンキ"> | <img src="docs/images/one-handed.png" alt="The one-handed keyboard on the right, in the silver Ayano theme"> |
+| <img src="docs/images/mixed.png" width="260" alt="Typing fayigepdfgeiwo gives 发一个PDF给我"> | <img src="docs/images/japanese.png" width="260" alt="Typing tangjihede gives ドンキ"> | <img src="docs/images/one-handed.png" width="260" alt="The one-handed keyboard on the right, in the silver Ayano theme"> |
 | `fayigepdfgeiwo` | `tangjihede` | Flick to switch sides |
 
 ## Install
@@ -43,7 +43,7 @@ The settings are in Chinese for now.
 
 ## Privacy
 
-What you type, your clipboard and what the keyboard learns stay on your phone. The app goes online only when:
+Your clipboard and what the keyboard learns are stored only on your phone. The app goes online only when:
 
 - you translate, or fetch the model list in the translation settings. It connects only to the API you set up.
 - you copy a short link. It asks the link's own site where the link leads. You can turn this off.
