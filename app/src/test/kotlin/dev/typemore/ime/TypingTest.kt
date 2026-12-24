@@ -65,8 +65,8 @@ class TypingTest {
         type("gongji"); val first = cands()[0]; val other = cands().indexOf("公鸡"); assertTrue(other > 0); service.onPick(other); settle(1); assertEquals("公鸡", text)
         repeat(2) { key(K.DEL) }; assertEquals("", text); type("gongji"); assertEquals("deleted at once, so it was a mistake", first, cands()[0])
         service.onPick(cands().indexOf("公鸡")); settle(1); type("gongji"); assertEquals("kept, so it was meant", "公鸡", cands()[0]) } }
-    @Test fun englishWithinASentence() { open(Lang.ZH).run { type("womenqukfcchifan"); type(" "); assertEquals("我们去 KFC 吃饭", text); repeat(3) { key(K.DEL) }; assertEquals("我们去 KF", text) } }
-    @Test fun englishWithinASentenceWithoutSpaces() { open(Lang.ZH) { pangu = false }.run { type("womenqukfc "); assertEquals("我们去KFC", text) } }
+    @Test fun englishWithinASentence() { open(Lang.ZH).run { type("fayigepdfgeiwo"); type(" "); assertEquals("发一个 PDF 给我", text); repeat(3) { key(K.DEL) }; assertEquals("发一个 PD", text) } }
+    @Test fun englishWithinASentenceWithoutSpaces() { open(Lang.ZH) { pangu = false }.run { type("fayigepdfgeiwo "); assertEquals("发一个PDF给我", text) } }
     @Test fun halfWidthBetweenDigits() { open(Lang.ZH).run { fun put(s: String) { for (c in s) { ctl.insert(c.toString()); settle() } }
         put("3。14"); assertEquals("3.14", text); put("，12：30"); assertEquals("3.14，12:30", text); put("。"); assertEquals("3.14，12:30。", text); type("hao "); assertEquals("a sentence that ends with a number", "3.14，12:30。好", text)
         put("，1，2"); assertTrue(text, text.endsWith("1，2")) } }
