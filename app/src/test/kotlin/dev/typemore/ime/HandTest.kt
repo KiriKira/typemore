@@ -19,7 +19,7 @@ import kotlin.math.sin
 import kotlin.random.Random
 
 /** Where the setting starts. */
-private const val USUAL = .25f
+private const val USUAL = .17f
 
 @RunWith(RobolectricTestRunner::class) @Config(sdk = [34], qualifiers = OUTER)
 class HandTest {
@@ -41,14 +41,14 @@ class HandTest {
 
     /** Feeds what the sensors would report every [step] seconds and returns the flicks noticed. */
     private fun sense(l: HandLogic, seconds: Float, walk: Float = 0f, seed: Int = 7, t0: Double = 0.0, gyro: Boolean = true, step: Double = .02, body: (Double) -> At): List<Pair<Float, HandLogic.Side>> {
-        val rnd = Random(seed); val out = ArrayList<Pair<Float, HandLogic.Side>>(); val h = .002; val off = List(6) { rnd.nextDouble(-1.0, 1.0) }; var i = 1
+        val rnd = Random(seed); val out = ArrayList<Pair<Float, HandLogic.Side>>(); val h = .002; val off = List(6) { rnd.nextDouble(-1.0, 1.0) }; var i = 1; val soft = 1 - kotlin.math.exp(-2 * PI * 25 * step); val sg = DoubleArray(3); val sa = DoubleArray(3)
         fun n(a: Double) = rnd.nextDouble(-a, a)
         fun inv(m: DoubleArray, v: DoubleArray) = DoubleArray(3) { k -> (0..2).sumOf { m[it * 3 + k] * v[it] } }
         while (i * step < seconds) {
             val t = i++ * step; val a = body(t - h); val b = body(t); val c = body(t + h); val sway = walk * .6 * sin(2 * PI * .95 * t); val bounce = walk * sin(2 * PI * 1.9 * t)
             val f = DoubleArray(3) { (c.p[it] - 2 * b.p[it] + a.p[it]) / (h * h) }; f[0] += sway; f[2] += 9.81 + bounce
-            if (gyro) { val u = t - .007; val p = body(u - h); val q = body(u + h); val d = mul(DoubleArray(9) { p.r[it % 3 * 3 + it / 3] }, q.r); val w = doubleArrayOf(d[7] - d[5], d[2] - d[6], d[3] - d[1]).map { it / (4 * h) }; l.turn((w[0] + off[0] * .015 + n(.015)).toFloat(), (w[1] + off[1] * .015 + n(.015)).toFloat(), (w[2] + off[2] * .015 + n(.015)).toFloat(), t0 + u) }
-            val r = inv(b.r, f); l.feed((r[0] + off[3] * .1 + n(.15)).toFloat(), (r[1] + off[4] * .1 + n(.15)).toFloat(), (r[2] + off[5] * .1 + n(.15)).toFloat(), t0 + t)?.let { out += t.toFloat() to it }
+            if (gyro) { val u = t - .007; val p = body(u - h); val q = body(u + h); val d = mul(DoubleArray(9) { p.r[it % 3 * 3 + it / 3] }, q.r); val w = doubleArrayOf(d[7] - d[5], d[2] - d[6], d[3] - d[1]).map { it / (4 * h) }.toDoubleArray(); for (k in 0..2) { sg[k] += (w[k] - sg[k]) * soft; w[k] = sg[k] }; l.turn((w[0] + off[0] * .015 + n(.015)).toFloat(), (w[1] + off[1] * .015 + n(.015)).toFloat(), (w[2] + off[2] * .015 + n(.015)).toFloat(), t0 + u) }
+            val r = inv(b.r, f); for (k in 0..2) { if (i == 2) sa[k] = r[k]; sa[k] += (r[k] - sa[k]) * soft; r[k] = sa[k] }; l.feed((r[0] + off[3] * .1 + n(.15)).toFloat(), (r[1] + off[4] * .1 + n(.15)).toFloat(), (r[2] + off[5] * .1 + n(.15)).toFloat(), t0 + t)?.let { out += t.toFloat() to it }
         }
         return out
     }
@@ -68,6 +68,58 @@ class HandTest {
         val held = mul(rot(X, pitch), rot(Z, crooked)); val a = rot(about, -dir * deg * q); val b = rot(app(a, fore), twist * q); val w = rot(app(held, Z), -dir * wrist * q)
         return At(mul(b, mul(a, mul(w, held))), app(a, fore).map { it * .33 }.toDoubleArray())
     }
+
+    // ---- An arm that holds a phone. The three ways to flick differ in what stays where it is: the elbow, the wrist, or nothing.
+    private enum class Way { ELBOW, KNOB, WIPER, WHOLE }
+    /** Everything in the phone's own axes. [side] 1 = right hand. [enter]: how far from below the forearm comes in, [bent]: how far it points away behind the screen; [sensor]: where the accelerometer sits. */
+    private class Grip(val held: DoubleArray, val side: Int, enter: Double, bent: Double, val sensor: DoubleArray, reach: Double, deep: Double) {
+        val hand = doubleArrayOf(-side * sin(enter), cos(enter), 0.0); val fore = doubleArrayOf(-side * sin(enter) * cos(bent), cos(enter) * cos(bent), -sin(bent))
+        val wrist = doubleArrayOf(-hand[0] * reach, -hand[1] * reach, -deep); val elbow = DoubleArray(3) { wrist[it] - fore[it] * .25 }
+    }
+    private fun grip(r: Random, p: Pose? = null): Grip { val pose = p ?: Pose(r.nextDouble(20.0, 85.0).toFloat(), r.nextDouble(-15.0, 15.0).toFloat())
+        return Grip(mul(rot(Y, pose.roll.toDouble()), mul(rot(X, pose.pitch.toDouble()), rot(Z, r.nextDouble(-12.0, 12.0)))), if (r.nextBoolean()) 1 else -1, r.nextDouble(.15, .9), r.nextDouble(0.0, .8), doubleArrayOf(r.nextDouble(-.025, .025), r.nextDouble(-.02, .06), 0.0), r.nextDouble(.03, .11), r.nextDouble(.0, .04)) }
+    private fun cross(a: DoubleArray, b: DoubleArray) = doubleArrayOf(a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0])
+    /** One movement to the right (or left): turns about joints, one after the other from the hand to the arm, and a shift. */
+    private inner class Act(r: Random, val g: Grip, way: Way, dir: Int, size: ClosedFloatingPointRange<Double>, val len: Double, back: Boolean = true) {
+        private val turns = ArrayList<Triple<DoubleArray, DoubleArray, Double>>(); private val shift: DoubleArray; private val runUp = if (back && r.nextInt(5) < 2) r.nextDouble(.1, .25) else 0.0; private val before = r.nextDouble(.12, .2)
+        private val rest = r.nextDouble(0.0, .12); private val home = if (back) len * r.nextDouble(1.2, 2.5) else 0.0
+        init { val a = r.nextDouble(size.start, size.endInclusive); val s = dir.toDouble(); fun n(x: Double) = r.nextDouble(-x, x)
+            // Which way each joint has to go to take the phone to the right.
+            val turn = g.fore; val lean = doubleArrayOf(0.0, 0.0, -1.0)
+            when (way) {
+                Way.KNOB -> { turns += Triple(lean, g.wrist, s * r.nextDouble(-.1, .5) * a); turns += Triple(X, g.wrist, n(.25) * a); turns += Triple(turn, g.wrist, s * a) }
+                Way.WIPER -> { turns += Triple(lean, g.wrist, s * a); turns += Triple(X, g.wrist, n(.25) * a); turns += Triple(turn, g.wrist, s * r.nextDouble(-.2, .5) * a) }
+                Way.ELBOW -> { turns += Triple(turn, g.wrist, n(.3) * a); turns += Triple(lean, g.wrist, s * r.nextDouble(-.1, .35) * a); val arm = DoubleArray(3) { -g.elbow[it] }; val k = cross(arm, X); turns += Triple(DoubleArray(3) { k[it] / kotlin.math.sqrt(k.sumOf { v -> v * v }) + n(.25) }, g.elbow, s * a) }
+                Way.WHOLE -> { turns += Triple(Z, g.wrist, n(12.0)); turns += Triple(Y, g.wrist, n(12.0)) }
+            }
+            shift = if (way == Way.WHOLE) doubleArrayOf(s * a, a * n(.35), a * n(.35)) else doubleArrayOf(0.0, 0.0, 0.0) }
+        private fun q(t: Double) = ease(t, 2.0, len) * (1 + runUp) - runUp * ease(t, 2.0 - before, before) - if (home > 0) ease(t, 2.0 + len + rest, home) else 0.0
+        fun at(t: Double): At { val q = q(t); var m = rot(X, 0.0); var o = DoubleArray(3)
+            for ((ax, about, deg) in turns) { val k = rot(ax, deg * q); m = mul(k, m); val d = app(k, DoubleArray(3) { o[it] - about[it] }); o = DoubleArray(3) { d[it] + about[it] } }
+            val s = app(m, g.sensor); return At(mul(g.held, m), app(g.held, DoubleArray(3) { o[it] + s[it] + shift[it] * q })) }
+    }
+    /** Out of [n] movements, how many are taken for a flick the right way and how many for one the wrong way. A run-up may count on its own, as long as the flick itself has the last word. */
+    private fun rate(way: Way, size: ClosedFloatingPointRange<Double>, len: ClosedFloatingPointRange<Double>, back: Boolean, level: Float = USUAL, n: Int = 300, step: Double = .01, p: Pose? = null): Pair<Double, Double> { val r = Random(11); var hit = 0; var wrong = 0
+        repeat(n) { i -> val dir = if (i % 2 == 0) 1 else -1; val a = Act(r, grip(r, p), way, dir, size, r.nextDouble(len.start, len.endInclusive), back); val f = sense(logic(level), if (back) 4f else 5f, seed = i, step = step) { t -> a.at(t) }.map { it.second }; if (f.lastOrNull() == (if (dir > 0) R else L)) hit++ else if (f.isNotEmpty()) wrong++ }
+        println("FLICK $way $size $len level=$level back=$back: ${hit * 100 / n}% right, ${wrong * 100 / n}% wrong"); return hit.toDouble() / n to wrong.toDouble() / n }
+    /** The elbow stays: the forearm swings. */
+    @Test fun fromTheElbow() { for (step in listOf(.01, .02)) rate(Way.ELBOW, 15.0..45.0, .16.. .32, true, step = step).let { (a, b) -> assertTrue("$a", a > .97); assertTrue("$b", b < .02) } }
+    /** Only the wrist moves: like a door knob, or like a wiper. Lightly, as one does with a big phone in one hand. */
+    @Test fun fromTheWrist() { for (step in listOf(.01, .02)) { rate(Way.KNOB, 20.0..45.0, .18.. .32, true, step = step).let { (a, b) -> assertTrue("$a", a > .94); assertTrue("$b", b < .02) }; rate(Way.KNOB, 30.0..70.0, .1.. .22, true, step = step).let { (a, b) -> assertTrue("$a", a > .98); assertTrue("$b", b < .01) }; rate(Way.WIPER, 12.0..30.0, .12.. .28, true, step = step).let { (a, b) -> assertTrue("$a", a > .9); assertTrue("$b", b < .01) } }
+        // A quick one counts without coming back.
+        rate(Way.KNOB, 35.0..70.0, .1.. .2, false).let { (a, b) -> assertTrue("$a", a > .9); assertTrue("$b", b < .01) } }
+    /** Nothing turns: the whole hand is thrown sideways. */
+    @Test fun asAWhole() { for (step in listOf(.01, .02)) rate(Way.WHOLE, .06.. .2, .15.. .28, true, step = step).let { (a, b) -> assertTrue("$a", a > .98); assertTrue("$b", b < .01) } }
+    @Test fun everyWayInEveryPose() { for ((name, p) in poses) for ((way, size) in listOf(Way.ELBOW to 20.0..45.0, Way.KNOB to 25.0..55.0, Way.WHOLE to .08.. .2)) rate(way, size, .15.. .26, true, n = 60, p = p).let { (a, b) -> assertTrue("$name $way $a", a > .94); assertTrue("$name $way $b", b < .04) } }
+    /** The same movements without the hurry, and staying there. */
+    @Test fun takingItsTimeIsNoFlick() { rate(Way.ELBOW, 20.0..60.0, .55..1.1, false).let { (a, b) -> assertTrue("$a", a + b < .03) }; rate(Way.KNOB, 30.0..90.0, .45..1.0, false).let { (a, b) -> assertTrue("$a", a + b < .02) }; rate(Way.WIPER, 10.0..35.0, .4..1.0, false).let { (a, b) -> assertTrue("$a", a + b < .02) }; rate(Way.WHOLE, .1.. .5, .5..1.0, false).let { (a, b) -> assertTrue("$a", a + b < .08) }
+        // Quickly turned to show somebody something: without the way back it takes more than that.
+        rate(Way.KNOB, 30.0..50.0, .35.. .5, false).let { (a, b) -> assertTrue("$a", a + b < .05) } }
+    /** Nodding, tilting it towards oneself and away. */
+    @Test fun noddingDoesNothing() { val r = Random(4); var n = 0; repeat(200) { i -> val g = grip(r); val deg = r.nextDouble(15.0, 45.0) * if (i % 2 == 0) 1 else -1; val len = r.nextDouble(.15, .4); if (sense(logic(), 4f, seed = i, step = .01) { t -> val m = rot(X, deg * (ease(t, 2.0, len) - ease(t, 2.05 + len, len * 1.5))); val o = app(m, DoubleArray(3) { g.sensor[it] - g.wrist[it] }); At(mul(g.held, m), app(g.held, DoubleArray(3) { o[it] + g.wrist[it] })) }.isNotEmpty()) n++ }; println("NOD $n of 200"); assertTrue("$n of 200", n <= 6) }
+    /** A thumb that reaches across the screen makes the phone rock in the hand. */
+    @Test fun rockingUnderTheThumbDoesNothing() { val r = Random(9); val g = grip(r, Pose(45f, 0f)); val taps = List(220) { Triple(1.0 + it * .16, r.nextDouble(-5.0, 5.0), r.nextDouble(-2.0, 2.0)) }
+        val f = sense(logic(.31f), 36f, step = .01) { t -> var a = 0.0; var b = 0.0; for ((at, x, y) in taps) { if (t < at) break; if (t > at + .2) continue; val q = ease(t, at, .07) - ease(t, at + .09, .1); a += x * q; b += y * q }; val m = mul(rot(g.fore, a), rot(X, b)); val o = app(m, DoubleArray(3) { g.sensor[it] - g.wrist[it] }); At(mul(g.held, m), app(g.held, DoubleArray(3) { o[it] + g.wrist[it] })) }; assertEquals(emptyList<Any>(), f) }
 
     /** People swing the forearm about the elbow, hold the phone crookedly and add the wrist. Both directions have to be equally easy. */
     @Test fun swingAboutTheElbow() { for (dir in listOf(1, -1)) { val r = Random(5); var hit = 0; var wrong = 0; val n = 250
@@ -90,14 +142,14 @@ class HandTest {
     /** Twenty degrees at the elbow, a dozen centimetres, are enough; with the lightest setting, a flick of the wrist. */
     @Test fun aSmallFlickIsEnough() { for (dir in listOf(1, -1)) for (seed in 1..20) { val p = Swing(20.0, .2, 30.0, 50.0, 10.0, -10.0, 5.0, 0.0, false, 2.0); assertEquals(listOf(if (dir > 0) R else L), sense(logic(), 4f, seed = seed) { t -> p.at(t, dir) }.map { it.second })
         val w = Swing(8.0, .18, 30.0, 50.0, 0.0, 0.0, 30.0, 0.0, false, 2.0); assertEquals(listOf(if (dir > 0) R else L), sense(logic(0f), 4f, seed = seed) { t -> w.at(t, dir) }.map { it.second }) } }
-    @Test fun lightAndStrong() { val soft = listOf(Move(2f, .07f, .2f)); val f = { level: Float -> run(logic(level), 4f, soft) { poses["standing"]!! }.size }; assertEquals(1, f(0f)); assertEquals(0, f(.6f)) }
+    @Test fun lightAndStrong() { val soft = listOf(Move(2f, .07f, .2f)); val f = { level: Float -> run(logic(level), 4f, soft) { poses["standing"]!! }.size }; assertEquals(1, f(0f)); assertEquals(0, f(.4f)) }
 
     @Test fun tiltingDoesNothing() { for ((name, p) in poses) for (deg in listOf(40f, -40f, 80f)) for (len in listOf(.35, .5, 1.0)) { val r = run(logic(), 8f, emptyList()) { t -> Pose(p.pitch, p.roll + deg * (ease(t.toDouble(), 2.0, len) - ease(t.toDouble(), 5.0, len)).toFloat()) }; assertEquals("$name $deg $len $r", 0, r.size) } }
     @Test fun turningOverInBedDoesNothing() { for (len in listOf(.9f, 1.2f, 2f)) { val r = run(logic(), 10f, listOf(Move(2f, .4f, len))) { t -> Pose(120f, -80f + 160f * ease(t.toDouble(), 2.0, len.toDouble()).toFloat()) }; assertEquals("$len $r", 0, r.size) } }
     @Test fun movingTheHandDoesNothing() { for (gyro in listOf(true, false)) for ((name, p) in poses) for (m in listOf(Move(2f, .3f, .6f), Move(2f, -.4f, .7f), Move(2f, .15f, .4f), Move(2f, .1f, .35f), Move(2f, .6f, .9f), Move(2f, 1f, 1.4f))) { val r = run(logic(), 5f, listOf(m), gyro = gyro) { p }; assertEquals("$name ${m.d} $r", 0, r.size) } }
     @Test fun wobbleDoesNothing() { assertEquals(emptyList<Any>(), run(logic(), 60f, emptyList()) { t -> Pose(60f, 12f * sin(t * 2.3f)) }) }
-    /** With the lightest setting a heavy tap may read as a light flick, so the keyboard asks for .46 at least while it is being typed on. */
-    @Test fun typingDoesNothing() { val rnd = Random(3); val taps = List(200) { Move(1f + it * .17f, if (rnd.nextBoolean()) .004f else -.004f, .06f) }; for (gyro in listOf(true, false)) { assertEquals(emptyList<Any>(), run(logic(), 36f, taps, gyro = gyro) { poses["standing"]!! }); assertEquals(emptyList<Any>(), run(logic(.46f), 36f, taps, gyro = gyro) { poses["standing"]!! }) } }
+    /** With the lightest setting a heavy tap may read as a light flick, so the keyboard asks for .31 at least while it is being typed on. */
+    @Test fun typingDoesNothing() { val rnd = Random(3); val taps = List(200) { Move(1f + it * .17f, if (rnd.nextBoolean()) .004f else -.004f, .06f) }; for (gyro in listOf(true, false)) { assertEquals(emptyList<Any>(), run(logic(), 36f, taps, gyro = gyro) { poses["standing"]!! }); assertEquals(emptyList<Any>(), run(logic(.31f), 36f, taps, gyro = gyro) { poses["standing"]!! }) } }
     @Test fun walkingDoesNothing() { for (gyro in listOf(true, false)) { val l = logic(); assertEquals(emptyList<Any>(), run(l, 60f, emptyList(), 3f, gyro = gyro) { poses["standing"]!! }); assertTrue("walking is noticed", l.walking) } }
     @Test fun oneFlickIsNotAWalk() { val l = logic(); run(l, 2.4f, listOf(Move(2f, .15f, .2f))) { poses["standing"]!! }; assertFalse(l.walking) }
     @Test fun standingStill() { val l = logic(); run(l, 20f, emptyList(), 3f) { poses["standing"]!! }; run(l, 10f, emptyList(), t0 = 20.1) { poses["standing"]!! }; assertFalse(l.walking) }

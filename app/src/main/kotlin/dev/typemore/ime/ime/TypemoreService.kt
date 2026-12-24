@@ -126,7 +126,7 @@ class TypemoreService : InputMethodService(), KeyboardView.Host, StripView.Host,
     private fun flicked(side: HandLogic.Side, h: HandLogic) {
         val s = stage ?: return; val to = if (side == HandLogic.Side.LEFT) Mode.LEFT else Mode.RIGHT; if (!visible || s.adjust != null || Prefs.mode(posture) == to) return
         // The thumb often rests on the keyboard while the arm swings. Tapping shakes the phone too, though, so then it takes a clearer flick.
-        if (s.keyboard.isTouched || SystemClock.uptimeMillis() - lastKey < 350) { if (h.force < maxOf(Prefs.flickLevel / 100f + .2f, .46f)) return; s.keyboard.cancelTouches() }
+        if (s.keyboard.isTouched || SystemClock.uptimeMillis() - lastKey < 350) { if (h.force < maxOf(Prefs.flickLevel / 100f + .13f, .31f)) return; s.keyboard.cancelTouches() }
         s.performHapticFeedback(if (Build.VERSION.SDK_INT >= 30) android.view.HapticFeedbackConstants.CONFIRM else android.view.HapticFeedbackConstants.CLOCK_TICK)
         s.push = (if (to == Mode.RIGHT) 1 else -1) * dp(900).toFloat() * minOf(h.speed, 1.5f); setMode(to)
     }

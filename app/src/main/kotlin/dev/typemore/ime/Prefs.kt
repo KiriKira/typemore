@@ -53,7 +53,7 @@ object Prefs {
     /** Which of ui/Girls. */ var girl by I("girl", 0)
     // hands
     var dupKeys by B("dup_keys", true); var splitSpace by B("split_space", false)
-    var flickHand by B("flick_hand", true); /** 0 to 100: how hard a flick has to be. */ var flickLevel by I("flick_level", 25); var walkAssist by B("walk_assist", true)
+    var flickHand by B("flick_hand", true); /** 0 to 100: how hard a flick has to be. */ var flickLevel by I("flick_level", 17); var walkAssist by B("walk_assist", true)
     // clipboard
     var clip by B("clip", true); var clipImages by B("clip_images", true); var clipSensitive by B("clip_sensitive", true); var clipDays by I("clip_days", 0); var clipSuggest by B("clip_suggest", true)
     /** What a password manager has for the field, in the candidate strip. */
