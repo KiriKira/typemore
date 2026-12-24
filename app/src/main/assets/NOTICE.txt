@@ -20,6 +20,8 @@
 英语词表 en.bin
 · Android Open Source Project（Apache-2.0）、rime-ice（GPL-3.0）
 
+链接净化的内置规则参考了 Untracker（Apache-2.0）和 Tarnhelm 规则库（GPL-3.0），按本应用的格式重写
+
 图标：Material Symbols（Apache-2.0）
 表情数据：Unicode（Unicode License v3）
 
