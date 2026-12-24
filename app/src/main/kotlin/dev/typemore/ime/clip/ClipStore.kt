@@ -67,9 +67,12 @@ class ClipStore private constructor(private val ctx: Context) {
         new { (0 until minOf(c.itemCount, 20)).mapNotNull { runCatching { store(c, it) }.getOrNull() } }
     }
     private fun new(f: () -> List<Clip>) { io.post { val got = runCatching(f).getOrDefault(emptyList()); expire(); if (got.isNotEmpty()) ui.post { onCopied?.invoke(got.last()); onChanged?.invoke() } } }
+    /** Several within one millisecond still have an order. */
+    private var last = 0L
+    private fun stamp(): Long { val n = now(); last = if (last - n in 0..999) last + 1 else n; return last }
     /** Latest first. Their ids are negative. */
     private val secrets = ArrayList<Clip>(); private var secretId = 0L
-    private fun secret(t: String): Clip { secrets.removeAll { it.text == t }; return Clip(--secretId, t, null, null, null, now(), false, 0, 0, true).also { secrets.add(0, it) } }
+    private fun secret(t: String): Clip { secrets.removeAll { it.text == t }; return Clip(--secretId, t, null, null, null, stamp(), false, 0, 0, true).also { secrets.add(0, it) } }
     internal fun store(c: ClipData, i: Int): Clip? {
         val it = c.getItemAt(i); val uri = it.uri
         if (uri != null && it.text.isNullOrEmpty()) {
@@ -89,7 +92,7 @@ class ClipStore private constructor(private val ctx: Context) {
         } finally { tmp.delete() }
     }
     private fun put(text: String, html: String?, file: String?, mime: String?, w: Int, h: Int, hash: String): Clip {
-        val d = db.writableDatabase; val now = now()
+        val d = db.writableDatabase; val now = stamp()
         d.query("clip", COLS, "hash=?", arrayOf(hash), null, null, null).use { if (it.moveToFirst()) { val x = read(it); d.update("clip", ContentValues().apply { put("time", now) }, "id=?", arrayOf(x.id.toString())); return Clip(x.id, x.text, x.html, x.file, x.mime, now, x.pinned, x.w, x.h) } }
         val id = d.insertOrThrow("clip", null, ContentValues().apply { put("text", text); put("html", html); put("file", file); put("mime", mime); put("time", now); put("w", w); put("h", h); put("hash", hash) })
         return Clip(id, text, html, file, mime, now, false, w, h)

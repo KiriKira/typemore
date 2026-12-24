@@ -31,6 +31,11 @@ class ClipTest {
     private fun list(s: ClipStore): List<Clip> { var r: List<Clip>? = null; s.list("") { r = it }; val end = System.nanoTime() + 8_000_000_000; while (r == null) { check(System.nanoTime() < end); Thread.sleep(5); shadowOf(Looper.getMainLooper()).idle() }; return r!! }
     private fun full(s: ClipStore, id: Long): Clip { var r: Clip? = null; s.full(id) { r = it }; val end = System.nanoTime() + 8_000_000_000; while (r == null) { check(System.nanoTime() < end); Thread.sleep(5); shadowOf(Looper.getMainLooper()).idle() }; return r!! }
 
+    /** Many at once, faster than the clock ticks. */
+    @Test fun orderWithinOneMoment() {
+        val h = Harness(); val s = ClipStore.get(app); for (round in 0 until 5) { val c = ClipData.newPlainText("a", "$round-0"); for (i in 1 until 20) c.addItem(ClipData.Item("$round-$i")); cm.setPrimaryClip(c); h.settle() }
+        assertEquals((4 downTo 0).flatMap { r -> (19 downTo 0).map { "$r-$it" } }, list(s).map { it.text }); h.close()
+    }
     @Test fun everything() {
         val h = Harness(); val s = ClipStore.get(app)
         cm.setPrimaryClip(ClipData.newPlainText("a", "第一条")); h.settle(); cm.setPrimaryClip(ClipData.newHtmlText("b", "bold text", "<b>bold</b> text")); h.settle()
