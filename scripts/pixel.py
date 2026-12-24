@@ -2,13 +2,9 @@
 """Paints the parts of the pixel mascot, after her sprite sheet (docs/art/pixel-w3f-blonde.jpg): scripts/pixel.py [preview.png].
 Needs Pillow. Writes res/drawable-nodpi/ayano.png: the parts of PARTS side by side, each on a sheet of W x H, in its place.
 
-Everything is drawn here with curves on a pixel grid, in the proportions of the sheet. A curve is a list of points; the third
-value of a point makes it a corner. A tone is a position in the ramp of a material: 0 the lightest, the last one its outline.
-The light comes from the upper left. The app moves the parts and draws ribbons, braid and tassel itself (ui/Puppet.kt)."""
-import os, sys, math
-from PIL import Image, ImageDraw
-W, H, MID = 61, 90, 30.5      # the middle column is 30
-def ramp(*c): return [tuple(int(v[k:k + 2], 16) for k in (0, 2, 4)) for v in c]
+Everything is drawn here with the curves of pixelkit.py, in the proportions of the sheet. The light comes from the upper left. The app moves the parts and draws ribbons, braid and tassel itself (ui/Puppet.kt)."""
+import sys, math
+from pixelkit import *          # 61 x 90, the middle column is 30
 HAT = ramp('93a0d0', '7583b8', '5f6ca0', '515c90', '434c7f', '353b6b', '211e4b')
 CAPE = ramp('8fa8e6', '6c88d0', '5170ba', '4260a6', '354d8c', '2a3a70', '1d1f48')
 HAIR = ramp('fff6d2', 'fde9ae', 'fbdc8e', 'f3c873', 'e3ab5b', 'c88b47', 'a06a37', '7a4e2e')
@@ -19,71 +15,6 @@ GOLD = ramp('fff0b8', 'f7d987', 'e0b45a', 'b98a3f', '86602e')
 BOOT = ramp('9c8982', '7a6761', '5c4b49', '463839', '33282c', '221a20')
 RED = ramp('d2495c', 'b12b43', '8f1f38')
 BLUSH = ramp('ffc9bd', 'fbb3a8', 'f39f97')
-
-def spline(pts, closed=True, n=12):
-    """Catmull-Rom through the points, straight into and out of corners."""
-    P = [p[:2] for p in pts]; K = [len(p) > 2 for p in pts]; out = []; m = len(P)
-    for i in range(m if closed else m - 1):
-        a, b = P[i], P[(i + 1) % m]; z = P[i - 1] if (closed or i) and not K[i] else a; y = P[(i + 2) % m] if (closed or i + 2 < m) and not K[(i + 1) % m] else b
-        for k in range(n):
-            t = k / n; out.append(tuple(.5 * (2 * a[d] + (b[d] - z[d]) * t + (2 * z[d] - 5 * a[d] + 4 * b[d] - y[d]) * t * t + (3 * a[d] - z[d] - 3 * b[d] + y[d]) * t ** 3) for d in (0, 1)))
-    return out + ([] if closed else [P[-1]])
-def shape(*pts):
-    """The pixels at least half inside a closed curve."""
-    S = 8; i = Image.new('L', (W * S, H * S)); ImageDraw.Draw(i).polygon([(x * S, y * S) for x, y in spline(pts)], fill=255); p = i.resize((W, H), Image.BOX).load()
-    return {(x, y) for x in range(W) for y in range(H) if p[x, y] >= 128}
-def stroke(*pts):
-    """One pixel wide, without corners that are filled in."""
-    c = spline(pts, False, 40); out = []
-    for x, y in c:
-        q = (math.floor(x), math.floor(y))
-        if not out or out[-1] != q: out.append(q)
-    n = 1
-    while n < len(out) - 1:
-        a, b, d = out[n - 1], out[n], out[n + 1]
-        if abs(a[0] - d[0]) == 1 and abs(a[1] - d[1]) == 1 and (a[0] == b[0] or a[1] == b[1]) and (b[0] == d[0] or b[1] == d[1]): out.pop(n)
-        else: n += 1
-    return set(out)
-def flip(m): return {(60 - x, y) for x, y in m}
-def near(m, dx, dy): return {(x + dx, y + dy) for x, y in m}
-def edge(m): return {(x, y) for x, y in m if any(q not in m for q in ((x - 1, y), (x + 1, y), (x, y - 1), (x, y + 1)))}
-
-class Part:
-    def __init__(self): self.p = {}
-    def paint(self, m, colour):
-        for q in m: self.p[q] = colour
-        return self
-    def tone(self, m, r, f):
-        """[f] gives a tone for (u, v, x, y): u and v run from 0 to 1 across and down the shape."""
-        rows, cols = {}, {}
-        for x, y in m: a, b = rows.get(y, (x, x)); rows[y] = (min(a, x), max(b, x)); a, b = cols.get(x, (y, y)); cols[x] = (min(a, y), max(b, y))
-        for x, y in m:
-            a, b = rows[y]; c, d = cols[x]; t = f((x - a + .5) / (b - a + 1), (y - c + .5) / (d - c + 1), x + .5, y + .5); self.p[x, y] = r[max(0, min(len(r) - 1, round(t)))]
-        return self
-    def lined(self, m, r, f, line=None): return self.tone(m, r, f).paint(edge(m), line or r[-1])
-    def put(self, o, only=None):
-        for q, c in o.p.items():
-            if only is None or q in only: self.p[q] = c
-        return self
-    def flipped(self): o = Part(); o.p = {(60 - x, y): c for (x, y), c in self.p.items()}; return o
-    def without(self, m):
-        for q in m: self.p.pop(q, None)
-        return self
-    def image(self):
-        i = Image.new('RGBA', (W, H))
-        for (x, y), c in self.p.items():
-            if 0 <= x < W and 0 <= y < H: i.putpixel((x, y), c + (255,))
-        return i
-def typed(x0, y0, r, rows):
-    """Small things pixel by pixel: every digit is a tone."""
-    p = Part()
-    for y, l in enumerate(rows.split()):
-        for x, c in enumerate(l):
-            if c != '.': p.p[x0 + x, y0 + y] = r[int(c)]
-    return p
-def step(u, *at):
-    """How many of the thresholds u has passed."""
-    return sum(u >= a for a in at)
 
 # ------------------------------------------------------------------------------------------------ head
 
@@ -263,19 +194,7 @@ PARTS = dict(back_hair=back_hair(), cape=cape(), leg_l=leg(0), leg_r=leg(1), dre
              face=face(), blush=blush(), fringe=fringe(), hat=_h, panel=panel(_m), band=band(), bow_l=bow(), bow_r=bow().flipped(), shin=shin(), boot0=dangling(0), boot1=dangling(1), boot2=dangling(2), ramps=ramps())
 
 if __name__ == '__main__':
-    out = Image.new('RGBA', (W * len(PARTS), H))
-    for n, p in enumerate(PARTS.values()): out.paste(p.image(), (n * W, 0))
-    d = os.path.join(os.path.dirname(os.path.abspath(__file__)), '../app/src/main/res/drawable-nodpi'); os.makedirs(d, exist_ok=True); out.save(d + '/ayano.png', optimize=True)
+    write(PARTS, 'ayano')
     if len(sys.argv) > 1:
-        def pose(names, eyes):
-            i = Image.new('RGBA', (W, H))
-            for n in names.split(): i.alpha_composite(PARTS[n].image())
-            for x in (24, 35):
-                for y in range(38, 44):
-                    for k in (0, 1): i.putpixel((x + k, y), (42, 34, 48, 255) if y < 41 else (70, 58, 78, 255))
-            for x in (29, 30, 31): i.putpixel((x, 47), (150, 96, 88, 255))
-            return i
-        S = 14; a = [pose('back_hair cape leg_l leg_r dress flaps neck collar tie arm_l arm_r face blush fringe hat panel band bow_l bow_r', 0), pose('back_hair cape lap flaps neck collar tie up_l up_r face blush fringe hat panel band bow_l bow_r pen', 0)]
-        sheet = Image.new('RGBA', (W * S * 2, H * S), (222, 236, 245, 255))
-        for n, i in enumerate(a): i = i.resize((W * S, H * S), 0); sheet.alpha_composite(i, (n * W * S, 0))
-        sheet.save(sys.argv[1])
+        e = {(x + k, y): (42, 34, 48) if y < 41 else (70, 58, 78) for x in (24, 35) for y in range(38, 44) for k in (0, 1)} | {(x, 47): (150, 96, 88) for x in (29, 30, 31)}
+        preview(sys.argv[1], [pose(PARTS, 'back_hair cape leg_l leg_r dress flaps neck collar tie arm_l arm_r face blush fringe hat panel band bow_l bow_r', e), pose(PARTS, 'back_hair cape lap flaps neck collar tie up_l up_r face blush fringe hat panel band bow_l bow_r pen', e)])

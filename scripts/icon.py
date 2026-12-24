@@ -1,6 +1,7 @@
 """Makes the launcher icon from a square picture with a transparent background (needs Pillow and numpy).
 
-    scripts/icon.py docs/art/icon-w3f-blonde.webp
+    scripts/icon.py docs/art/icon-w3f-blonde.webp ic_launcher
+    scripts/icon.py docs/art/icon-w4d-silver.webp ic_launcher_silver
 """
 import pathlib, sys
 import numpy as np
@@ -14,5 +15,5 @@ color = Image.new('RGBA', (N, N)); color.paste(src, ((N - SIZE) // 2, (N - SIZE)
 a = np.asarray(color).astype('f4'); light = a[..., :3] @ [.299, .587, .114] / 255
 mono = np.zeros((N, N, 4), 'u1'); mono[..., 3] = np.clip((0.80 - light) / 0.45, 0, 1) * a[..., 3]
 out = pathlib.Path(__file__).parent.parent / 'app/src/main/res/drawable-xxxhdpi'; out.mkdir(exist_ok=True)
-color.save(out / 'ic_launcher_fg.webp', quality=92, method=6)
-Image.fromarray(mono).save(out / 'ic_launcher_mono.webp', quality=90, method=6)
+color.save(out / (sys.argv[2] + '_fg.webp'), quality=92, method=6)
+Image.fromarray(mono).save(out / (sys.argv[2] + '_mono.webp'), quality=90, method=6)

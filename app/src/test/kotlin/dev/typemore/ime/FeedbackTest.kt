@@ -7,7 +7,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.EditText
 import dev.typemore.ime.layout.K
-import dev.typemore.ime.settings.SettingsActivity
+import dev.typemore.ime.settings.SettingsScreen
 import dev.typemore.ime.ui.dp
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -22,7 +22,7 @@ import org.robolectric.annotation.Config
 class FeedbackTest {
     private fun fields(v: View): List<EditText> = if (v is EditText) listOf(v) else if (v is ViewGroup) (0 until v.childCount).flatMap { fields(v.getChildAt(it)) } else emptyList()
     /** Typing into the app's own settings, which store every change while the keyboard is still composing. */
-    @Test fun chineseInOwnSettings() { val h = Harness(); val a = Robolectric.buildActivity(SettingsActivity::class.java, Intent().putExtra("section", "translate")).setup().get()
+    @Test fun chineseInOwnSettings() { val h = Harness(); val a = Robolectric.buildActivity(SettingsScreen::class.java, Intent().putExtra("section", "translate")).setup().get()
         val f = fields(a.window.decorView).filter { it.inputType and InputType.TYPE_MASK_VARIATION != InputType.TYPE_TEXT_VARIATION_PASSWORD && it.inputType and InputType.TYPE_MASK_VARIATION != InputType.TYPE_TEXT_VARIATION_URI }; assertTrue(f.isNotEmpty())
         for (e in f) { h.focus(e); h.edit.setText(""); h.type("shiyongkouyu"); assertTrue("still composing: ${h.text}", h.text.replace("'", "").replace(" ", "") == "shiyongkouyu"); h.type(" "); assertEquals("使用口语", h.text) }; assertEquals("使用口语", Prefs.trStyle); h.close() }
 

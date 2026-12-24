@@ -48,6 +48,7 @@ object Prefs {
     var glide by B("glide", true); var trail by B("trail", true); var preview by B("preview", true); var hints by B("hints", true); var numberRow by B("number_row", false)
     var haptic by I("haptic", 1); var sound by B("sound", false); var longPressMs by I("long_press", 300)
     var theme by I("theme", 0); var dynamicColor by B("dynamic", true); var keyBorders by B("borders", true)
+    /** Which of ui/Girls. */ var girl by I("girl", 0)
     // hands
     var dupKeys by B("dup_keys", true); var splitSpace by B("split_space", false)
     var flickHand by B("flick_hand", true); /** 0 to 100: how hard a flick has to be. */ var flickLevel by I("flick_level", 25); var walkAssist by B("walk_assist", true)

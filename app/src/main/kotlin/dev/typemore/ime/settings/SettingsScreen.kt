@@ -26,13 +26,14 @@ import dev.typemore.ime.llm.Providers
 import dev.typemore.ime.llm.Prompt
 import dev.typemore.ime.sensor.HandDetector
 import dev.typemore.ime.sensor.HandLogic
+import dev.typemore.ime.ui.Girls
 import dev.typemore.ime.ui.Theme
 import org.json.JSONObject
 
-class SettingsActivity : Activity() {
+class SettingsScreen : Activity() {
     private val name get() = getString(R.string.app_name)
     private val stack = ArrayList<String>(); private lateinit var theme: Theme; private var editing: Profile? = null; private var exporting: Layout? = null
-    override fun onCreate(b: Bundle?) { super.onCreate(b); Prefs.init(this); dev.typemore.ime.engine.Dicts.prepare(this); theme = Theme(this); Page.bars(this, theme); val s = b?.getStringArrayList("stack")?.filter { it != "profile" }; if (s.isNullOrEmpty()) { stack += "home"; intent.getStringExtra("section")?.let { stack += it } } else stack += s; show() }
+    override fun onCreate(b: Bundle?) { super.onCreate(b); Prefs.init(this); runCatching { Girls.settle(this) }; dev.typemore.ime.engine.Dicts.prepare(this); theme = Theme(this); Page.bars(this, theme); val s = b?.getStringArrayList("stack")?.filter { it != "profile" }; if (s.isNullOrEmpty()) { stack += "home"; intent.getStringExtra("section")?.let { stack += it } } else stack += s; show() }
     override fun onNewIntent(i: Intent) { super.onNewIntent(i); stack.clear(); stack += "home"; i.getStringExtra("section")?.let { stack += it }; show() }
     override fun onSaveInstanceState(o: Bundle) { super.onSaveInstanceState(o); o.putStringArrayList("stack", stack) }
     override fun onWindowFocusChanged(has: Boolean) { super.onWindowFocusChanged(has); if (has && stack.last() == "home") show() }
@@ -51,7 +52,7 @@ class SettingsActivity : Activity() {
     private fun show() {
         (page?.list?.parent as? android.view.View)?.let { scroll[shown] = it.scrollY }; val n = stack.last(); if (n != "profile") editing = null
         val p = Page(this, theme, titles[n] ?: name, if (stack.size > 1) ({ back() }) else null)
-        when (n) { "home" -> home(p); "input" -> input(p); "feel" -> feel(p); "hands" -> hands(p); "adjust" -> adjust(p); "clip" -> clip(p); "translate" -> translate(p); "profile" -> profile(p); "layouts" -> layouts(p); "about" -> about(p); "licenses" -> licenses(p); else -> home(p) }
+        when (n) { "home" -> home(p); "input" -> input(p); "feel" -> feel(p); "girl" -> girl(p); "hands" -> hands(p); "adjust" -> adjust(p); "clip" -> clip(p); "translate" -> translate(p); "profile" -> profile(p); "layouts" -> layouts(p); "about" -> about(p); "licenses" -> licenses(p); else -> home(p) }
         setContentView(p.root); page = p; shown = n; listen(); val y = scroll[n] ?: 0; if (y > 0) (p.list.parent as android.view.View).let { it.post { it.scrollY = y } }; @Suppress("DEPRECATION") p.root.requestApplyInsets()
     }
 
@@ -60,7 +61,7 @@ class SettingsActivity : Activity() {
         if (!on) { p.note("第一步：在系统里启用“$name”。系统会提示“可能收集输入内容”，这是对所有第三方输入法的统一提示。本应用只有翻译功能会联网，且只连接你配置的服务商。"); p.button("启用$name") { startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS)) } }
         else if (!picked) { p.note("最后一步：切换到“$name”。"); p.button("切换输入法") { m.showInputMethodPicker() } }
         else { p.section("试一试"); p.field("在这里打字", "中文 / English / 日本語", "", lines = 2) }
-        p.section("设置"); p.row("语言与输入", "输入方案、模糊音、联想、纠错") { go("input") }; p.row("外观与手感", "主题、滑行输入、震动、高度") { go("feel") }; p.row("折叠屏与单手", "分体、单手、甩动换边、走路防抖") { go("hands") }; p.row("剪贴板", "图片、富文本、保留时间") { go("clip") }; p.row("翻译", "服务商、优先级、目标语言、语气") { go("translate") }
+        p.section("设置"); p.row("语言与输入", "输入方案、模糊音、联想、纠错") { go("input") }; p.row("外观与手感", "主题、滑行输入、震动、高度") { go("feel") }; p.row("折叠屏与单手", "分体、单手、甩动换边、走路防抖") { go("hands") }; p.row("剪贴板", "图片、富文本、保留时间") { go("clip") }; p.row("翻译", "服务商、优先级、目标语言、语气") { go("translate") }; p.row("看板娘", "桌面图标一起更换", Girls.now.title) { go("girl") }
         p.section("高级"); p.row("自定义布局", "可视化编辑、导入导出") { go("layouts") }; p.row("关于与许可") { go("about") }
     }
 
@@ -82,6 +83,12 @@ class SettingsActivity : Activity() {
         p.section("大小与位置"); p.row("调整键盘", "直接在键盘上拖动：高度、留空、键距，空白处还能多放几个键") { go("adjust") }
         p.section("手感"); p.toggle("滑行输入", "手指滑过字母即可输入，支持中文和英文", Prefs.glide) { Prefs.glide = it }; p.toggle("显示滑行轨迹", null, Prefs.trail) { Prefs.trail = it }; p.toggle("按键气泡", null, Prefs.preview) { Prefs.preview = it }
         p.choice("震动", null, listOf("关闭", "轻", "强"), Prefs.haptic) { Prefs.haptic = it; show() }; p.toggle("按键声音", null, Prefs.sound) { Prefs.sound = it }; p.slider("长按时间", 150, 600, 25, Prefs.longPressMs, { "$it 毫秒" }) { Prefs.longPressMs = it }
+    }
+    /** Both of them, alive. */
+    private fun girl(p: Page) {
+        lateinit var c: GirlCards; c = GirlCards(this, theme, Girls.now) { g -> try { Girls.pick(this, g); c.on = g; toast("已换成${g.title}") } catch (e: Exception) { toast("桌面图标更换失败：${e.message}") } }
+        p.section("选一位"); p.list.addView(c, android.widget.LinearLayout.LayoutParams(-1, -2))
+        p.note("桌面图标会一起更换，有些桌面要等几秒。如果主屏幕上的图标不见了，从应用列表里重新拖出来即可。系统的输入法列表和应用信息页不支持换图标，始终显示金发文乃。")
     }
     private fun hasInner() = Prefs.foldable || resources.configuration.smallestScreenWidthDp >= 560
 
@@ -183,7 +190,7 @@ class SettingsActivity : Activity() {
     private fun licenses(p: Page) { for (s in assets.open("LICENSES.txt").bufferedReader().use { it.readText() }.split("=".repeat(60) + "\n").filter { it.isNotBlank() }) p.note(s.trim()) }
 
     companion object {
-        private val titles = mapOf("input" to "语言与输入", "feel" to "外观与手感", "hands" to "折叠屏与单手", "adjust" to "调整键盘", "clip" to "剪贴板", "translate" to "翻译", "profile" to "翻译服务商", "layouts" to "自定义布局", "about" to "关于与许可", "licenses" to "许可证全文")
+        private val titles = mapOf("input" to "语言与输入", "feel" to "外观与手感", "girl" to "看板娘", "hands" to "折叠屏与单手", "adjust" to "调整键盘", "clip" to "剪贴板", "translate" to "翻译", "profile" to "翻译服务商", "layouts" to "自定义布局", "about" to "关于与许可", "licenses" to "许可证全文")
         private val SCHEMES = listOf("全拼", "小鹤双拼", "自然码双拼", "微软双拼", "搜狗双拼", "九宫格"); private val FUZZY = listOf("zh = z", "ch = c", "sh = s", "n = l", "f = h", "r = l", "ang = an", "eng = en", "ing = in")
     }
 }

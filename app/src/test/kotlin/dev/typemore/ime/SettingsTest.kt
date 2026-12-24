@@ -13,7 +13,7 @@ import dev.typemore.ime.layout.Layout
 import dev.typemore.ime.layout.Layouts
 import dev.typemore.ime.layout.Row
 import dev.typemore.ime.settings.LayoutEditorActivity
-import dev.typemore.ime.settings.SettingsActivity
+import dev.typemore.ime.settings.SettingsScreen
 import dev.typemore.ime.settings.TranslateActivity
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
@@ -33,17 +33,27 @@ class SettingsTest {
     @Before fun clean() { Prefs.init(app); Prefs.sp.edit().clear().commit(); Layouts::class.java.getDeclaredField("customs").apply { isAccessible = true }.set(Layouts, null) }
     private fun texts(v: View): List<TextView> = if (v is TextView) listOf(v) else if (v is ViewGroup) (0 until v.childCount).flatMap { texts(v.getChildAt(it)) } else emptyList()
     private fun shot(a: Activity, name: String) { val dir = System.getProperty("typemore.shots").orEmpty(); if (dir.isEmpty()) return; val v = a.window.decorView; val b = Bitmap.createBitmap(v.width, v.height, Bitmap.Config.ARGB_8888); v.draw(Canvas(b)); File(dir, "$name.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) } }
-    @Test fun namedForTheLanguage() { val name = { RuntimeEnvironment.getApplication().getString(R.string.app_name) }; for ((q, n) in listOf("zh-rCN" to "文乃", "b+zh+Hant+TW" to "文乃", "ja-rJP" to "文乃", "en-rUS" to "Typemore", "fr-rFR" to "Typemore")) { RuntimeEnvironment.setQualifiers(q); assertEquals(q, n, name()) }
-        RuntimeEnvironment.setQualifiers("zh-rCN"); val c = Robolectric.buildActivity(SettingsActivity::class.java, Intent()).setup(); assertTrue(texts(c.get().window.decorView).any { it.text.toString() == "文乃" }); shot(c.get(), "settings_named") }
-    @Test fun missingSystemPages() { org.robolectric.Shadows.shadowOf(app).checkActivities(true); val v = Robolectric.buildActivity(SettingsActivity::class.java, Intent()).setup().get().window.decorView
+    @Test fun namedForTheLanguage() { val name = { RuntimeEnvironment.getApplication().getString(R.string.app_name) }; for ((q, n) in listOf("zh-rCN" to "文乃输入法", "b+zh+Hant+TW" to "文乃輸入法", "ja-rJP" to "文乃入力", "en-rUS" to "Typemore", "fr-rFR" to "Typemore")) { RuntimeEnvironment.setQualifiers(q); assertEquals(q, n, name()) }
+        RuntimeEnvironment.setQualifiers("zh-rCN"); val c = Robolectric.buildActivity(SettingsScreen::class.java, Intent()).setup(); assertTrue(texts(c.get().window.decorView).any { it.text.toString() == "文乃输入法" }); shot(c.get(), "settings_named") }
+    @Test fun missingSystemPages() { org.robolectric.Shadows.shadowOf(app).checkActivities(true); val v = Robolectric.buildActivity(SettingsScreen::class.java, Intent()).setup().get().window.decorView
         texts(v).first { it.text.startsWith("启用") }.performClick(); assertTrue("" + org.robolectric.shadows.ShadowToast.getTextOfLatestToast(), "系统设置" in org.robolectric.shadows.ShadowToast.getTextOfLatestToast())
-        val l = Robolectric.buildActivity(SettingsActivity::class.java, Intent().putExtra("section", "layouts")).setup().get().window.decorView; var r: View = texts(l).first { it.text == "从文件导入" }; while (!r.hasOnClickListeners()) r = r.parent as View; r.performClick(); assertTrue("应用" in org.robolectric.shadows.ShadowToast.getTextOfLatestToast()) }
-    @Test fun everyPageOpens() { for (p in listOf(null, "input", "feel", "hands", "adjust", "clip", "translate", "layouts", "about", "licenses")) { val c = Robolectric.buildActivity(SettingsActivity::class.java, Intent().putExtra("section", p)).setup(); assertTrue("$p", texts(c.get().window.decorView).size > 3); shot(c.get(), "settings_${p ?: "home"}"); @Suppress("DEPRECATION") c.get().onBackPressed(); c.pause().stop().destroy() } }
+        val l = Robolectric.buildActivity(SettingsScreen::class.java, Intent().putExtra("section", "layouts")).setup().get().window.decorView; var r: View = texts(l).first { it.text == "从文件导入" }; while (!r.hasOnClickListeners()) r = r.parent as View; r.performClick(); assertTrue("应用" in org.robolectric.shadows.ShadowToast.getTextOfLatestToast()) }
+    @Test fun everyPageOpens() { for (p in listOf(null, "input", "feel", "girl", "hands", "adjust", "clip", "translate", "layouts", "about", "licenses")) { val c = Robolectric.buildActivity(SettingsScreen::class.java, Intent().putExtra("section", p)).setup(); assertTrue("$p", texts(c.get().window.decorView).size > 3); shot(c.get(), "settings_${p ?: "home"}"); @Suppress("DEPRECATION") c.get().onBackPressed(); c.pause().stop().destroy() } }
+    /** One tap changes who is in the space bar and on the launcher icon, and there is always exactly one icon. */
+    @Test fun girls() {
+        val pm = app.packageManager; val main = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setPackage(app.packageName)
+        fun icons() = pm.queryIntentActivities(main, 0).map { it.activityInfo.name.substringAfterLast('.') to it.iconResource }
+        assertEquals("the name it always had", listOf("SettingsActivity" to R.mipmap.ic_launcher), icons())
+        val c = Robolectric.buildActivity(SettingsScreen::class.java, Intent().putExtra("section", "girl")).setup(); val a = c.get(); val v = a.window.decorView; fun card(s: String): View { var x: View = texts(v).first { it.text.toString() == s }; while (!x.hasOnClickListeners()) x = x.parent as View; return x }
+        assertTrue(card("金发文乃").isSelected); assertTrue(!card("银发文乃").isSelected); card("银发文乃").performClick(); assertEquals(dev.typemore.ime.ui.Girls.SILVER, dev.typemore.ime.ui.Girls.now); assertEquals(listOf("Silver" to R.mipmap.ic_launcher_silver), icons()); assertTrue(card("银发文乃").isSelected); assertTrue(!card("金发文乃").isSelected); org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle(); shot(a, "settings_girl_silver")
+        card("金发文乃").performClick(); assertEquals(listOf("SettingsActivity" to R.mipmap.ic_launcher), icons()); c.pause().stop().destroy()
+        // Data cleared, but the system still has the other icon on.
+        dev.typemore.ime.ui.Girls.pick(app, dev.typemore.ime.ui.Girls.SILVER); Prefs.sp.edit().clear().commit(); Robolectric.buildActivity(SettingsScreen::class.java, Intent()).setup(); assertEquals(1, icons().size); assertEquals("SettingsActivity", icons()[0].first) }
     /** The page tells how hard the phone was just flicked, and what the setting makes of it. */
-    @Test fun flickGauge() { val c = Robolectric.buildActivity(SettingsActivity::class.java, Intent().putExtra("section", "hands")).setup(); val a = c.get(); val v = a.window.decorView
+    @Test fun flickGauge() { val c = Robolectric.buildActivity(SettingsScreen::class.java, Intent().putExtra("section", "hands")).setup(); val a = c.get(); val v = a.window.decorView
         fun bars(v: View): List<android.widget.SeekBar> = if (v is android.widget.SeekBar) listOf(v) else if (v is ViewGroup) (0 until v.childCount).flatMap { bars(v.getChildAt(it)) } else emptyList()
         val bar = bars(v).first { it.contentDescription == "甩动力度" }; assertEquals(100, bar.max); assertEquals(25, bar.progress)
-        @Suppress("UNCHECKED_CAST") val f = SettingsActivity::class.java.getDeclaredField("flicked").apply { isAccessible = true }.get(a) as (dev.typemore.ime.sensor.HandLogic.Side, Float) -> Unit
+        @Suppress("UNCHECKED_CAST") val f = SettingsScreen::class.java.getDeclaredField("flicked").apply { isAccessible = true }.get(a) as (dev.typemore.ime.sensor.HandLogic.Side, Float) -> Unit
         f(dev.typemore.ime.sensor.HandLogic.Side.RIGHT, .62f); assertTrue(texts(v).any { it.text.startsWith("刚才向右甩") && "会换边" in it.text }); org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle(); shot(a, "settings_flick")
         f(dev.typemore.ime.sensor.HandLogic.Side.LEFT, .1f); assertTrue(texts(v).any { it.text.startsWith("刚才向左甩") && "力度不够" in it.text }); c.pause().stop().destroy() }
     @Test fun editorAndCustomLayoutInUse() {

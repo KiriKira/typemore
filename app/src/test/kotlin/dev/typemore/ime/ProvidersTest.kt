@@ -12,7 +12,7 @@ import dev.typemore.ime.llm.Profile
 import dev.typemore.ime.llm.Profiles
 import dev.typemore.ime.llm.Prompt
 import dev.typemore.ime.llm.Providers
-import dev.typemore.ime.settings.SettingsActivity
+import dev.typemore.ime.settings.SettingsScreen
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -59,9 +59,9 @@ class ProvidersTest {
     @Test fun orderAndSwitches() { val a = Profile(1, "甲", false, "https://a.example/v1", "m", "", ""); val b = Profile(2, "乙", false, "https://api.deepseek.com", "m", "", ""); val c = Profile(3, "丙", false, "https://api.deepseek.com", "m", "k", ""); val d = Profile(4, "丁", false, "https://d.example/v1", "m", "k", "", false)
         Profiles.store(listOf(c, a, b, d)); assertEquals("known providers need a key; switched-off ones are never asked", listOf("丙", "甲"), Profiles.active().map { it.name })
         Profiles::class.java.getDeclaredField("cache").apply { isAccessible = true }.set(Profiles, null); assertEquals("kept on disk", listOf(true, true, true, false), Profiles.all().map { it.on }); Profiles.store(listOf(c, a, b, d))
-        val s = Robolectric.buildActivity(SettingsActivity::class.java, Intent().putExtra("section", "translate")).setup().get(); val at = { x: String -> views(s.window.decorView).first { it.contentDescription == x } }
+        val s = Robolectric.buildActivity(SettingsScreen::class.java, Intent().putExtra("section", "translate")).setup().get(); val at = { x: String -> views(s.window.decorView).first { it.contentDescription == x } }
         at("甲 优先级提高").performClick(); assertEquals(listOf("甲", "丙", "乙", "丁"), Profiles.all().map { it.name }); at("启用 甲").performClick(); assertEquals(listOf("丙"), Profiles.active().map { it.name }); at("启用 丁").performClick(); assertEquals(listOf("丙", "丁"), Profiles.active().map { it.name }); assertTrue("no key, no switch", !at("启用 乙").isEnabled)
-        Profiles.store(listOf(c.also { it.name = "DeepSeek"; it.model = "deepseek-flash" }, a.also { it.on = true; it.name = "Kimi"; it.model = "kimi-k3.1-pro-highspeed" }, b.also { it.name = "Gemini" })); val t = Robolectric.buildActivity(SettingsActivity::class.java, Intent().putExtra("section", "translate")).setup().get(); shadowOf(android.os.Looper.getMainLooper()).idleFor(300, TimeUnit.MILLISECONDS); shot(t, "providers") }
+        Profiles.store(listOf(c.also { it.name = "DeepSeek"; it.model = "deepseek-flash" }, a.also { it.on = true; it.name = "Kimi"; it.model = "kimi-k3.1-pro-highspeed" }, b.also { it.name = "Gemini" })); val t = Robolectric.buildActivity(SettingsScreen::class.java, Intent().putExtra("section", "translate")).setup().get(); shadowOf(android.os.Looper.getMainLooper()).idleFor(300, TimeUnit.MILLISECONDS); shot(t, "providers") }
 
     @Test fun asksNotToThink() { FakeLlm().use { s -> s.everywhere {
         for ((u, m, want) in listOf(Triple("api.deepseek.com", "deepseek-flash", """{"thinking":{"type":"disabled"}}"""), Triple("dashscope.aliyuncs.com/compatible-mode/v1", "qwen3.8-flash", """{"enable_thinking":false}"""), Triple("open.bigmodel.cn/api/paas/v4", "glm-4.7-flash", """{"thinking":{"type":"disabled"}}"""), Triple("open.bigmodel.cn/api/paas/v4", "glm-5.3-flash", """{"reasoning_effort":"low"}"""), Triple("api.moonshot.cn/v1", "kimi-k3.1-pro-highspeed", """{"reasoning_effort":"low"}"""), Triple("api.openai.com/v1", "gpt-6-luna", """{"reasoning_effort":"none"}"""), Triple("openrouter.ai/api/v1", "a/b", """{"reasoning":{"effort":"none"}}"""))) {
@@ -73,13 +73,13 @@ class ProvidersTest {
         FakeLlm(400).use { s -> s.everywhere { assertTrue("bad key" in ask(Profile(1, "t", false, "http://api.deepseek.com", "stubborn-2", "k", "")).second!!); assertEquals("gives up after the plain request", 3, s.seen.size) } } }
 
     private fun views(v: View): List<View> = listOf(v) + if (v is ViewGroup) (0 until v.childCount).flatMap { views(v.getChildAt(it)) } else emptyList()
-    private inner class Form(p: Profile) { val c = Robolectric.buildActivity(SettingsActivity::class.java, Intent()).setup(); val a: SettingsActivity = c.get()
-        init { SettingsActivity::class.java.getDeclaredField("editing").apply { isAccessible = true }.set(a, p); SettingsActivity::class.java.getDeclaredMethod("go", String::class.java).apply { isAccessible = true }.invoke(a, "profile") }
+    private inner class Form(p: Profile) { val c = Robolectric.buildActivity(SettingsScreen::class.java, Intent()).setup(); val a: SettingsScreen = c.get()
+        init { SettingsScreen::class.java.getDeclaredField("editing").apply { isAccessible = true }.set(a, p); SettingsScreen::class.java.getDeclaredMethod("go", String::class.java).apply { isAccessible = true }.invoke(a, "profile") }
         fun field(n: String) = views(a.window.decorView).first { it is EditText && it.contentDescription == n } as EditText
         fun shows(s: String) = views(a.window.decorView).any { it is TextView && s in it.text }
         fun until(what: String, ok: () -> Boolean) { val end = System.nanoTime() + 10_000_000_000; while (!ok()) { check(System.nanoTime() < end) { "timed out: $what; " + views(a.window.decorView).filterIsInstance<TextView>().joinToString("|") { it.text } }; Thread.sleep(15); shadowOf(android.os.Looper.getMainLooper()).idleFor(20, TimeUnit.MILLISECONDS) } }
         fun shot(name: String) = shot(a, name) }
-    private fun shot(a: SettingsActivity, name: String) { val dir = System.getProperty("typemore.shots").orEmpty(); if (dir.isEmpty()) return; val v = a.window.decorView; val b = Bitmap.createBitmap(v.width, v.height, Bitmap.Config.ARGB_8888); v.draw(Canvas(b)); File(dir, "$name.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) } }
+    private fun shot(a: SettingsScreen, name: String) { val dir = System.getProperty("typemore.shots").orEmpty(); if (dir.isEmpty()) return; val v = a.window.decorView; val b = Bitmap.createBitmap(v.width, v.height, Bitmap.Config.ARGB_8888); v.draw(Canvas(b)); File(dir, "$name.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) } }
     @Test fun listComesWithTheKey() { FakeLlm(models = listOf("deepseek-v5-pro", "deepseek-flash")).use { s -> s.everywhere { val f = Form(Profile(7, "DeepSeek", false, "http://api.deepseek.com", "deepseek-flash", "", "")); f.until("settled") { true }
         assertEquals("nothing is sent before there is a key", 0, s.listed.size); f.field("API 密钥").setText("wrong-key"); f.until("told so") { f.shows("密钥无效") }
         f.field("API 密钥").setText("right-key-1234"); f.until("the list arrives by itself") { f.shows("共 2 个可用模型") }; assertEquals("Bearer right-key-1234", s.listed.last().headers["authorization"]); assertEquals("the model is the user's to change", "deepseek-flash", f.field("模型").text.toString()); f.shot("provider") } } }

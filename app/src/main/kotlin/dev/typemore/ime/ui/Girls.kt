@@ -1,0 +1,30 @@
+package dev.typemore.ime.ui
+
+import android.content.ComponentName
+import android.content.Context
+import android.content.pm.PackageManager
+import android.os.Build
+import dev.typemore.ime.Prefs
+import dev.typemore.ime.R
+
+/** Who is on the launcher icon and lives in the space bar. [entry] is the activity-alias in the manifest that carries her [icon]. */
+enum class Girls(val title: String, val note: String, val icon: Int, val sheet: Int, private val entry: String, val puppet: (IntArray) -> Puppet) {
+    GOLD("金发文乃", "尖塔帽，蝴蝶结", R.mipmap.ic_launcher, R.drawable.ayano, "dev.typemore.ime.settings.SettingsActivity", ::Gold),
+    SILVER("银发文乃", "流苏帽，双环辫", R.mipmap.ic_launcher_silver, R.drawable.ayano_silver, "dev.typemore.ime.settings.Silver", ::Silver);
+
+    companion object {
+        val now get() = entries.getOrElse(Prefs.girl) { GOLD }
+
+        /** Remembers [g], and has the launcher show her icon. */
+        fun pick(ctx: Context, g: Girls) { Prefs.girl = g.ordinal; settle(ctx) }
+        /** Turns on the one launcher entry that belongs to the choice. The new one comes first: without any, launchers take the icon off the home screen. */
+        fun settle(ctx: Context) {
+            val m = ctx.packageManager; val on = PackageManager.COMPONENT_ENABLED_STATE_ENABLED; val off = PackageManager.COMPONENT_ENABLED_STATE_DISABLED
+            fun name(g: Girls) = ComponentName(ctx, g.entry)
+            val odd = entries.sortedByDescending { it == now }.map { it to if (it == now) on else off }.filter { (g, s) -> val x = m.getComponentEnabledSetting(name(g)); x != s && !(x == PackageManager.COMPONENT_ENABLED_STATE_DEFAULT && (s == on) == (g == GOLD)) }
+            if (odd.isEmpty()) return
+            if (Build.VERSION.SDK_INT >= 33) m.setComponentEnabledSettings(odd.map { (g, s) -> PackageManager.ComponentEnabledSetting(name(g), s, PackageManager.DONT_KILL_APP) })
+            else for ((g, s) in odd) m.setComponentEnabledSetting(name(g), s, PackageManager.DONT_KILL_APP)
+        }
+    }
+}

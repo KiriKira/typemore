@@ -34,7 +34,7 @@ import dev.typemore.ime.llm.Outgoing
 import dev.typemore.ime.nextLang
 import dev.typemore.ime.sensor.HandDetector
 import dev.typemore.ime.sensor.HandLogic
-import dev.typemore.ime.settings.SettingsActivity
+import dev.typemore.ime.settings.SettingsScreen
 import dev.typemore.ime.ui.Adjust
 import dev.typemore.ime.ui.CandPanel
 import dev.typemore.ime.ui.ClipPanel
@@ -204,7 +204,7 @@ class TypemoreService : InputMethodService(), KeyboardView.Host, StripView.Host,
     private fun openClips() { val p = clips ?: ClipPanel(this, theme, store, this).also { clips = it }; p.restyle(theme); show(p); p.opened() }
     private fun openModes() { val p = tiles ?: TilePanel(this, theme).also { tiles = it }; p.theme = theme; show(p); fillTiles() }
     private fun fillTiles() { tiles?.set(modeTiles(posture, ::setMode, { k -> when (k) { "flick" -> { Prefs.flickHand = !Prefs.flickHand; sense() }; "glide" -> Prefs.glide = !Prefs.glide; "numrow" -> Prefs.numberRow = !Prefs.numberRow; "incognito" -> { incognito = !incognito; ctl.incognito(incognito) } }; tiles?.post { fillTiles() } }, { adjust() }, { openSettings(null) }, incognito), true) }
-    private fun openSettings(section: String?) { requestHideSelf(0); startActivity(Intent(this, SettingsActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP).putExtra("section", section)) }
+    private fun openSettings(section: String?) { requestHideSelf(0); startActivity(Intent(this, SettingsScreen::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP).putExtra("section", section)) }
 
     // ---------------------------------------------------------------- clipboard
 
