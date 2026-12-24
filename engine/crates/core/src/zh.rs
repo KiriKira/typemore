@@ -90,9 +90,11 @@ struct Rivals {
     path: Vec<u32>, ends: Vec<u32>, cost: Vec<f32>,
     /// Sentence endings under consideration, linked from the front of the text to its end: (hypothesis, the one after it).
     node: Vec<(u32, u32)>, heap: BinaryHeap<Reverse<(i32, i32, u32)>>, seen: Vec<u64>,
+    /// For every hypothesis looked at, where in `ways` its predecessors are: (score of the text up to and with it, what it adds, predecessor).
+    known: Vec<(u32, u32, u32)>, ways: Vec<(f32, f32, u32)>,
 }
 impl Rivals {
-    fn clear(&mut self) { self.path.clear(); self.ends.clear(); self.cost.clear(); self.node.clear(); self.heap.clear(); self.seen.clear(); }
+    fn clear(&mut self) { self.path.clear(); self.ends.clear(); self.cost.clear(); self.node.clear(); self.heap.clear(); self.seen.clear(); self.known.clear(); self.ways.clear(); }
     fn get(&self, i: u32) -> &[u32] { let i = i as usize; &self.path[if i == 0 { 0 } else { self.ends[i - 1] as usize }..self.ends[i] as usize] }
 }
 /// Longest text that is looked at, in characters.
@@ -455,11 +457,20 @@ impl Zh {
                 let t = self.hash_of(&v.path[from..]); if v.path.len() - from < 2 || v.seen.contains(&t) { v.path.truncate(from); } else { v.seen.push(t); v.ends.push(v.path.len() as u32); v.cost.push(f as f32 / UNIT); }
                 continue;
             }
-            // Whatever the score has besides the link to its own predecessor (keys passed over) stays the same with any other.
-            let g = g as f32 / UNIT; let own = x.score - self.hy[x.prev as usize].score - self.link(d, x.prev, h); let c = self.cols[start];
-            for q in c.h0..c.h1 {
-                let to = g + if q == x.prev { x.score - self.hy[q as usize].score } else { own + self.link(d, q, h) }; let f = to + self.hy[q as usize].score;
-                if f < limit { v.node.push((q, at)); v.heap.push(Reverse(((f * UNIT) as i32, (to * UNIT) as i32, v.node.len() as u32 - 1))); }
+            // The ways to get here are the same whatever follows, and most hypotheses come up again and again.
+            let (a, b) = match v.known.iter().find(|k| k.0 == h) { Some(k) => (k.1, k.2), None => {
+                // Whatever the score has besides the link to its own predecessor (keys passed over) stays the same with any other.
+                let own = x.score - self.hy[x.prev as usize].score - self.link(d, x.prev, h); let c = self.cols[start]; let a = v.ways.len();
+                for q in c.h0..c.h1 {
+                    let y = &self.hy[q as usize]; let to = if q == x.prev { x.score - y.score } else if own + y.score >= limit { continue } else { own + self.link(d, q, h) };
+                    if to + y.score < limit { v.ways.push((to + y.score, to, q)); }
+                }
+                v.ways[a..].sort_unstable_by(|a, b| a.0.total_cmp(&b.0)); let k = (h, a as u32, v.ways.len() as u32); v.known.push(k); (k.1, k.2)
+            } };
+            let g = g as f32 / UNIT;
+            for k in a..b {
+                let (f, to, q) = v.ways[k as usize]; if g + f >= limit { break; }
+                v.node.push((q, at)); v.heap.push(Reverse((((g + f) * UNIT) as i32, ((g + to) * UNIT) as i32, v.node.len() as u32 - 1)));
             }
         }
         self.rivals = v;
