@@ -83,7 +83,11 @@ class Controller(private val ctx: Context, private val out: Out) {
 
     /** Leave whatever is being typed in place, as it is. */
     private fun settle() { if (engine.lang < 0) return; if (shown.isNotEmpty()) { val s = spaced(shown); if (tr != null || s !== shown) commit(s) else ic?.finishComposingText() }; shown = ""; start = -1; hl = -1; engine.reset() }
-    private fun wordContext() { if (engine.lang == Lang.EN && field?.compose == true) { val t = before(48); val m = WORD.find(t.trimEnd(' ')); engine.context(if (t.endsWith(" ") && m != null) m.value else null) } }
+    /** Tells the engine what stands before the cursor when that is not just what it committed last. */
+    private fun wordContext() {
+        if (field?.compose != true) return
+        if (engine.lang == Lang.ZH) engine.context(before(8)) else if (engine.lang == Lang.EN) { val t = before(48); val m = WORD.find(t.trimEnd(' ')); engine.context(if (t.endsWith(" ") && m != null) m.value else null) }
+    }
 
     // ---------------------------------------------------------------- editor
 

@@ -104,6 +104,8 @@ impl Session {
     pub fn reset(&mut self) { if let Some(z) = &mut self.zh { z.clear(); z.forget_context(); } if let Some(z) = &mut self.en { z.committed_other(); } if let Some(z) = &mut self.ja { z.clear(); z.forget_context(); } }
     /// Punctuation, emoji, pasted text...: context is gone, nothing is composing.
     pub fn committed_other(&mut self) { match self.lang { Lang::Zh => { if let Some(z) = &mut self.zh { z.committed_other(); } } Lang::En => { if let Some(z) = &mut self.en { z.committed_other(); } } Lang::Ja => { if let Some(z) = &mut self.ja { z.committed_other(); } } } }
+    /// What stands before the cursor when that is not simply what was committed last: the previous word in English, any text in Chinese.
+    pub fn set_context(&mut self, before: Option<&str>) { match self.lang { Lang::En => { if let Some(e) = &mut self.en { e.set_context(before); } } Lang::Zh => { if let Some(z) = &mut self.zh { z.set_context(before.unwrap_or("")); } } Lang::Ja => {} } }
     pub fn forget(&mut self, i: usize) { match self.lang { Lang::Zh => { if let Some(z) = &mut self.zh { z.forget(i); } } Lang::En => { if let Some(z) = &mut self.en { z.forget(i); } } Lang::Ja => { if let Some(z) = &mut self.ja { z.forget(i); } } } }
     pub fn count(&self) -> usize { match self.lang { Lang::Zh => self.zh.as_ref().map_or(0, Zh::count), Lang::En => self.en.as_ref().map_or(0, En::count), Lang::Ja => self.ja.as_ref().map_or(0, Ja::count) } }
     pub fn text(&self, i: usize) -> Option<String> { match self.lang { Lang::Zh => self.zh.as_ref()?.text(i), Lang::En => self.en.as_ref()?.text(i).map(str::to_string), Lang::Ja => self.ja.as_ref()?.text(i) } }

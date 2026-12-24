@@ -81,8 +81,8 @@ pub extern "system" fn Java_dev_typemore_ime_engine_Native_result(_: JNIEnv, _: 
 }
 #[no_mangle]
 pub extern "system" fn Java_dev_typemore_ime_engine_Native_context(mut env: JNIEnv, _: JClass, h: jlong, word: JString) {
-    let s = unsafe { &mut host(h).s }; let Some(e) = &mut s.en else { return };
-    if word.is_null() { e.set_context(None); } else if let Ok(w) = env.get_string(&word) { let w: String = w.into(); e.set_context(Some(&w)); }
+    let s = unsafe { &mut host(h).s };
+    if word.is_null() { s.set_context(None); } else if let Ok(w) = env.get_string(&word) { let w: String = w.into(); s.set_context(Some(&w)); }
 }
 #[no_mangle]
 pub extern "system" fn Java_dev_typemore_ime_engine_Native_reverted(mut env: JNIEnv, _: JClass, h: jlong, word: JString) {

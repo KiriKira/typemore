@@ -43,6 +43,13 @@ class TypingTest {
     @Test fun nineKey() { open(Lang.ZH) { scheme = 5 }.run { type("64426"); assertTrue(text, text.isNotEmpty()); type(" "); assertEquals("你好", text) } }
     @Test fun microsoftDoublePinyin() { open(Lang.ZH) { scheme = 3 }.run { type("m"); tap(cell(";")); settle(1); type("tm"); type(" "); assertEquals("明天", text); tap(cell(";")); settle(1); assertEquals("明天；", text) } }
     @Test fun singleLettersAreLeftAlone() { open(Lang.EN) { autocap = false }.run { type("plan b i "); assertEquals("plan b I ", text) } }
+    /** 行李 on its own and then xiang is a suitcase, however the cursor came to stand behind 行李. */
+    @Test fun goesOnFromTheWordBefore() { open(Lang.ZH).run {
+        fun cands() = (service.javaClass.getDeclaredField("latest").apply { isAccessible = true }.get(service) as dev.typemore.ime.ime.Snap).cands.toList()
+        type("xingli "); assertEquals("行李", text); assertTrue("${cands()}", "箱" in cands().take(5)); type("xiang "); assertEquals("行李箱", text)
+        key(K.DEL); assertEquals("行李", text); assertTrue("no suggestions after deleting", cands().isEmpty()); type("xjang "); assertEquals("行李箱", text)
+        type("bianli "); tap(cell("，")); settle(); type("dian"); assertFalse("a comma ends it", cands()[0] == "店"); repeat(4) { key(K.DEL) }; key(K.DEL); type("dian "); assertTrue(text, text.endsWith("便利店"))
+        edit.setText("我的行李不见了"); edit.setSelection(4); service.onUpdateSelection(9, 9, 4, 4, -1, -1); settle(); type("xiang "); assertEquals("我的行李箱不见了", text) } }
     @Test fun hidingKeepsWorking() { open(Lang.ZH).run { type("nihao "); service.onFinishInputView(false); settle(); start(); type("shijie "); assertEquals("你好世界", text) } }
     @Test fun keysAfterAStroke() { open(Lang.EN) { autocap = false }.run { glide("keyboard"); settle(1); type("s"); type(" "); assertTrue(text, text.trim() == "keyboards" || text.startsWith("keyboard")); repeat(12) { tap(code(K.DEL)); settle(1) }; assertEquals("", text) } }
     @Test fun glideChinese() { open(Lang.ZH).run { glide("women"); type(" "); assertEquals("我们", text) } }

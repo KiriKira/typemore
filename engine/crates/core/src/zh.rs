@@ -18,6 +18,9 @@ const MAX_CANDS: usize = 1600;
 const USER_BIT: u32 = 1 << 31;
 /// Cache-model weights: static / user word / user pair.
 const W_S: f32 = 0.72; const W_U: f32 = 0.10; const W_B: f32 = 0.18;
+/// How much of the probability goes to finishing a longer word that the last commit was the beginning of (行李, then 箱);
+/// a little less after a single character.
+const W_F: f32 = 0.30; const W_F1: f32 = 0.25;
 /// Static cost given to phrases only the user knows.
 const C_USER_ONLY: f32 = 17.0;
 
@@ -41,6 +44,17 @@ struct Seg { text: String, key: Vec<u16>, sid: u32, lm: u32 }
 
 pub struct Commit { pub text: String }
 
+/// What may complete the text in front of the cursor to a longer word.
+#[derive(Default)]
+struct Follow {
+    /// The text this was made for, split where the user committed.
+    said: Vec<Vec<u16>>,
+    /// (last node, word, probability), sorted by node; `nodes` also has the ones on the way.
+    words: Vec<(u32, u32, f32)>, nodes: FxMap<u32, ()>, of: FxMap<u32, f32>,
+}
+/// Longest text that is looked at, in characters.
+const SAID: usize = 8;
+
 pub struct Zh {
     d: Arc<ZhDict>, pub user: User, py: Pinyin,
     input: Vec<u8>, near: Vec<[(u8, f32); NEAR]>, fixed: Vec<Fixed>,
@@ -49,13 +63,13 @@ pub struct Zh {
     st: Vec<State>, hy: Vec<Hyp>, cols: Vec<Col>, tail: Col,
     edges: Vec<Edge>, scratch: Vec<State>,
     cands: Vec<Cand>, extra: Vec<String>, seen: FxMap<u64, ()>,
-    ctx: (u32, u32), last_seg: Option<Seg>, manual: bool,
+    ctx: (u32, u32), last_seg: Option<Seg>, manual: bool, said: Vec<Vec<u16>>, follow: Follow,
     pub emoji: bool, pub learn: bool, pub predict: bool,
 }
 
 impl Zh {
     pub fn new(d: Arc<ZhDict>, user: User) -> Self {
-        let mut z = Self { d, user, py: Pinyin::default(), input: vec![], near: vec![], glide_at: None, glide_open: false, alts: vec![], fixed: vec![], st: vec![], hy: vec![], cols: vec![], tail: Col::default(), edges: vec![], scratch: vec![], cands: vec![], extra: vec![], seen: Default::default(), ctx: (LM_BOS, NONE), last_seg: None, manual: false, emoji: true, learn: true, predict: true };
+        let mut z = Self { d, user, py: Pinyin::default(), input: vec![], near: vec![], glide_at: None, glide_open: false, alts: vec![], fixed: vec![], st: vec![], hy: vec![], cols: vec![], tail: Col::default(), edges: vec![], scratch: vec![], cands: vec![], extra: vec![], seen: Default::default(), ctx: (LM_BOS, NONE), last_seg: None, manual: false, said: vec![], follow: Follow::default(), emoji: true, learn: true, predict: true };
         z.reset_lattice(); z
     }
     pub fn configure(&mut self, scheme: Scheme, fuzzy: u32, typos: bool) { self.py = Pinyin::new(scheme, fuzzy); self.py.correct_typos = typos; self.clear(); }
@@ -70,6 +84,30 @@ impl Zh {
         self.hy.push(Hyp { word: NONE, uidx: u, lm, state: NONE, prev: NONE, score: 0.0 });
         self.cols.push(Col { s0: 0, s1: 0, h0: 0, h1: 1, base: self.d.row(lm).bo, arg: 0 });
         self.tail = Col { h0: 1, h1: 1, ..Col::default() };
+        self.look_back();
+    }
+    /// Bring `follow` in line with what stands before the text being typed.
+    fn look_back(&mut self) {
+        let mut said = self.said.clone(); for s in self.fixed.iter().flat_map(|f| &f.segs) { if s.key.is_empty() { said.clear(); } else { said.push(s.text.encode_utf16().collect()); } }
+        let mut n = 0; let keep = said.iter().rev().take_while(|s| { n += s.len(); n <= SAID }).count(); said.drain(..said.len() - keep);
+        if said == self.follow.said { return; }
+        let d = self.d.clone(); let mut f = Follow { said, ..Follow::default() }; let mut text: Vec<u16> = vec![];
+        for s in f.said.iter().rev() {
+            text.splice(0..0, s.iter().copied()); let (own, longer) = d.longer(&text, 7.0); if longer.is_empty() { continue; }
+            // Shares of everything that begins like this, the beginning on its own included. Phrases in regular use count for more.
+            let used = |w: u32| { let u = self.user.by_sid(w); if u == NONE { 0.0 } else { self.user.p_uni(u) * 0.3 } };
+            let v: Vec<f32> = longer.iter().map(|x| (-x.2).exp() + used(x.1)).collect(); let all = v.iter().sum::<f32>() + if own == f32::MAX { 0.0 } else { (-own).exp() };
+            for ((key, w, _), p) in longer.iter().zip(v) { let p = p / all * if text.len() > 1 { W_F } else { W_F1 }; if p > 2e-4 { let rest = &d.text(*w)[text.len()..];
+                // What is left need not be a word itself: then its first part gets the credit.
+                if let Some((r, path)) = (1..=key.len()).rev().find_map(|n| d.locate(&key[..n], &rest[..n])) { *f.of.entry(r).or_default() += p; let last = *path.last().unwrap(); if !f.words.iter().any(|x| x.1 == r) { f.words.push((last, r, 0.0)); } f.nodes.extend(path.into_iter().map(|n| (n, ()))); } } }
+        }
+        for x in &mut f.words { x.2 = f.of[&x.1]; } f.words.sort_unstable_by_key(|x| x.0); self.follow = f;
+    }
+    /// Words ending at `node` that finish what was said before, and how likely each is.
+    #[inline]
+    fn finishing(&self, s: &State) -> &[(u32, u32, f32)] {
+        if s.start != 0 || s.node == NONE || self.follow.words.is_empty() { return &[]; }
+        let v = &self.follow.words; let a = v.partition_point(|x| x.0 < s.node); let b = a + v[a..].partition_point(|x| x.0 == s.node); &v[a..b]
     }
     fn user_idx(&self, s: &Seg) -> u32 { self.user.find(&s.key, &s.text) }
 
@@ -108,7 +146,7 @@ impl Zh {
             for k in c.s0..c.s1 { let s = self.st[k as usize]; if (s.depth as usize) < MAX_SYL { self.extend(&d, &s, k, e, j, &mut new, &mut cut); } }
         }
         // Best first, so that the beam fills up with good sentences and the rest is cut off early.
-        let key = |s: &State| self.cols[s.start as usize].base + s.cost + if s.node != NONE { d.node_best(s.node) } else { 6.0 };
+        let key = |s: &State| self.cols[s.start as usize].base + s.cost + if s.node == NONE { 6.0 } else if s.start == 0 && self.follow.nodes.contains_key(&s.node) { d.node_best(s.node).min(4.0) } else { d.node_best(s.node) };
         let max = if self.py.scheme() == Scheme::T9 { MAX_STATES / 2 } else { MAX_STATES };
         if new.len() > max { new.select_nth_unstable_by(max, |a, b| key(a).total_cmp(&key(b))); new.truncate(max); }
         if new.len() > 8 { new.sort_unstable_by(|a, b| key(a).total_cmp(&key(b))); }
@@ -121,7 +159,7 @@ impl Zh {
         for si in s0..s1 {
             let s = self.st[si as usize]; let c = self.cols[s.start as usize]; let cached = (0, c.base, c.arg);
             let limit = if n == beam { top[n - 1].score + MARGIN } else { f32::MAX };
-            if s.node != NONE && s.user.0 >= s.user.1 && c.base + s.cost + d.node_best(s.node) > limit { continue; }
+            if s.node != NONE && s.user.0 >= s.user.1 && c.base + s.cost + d.node_best(s.node) > limit && self.finishing(&s).is_empty() { continue; }
             let mut offer = |hyp: Hyp| {
                 if n == beam && hyp.score >= top[n - 1].score { return; }
                 if let Some(p) = top[..n].iter().position(|t| t.word == hyp.word) { if top[p].score <= hyp.score { return; } top.copy_within(p + 1..n, p); n -= 1; }
@@ -143,6 +181,10 @@ impl Zh {
                     }
                     offer(Hyp { word: w, uidx: u, lm, state: si, prev: arg, score: best + s.cost });
                 }
+            }
+            for &(_, w, p) in self.finishing(&s) {
+                let u = self.user.by_sid(w); let lm = d.lm_of(w); let v = self.mixed(&d, &self.hy[0], lm, d.cost(w), u);
+                offer(Hyp { word: w, uidx: u, lm: lm.0, state: si, prev: 0, score: more(v, p) + s.cost });
             }
             for o in s.user.0..s.user.1 {
                 let u = self.user.at(o); let uw = self.user.word(u);
@@ -174,14 +216,15 @@ impl Zh {
         // Optimistic score of a node; words the user knows always get through.
         let slack = if self.py.scheme() == Scheme::T9 { STATE_CUT_T9 } else { STATE_CUT };
         let mut pass = |node: u32| { let k = head + d.node_best(node); if k > *cut + slack { return false; } if k < *cut { *cut = k; } true };
+        let on_way = |node: u32| s.start == 0 && self.follow.nodes.contains_key(&node);
         let base = State { parent, end: j as u16, depth: s.depth + 1, cost: s.cost + e.cost, ..*s };
         if e.hi == e.lo + 1 {
             let node = if s.node != NONE { d.step(s.node, e.lo, e.hi).next().unwrap_or(NONE) } else { NONE };
             let user = self.user.step(s.user, s.depth as usize, e.lo, e.hi);
-            if user.0 < user.1 || (node != NONE && pass(node)) { out.push(State { node, user, syl: e.lo, ..base }); }
+            if user.0 < user.1 || (node != NONE && (pass(node) || on_way(node))) { out.push(State { node, user, syl: e.lo, ..base }); }
             return;
         }
-        if s.node != NONE && !(e.kind == Kind::Abbr && s.cost > 13.0 && self.py.scheme() == Scheme::T9) { for c in d.step(s.node, e.lo, e.hi) { if !pass(c) { continue; } out.push(State { node: c, user: (0, 0), syl: d.label(c), ..base }); } }
+        if s.node != NONE && !(e.kind == Kind::Abbr && s.cost > 13.0 && self.py.scheme() == Scheme::T9) { for c in d.step(s.node, e.lo, e.hi) { if !pass(c) && !on_way(c) { continue; } out.push(State { node: c, user: (0, 0), syl: d.label(c), ..base }); } }
         let mut u = self.user.step(s.user, s.depth as usize, e.lo, e.hi);
         while u.0 < u.1 { let k = self.user.key_at(u.0, s.depth as usize).unwrap(); let r = self.user.step(u, s.depth as usize, k, k + 1); out.push(State { node: NONE, user: r, syl: k, ..base }); u.0 = r.1.max(u.0 + 1); }
     }
@@ -253,7 +296,7 @@ impl Zh {
     pub fn replace_head(&mut self, n: usize, with: &[u8]) { let mut i = with.to_vec(); i.extend_from_slice(&self.input[n.min(self.input.len())..]); self.input = i; self.reset_lattice(); self.refresh(); }
     pub fn clear(&mut self) { self.input.clear(); self.near.clear(); self.glide_at = None; self.alts.clear(); self.fixed.clear(); self.manual = false; self.cands.clear(); self.extra.clear(); self.reset_lattice(); }
     /// The cursor moved or the field changed: what we committed last is no longer the context.
-    pub fn forget_context(&mut self) { self.ctx = (LM_BOS, NONE); self.last_seg = None; if !self.is_composing() { self.clear(); } }
+    pub fn forget_context(&mut self) { self.ctx = (LM_BOS, NONE); self.last_seg = None; self.said.clear(); if !self.is_composing() { self.clear(); } }
     pub fn raw(&self) -> String { let mut s: String = self.fixed.iter().map(|f| f.text.as_str()).collect(); s.extend(self.input.iter().filter(|c| **c != b'\'').map(|&c| c as char)); s }
 
     fn refresh(&mut self) {
@@ -287,6 +330,7 @@ impl Zh {
                 let c = if u != NONE { me.mixed(&d, &ctx, d.lm_of(w), d.cost(w), u) } else { let lm = d.lm_of(w); row.find(lm.0).map_or(row.bo + d.cost(w), |p| p + lm.1) };
                 group.push(Cand { r: Ref::Word { word: w, state: si }, consumed: j as u16, cost: c + s.cost });
             } }
+            for &(_, w, p) in me.finishing(&s) { group.push(Cand { r: Ref::Word { word: w, state: si }, consumed: j as u16, cost: more(me.mixed(&d, &ctx, d.lm_of(w), d.cost(w), me.user.by_sid(w)), p) + s.cost }); }
             for o in s.user.0..s.user.1 { let u = me.user.at(o); let uw = me.user.word(u); if uw.key.len() != s.depth as usize { break; } if uw.sid != NONE && uw.sid & PACK == 0 && s.node != NONE { continue; }
                 let (lm, uni) = if uw.sid != NONE { (d.lm_of(uw.sid), d.cost(uw.sid)) } else { ((LM_NONE, 0.0), C_USER_ONLY) };
                 group.push(Cand { r: Ref::Word { word: if uw.sid != NONE { uw.sid } else { u | USER_BIT }, state: si }, consumed: j as u16, cost: me.mixed(&d, &ctx, lm, uni, u) + s.cost }); }
@@ -374,6 +418,8 @@ impl Zh {
         match *r { Ref::Sentence(x) => for x in self.chain(x) { word(self.hy[x as usize].word) }, Ref::Word { word: w, .. } | Ref::Predict(w) => word(w), Ref::Text(i) => for u in self.extra[i as usize].encode_utf16() { h.write_u32(u as u32) }, Ref::Alt(i) => for u in self.alts[i as usize].1.encode_utf16() { h.write_u32(u as u32) } }
         h.finish()
     }
+    /// Lengths of the words in the best reading. For tools.
+    #[doc(hidden)] pub fn word_lengths(&self) -> Vec<usize> { let mut b = String::new(); self.best_final().map_or(vec![], |h| self.chain(h).into_iter().map(|x| { b.clear(); self.word_text(self.hy[x as usize].word, &mut b); b.chars().count() }).collect()) }
     pub fn count(&self) -> usize { self.cands.len() }
     pub fn text(&self, i: usize) -> Option<String> { let mut s = String::new(); self.ref_text(&self.cands.get(i)?.r, &mut s); Some(s) }
     pub fn is_whole(&self, i: usize) -> bool { self.cands.get(i).is_some_and(|c| c.consumed as usize >= self.input.len()) }
@@ -482,6 +528,7 @@ impl Zh {
             self.ctx = segs.last().map_or((LM_BOS, NONE), |s| (s.lm, self.user_idx(s)));
         } else { self.ctx = segs.last().map_or((LM_BOS, NONE), |s| (s.lm, NONE)); }
         self.last_seg = segs.last().cloned();
+        for s in &segs { if s.key.is_empty() { self.said.clear(); } else { self.said.push(s.text.encode_utf16().collect()); } } let k = self.said.len().saturating_sub(SAID); self.said.drain(..k);
         if self.user.needs_compaction() { self.user.compact(); self.ctx.1 = self.last_seg.as_ref().map_or(NONE, |s| self.user_idx(s)); }
         self.clear(); if self.predict { self.predictions(); }
     }
@@ -490,7 +537,17 @@ impl Zh {
         let sid = self.d.find(&key, &text).unwrap_or(NONE); self.user.observe(NONE, &key, &text, sid, 2.0);
     }
     /// Punctuation or other text went in: sentence start for the model.
-    pub fn committed_other(&mut self) { self.ctx = (LM_BOS, NONE); self.last_seg = None; self.clear(); }
+    pub fn committed_other(&mut self) { self.ctx = (LM_BOS, NONE); self.last_seg = None; self.said.clear(); self.clear(); }
+    /// The cursor came to stand after `before`, which this engine may never have seen: go on from the word it ends with.
+    pub fn set_context(&mut self, before: &str) {
+        if self.is_composing() { return; } self.forget_context();
+        let t: Vec<u16> = before.encode_utf16().collect(); let n = t.iter().rev().take(5).take_while(|c| (0x3400..0xa000).contains(*c)).count();
+        let t = &t[t.len() - n..];
+        let Some((w, k)) = (0..n).find_map(|k| Some((self.d.word_for(&t[k..])?, k))) else { return };
+        // The beginning of a word need not be one: 新干 is only ever followed by 线.
+        let from = (0..k).find(|&i| !self.d.longer(&t[i..], 0.0).1.is_empty());
+        let s = self.predicted_seg(w); self.ctx = (s.lm, self.user_idx(&s)); self.said = from.map(|i| t[i..k].to_vec()).into_iter().chain([t[k..].to_vec()]).collect(); self.reset_lattice();
+    }
     /// Remove a candidate for good.
     pub fn forget(&mut self, i: usize) { if let Some(t) = self.text(i) { self.user.forget(&t); self.ctx.1 = NONE; self.last_seg = None; let inp = std::mem::take(&mut self.input); if self.fixed.is_empty() { self.clear(); self.input = inp; self.refresh(); } else { self.input = inp; self.reset_lattice(); self.refresh(); } } }
 
@@ -502,9 +559,10 @@ impl Zh {
             let k = 24.min(top.len()); if k > 0 { top.select_nth_unstable(k - 1); top.truncate(k); }
             v.extend(top.into_iter().filter(|t| t.1 != LM_BOS).map(|(c, l)| (c as f32 * crate::zhdict::BI_STEP, self.d.word_of_lm(l))));
         }
+        for &(_, w, p) in &self.follow.words { if p > 0.004 { match v.iter_mut().find(|x| x.1 == w) { Some(x) => x.0 = more(x.0, p), None => v.push((-p.ln(), w)) } } }
         v.sort_by(|a, b| a.0.total_cmp(&b.0));
         let mut seen = std::collections::HashSet::new();
-        for (c, w) in v { if self.cands.len() >= 20 || !seen.insert(w) { continue; } self.cands.push(Cand { r: Ref::Predict(w), consumed: 0, cost: c }); }
+        for (c, w) in v { if self.cands.len() >= 20 || !seen.insert(w) || self.user.has_blocked() && { let mut t = String::new(); self.word_text(w, &mut t); self.user.is_blocked(&t) } { continue; } self.cands.push(Cand { r: Ref::Predict(w), consumed: 0, cost: c }); }
     }
     fn predicted_seg(&self, w: u32) -> Seg {
         let mut text = String::new(); self.word_text(w, &mut text);
@@ -513,6 +571,9 @@ impl Zh {
         Seg { text, key, sid: w, lm: self.d.lm_of(w).0 }
     }
 }
+
+/// Cost of an event with another way to happen, of probability `p`.
+#[inline] fn more(cost: f32, p: f32) -> f32 { -((-cost).exp() + p).ln() }
 
 pub fn syllable(id: u16) -> &'static str { SYL[id as usize] }
 

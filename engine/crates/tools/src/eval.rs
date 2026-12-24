@@ -37,6 +37,35 @@ pub fn show(bin: &str, inputs: &[&str]) {
     }
 }
 
+/// The same sentences committed a few characters at a time, wherever the pauses happen to fall, also inside a word.
+pub fn pieces(bin: &str, test: &str, max: usize) {
+    let d = Arc::new(ZhDict::open(Path::new(bin)).unwrap()); let mut z = Zh::new(d, User::default()); z.learn = false; z.emoji = false; z.configure(Scheme::Full, 0, true);
+    let mut r = 88172645463325252u64; let mut rnd = |n: usize| { r ^= r << 13; r ^= r >> 7; r ^= r << 17; (r >> 11) as usize % n }; let show = std::env::var("SHOW").is_ok();
+    let (mut n, mut first, mut five, mut told) = (0, 0, 0, 0); let (mut lat, mut sel) = (vec![], vec![]);
+    for l in fs::read_to_string(test).unwrap().lines() {
+        let (text, py) = l.split_once('\t').unwrap(); let (t, p): (Vec<char>, Vec<&str>) = (text.chars().collect(), py.split(' ').collect()); if t.len() != p.len() { continue; }
+        z.committed_other(); let mut i = 0;
+        // 0: between words only. The engine splits the sentence itself.
+        let mut cuts = if max == 0 { for c in p.concat().bytes() { z.push(c, &[]); } if z.text(0).as_deref() != Some(text) { continue; } let mut w = z.word_lengths(); w.reverse(); z.committed_other(); w } else { vec![] };
+        while i < t.len() {
+            let k = if max == 0 { cuts.pop().unwrap() } else { (1 + rnd(max)).min(t.len() - i) }; let want: String = t[i..i + k].iter().collect(); if i > 0 { told += (0..5).any(|c| z.text(c).is_some_and(|x| t[i..].iter().collect::<String>().starts_with(&x))) as usize; }
+            for c in p[i..i + k].concat().bytes() { let s = Instant::now(); z.push(c, &[]); lat.push(s.elapsed().as_nanos() as u32); }
+            if i > 0 { n += 1; let at = (0..z.count().min(60)).find(|&c| z.text(c).as_deref() == Some(&want)); first += (at == Some(0)) as usize; five += at.is_some_and(|a| a < 5) as usize; if show && at != Some(0) { println!("{}|{want}\t{}", t[..i].iter().collect::<String>(), z.text(0).unwrap_or_default()); } }
+            // Get the right text in, whatever it takes.
+            let mut left = &t[i..i + k];
+            while !left.is_empty() { let s: String = left.iter().collect(); let Some(c) = (0..z.count()).filter_map(|c| z.text(c).filter(|x| s.starts_with(x)).map(|x| (c, x.chars().count()))).max_by_key(|x| (x.1, std::cmp::Reverse(x.0))) else { z.committed_other(); break }; let s = Instant::now(); z.select(c.0); sel.push(s.elapsed().as_nanos() as u32); left = &left[c.1..]; }
+            i += k;
+        }
+    }
+    lat.sort_unstable(); sel.sort_unstable(); let p = |v: &[u32], q: f64| v[((v.len() - 1) as f64 * q) as usize] as f64 / 1000.0;
+    println!("pieces of 1..{max}: {n}  first {:.2}%  top5 {:.2}%  suggested {:.2}%   key p50 {:.0}us p99 {:.0}us   commit p50 {:.0}us p99 {:.0}us max {:.0}us", 100.0 * first as f64 / n as f64, 100.0 * five as f64 / n as f64, 100.0 * told as f64 / n as f64, p(&lat, 0.5), p(&lat, 0.99), p(&sel, 0.5), p(&sel, 0.99), p(&sel, 1.0));
+}
+/// `行李:xiang`: what is suggested after the text, and the candidates for the letters.
+pub fn show_after(bin: &str, inputs: &[&str]) {
+    let d = Arc::new(ZhDict::open(Path::new(bin)).unwrap()); let mut z = Zh::new(d, User::default());
+    for i in inputs { let (a, b) = i.split_once(':').unwrap(); z.clear(); z.set_context(a); for c in b.bytes() { z.push(c, &[]); } println!("{i}  {}", (0..10).filter_map(|k| z.text(k)).collect::<Vec<_>>().join(" ")); }
+}
+
 pub fn show_ja(bin: &str, inputs: &[&str]) {
     use typemore_core::{ja::Ja, jadict::JaDict};
     let d = Arc::new(JaDict::new(Container::open(Path::new(bin)).unwrap()).unwrap()); let mut j = Ja::new(d, User::default()); let mut worst = 0;

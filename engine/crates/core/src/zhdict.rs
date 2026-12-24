@@ -124,6 +124,41 @@ impl ZhDict {
             self.node_words(n).find(|&w| { buf.clear(); self.push_text(w, &mut buf); buf == text })
         })
     }
+    /// Every reading of a character, from the words that are just this character.
+    fn readings(&self, c: u16) -> Vec<u16> {
+        let (a, b, o) = (self.level[2] as usize, self.level.get(4).map_or(self.cost.len(), |&x| x as usize), self.level[3] as usize);
+        let mut v: Vec<u16> = self.text[o..o + b - a].iter().enumerate().filter(|x| *x.1 == c).map(|(i, _)| self.key_of((a + i) as u32)[0]).collect(); v.sort_unstable(); v.dedup(); v
+    }
+    /// Nodes that could spell `text`, in both tries. Not all of them have a word with this very text.
+    fn spellings(&self, text: &[u16]) -> Vec<u32> {
+        let mut at: Vec<u32> = if self.has_pack() { vec![0, PACK] } else { vec![0] };
+        for &c in text { let r = self.readings(c); at = at.iter().flat_map(|&n| r.iter().flat_map(move |&s| self.step(n, s, s + 1))).collect(); if at.is_empty() { break; } }
+        at
+    }
+    /// The likeliest word with exactly this text.
+    pub fn word_for(&self, text: &[u16]) -> Option<u32> { self.spellings(text).into_iter().flat_map(|n| self.node_words(n)).filter(|&w| self.text(w) == text).min_by(|&a, &b| self.cost(a).total_cmp(&self.cost(b))) }
+    /// Longer words that begin with `text`: (syllables of the rest, word, cost), and the cost of `text` itself.
+    pub fn longer(&self, text: &[u16], reach: f32) -> (f32, Vec<(Vec<u16>, u32, f32)>) {
+        let from = self.spellings(text); let own = from.iter().flat_map(|&n| self.node_words(n)).filter(|&w| self.text(w) == text).map(|w| self.cost(w)).fold(f32::MAX, f32::min);
+        let limit = if own == f32::MAX { 17.0 } else { own + reach }; let mut out = vec![]; let mut stack: Vec<(u32, Vec<u16>)> = from.into_iter().map(|n| (n, vec![])).collect(); let mut budget = 6000;
+        while let Some((n, key)) = stack.pop() {
+            for c in self.children(n) {
+                budget -= 1; if budget < 0 { return (own, out); }
+                if self.node_best(c) > limit { continue; }
+                let mut k = key.clone(); k.push(self.label(c));
+                for w in self.node_words(c) { let v = self.cost(w); if v > limit { break; } if self.text(w).starts_with(text) { out.push((k.clone(), w, v)); } }
+                if k.len() < 4 { stack.push((c, k)); }
+            }
+        }
+        (own, out)
+    }
+    /// Exact lookup by (syllables, characters): the word and the nodes on the way to it.
+    pub fn locate(&self, key: &[u16], text: &[u16]) -> Option<(u32, Vec<u32>)> {
+        [0, PACK].into_iter().take(1 + self.has_pack() as usize).find_map(|root| {
+            let mut path = vec![]; let mut n = root; for &s in key { n = self.step(n, s, s + 1).next()?; path.push(n); }
+            self.node_words(n).find(|&w| self.text(w) == text).map(|w| (w, path))
+        })
+    }
     /// Nodes whose spelling fits a stroke, best first.
     pub fn glide(&self, path: &[(f32, f32)], keys: &crate::glide::Keys, top: usize) -> Vec<crate::glide::Hit> {
         let mut v = self.glide.decode(path, keys, top);

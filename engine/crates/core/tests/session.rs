@@ -44,6 +44,23 @@ macro_rules! need { ($n:expr) => { match open($n) { Some(x) => x, None => { epri
     let (mut s, _u) = need!("partial"); ty(&mut s, "woxihuanni"); pick(&mut s, "我"); assert!(s.preedit().starts_with('我') && s.is_composing()); assert_eq!(s.text(0).unwrap(), "喜欢你");
     for _ in 0.."xihuanni".len() { s.backspace(); } assert_eq!(s.preedit(), "wo"); s.commit_raw(); assert_eq!(committed(&mut s), "wo"); assert!(!s.is_composing());
 }
+#[test] fn goes_on_from_the_last_word() {
+    let (mut s, _u) = need!("follow"); let say = |s: &mut Session, k: &str, w: &str| { ty(s, k); pick(s, w); assert_eq!(committed(s), w); };
+    s.reset(); ty(&mut s, "xiang"); assert_ne!(s.text(0).unwrap(), "箱"); s.reset();
+    for (k, w, k2, w2) in [("xingli", "行李", "xiang", "箱"), ("xingli", "行李", "xjang", "箱"), ("bianli", "便利", "dian", "店"), ("shanghai", "上海", "dishini", "迪士尼"), ("qiuye", "秋叶", "yuan", "原")] {
+        s.clear_learned(); s.reset(); say(&mut s, k, w); assert!(k == "shanghai" || top(&s, 8).iter().any(|x| x == w2), "suggested after {w}: {:?}", top(&s, 8)); ty(&mut s, k2); assert_eq!(s.text(0).unwrap(), w2, "{w} {k2}");
+        for _ in 0..k2.len() { s.backspace(); } ty(&mut s, k2); assert_eq!(s.text(0).unwrap(), w2, "typed again");
+        s.reset(); s.committed_other(); ty(&mut s, k2); assert!(s.text(0).unwrap() != w2 || k2 == "dishini", "no longer behind {w}");
+    }
+    // A word put together from single characters, and one that is still being chosen piece by piece.
+    s.clear_learned(); s.reset(); say(&mut s, "xin", "新"); say(&mut s, "gan", "干"); ty(&mut s, "xian"); assert_eq!(s.text(0).unwrap(), "线");
+    s.clear_learned(); s.reset(); ty(&mut s, "xinglixiang"); pick(&mut s, "行李"); assert_eq!(s.text(0).unwrap(), "箱"); s.backspace(); s.backspace(); assert!(s.is_composing());
+}
+#[test] fn reads_what_stands_before_the_cursor() {
+    let (mut s, _u) = need!("before");
+    for (b, k, w) in [("行李", "xiang", "箱"), ("我刚买了个行李", "xiang", "箱"), ("坐东海道新干", "xian", "线"), ("OK，不好意", "si", "思"), ("在秋叶", "yuan", "原")] { s.reset(); s.set_context(Some(b)); assert_eq!(s.count(), 0, "nothing pops up by itself"); ty(&mut s, k); assert_eq!(s.text(0).unwrap(), w, "{b}"); }
+    for b in [None, Some(""), Some("行李，"), Some("行李 "), Some("abc"), Some("😀"), Some("𠮷")] { s.reset(); s.set_context(b); ty(&mut s, "xiang"); assert_ne!(s.text(0).unwrap(), "箱", "{b:?}"); }
+}
 #[test] fn schemes() {
     let (mut s, _u) = need!("schemes");
     for (sc, f, k, w) in [(Scheme::Flypy, 0, "nihc", "你好"), (Scheme::Zrm, 0, "nihk", "你好"), (Scheme::Mspy, 0, "nihk", "你好"), (Scheme::T9, 0, "64426", "你好"), (Scheme::Full, fuzzy::SH, "sanghai", "上海")] {
