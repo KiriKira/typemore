@@ -6,6 +6,8 @@ license.workspace = true
 
 [dependencies]
 memmap2 = "0.9"
+encoding_rs = "0.8"
+miniz_oxide = "0.8"
 
 [features]
 prof = []

@@ -286,6 +286,9 @@ class Controller(private val ctx: Context, private val out: Out) {
         settle(); val f = field; val ok = f != null && (f.info.contentMimeTypes?.any { ClipDescription.compareMimeTypes(mime, it) } == true) && f.ic?.commitContent(InputContentInfo(uri, ClipDescription("image", arrayOf(mime)), null), InputConnection.INPUT_CONTENT_GRANT_READ_URI_PERMISSION, null) == true
         done(ok || f != null && f.ic?.performContextMenuAction(android.R.id.paste) == true && f.info.contentMimeTypes?.isNotEmpty() == true); publish()
     }
+    /** Everything learned so far is in its files when [done] runs. */
+    fun saved(done: () -> Unit) = handler.post { engine.save(); done() }
+    fun booksChanged() = handler.post { engine.booksChanged() }
     fun clearLearned(done: () -> Unit) = handler.post { engine.use(maxOf(0, engine.lang)); engine.clearLearned(); done() }
     fun textNearCursor(n: Int, done: (String) -> Unit) = handler.post { done(ic?.getSelectedText(0)?.toString()?.takeIf { it.isNotEmpty() } ?: "") }
 

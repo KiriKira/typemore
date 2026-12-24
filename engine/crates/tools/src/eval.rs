@@ -3,7 +3,9 @@ use typemore_core::{bin::Container, pinyin::Scheme, user::User, zh::Zh, zhdict::
 use std::{fs, path::Path, sync::Arc, time::Instant};
 
 pub fn zh(bin: &str, test: &str, scheme: &str) {
-    let d = Arc::new(ZhDict::open(Path::new(bin)).unwrap());
+    let mut d = ZhDict::open(Path::new(bin)).unwrap(); if let Ok(p) = Container::open(&Path::new(bin).with_file_name("moe.bin")) { let _ = d.set_pack(p); }
+    // A folder that `import` filled.
+    if let Ok(b) = std::env::var("BOOKS") { let b = typemore_core::book::index::chinese(Path::new(&b), &d); d.set_book(b); } let d = Arc::new(d);
     let mut z = Zh::new(d, User::default()); z.learn = false; z.predict = false; z.emoji = false;
     let sc = match scheme { "t9" => Scheme::T9, "flypy" => Scheme::Flypy, "zrm" => Scheme::Zrm, "mspy" => Scheme::Mspy, "sogou" => Scheme::Sogou, _ => Scheme::Full }; let pin = typemore_core::pinyin::Pinyin::new(sc, 0); let mut unspelled = std::collections::BTreeSet::new();
     z.configure(sc, 0, true);
@@ -141,4 +143,12 @@ pub fn tap_en(dir: &str, test: &str, sigma: f32, base: f32) {
         }
     }
     lat.sort_unstable(); println!("sigma {sigma} base {base}: words {n}  typed right {:.1}%  after space {:.1}%  spoiled {:.2}%  p50 {}us p99 {}us", 100.0 * raw as f64 / n as f64, 100.0 * ok as f64 / n as f64, 100.0 * spoiled as f64 / n as f64, lat[lat.len() / 2] / 1000, lat[lat.len() * 99 / 100] / 1000);
+}
+
+/// What the app would make of word lists. Everything goes to a folder of its own in the temporary directory, whose name is printed.
+pub fn import(dicts: &str, files: &[&str]) {
+    use typemore_core::book; let dir = std::env::temp_dir().join(format!("typemore-books-{}", std::process::id())); let known = book::Known::open(std::path::Path::new(dicts)); println!("{}", dir.display());
+    for f in files { let b = std::fs::read(f).unwrap(); let t = std::time::Instant::now(); let r = book::import(&dir, &known, &b, f); println!("{f}\n  {r:?}  {:?}", t.elapsed());
+        if let Ok(r) = r { if !r.id.is_empty() { let v = book::open(&book::books(&dir).join(format!("{}.book", r.id))).unwrap(); for e in v.iter().step_by((v.len() / 6).max(1)).take(7) { println!("    {:?} {} = {} ({})", e.kind, e.key, e.text, e.weight); } } } }
+    let t = std::time::Instant::now(); if let Some(z) = &known.zh { let x = book::index::chinese(&dir, z); println!("chinese index: {:?} words, {:?}", x.map(|x| x.words()), t.elapsed()); }
 }

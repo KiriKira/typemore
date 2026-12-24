@@ -86,7 +86,7 @@ pub fn qwerty() -> Keys { let mut k = [(0.0, 0.0); 26]; for (r, (row, off)) in [
 /// Sections for a list of (letters a-z, quantised cost, id).
 pub fn build(w: &mut crate::bin::Writer, mut v: Vec<(Vec<u8>, u8, u32)>) {
     for e in &mut v { for c in &mut e.0 { *c -= b'a'; } }
-    let key = |e: &(Vec<u8>, u8, u32)| e.0[0] as usize * 26 + *e.0.last().unwrap() as usize; v.sort_by(|a, b| key(a).cmp(&key(b)).then(a.1.cmp(&b.1)));
+    let key = |e: &(Vec<u8>, u8, u32)| e.0[0] as usize * 26 + *e.0.last().unwrap() as usize; v.sort_by(|a, b| key(a).cmp(&key(b)).then(a.1.cmp(&b.1)).then_with(|| a.0.cmp(&b.0)));
     let mut bucket = vec![0u32; 26 * 26 + 1]; for e in &v { bucket[key(e) + 1] += 1; } for i in 1..bucket.len() { bucket[i] += bucket[i - 1]; }
     let (mut off, mut text) = (vec![0u32], Vec::<u8>::new()); for e in &v { text.extend(&e.0); off.push(text.len() as u32); }
     let (a, b) = Mono::encode(&off); w.add(b"GBKT", &bucket); w.add(b"GOFB", &a); w.add(b"GOFD", &b); w.add(b"GTXT", &text);

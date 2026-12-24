@@ -1,12 +1,8 @@
-use typemore_core::{bin::{Mono, Ranked, Writer}, pinyin, zhdict::{BI_STEP, COST_STEP}};
+use typemore_core::{pinyin, zhdict::{build::{emit, Lm, E}, BI_STEP}};
 use std::{collections::HashMap, fs, path::Path};
 
 const LM_VOCAB: usize = (1 << 20) - 2;
 const DISCOUNT: f64 = 2.0;
-
-/// What the bigram model contributes to a file; the pack has none.
-struct Lm { n: usize, row: Vec<u32>, bo: Vec<u8>, bi: Vec<u32> }
-struct E { key: Vec<u16>, text: Vec<u16>, cost: f32, lm: u32, share: f32 }
 
 fn env(k: &str, d: f64) -> f64 { std::env::var(k).ok().and_then(|v| v.parse().ok()).unwrap_or(d) }
 
@@ -75,58 +71,6 @@ pub fn build(lex: &str, uni: &str, bi: &str, emoji: &str, out: &str, pack: &str)
         brow.push(big.len() as u32); bbo.push((-bo.ln() / 0.02).round().min(255.0) as u8);
     }
     eprintln!("{} LM words, {} of {} bigrams kept", nlm, big.len(), pairs.len());
-    let (es, astral) = make(false); emit(es, astral, Lm { n: nlm, row: brow, bo: bbo, bi: big }, emoji, out);
-    let (es, astral) = make(true); emit(es, astral, Lm { n: 1, row: vec![0, 0], bo: vec![0], bi: vec![] }, "", pack);
-}
-
-fn emit(mut es: Vec<E>, astral: Vec<u32>, lm: Lm, emoji: &str, out: &str) {
-    es.sort_by(|a, b| a.key.cmp(&b.key).then(a.cost.total_cmp(&b.cost)));
-
-    // Breadth-first trie: siblings are adjacent and every level's words have the same length.
-    let (mut label, mut child, mut word) = (vec![0u16], vec![], vec![]);
-    let (mut order_w, mut level): (Vec<usize>, Vec<u32>) = (vec![], vec![0, 0]);
-    let mut q: Vec<(usize, usize, usize)> = vec![(0, es.len(), 0)]; let (mut i, mut cur, mut text_len) = (0, 0, 0u32);
-    while i < q.len() {
-        let (lo, hi, d) = q[i];
-        while cur < d { cur += 1; level.extend([order_w.len() as u32, text_len]); }
-        child.push(q.len() as u32); word.push(order_w.len() as u32);
-        let mut p = lo; while p < hi && es[p].key.len() == d { order_w.push(p); text_len += d as u32; p += 1; }
-        while p < hi { let s = es[p].key[d]; let e = p + es[p..hi].partition_point(|x| x.key[d] == s); q.push((p, e, d + 1)); label.push(s); p = e; }
-        i += 1;
-    }
-    child.push(q.len() as u32); word.push(order_w.len() as u32);
-    let quant = |c: f32| (c / COST_STEP).round().clamp(0.0, 255.0) as u8;
-    let cost: Vec<u8> = order_w.iter().map(|&i| quant(es[i].cost)).collect();
-    let mut maxc = vec![255u8; q.len()];
-    for n in (0..q.len()).rev() { let mut b = 255; for w in word[n]..word[n + 1] { b = b.min(cost[w as usize]); } for c in child[n]..child[n + 1] { b = b.min(maxc[c as usize]); } maxc[n] = b; }
-    let text: Vec<u16> = order_w.iter().flat_map(|&i| es[i].text.iter().copied()).collect();
-    eprintln!("{} nodes, {} words, max depth {}", q.len(), cost.len(), level.len() / 2 - 1);
-
-    let (lhas, lrnk) = Ranked::encode(cost.len(), (0..cost.len()).filter(|&w| es[order_w[w]].lm != u32::MAX));
-    let lmids: Vec<u32> = order_w.iter().map(|&i| &es[i]).filter(|e| e.lm != u32::MAX).map(|e| e.lm | ((e.share / 0.02).round().min(4095.0) as u32) << 20).collect();
-    let mut lmwd = vec![0u32; lm.n]; let mut best = vec![f32::MAX; lm.n];
-    for (w, &i) in order_w.iter().enumerate() { let e = &es[i]; if e.lm != u32::MAX && e.share < best[e.lm as usize] { best[e.lm as usize] = e.share; lmwd[e.lm as usize] = w as u32; } }
-
-    // ---- emoji
-    let mut emo: Vec<(u32, Vec<u16>)> = vec![]; let es_txt = if emoji.is_empty() { String::new() } else { fs::read_to_string(emoji).unwrap() };
-    let mut m: HashMap<Vec<u16>, Vec<u16>> = HashMap::new();
-    for l in es_txt.lines() { let Some((w, v)) = l.split_once('\t') else { continue }; let mut o = vec![]; for e in v.split(' ').skip(1) { o.extend(e.encode_utf16()); o.push(0); } o.push(0); m.insert(w.encode_utf16().collect(), o); }
-    for (w, &i) in order_w.iter().enumerate() { if let Some(o) = m.get(&es[i].text) { if es[i].share < 1.0 { emo.push((w as u32, o.clone())); } } }
-    let (mut ek, mut ev) = (vec![], vec![]); for (w, o) in emo { ek.extend([w, ev.len() as u32]); ev.extend(o); } ev.extend([0, 0]);
-
-    // ---- glide templates: spellings of reasonably common words
-    let mut spell: HashMap<Vec<u8>, (u8, u32)> = HashMap::new(); let mut stack = vec![(0u32, Vec::<u8>::new(), 0usize)];
-    while let Some((n, s, dep)) = stack.pop() {
-        if word[n as usize] < word[n as usize + 1] { let c = cost[word[n as usize] as usize]; if c as f32 * COST_STEP < 15.5 && s.len() >= 2 { let e = spell.entry(s.clone()).or_insert((255, 0)); if c < e.0 { *e = (c, n); } } }
-        if dep < 5 { for c in child[n as usize]..child[n as usize + 1] { if maxc[c as usize] as f32 * COST_STEP < 15.5 { let mut t = s.clone(); t.extend(pinyin::SYL[label[c as usize] as usize].bytes()); stack.push((c, t, dep + 1)); } } }
-    }
-    eprintln!("{} glide templates", spell.len());
-    let mut wr = Writer::default(); typemore_core::glide::build(&mut wr, spell.into_iter().map(|(s, (c, n))| (s, c, n)).collect());
-    level[1] = (cost.len() as u32).wrapping_mul(0x9E37_79B1) ^ lm.bi.len() as u32; // build id
-    let (a, b) = Mono::encode(&child); wr.add(b"NLAB", &label); wr.add(b"NCHB", &a); wr.add(b"NCHD", &b);
-    let (a, b) = Mono::encode(&word); wr.add(b"NWOB", &a); wr.add(b"NWOD", &b); wr.add(b"NMAX", &maxc);
-    wr.add(b"WCST", &cost); wr.add(b"WTXT", &text); wr.add(b"LEVL", &level); wr.add(b"ASTR", &astral);
-    wr.add(b"LHAS", &lhas); wr.add(b"LRNK", &lrnk); wr.add(b"LMID", &lmids); wr.add(b"LMWD", &lmwd);
-    wr.add(b"BROW", &lm.row); wr.add(b"BBOF", &lm.bo); wr.add(b"BIGR", &lm.bi); wr.add(b"EKEY", &ek); wr.add(b"EVAL", &ev);
-    wr.write(Path::new(out)).unwrap();
+    let (es, astral) = make(false); emit(es, astral, Lm { n: nlm, row: brow, bo: bbo, bi: big }, &fs::read_to_string(emoji).unwrap(), None).write(Path::new(out)).unwrap();
+    let (es, astral) = make(true); emit(es, astral, Lm::none(), "", None).write(Path::new(pack)).unwrap();
 }

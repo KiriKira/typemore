@@ -120,6 +120,23 @@ impl User {
         }
         i
     }
+    /// Look all words up again after the dictionaries behind them changed.
+    pub fn relink(&mut self, resolve: impl Fn(&[u16], &str) -> u32) { for w in &mut self.words { w.sid = resolve(&w.key, &w.text); } self.sid = self.words.iter().enumerate().filter(|(_, x)| x.sid != NONE).map(|(i, x)| (x.sid, i as u32)).collect(); if !self.words.is_empty() { self.dirty = true; } }
+    /// Take in words used elsewhere, with how often. They count as used just now, but no more than a few dozen times.
+    pub fn merge(&mut self, es: Vec<(Vec<u16>, String, u32, f32)>) {
+        let at: std::collections::HashMap<(Box<[u16]>, Box<str>), usize> = self.words.iter().enumerate().map(|(i, w)| ((w.key.clone(), w.text.clone()), i)).collect(); let mut sum = self.total(); let mut fresh: std::collections::HashMap<(Box<[u16]>, Box<str>), usize> = Default::default();
+        for (key, text, sid, n) in es {
+            if key.is_empty() || key.len() > 255 || text.is_empty() || text.len() > 1000 || !n.is_finite() || n <= 0.0 { continue; } let n = n.min(40.0); self.blocked.remove(text.as_str());
+            let k = (key.into_boxed_slice(), text.into_boxed_str());
+            match at.get(&k).or(fresh.get(&k)).copied() {
+                Some(i) => { let had = self.eff(i as u32); let c = had.max(n); sum += c - had; let w = &mut self.words[i]; w.count = c; w.last = self.tick; }
+                None => { sum += n; self.words.push(Word { text: k.1.clone(), key: k.0.clone(), sid, count: n, last: self.tick }); fresh.insert(k, self.words.len() - 1); }
+            }
+        }
+        self.total = sum; self.total_at = self.tick; self.reindex(); self.dirty = true; if self.needs_compaction() { self.compact(); }
+    }
+    /// Everything learned: key, text, and what is left of its uses.
+    pub fn iter(&self) -> impl Iterator<Item = (&[u16], &str, f32)> { (0..self.words.len()).map(|i| (&*self.words[i].key, &*self.words[i].text, self.eff(i as u32))) }
     pub fn needs_compaction(&self) -> bool { self.words.len() > MAX_WORDS }
     /// Drops the least useful quarter once the table is full. Indices change, so call between compositions.
     pub fn compact(&mut self) {

@@ -19,6 +19,7 @@ fn main() {
         ["eval-tap-en", dir, test, sigma, base] => eval::tap_en(dir, test, sigma.parse().unwrap(), base.parse().unwrap()),
         ["eval-pieces", bin, test, max] => eval::pieces(bin, test, max.parse().unwrap()),
         ["show-after", bin, inputs @ ..] => eval::show_after(bin, inputs),
+        ["import", dicts, files @ ..] => eval::import(dicts, files),
         ["show-zh", bin, inputs @ ..] => eval::show(bin, inputs),
         _ => { eprintln!("usage: typemore-tools lm LEX T2S OUT_PREFIX file:weight...\n       typemore-tools build-zh LEX COUNTS BIGRAMS EMOJI OUT PACK_OUT"); std::process::exit(2) }
     }

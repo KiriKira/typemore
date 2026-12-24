@@ -1,6 +1,7 @@
 //! Typemore input engine: mmap-backed dictionaries, incremental lattice decoding,
 //! on-device learning. No allocation-heavy work happens per keystroke.
 pub mod bin;
+pub mod book;
 pub mod pinyin;
 pub mod user;
 pub mod zh;

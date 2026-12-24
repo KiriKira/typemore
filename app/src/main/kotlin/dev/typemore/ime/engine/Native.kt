@@ -20,4 +20,9 @@ internal object Native {
     @JvmStatic external fun context(h: Long, word: String?)
     @JvmStatic external fun reverted(h: Long, word: String)
     @JvmStatic external fun destroy(h: Long)
+    /** Word lists. These only touch files: any thread. [dicts] are the paths of zh, moe, ja and en, one a line. */
+    @JvmStatic external fun importBook(dir: String, dicts: String, file: String, name: String): String
+    @JvmStatic external fun prepareBooks(dir: String, dicts: String)
+    @JvmStatic external fun books(dir: String): String
+    @JvmStatic external fun exportBook(dir: String, from: String, format: Int, file: String): Int
 }

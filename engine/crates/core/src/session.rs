@@ -1,6 +1,6 @@
 //! One object the host talks to: routes keys to the active language, mixes English and dates into
 //! Chinese candidates, and serialises results into a flat UTF-16 buffer (no per-candidate objects).
-use crate::{bin::Container, en::{En, EnDict}, ja::Ja, jadict::JaDict, pinyin::Scheme, user::{User, NONE}, zh::Zh, zhdict::ZhDict};
+use crate::{bin::Container, book::{self, index::{self, Letters}, Kind}, en::{En, EnDict}, ja::Ja, jadict::JaDict, pinyin::Scheme, user::{User, NONE}, zh::Zh, zhdict::ZhDict};
 use std::{io, path::{Path, PathBuf}, sync::Arc, time::{SystemTime, UNIX_EPOCH}};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -9,13 +9,13 @@ impl Lang { pub fn from_u8(v: u8) -> Self { match v { 1 => Self::En, 2 => Self::
 
 pub struct Session {
     pub zh: Option<Zh>, pub en: Option<En>, pub ja: Option<Ja>, lang: Lang, dir: PathBuf,
-    pub tz_minutes: i32, pub mix_english: bool, commit: String, now: Option<i64>, pack: Option<Container>, pub keys: crate::glide::Keys,
+    pub tz_minutes: i32, pub mix_english: bool, commit: String, now: Option<i64>, pack: Option<Container>, letters: Option<Arc<Letters>>, pub keys: crate::glide::Keys,
 }
 
 fn civil(days: i64) -> (i64, u32, u32) { let z = days + 719468; let era = z.div_euclid(146097); let doe = z.rem_euclid(146097); let yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365; let doy = doe - (365 * yoe + yoe / 4 - yoe / 100); let mp = (5 * doy + 2) / 153; let m = if mp < 10 { mp + 3 } else { mp - 9 }; (yoe + era * 400 + (m <= 2) as i64, m as u32, (doy - (153 * mp + 2) / 5 + 1) as u32) }
 
 impl Session {
-    pub fn new(dir: &Path) -> Self { Self { zh: None, en: None, ja: None, lang: Lang::Zh, dir: dir.to_path_buf(), tz_minutes: 0, mix_english: true, commit: String::new(), now: None, pack: None, keys: crate::glide::qwerty() } }
+    pub fn new(dir: &Path) -> Self { Self { zh: None, en: None, ja: None, lang: Lang::Zh, dir: dir.to_path_buf(), tz_minutes: 0, mix_english: true, commit: String::new(), now: None, pack: None, letters: None, keys: crate::glide::qwerty() } }
     fn path(&self, n: &str) -> PathBuf { self.dir.join(n) }
     /// A damaged user file must never stop the keyboard: set it aside and start fresh.
     fn user(&self, n: &str, id: u32, resolve: impl Fn(&[u16], &str) -> u32) -> User {
@@ -25,11 +25,23 @@ impl Session {
     pub fn add_pack(&mut self, c: Container) { self.pack = Some(c); }
     pub fn load(&mut self, lang: Lang, c: Container) -> io::Result<()> {
         match lang {
-            Lang::Zh => { let mut d = ZhDict::new(c)?; if let Some(p) = self.pack.take() { let _ = d.set_pack(p); } let d = Arc::new(d); let u = self.user("zh.user", d.build_id(), |k, t| d.find(k, t).unwrap_or(NONE)); self.zh = Some(Zh::new(d, u)); }
+            Lang::Zh => { let mut d = ZhDict::new(c)?; if let Some(p) = self.pack.take() { let _ = d.set_pack(p); } let b = index::chinese(&self.dir, &d); d.set_book(b); let d = Arc::new(d); let u = self.user("zh.user", d.build_id(), |k, t| d.find(k, t).unwrap_or(NONE)); self.zh = Some(Zh::new(d, u)); }
             Lang::En => { let d = Arc::new(EnDict::new(c)?); let u = self.user("en.user", d.build_id(), |_, t| d.find(t).unwrap_or(NONE)); self.en = Some(En::new(d, u)); }
-            Lang::Ja => { let d = Arc::new(JaDict::new(c)?); let u = self.user("ja.user", d.build_id(), |k, t| { let k: Vec<char> = k.iter().map(|&x| crate::ja::unit_char(x)).collect(); d.find(&k, t).unwrap_or(NONE) }); self.ja = Some(Ja::new(d, u)); }
+            Lang::Ja => { let mut d = JaDict::new(c)?; let b = index::japanese(&self.dir, &d); d.set_book(b); let d = Arc::new(d); let u = self.user("ja.user", d.build_id(), |k, t| { let k: Vec<char> = k.iter().map(|&x| crate::ja::unit_char(x)).collect(); d.find(&k, t).unwrap_or(NONE) }); self.ja = Some(Ja::new(d, u)); }
         }
-        Ok(())
+        if self.letters.is_none() { self.letters = Letters::load(&self.dir).map(Arc::new); }
+        self.take_in(); Ok(())
+    }
+    /// Give words their place that were imported since: those with a count among the learned ones, where they wait for their language to be loaded.
+    fn take_in(&mut self) {
+        if let Some(z) = &mut self.zh { let q = book::take_queue(&self.dir, Kind::Zh); if !q.is_empty() { let d = z.dict().clone(); z.user.merge(q.into_iter().filter_map(|e| { let k = book::units(Kind::Zh, &e.key)?; let id = d.find(&k, &e.text).unwrap_or(NONE); Some((k, e.text, id, e.weight)) }).collect()); } }
+        if let Some(j) = &mut self.ja { let q = book::take_queue(&self.dir, Kind::Ja); if !q.is_empty() { let d = j.dict().clone(); j.user.merge(q.into_iter().filter_map(|e| { let id = d.find(&e.key.chars().collect::<Vec<_>>(), &e.text).unwrap_or(NONE); Some((book::units(Kind::Ja, &e.key)?, e.text, id, e.weight)) }).collect()); } }
+        if let Some(n) = &mut self.en { n.book = self.letters.clone(); let q = book::take_queue(&self.dir, Kind::Raw); if !q.is_empty() { let d = n.dict().clone(); n.user.merge(q.into_iter().filter_map(|e| { let id = d.find(&e.text).unwrap_or(NONE); Some((book::units(Kind::Raw, &e.text.to_lowercase())?, e.text, id, e.weight)) }).collect()); } }
+    }
+    /// Files were imported or deleted.
+    pub fn books_changed(&mut self) {
+        self.reset(); let dir = self.dir.clone(); if let Some(z) = &mut self.zh { z.set_book(|d| index::chinese(&dir, d)); } if let Some(j) = &mut self.ja { j.set_book(|d| index::japanese(&dir, d)); }
+        self.letters = Letters::load(&dir).map(Arc::new); self.take_in(); self.reset();
     }
     pub fn loaded(&self, l: Lang) -> bool { match l { Lang::Zh => self.zh.is_some(), Lang::En => self.en.is_some(), Lang::Ja => self.ja.is_some() } }
     pub fn save(&mut self) -> io::Result<()> {
@@ -39,7 +51,7 @@ impl Session {
         if let Some(z) = &mut self.ja { if z.user.is_dirty() { let id = z.dict().build_id(); z.user.save(&c, id)?; } }
         Ok(())
     }
-    pub fn clear_learned(&mut self) { if let Some(z) = &mut self.zh { z.clear(); z.user.clear(); z.forget_context(); } if let Some(e) = &mut self.en { e.committed_other(); e.user.clear(); } if let Some(j) = &mut self.ja { j.clear(); j.user.clear(); j.forget_context(); } }
+    pub fn clear_learned(&mut self) { for k in Kind::ALL { book::take_queue(&self.dir, k); } if let Some(z) = &mut self.zh { z.clear(); z.user.clear(); z.forget_context(); } if let Some(e) = &mut self.en { e.committed_other(); e.user.clear(); } if let Some(j) = &mut self.ja { j.clear(); j.user.clear(); j.forget_context(); } }
     pub fn set_learning(&mut self, on: bool) { if let Some(z) = &mut self.zh { z.learn = on; } if let Some(z) = &mut self.en { z.learn = on; } if let Some(z) = &mut self.ja { z.learn = on; } }
     pub fn set_predict(&mut self, on: bool) { if let Some(z) = &mut self.zh { z.predict = on; } if let Some(z) = &mut self.en { z.predict = on; } if let Some(z) = &mut self.ja { z.predict = on; } }
     pub fn lang(&self) -> Lang { self.lang }
@@ -67,8 +79,13 @@ impl Session {
         let Some(z) = &mut self.zh else { return }; if z.scheme() == Scheme::T9 { return; }
         let s: String = z.input().iter().map(|&c| c as char).collect();
         if let Some(v) = Self::date_words(&s, self.now.unwrap_or_else(|| SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs() as i64)) + self.tz_minutes as i64 * 60, false) { for (i, t) in v.into_iter().enumerate() { z.insert_extra(3 + i, t); } }
+        let mut own = 0;
+        if let Some(l) = self.letters.as_ref().filter(|_| s.len() >= 2 && !s.contains('\'')) {
+            // Somebody who has a shortcut for this wants it now; an imported English word waits its turn like the others.
+            let forced = z.strain() >= 3.4; for (t, _) in l.exact(&s).take(4) { if t.is_ascii() { if self.mix_english { z.insert_extra(if forced { 1 } else { 3 } + own, t.into()); } } else { z.insert_extra(!forced as usize + own, t.into()); own += 1; } }
+        }
         let Some(e) = &self.en else { return }; if !self.mix_english || s.len() < 2 || s.contains('\'') || z.scheme() != Scheme::Full && s.len() < 3 { return; }
-        let strain = z.strain(); let forced = strain >= 3.4; let mut at = if forced { 1 } else { 3 };
+        let strain = z.strain(); let forced = strain >= 3.4; let mut at = own + if forced { 1 } else { 3 };
         // A clean syllable is pinyin unless the English word is really common.
         for (t, cost, exact) in e.dict().prefix(&s, if forced { 3 } else { 1 }) {
             if exact { if !forced && cost > if strain < 0.1 { 11.0 } else { 17.0 } { continue; } let clearly = strain >= 7.0 || (forced && cost < 11.0 && s.len() >= 4); z.insert_extra(if clearly { 0 } else { at }, t); at += 1; }

@@ -1,6 +1,6 @@
 //! Thin JNI layer. Every call happens on the host's single engine thread; results go through one
 //! shared direct buffer.
-use typemore_core::{bin::Container, pinyin::Scheme, session::{Lang, Session}};
+use typemore_core::{bin::Container, book, pinyin::Scheme, session::{Lang, Session}};
 use jni::{objects::{JByteBuffer, JClass, JFloatArray, JString}, sys::{jboolean, jint, jlong}, JNIEnv};
 use std::{fs::File, io::Read, os::unix::fs::FileExt, path::{Path, PathBuf}};
 
@@ -62,7 +62,7 @@ pub extern "system" fn Java_dev_typemore_ime_engine_Native_glide(env: JNIEnv, _:
     let mut b = vec![0f32; (n.max(0) as usize).min(4096) * 2]; if env.get_float_array_region(&xy, 0, &mut b).is_err() { return 0; }
     let p: Vec<(f32, f32)> = b.chunks_exact(2).map(|c| (c[0], c[1])).collect(); unsafe { host(h) }.s.glide(&p, caps != 0) as jboolean
 }
-/// 0 backspace, 1 select, 2 raw commit, 3 reset, 4 other text went in, 5 forget, 6 kana modifier, 7 clear learned, 8 save, 9 nine-key syllable, 10 stroke ended
+/// 0 backspace, 1 select, 2 raw commit, 3 reset, 4 other text went in, 5 forget, 6 kana modifier, 7 clear learned, 8 save, 9 nine-key syllable, 10 stroke ended, 11 rest, 12 word lists were imported or deleted
 #[no_mangle]
 pub extern "system" fn Java_dev_typemore_ime_engine_Native_op(_: JNIEnv, _: JClass, h: jlong, op: jint, a: jint) -> jboolean {
     let s = unsafe { &mut host(h).s }; let i = a.max(0) as usize;
@@ -70,7 +70,7 @@ pub extern "system" fn Java_dev_typemore_ime_engine_Native_op(_: JNIEnv, _: JCla
         0 => s.backspace(), 1 => s.select(i), 2 => s.commit_raw(), 3 => { s.reset(); true } 4 => { s.committed_other(); true } 5 => { s.forget(i); true }
         6 => s.modify(), 7 => { s.clear_learned(); s.save().is_ok() } 8 => s.save().is_ok(),
         9 => match &mut s.zh { Some(z) => match z.head_syllables().get(i).copied() { Some((t, n)) => { let mut v = t.as_bytes().to_vec(); v.push(b'\''); z.replace_head(n, &v); true } None => false }, None => false },
-        10 => { s.end_glide(); true } 11 => { s.release(); true }
+        10 => { s.end_glide(); true } 11 => { s.release(); true } 12 => { s.books_changed(); true }
         _ => false,
     }) as jboolean
 }
@@ -90,3 +90,29 @@ pub extern "system" fn Java_dev_typemore_ime_engine_Native_reverted(mut env: JNI
 }
 #[no_mangle]
 pub extern "system" fn Java_dev_typemore_ime_engine_Native_destroy(_: JNIEnv, _: JClass, h: jlong) { if h != 0 { drop(unsafe { Box::from_raw(h as *mut Host) }); } }
+
+// Word lists: these touch only files and may run on any thread.
+
+fn known(dicts: &str) -> book::Known { let p: Vec<&Path> = dicts.split('\n').map(Path::new).collect(); p.try_into().map_or_else(|_| book::Known::default(), book::Known::at) }
+fn fields(r: &book::Report) -> String { format!("{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}", r.id, r.format, r.title, r.zh, r.ja, r.raw, r.known, r.learned, r.bad, r.cut as u8) }
+/// `dicts`: paths of zh, moe, ja and en, one a line. Returns the fields of a report, or `!` and why not.
+#[no_mangle]
+pub extern "system" fn Java_dev_typemore_ime_engine_Native_importBook<'a>(mut env: JNIEnv<'a>, _: JClass, dir: JString, dicts: JString, file: JString, name: JString) -> JString<'a> {
+    let mut get = |s: &JString| env.get_string(s).map(String::from).unwrap_or_default(); let (dir, dicts, file, name) = (get(&dir), get(&dicts), get(&file), get(&name)); use book::Refused::*;
+    let r = match std::fs::metadata(&file) { Err(_) => Err(Io), Ok(m) if m.len() > book::MAX_FILE as u64 => Err(TooBig), Ok(_) => std::fs::read(&file).map_err(|_| Io).and_then(|b| book::import(Path::new(&dir), &known(&dicts), &b, &name)) };
+    env.new_string(match r { Ok(r) => fields(&r), Err(TooBig) => "!big".into(), Err(Unknown) => "!unknown".into(), Err(Empty) => "!empty".into(), Err(Io) => "!io".into(), Err(Refers(v)) => format!("!refers\t{}", v.join("\t")) }).unwrap_or_default()
+}
+#[no_mangle]
+pub extern "system" fn Java_dev_typemore_ime_engine_Native_prepareBooks(mut env: JNIEnv, _: JClass, dir: JString, dicts: JString) {
+    if let (Ok(d), Ok(k)) = (env.get_string(&dir).map(String::from), env.get_string(&dicts).map(String::from)) { book::prepare(Path::new(&d), &known(&k)); }
+}
+#[no_mangle]
+pub extern "system" fn Java_dev_typemore_ime_engine_Native_books<'a>(mut env: JNIEnv<'a>, _: JClass, dir: JString) -> JString<'a> {
+    let d = env.get_string(&dir).map(String::from).unwrap_or_default(); env.new_string(book::shelf(Path::new(&d)).iter().map(fields).collect::<Vec<_>>().join("\n")).unwrap_or_default()
+}
+/// Returns the number of words written, or -1.
+#[no_mangle]
+pub extern "system" fn Java_dev_typemore_ime_engine_Native_exportBook(mut env: JNIEnv, _: JClass, dir: JString, from: JString, format: jint, file: JString) -> jint {
+    let mut get = |s: &JString| env.get_string(s).map(String::from).unwrap_or_default(); let (dir, from, file) = (get(&dir), get(&from), get(&file)); let Some(&f) = book::Format::ALL.get(format as usize) else { return -1 };
+    book::export(Path::new(&dir), &from, f).and_then(|(b, n)| std::fs::write(file, b).map(|_| n as jint)).unwrap_or(-1)
+}

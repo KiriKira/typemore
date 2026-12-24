@@ -53,6 +53,7 @@ class Harness(type: Int = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_
     fun touch(action: Int, x: Float, y: Float) { val t = SystemClock.uptimeMillis(); val e = MotionEvent.obtain(t, t, action, x, y, 0); keys.dispatchTouchEvent(e); e.recycle() }
     fun tap(c: Cell, dx: Float = 0f, dy: Float = 0f) { touch(MotionEvent.ACTION_DOWN, c.cx + dx * c.w, c.cy + dy * c.h); touch(MotionEvent.ACTION_UP, c.cx + dx * c.w, c.cy + dy * c.h) }
     fun type(s: String) { for (ch in s) { if (ch == ' ') tap(code(dev.typemore.ime.layout.K.SPACE)) else tap(cell(ch.toString())); settle(1) } }
+    fun cands() = (service.javaClass.getDeclaredField("latest").apply { isAccessible = true }.get(service) as dev.typemore.ime.ime.Snap).cands.toList()
     fun swipe(points: List<Pair<Float, Float>>) { touch(MotionEvent.ACTION_DOWN, points[0].first, points[0].second); for (i in 1 until points.size) for (k in 1..6) { val a = points[i - 1]; val b = points[i]; shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(8)); touch(MotionEvent.ACTION_MOVE, a.first + (b.first - a.first) * k / 6, a.second + (b.second - a.second) * k / 6) }; val e = points.last(); touch(MotionEvent.ACTION_UP, e.first, e.second); settle() }
     fun glide(w: String) = swipe(w.map { c -> cell(c.toString()).let { it.cx to it.cy } })
     fun flick(c: Cell, dx: Float, dy: Float) { swipe(listOf(c.cx to c.cy, c.cx + dx * c.w to c.cy + dy * c.h)) }

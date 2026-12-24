@@ -16,6 +16,7 @@ import dev.typemore.ime.Prefs
 import dev.typemore.ime.R
 import dev.typemore.ime.settings.Page.Companion.watch
 import dev.typemore.ime.clip.ClipStore
+import dev.typemore.ime.engine.Books
 import dev.typemore.ime.ime.TypemoreService
 import dev.typemore.ime.layout.Layout
 import dev.typemore.ime.layout.Layouts
@@ -37,8 +38,8 @@ class SettingsScreen : Activity() {
     override fun onNewIntent(i: Intent) { super.onNewIntent(i); stack.clear(); stack += "home"; i.getStringExtra("section")?.let { stack += it }; show() }
     override fun onSaveInstanceState(o: Bundle) { super.onSaveInstanceState(o); o.putStringArrayList("stack", stack) }
     override fun onWindowFocusChanged(has: Boolean) { super.onWindowFocusChanged(has); if (has && stack.last() == "home") show() }
-    override fun onResume() { super.onResume(); front = true; if (stack.last() == "layouts") show(); listen() }
-    override fun onPause() { super.onPause(); front = false; listen() }
+    override fun onResume() { super.onResume(); front = true; Books.watcher = { books() }; books(); if (stack.last() == "layouts") show(); listen() }
+    override fun onPause() { super.onPause(); front = false; Books.watcher = null; listen() }
     /** The page with the flick setting shows how hard the phone was just flicked. */
     private var front = false; private var flicked: ((HandLogic.Side, Float) -> Unit)? = null; private var hands: HandDetector? = null
     private fun listen() { val on = front && Prefs.flickHand && stack.last() == "hands"; if (!on && hands == null) return
@@ -52,7 +53,7 @@ class SettingsScreen : Activity() {
     private fun show() {
         (page?.list?.parent as? android.view.View)?.let { scroll[shown] = it.scrollY }; val n = stack.last(); if (n != "profile") editing = null
         val p = Page(this, theme, titles[n] ?: name, if (stack.size > 1) ({ back() }) else null)
-        when (n) { "home" -> home(p); "input" -> input(p); "feel" -> feel(p); "girl" -> girl(p); "hands" -> hands(p); "adjust" -> adjust(p); "clip" -> clip(p); "translate" -> translate(p); "profile" -> profile(p); "layouts" -> layouts(p); "about" -> about(p); "licenses" -> licenses(p); else -> home(p) }
+        when (n) { "home" -> home(p); "input" -> input(p); "feel" -> feel(p); "girl" -> girl(p); "hands" -> hands(p); "adjust" -> adjust(p); "clip" -> clip(p); "words" -> words(p); "translate" -> translate(p); "profile" -> profile(p); "layouts" -> layouts(p); "about" -> about(p); "licenses" -> licenses(p); else -> home(p) }
         setContentView(p.root); page = p; shown = n; listen(); val y = scroll[n] ?: 0; if (y > 0) (p.list.parent as android.view.View).let { it.post { it.scrollY = y } }; @Suppress("DEPRECATION") p.root.requestApplyInsets()
     }
 
@@ -61,7 +62,7 @@ class SettingsScreen : Activity() {
         if (!on) { p.note("第一步：在系统里启用“$name”。系统会提示“可能收集输入内容”，这是对所有第三方输入法的统一提示。本应用只有翻译功能会联网，且只连接你配置的服务商。"); p.button("启用$name") { startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS)) } }
         else if (!picked) { p.note("最后一步：切换到“$name”。"); p.button("切换输入法") { m.showInputMethodPicker() } }
         else { p.section("试一试"); p.field("在这里打字", "中文 / English / 日本語", "", lines = 2) }
-        p.section("设置"); p.row("语言与输入", "输入方案、模糊音、联想、纠错") { go("input") }; p.row("外观与手感", "主题、滑行输入、震动、高度") { go("feel") }; p.row("折叠屏与单手", "分体、单手、甩动换边、走路防抖") { go("hands") }; p.row("剪贴板", "图片、富文本、保留时间") { go("clip") }; p.row("翻译", "服务商、优先级、目标语言、语气") { go("translate") }; p.row("看板娘", "桌面图标一起更换", Girls.now.title) { go("girl") }
+        p.section("设置"); p.row("语言与输入", "输入方案、模糊音、联想、纠错") { go("input") }; p.row("词库", "导入、导出，兼容搜狗、百度、Rime、Gboard 等格式") { go("words") }; p.row("外观与手感", "主题、滑行输入、震动、高度") { go("feel") }; p.row("折叠屏与单手", "分体、单手、甩动换边、走路防抖") { go("hands") }; p.row("剪贴板", "图片、富文本、保留时间") { go("clip") }; p.row("翻译", "服务商、优先级、目标语言、语气") { go("translate") }; p.row("看板娘", "桌面图标一起更换", Girls.now.title) { go("girl") }
         p.section("高级"); p.row("自定义布局", "可视化编辑、导入导出") { go("layouts") }; p.row("关于与许可") { go("about") }
     }
 
@@ -117,6 +118,21 @@ class SettingsScreen : Activity() {
         p.row("清空未固定的内容") { p.confirm("清空剪贴板历史？", "固定的条目会保留，其他条目将被删除且无法恢复。", "清空") { ClipStore.get(this).clearUnpinned(); toast("已清空") } }
         p.note("Android 仅允许当前输入法读取剪贴板。将“$name”设为当前输入法后，才会记录历史。")
     }
+
+    private var saving: Pair<String, Int>? = null
+    private fun words(p: Page) {
+        val busy = Books.busy; val all = Books.list(this)
+        p.section("导入"); p.row(busy ?: "从文件导入", if (busy != null) "离开这个页面也会继续" else "可以一次选多个文件，导入后马上就能用") { if (Books.busy == null) @Suppress("DEPRECATION") startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*").putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true), 3) }
+        p.note("支持的格式：\n· 搜狗 .scel、QQ .qcel .qpyd、百度 .bdict .bcd，以及各家导出的文本\n· Rime 词典 .dict.yaml 和用户词典 .userdb.txt\n· Gboard 个人词典 .zip，苹果文本替换 .plist\n· Google 日文输入法、微软日文输入法、ATOK、SKK 词典\n· 微软拼音 .dat，自定义短语，一行一个词的纯文字\n没有标注拼音的词会自动注音。")
+        if (all.isNotEmpty()) p.section("已导入"); for (b in all) p.row(b.title.ifEmpty { b.format }, "${b.format} · ${b.words} 个词") { if (Books.busy == null) AlertDialog.Builder(this).setTitle(b.title.ifEmpty { b.format }).setItems(arrayOf("导出", "删除")) { _, i -> if (i == 0) format(b.id, b.title) else p.confirm("删除「${b.title}」？", "其中你已经用过的词会留在个人词里。", "删除") { Books.delete(this, b) } }.show() }
+        p.section("导出"); p.row("导出个人词", "你打过、被记住的词") { if (Books.busy == null) format("", "文乃个人词") }; if (all.isNotEmpty()) p.row("全部导出", "个人词和所有导入的词库合成一个文件") { if (Books.busy == null) format("*", "文乃词库") }
+        p.note("换手机时选“文乃输入法”格式，会连同使用次数一起保留。其他格式供别的输入法导入。词库只保存在本机，不会上传。")
+    }
+    private fun format(from: String, title: String) { val f = Books.formats; val order = listOf(Books.OWN) + f.indices.filter { it != Books.OWN }
+        AlertDialog.Builder(this).setTitle("导出为哪种格式").setItems(order.map { f[it].title + if (f[it].zh && f[it].ja) "" else if (f[it].zh) " · 仅中文" else " · 仅日文" }.toTypedArray()) { _, i -> val x = f[order[i]]; saving = from to order[i]
+            @Suppress("DEPRECATION") startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType(x.mime).putExtra(Intent.EXTRA_TITLE, "${title.replace(Regex("[/\\\\:*?\"<>|]"), " ")}.${x.ext}"), 4) }.show() }
+    /** A job began or ended, maybe while this was in the background. */
+    private fun books() { if (stack.last() == "words") show(); val (t, m) = Books.news ?: return; Books.read(); AlertDialog.Builder(this).setTitle(t).setMessage(m).setPositiveButton("好", null).show() }
 
     private fun translate(p: Page) {
         p.section("服务商"); val all = Profiles.all()
@@ -181,7 +197,9 @@ class SettingsScreen : Activity() {
     private fun edit(id: String) = startActivity(Intent(this, LayoutEditorActivity::class.java).putExtra("id", id))
     /** Every way of opening another app ends up here; some devices lack the one asked for. */
     @Suppress("OVERRIDE_DEPRECATION", "DEPRECATION") override fun startActivityForResult(i: Intent, req: Int, o: Bundle?) { try { super.startActivityForResult(i, req, o) } catch (_: android.content.ActivityNotFoundException) { toast(if (i.action == Settings.ACTION_INPUT_METHOD_SETTINGS) "请在系统设置中启用“$name”" else "未找到可执行此操作的应用") } }
-    @Suppress("OVERRIDE_DEPRECATION") override fun onActivityResult(req: Int, res: Int, d: Intent?) { @Suppress("DEPRECATION") super.onActivityResult(req, res, d); val u = d?.data ?: return; if (res != RESULT_OK) return
+    @Suppress("OVERRIDE_DEPRECATION") override fun onActivityResult(req: Int, res: Int, d: Intent?) { @Suppress("DEPRECATION") super.onActivityResult(req, res, d); if (res != RESULT_OK) return
+        if (req == 3) { val many = d?.clipData; val l = if (many != null) List(many.itemCount) { many.getItemAt(it).uri }.filterNotNull() else listOfNotNull(d?.data); if (l.isNotEmpty()) Books.import(this, l); return }
+        val u = d?.data ?: return; if (req == 4) { val (from, f) = saving ?: return; Books.export(this, from, f, u); return }
         try { if (req == 1) { val t = contentResolver.openInputStream(u)!!.use { val b = it.readNBytesCompat(1 shl 20); String(b) }; val l = Layouts.import(this, t); toast("已导入「${l.name}」"); show() } else if (req == 2) { val x = exporting ?: return; contentResolver.openOutputStream(u, "wt")!!.use { it.write(x.toJson().toString(2).toByteArray()) }; toast("已导出") } } catch (e: Exception) { toast("失败：${e.message ?: "文件无法读取"}") } }
     private fun java.io.InputStream.readNBytesCompat(max: Int): ByteArray { val o = java.io.ByteArrayOutputStream(); val b = ByteArray(8192); while (o.size() <= max) { val n = read(b); if (n < 0) return o.toByteArray(); o.write(b, 0, n) }; throw java.io.IOException("文件太大") }
 
@@ -190,7 +208,7 @@ class SettingsScreen : Activity() {
     private fun licenses(p: Page) { for (s in assets.open("LICENSES.txt").bufferedReader().use { it.readText() }.split("=".repeat(60) + "\n").filter { it.isNotBlank() }) p.note(s.trim()) }
 
     companion object {
-        private val titles = mapOf("input" to "语言与输入", "feel" to "外观与手感", "girl" to "看板娘", "hands" to "折叠屏与单手", "adjust" to "调整键盘", "clip" to "剪贴板", "translate" to "翻译", "profile" to "翻译服务商", "layouts" to "自定义布局", "about" to "关于与许可", "licenses" to "许可证全文")
+        private val titles = mapOf("input" to "语言与输入", "feel" to "外观与手感", "girl" to "看板娘", "hands" to "折叠屏与单手", "adjust" to "调整键盘", "clip" to "剪贴板", "words" to "词库", "translate" to "翻译", "profile" to "翻译服务商", "layouts" to "自定义布局", "about" to "关于与许可", "licenses" to "许可证全文")
         private val SCHEMES = listOf("全拼", "小鹤双拼", "自然码双拼", "微软双拼", "搜狗双拼", "九宫格"); private val FUZZY = listOf("zh = z", "ch = c", "sh = s", "n = l", "f = h", "r = l", "ang = an", "eng = en", "ing = in")
     }
 }

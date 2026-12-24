@@ -1,6 +1,6 @@
 //! Kana-kanji conversion: incremental Viterbi over Mozc's part-of-speech bigram model, n-best by
 //! backward A*, plus completions and learned words.
-use crate::{jadict::JaDict, romaji::{self, Composer}, user::{User, NONE}};
+use crate::{jadict::{JaDict, BOOK}, romaji::{self, Composer}, user::{User, NONE}};
 use std::{cmp::Reverse, collections::{BinaryHeap, HashSet}, sync::Arc};
 
 const USER_BIT: u32 = 1 << 31;
@@ -39,6 +39,11 @@ impl Ja {
         j.reset(); j
     }
     pub fn dict(&self) -> &Arc<JaDict> { &self.d }
+    /// Exchange the imported words. What was learned finds its words again by their text.
+    pub fn set_book(&mut self, make: impl FnOnce(&JaDict) -> Option<JaDict>) {
+        self.clear(); self.forget_context(); let d = Arc::get_mut(&mut self.d).expect("dictionary in use elsewhere"); d.set_book(None); let b = make(d); d.set_book(b);
+        let d = self.d.clone(); self.user.relink(|k, t| { let k: Vec<char> = k.iter().map(|&x| unit_char(x)).collect(); d.find(&k, t).unwrap_or(NONE) }); self.reset();
+    }
     fn reset(&mut self) {
         self.units.clear(); self.st.clear(); self.nd.clear(); self.br.clear(); self.cols.clear();
         let u = self.fixed.last().and_then(|f| f.segs.last()).map_or(self.ctx, |s| self.user.find(&key_units(&s.key), &s.text));
@@ -76,7 +81,7 @@ impl Ja {
                 (node != NONE || user.0 < user.1).then_some(State { node, user, pen: s.pen + pen, alt: s.alt | if pen > 0 { 1u32.checked_shl(depth as u32).unwrap_or(0) } else { 0 }, ..*s })
             };
             let mut new: Vec<State> = (prev.s0..prev.s1).filter_map(|k| { let s = self.st[k as usize]; go(&s, j - 1 - s.start as usize) }).collect();
-            if prev.n0 < prev.n1 { new.extend(go(&State { node: 0, user: self.user.root(), start: j as u16 - 1, pen: 0, alt: 0 }, 0)); }
+            if prev.n0 < prev.n1 { let s = State { node: 0, user: self.user.root(), start: j as u16 - 1, pen: 0, alt: 0 }; new.extend(go(&s, 0)); new.extend(d.book().and_then(|node| go(&State { node, user: (0, 0), ..s }, 0))); }
             self.st.extend(new);
         }
         let s1 = self.st.len() as u32;
@@ -167,18 +172,19 @@ impl Ja {
     }
     fn completions(&self, hint: &[char]) -> Vec<Cand> {
         let c = *self.cols.last().unwrap(); let n = self.units.len(); let mut found: Vec<(i32, Cand)> = vec![];
-        let root = if n == 0 { None } else { (c.s0..c.s1).map(|k| self.st[k as usize]).find(|s| s.start == 0) };
-        let Some(s) = root else { return vec![] };
-        let key: Vec<char> = self.units.iter().enumerate().map(|(i, u)| if i < 32 && s.alt >> i & 1 == 1 { u.1 } else { u.0 }).collect();
-        for o in s.user.0..s.user.1 {
+        // The words that begin with all of the input, in the dictionary and in the imported words.
+        let whole = |book: bool| (c.s0..c.s1).map(|k| self.st[k as usize]).find(|s| s.start == 0 && (s.node != NONE && s.node & BOOK != 0) == book);
+        if n == 0 { return vec![]; } let (own, book) = (whole(false), whole(true)); if own.is_none() && book.is_none() { return vec![]; }
+        if let Some(s) = own { for o in s.user.0..s.user.1 {
             let u = self.user.at(o); let w = self.user.word(u); if w.key.len() <= n { continue; }
             if !hint.is_empty() && !hint.contains(&unit_char(w.key[n])) { continue; }
             let e = self.user.eff(u); if e < 0.4 { continue; }
             let k: Vec<char> = w.key.iter().map(|&u| unit_char(u)).collect();
             found.push((-(e * 1000.0) as i32, Cand { text: w.text.to_string(), r: Ref::One { e: if w.sid != NONE { w.sid } else { u | USER_BIT }, key: k }, consumed: n }));
-        }
-        found.sort_by_key(|f| f.0); found.truncate(4);
-        if s.node != NONE {
+        } }
+        found.sort_by_key(|f| f.0); found.truncate(4); let mut all = vec![];
+        for s in own.into_iter().chain(book).filter(|s| s.node != NONE) {
+            let key: Vec<char> = self.units.iter().enumerate().map(|(i, u)| if i < 32 && s.alt >> i & 1 == 1 { u.1 } else { u.0 }).collect();
             let mut heap = BinaryHeap::new(); heap.push(Reverse((0, s.node, 0u16, NONE))); let mut arena: Vec<(u32, u32)> = vec![]; let mut st: Vec<(i32, Cand)> = vec![]; let mut budget = 1500;
             while let Some(Reverse((b, node, extra, link))) = heap.pop() {
                 if st.len() >= 10 && st[9].0 <= b { break; }
@@ -190,8 +196,9 @@ impl Ja {
                 if extra >= 12 { continue; }
                 for ch in self.d.children(node) { budget -= 1; if budget < 0 { break; } if extra == 0 && !hint.is_empty() && !hint.contains(&self.d.char_of(ch)) { continue; } arena.push((ch, link)); heap.push(Reverse((self.d.node_best(ch) + 250 * (extra as i32 + 1), ch, extra + 1, arena.len() as u32 - 1))); }
             }
-            found.extend(st);
+            all.extend(st);
         }
+        all.sort_by_key(|x| x.0); all.truncate(10); found.extend(all);
         found.into_iter().map(|f| f.1).collect()
     }
 

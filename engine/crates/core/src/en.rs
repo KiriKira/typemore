@@ -1,6 +1,6 @@
 //! English: touch-aware correction and completion by beam search over a word trie, with a bigram
 //! model for ranking and next-word prediction. One beam per key, so backspace is free.
-use crate::{bin::{Container, Mono, Sec}, glide::{GlideIndex, Keys, W_LM}, user::{User, NONE}};
+use crate::{bin::{Container, Mono, Sec}, glide::{GlideIndex, Keys, W_LM}, user::{User, NONE}, book::index::{letters, Letters}};
 use std::{collections::BinaryHeap, cmp::Reverse, io, sync::Arc};
 
 pub const STEP: f32 = 0.08;
@@ -39,12 +39,12 @@ impl EnDict {
 
 #[derive(Clone, Copy)] struct St { node: u32, cost: f32, last: u8, swap: u8 }
 #[derive(Clone)] pub struct Cand { pub text: String, cost: f32, pub literal: bool }
-pub struct En { d: Arc<EnDict>, pub user: User, typed: String, cols: Vec<Vec<St>>, cands: Vec<Cand>, prev: (u32, u32), pub autocorrect: bool, fix: bool, glided: bool, pub learn: bool, pub predict: bool }
+pub struct En { d: Arc<EnDict>, pub user: User, typed: String, cols: Vec<Vec<St>>, cands: Vec<Cand>, prev: (u32, u32), pub autocorrect: bool, fix: bool, glided: bool, pub learn: bool, pub predict: bool, pub book: Option<Arc<Letters>> }
 
 fn key(s: &str) -> Vec<u16> { s.to_lowercase().encode_utf16().collect() }
 
 impl En {
-    pub fn new(d: Arc<EnDict>, user: User) -> Self { Self { d, user, typed: String::new(), cols: vec![vec![St { node: 0, cost: 0.0, last: 0, swap: 0 }]], cands: vec![], prev: (NONE, NONE), autocorrect: true, fix: false, glided: false, learn: true, predict: true } }
+    pub fn new(d: Arc<EnDict>, user: User) -> Self { Self { d, user, typed: String::new(), cols: vec![vec![St { node: 0, cost: 0.0, last: 0, swap: 0 }]], cands: vec![], prev: (NONE, NONE), autocorrect: true, fix: false, glided: false, learn: true, predict: true, book: None } }
     pub fn dict(&self) -> &Arc<EnDict> { &self.d }
     pub fn typed(&self) -> &str { &self.typed }
     pub fn is_composing(&self) -> bool { !self.typed.is_empty() }
@@ -107,11 +107,16 @@ impl En {
             while let Some(Reverse((_, nd, e))) = h.pop() { k += 1; if k > 60 { break; } if e > 0 { for w in d.words(nd).take(1) { let t = d.text(w); v.push(Cand { text: t.into(), cost: s.cost * 1.3 + self.score(w, t) * 0.9 + 1.6 + 0.35 * e as f32, literal: false }); } } if e < 14 { for c in d.children(nd) { h.push(Reverse((d.best[c as usize] as u32 + 4 * e as u32, c, e + 1))); } } } }
         let ku: Vec<u16> = key(&low); let mut r = self.user.root(); for (i, &x) in ku.iter().enumerate() { r = self.user.step(r, i, x, x + 1); }
         for o in r.0..r.1.min(r.0 + 64) { let u = self.user.at(o); let w = self.user.word(u); if w.sid != NONE || self.user.eff(u) < 1.5 { continue; } let st = C_USER; let c = -(0.75 * f32::exp(-st) + 0.10 * self.user.p_uni(u) + 0.15 * self.user.p_bi(self.prev.1, u)).ln(); v.push(Cand { text: w.text.to_string(), cost: c * 0.9 + if w.key.len() > ku.len() { 1.6 } else { 0.0 }, literal: false }); }
+        let mut listed = false;
+        if let Some(b) = self.book.as_ref().filter(|_| n > 1) { let k = letters(&low);
+            // A shortcut stands for something else; a word is what was typed, only maybe with capitals.
+            for (t, c) in b.exact(&k).take(4) { listed = true; v.push(Cand { text: t.into(), cost: if letters(t) == k { c * 0.9 } else { 2.0 }, literal: false }); }
+            for (t, c) in b.longer(&k, 5) { v.push(Cand { text: t.into(), cost: c * 0.9 + 1.6, literal: false }); } }
         v.sort_by(|a, b| a.cost.total_cmp(&b.cost));
         let caps = self.typed.chars().next().is_some_and(char::is_uppercase); let all = n > 1 && self.typed.chars().all(|c| !c.is_lowercase());
         for c in &mut v { if all { c.text = c.text.to_uppercase(); } else if caps { let mut x = c.text.chars(); if let Some(f) = x.next() { c.text = f.to_uppercase().chain(x).collect(); } } }
         let mut seen = std::collections::HashSet::new(); v.retain(|c| !self.user.is_blocked(&c.text) && seen.insert(c.text.clone())); v.truncate(18);
-        let exact = d.find(&low); let known = exact.is_some_and(|w| d.cost(w) < 15.5) || self.user.find(&ku, &self.typed) != NONE || self.typed.chars().any(|c| !c.is_ascii_alphabetic() && c != '\'') || (n > 1 && self.typed.chars().skip(1).any(char::is_uppercase));
+        let exact = d.find(&low); let known = listed || exact.is_some_and(|w| d.cost(w) < 15.5) || self.user.find(&ku, &self.typed) != NONE || self.typed.chars().any(|c| !c.is_ascii_alphabetic() && c != '\'') || (n > 1 && self.typed.chars().skip(1).any(char::is_uppercase));
         let lit = v.iter().position(|c| c.text == self.typed);
         self.fix = false;
         if self.typed == "i" { if let Some(k) = v.iter().position(|c| c.text == "I") { let c = v.remove(k); v.insert(0, c); self.fix = true; } }

@@ -1,6 +1,6 @@
 //! Chinese decoder. A column per typed key holds the partial words (trie states) and the best
 //! sentences (hypotheses) ending there; typing one key computes one column, deleting one pops it.
-use crate::{pinyin::{NEAR, NEAR_MAX, Edge, Kind, Pinyin, Scheme, SYL}, user::{Fx, FxMap, User, NONE}, zhdict::{ZhDict, LM_BOS, LM_NONE, MAX_SYL, PACK}};
+use crate::{pinyin::{NEAR, NEAR_MAX, Edge, Kind, Pinyin, Scheme, SYL}, user::{Fx, FxMap, User, NONE}, zhdict::{ZhDict, LM_BOS, LM_NONE, MAX_SYL, EXTRA}};
 use std::{hash::Hasher, sync::Arc};
 
 const BEAM: usize = 10;
@@ -75,6 +75,11 @@ impl Zh {
     pub fn configure(&mut self, scheme: Scheme, fuzzy: u32, typos: bool) { self.py = Pinyin::new(scheme, fuzzy); self.py.correct_typos = typos; self.clear(); }
     pub fn scheme(&self) -> Scheme { self.py.scheme() }
     pub fn dict(&self) -> &Arc<ZhDict> { &self.d }
+    /// Exchange the imported words. What was learned finds its words again by their text.
+    pub fn set_book(&mut self, make: impl FnOnce(&ZhDict) -> Option<ZhDict>) {
+        self.clear(); self.forget_context(); self.follow = Follow::default(); let d = Arc::get_mut(&mut self.d).expect("dictionary in use elsewhere"); d.set_book(None); let b = make(d); d.set_book(b);
+        let d = self.d.clone(); self.user.relink(|k, t| d.find(k, t).unwrap_or(NONE));
+    }
 
     // ---------------------------------------------------------------- lattice
 
@@ -141,7 +146,7 @@ impl Zh {
             let cost = if i > 0 && e.kind == Kind::Abbr { C_ABBR_START } else { 0.0 };
             if c.h0 < c.h1 {
                 self.extend(&d, &State { start: i as u16, cost, ..root }, NONE, e, j, &mut new, &mut cut);
-                if d.has_pack() { self.extend(&d, &State { node: PACK, user: (0, 0), start: i as u16, cost, ..root }, NONE, e, j, &mut new, &mut cut); }
+                for node in d.roots() { self.extend(&d, &State { node, user: (0, 0), start: i as u16, cost, ..root }, NONE, e, j, &mut new, &mut cut); }
             }
             for k in c.s0..c.s1 { let s = self.st[k as usize]; if (s.depth as usize) < MAX_SYL { self.extend(&d, &s, k, e, j, &mut new, &mut cut); } }
         }
@@ -331,7 +336,7 @@ impl Zh {
                 group.push(Cand { r: Ref::Word { word: w, state: si }, consumed: j as u16, cost: c + s.cost });
             } }
             for &(_, w, p) in me.finishing(&s) { group.push(Cand { r: Ref::Word { word: w, state: si }, consumed: j as u16, cost: more(me.mixed(&d, &ctx, d.lm_of(w), d.cost(w), me.user.by_sid(w)), p) + s.cost }); }
-            for o in s.user.0..s.user.1 { let u = me.user.at(o); let uw = me.user.word(u); if uw.key.len() != s.depth as usize { break; } if uw.sid != NONE && uw.sid & PACK == 0 && s.node != NONE { continue; }
+            for o in s.user.0..s.user.1 { let u = me.user.at(o); let uw = me.user.word(u); if uw.key.len() != s.depth as usize { break; } if uw.sid != NONE && uw.sid & EXTRA == 0 && s.node != NONE { continue; }
                 let (lm, uni) = if uw.sid != NONE { (d.lm_of(uw.sid), d.cost(uw.sid)) } else { ((LM_NONE, 0.0), C_USER_ONLY) };
                 group.push(Cand { r: Ref::Word { word: if uw.sid != NONE { uw.sid } else { u | USER_BIT }, state: si }, consumed: j as u16, cost: me.mixed(&d, &ctx, lm, uni, u) + s.cost }); }
         };
