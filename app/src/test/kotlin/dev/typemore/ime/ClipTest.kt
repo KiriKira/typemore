@@ -64,6 +64,16 @@ class ClipTest {
         val old = list(s).first { it.text == code }; val again = Web(); h.focus(again); h.service.paste(old, false); h.sync(); h.sync(); assertEquals(paste, again.asked.toList()); assertEquals("typemore-clip", cm.primaryClipDescription!!.label); assertEquals(code, cm.primaryClip!!.getItemAt(0).text.toString())
         val plain = Web(); h.focus(plain); h.service.paste(old, true); h.sync(); h.sync(); assertEquals(0, plain.asked.size); assertEquals(code, h.text); h.close()
     }
+    /** Firefox only types what an input method pastes, and does not say that its fields are on a web page. */
+    @Test fun pasteInFirefox() {
+        fun installed(name: String, service: String) = shadowOf(app.packageManager).installPackage(android.content.pm.PackageInfo().apply { packageName = name; applicationInfo = android.content.pm.ApplicationInfo().apply { packageName = name }; services = arrayOf(android.content.pm.ServiceInfo().apply { packageName = name; this.name = service }) })
+        installed("a.fork.of.firefox", "org.mozilla.gecko.media.MediaManager"); installed("some.app", "some.app.Service"); val v = listOf(android.view.KeyEvent.KEYCODE_V)
+        val h = Harness(); val s = ClipStore.get(app); val code = "while (true) {\n    a();\n}"; fun go(name: String) { h.info.packageName = name; h.sent.clear(); h.focus(android.widget.EditText(app)) }
+        go("a.fork.of.firefox"); copy("code", code); h.sync(); h.takeOffer(); assertEquals(v, h.sent.toList()); assertEquals("", h.text); assertEquals("code", cm.primaryClipDescription!!.label)
+        go("a.fork.of.firefox"); h.service.onKey(dev.typemore.ime.layout.Key(dev.typemore.ime.layout.K.PASTE), "", 0); h.settle(); assertEquals("the paste key too", v, h.sent.toList())
+        go("a.fork.of.firefox"); h.service.paste(list(s).first(), true); h.sync(); h.sync(); assertEquals(0, h.sent.size); assertEquals(code, h.text)
+        go("some.app"); h.service.paste(list(s).first(), false); h.sync(); h.sync(); assertEquals(0, h.sent.size); assertEquals(code, h.text); h.close()
+    }
     @Test fun turnedOff() { val h = Harness { clip = false }; cm.setPrimaryClip(ClipData.newPlainText("a", "x")); h.settle(); assertEquals(0, list(ClipStore.get(app)).size); h.close() }
     @Test fun suggestion() { val h = Harness(); cm.setPrimaryClip(ClipData.newPlainText("a", "秋葉原駅 電気街口")); h.settle(); list(ClipStore.get(app)); h.settle(300); assertTrue(h.stage.strip.prompting); h.shot("clip_suggest"); h.stripTap(h.stage.strip.width * .45f); list(ClipStore.get(app)); h.settle(50); assertEquals("秋葉原駅 電気街口", h.text); assertTrue(!h.stage.strip.prompting); h.close() }
 
