@@ -1,6 +1,6 @@
 //! Chinese decoder. A column per typed key holds the partial words (trie states) and the best
 //! sentences (hypotheses) ending there; typing one key computes one column, deleting one pops it.
-use crate::{pinyin::{NEAR, NEAR_MAX, Edge, Kind, Pinyin, Scheme, SYL}, user::{Fx, FxMap, User, NONE}, zhdict::{ZhDict, LM_BOS, LM_NONE, MAX_SYL, EXTRA}};
+use crate::{japan::{self, Japan, Taste}, pinyin::{NEAR, NEAR_MAX, Edge, Kind, Pinyin, Scheme, SYL}, user::{Fx, FxMap, User, NONE}, zhdict::{ZhDict, LM_BOS, LM_NONE, MAX_SYL, EXTRA}};
 use std::{hash::Hasher, sync::Arc};
 
 const BEAM: usize = 10;
@@ -20,6 +20,13 @@ const LOST: f32 = 8.0;
 const MAX_GROUP: usize = 420;
 const MAX_CANDS: usize = 1600;
 const USER_BIT: u32 = 1 << 31;
+/// Words that come from `Japan`: the entry, and in the last two bits which way of writing it.
+const ABROAD: u32 = USER_BIT | 1 << 30;
+#[inline] fn abroad(w: u32) -> Option<(u32, usize)> { (w != NONE && w & ABROAD == ABROAD).then_some(((w & !ABROAD) >> 2, (w & 3) as usize)) }
+/// What a name typed in romaji costs, by how well known it is; more when there is a common Chinese word for the same letters.
+const C_NAME: [f32; 3] = [6.3, 8.8, 11.5]; const C_NAME_SECOND: f32 = 5.0;
+/// So many candidates are looked at for something to write the Japanese way.
+const LOOK: usize = 48;
 /// Cache-model weights: static / user word / user pair.
 const W_S: f32 = 0.72; const W_U: f32 = 0.10; const W_B: f32 = 0.18;
 /// How much of the probability goes to finishing a longer word that the last commit was the beginning of (行李, then 箱);
@@ -30,13 +37,15 @@ const C_USER_ONLY: f32 = 17.0;
 
 #[derive(Clone, Copy, Debug)]
 struct State { node: u32, user: (u32, u32), parent: u32, start: u16, end: u16, syl: u16, depth: u8, cost: f32 }
+impl State { /// How much had to be made up for this reading. Names in romaji have no syllables: something else may still have been meant.
+    fn strain(&self) -> f32 { if self.depth == 0 { 3.4 } else { self.cost } } }
 #[derive(Clone, Copy, Debug)]
 struct Hyp { word: u32, uidx: u32, lm: u32, state: u32, prev: u32, score: f32 }
 #[derive(Clone, Copy, Default)]
 struct Col { s0: u32, s1: u32, h0: u32, h1: u32, base: f32, arg: u32 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
-enum Ref { Sentence(u32), Word { word: u32, state: u32 }, Predict(u32), Text(u32), Alt(u32) }
+enum Ref { Sentence(u32), Word { word: u32, state: u32 }, Predict(u32), Text(u32), Alt(u32), Ja(u32) }
 #[derive(Clone, Copy, Debug)]
 pub struct Cand { r: Ref, pub consumed: u16, pub cost: f32 }
 
@@ -44,7 +53,13 @@ pub struct Cand { r: Ref, pub consumed: u16, pub cost: f32 }
 #[derive(Clone, Debug)]
 struct Fixed { text: String, input: Vec<u8>, segs: Vec<Seg> }
 #[derive(Clone, Debug)]
-struct Seg { text: String, key: Vec<u16>, sid: u32, lm: u32 }
+struct Seg { text: String, key: Vec<u16>, sid: u32, lm: u32, ja: bool }
+
+/// A candidate written the Japanese way, and the Chinese one it stands for.
+struct Ja { text: String, of: Option<Ref>, picks: Vec<Pick> }
+/// What was looked up, what was offered for it, and where counting starts for it.
+#[derive(Clone)]
+struct Pick { key: String, form: String, from: i8 }
 
 pub struct Commit { pub text: String }
 
@@ -73,11 +88,13 @@ pub struct Zh {
     cands: Vec<Cand>, extra: Vec<String>, seen: FxMap<u64, ()>,
     ctx: (u32, u32), last_seg: Option<Seg>, manual: bool, said: Vec<Vec<u16>>, follow: Follow,
     pub emoji: bool, pub learn: bool, pub predict: bool,
+    /// Names as they are written in Japan. `japanese`: 0 never, 1 in front when typed on their own, 2 in sentences too.
+    pub japan: Option<Arc<Japan>>, pub japanese: u8, pub taste: Taste, ja: Vec<Ja>,
 }
 
 impl Zh {
     pub fn new(d: Arc<ZhDict>, user: User) -> Self {
-        let mut z = Self { d, user, py: Pinyin::default(), input: vec![], near: vec![], lost_at: 0, over: 0, glide_at: None, glide_open: false, alts: vec![], fixed: vec![], st: vec![], hy: vec![], cols: vec![], tail: Col::default(), edges: vec![], scratch: vec![], cands: vec![], extra: vec![], seen: Default::default(), ctx: (LM_BOS, NONE), last_seg: None, manual: false, said: vec![], follow: Follow::default(), emoji: true, learn: true, predict: true };
+        let mut z = Self { d, user, py: Pinyin::default(), input: vec![], near: vec![], lost_at: 0, over: 0, glide_at: None, glide_open: false, alts: vec![], fixed: vec![], st: vec![], hy: vec![], cols: vec![], tail: Col::default(), edges: vec![], scratch: vec![], cands: vec![], extra: vec![], seen: Default::default(), ctx: (LM_BOS, NONE), last_seg: None, manual: false, said: vec![], follow: Follow::default(), emoji: true, learn: true, predict: true, japan: None, japanese: 1, taste: Taste::default(), ja: vec![] };
         z.reset_lattice(); z
     }
     pub fn configure(&mut self, scheme: Scheme, fuzzy: u32, typos: bool) { self.py = Pinyin::new(scheme, fuzzy); self.py.correct_typos = typos; self.clear(); }
@@ -137,8 +154,32 @@ impl Zh {
         }
         // The touch knows better than the table how likely the key next to it is.
         if self.py.scheme().is_double() { e.sort_unstable_by(|a, b| (a.start, a.lo).cmp(&(b.start, b.lo)).then(a.cost.total_cmp(&b.cost))); e.dedup_by(|a, b| a.start == b.start && a.lo == b.lo); }
-        let c = self.column(j, &e, BEAM); self.cols.push(c); self.edges = e;
+        let mut c = self.column(j, &e, BEAM); if !spelled { self.names(j, &mut c); } self.cols.push(c); self.edges = e;
         if !spelled { if j < self.input.len() { self.initials(j); } if self.py.lost { self.pass_over(j); } }
+    }
+    fn japan(&self) -> Option<Arc<Japan>> { if self.japanese > 0 { self.japan.clone() } else { None } }
+    /// Romaji and brand names are words like any other: 我在shibuya吃饭.
+    fn names(&mut self, j: usize, c: &mut Col) {
+        let t9 = self.py.scheme() == Scheme::T9; let double = self.py.scheme().is_double(); let min = if double { 5 } else { 3 };
+        let Some(jp) = self.japan().filter(|_| !t9 && j >= min) else { return };
+        for i in j.saturating_sub(20)..=j - min {
+            let p = self.cols[i]; if p.h0 >= p.h1 || self.input[i..j].contains(&b'\'') { continue; }
+            let typed = std::str::from_utf8(&self.input[i..j]).unwrap(); let key = japan::canon(typed); let mut best = f32::MAX;
+            // Few write tiba for chiba, and it is 提拔 as well.
+            let odd = ["ti", "tu", "si", "zi"].iter().any(|x| typed.contains(x));
+            for (k, (e, leads)) in jp.latin(&key).filter(|x| x.1 || i == 0).take(4).enumerate() {
+                let form = self.form(&jp, e, &key); let liked = self.taste.get(&key).map_or(0, |t| t.1) as f32;
+                let cost = C_NAME[jp.rank(e).min(2) as usize] + if leads { 0.0 } else { C_NAME_SECOND } + match j - i { 0..=3 => 2.0, 4 => 1.0, _ => 0.0 } + if double { 3.0 } else { 0.0 } + if odd { 4.0 } else { 0.0 } + if i > 0 { 4.0 } else { 0.0 } - liked * 1.5 + k as f32 * 0.4;
+                let state = self.st.len() as u32; self.st.push(State { node: NONE, user: (e, e), parent: NONE, start: i as u16, end: j as u16, syl: 0, depth: 0, cost });
+                if cost < best { best = cost; self.hy.push(Hyp { word: ABROAD | e << 2 | form as u32, uidx: NONE, lm: LM_NONE, state, prev: p.arg, score: p.base + cost }); if p.base + cost < c.base { c.base = p.base + cost; c.arg = self.hy.len() as u32 - 1; } }
+            }
+        }
+        c.s1 = self.st.len() as u32; c.h1 = self.hy.len() as u32;
+    }
+    /// Which way of writing `e` is meant: the one chosen before, or the one that is read like this: ドン・キホーテ for donkihote, but 可愛い|かわいい stays in that order.
+    fn form(&self, jp: &Japan, e: u32, key: &str) -> usize {
+        let forms: Vec<String> = jp.forms(e).take(4).collect(); if forms.len() < 2 { return 0; }
+        self.taste.get(key).and_then(|(f, _)| forms.iter().position(|x| x == f)).or_else(|| forms.iter().position(|x| japan::romaji(x) == key).filter(|&i| !forms[0].contains(|c| ('㐀'..='鿿').contains(&c)) || !forms[i].chars().all(|c| ('ぁ'..='ゖ').contains(&c) || c == 'ー'))).unwrap_or(0)
     }
     /// The last column gains "bare initial" readings when something follows it.
     fn initials(&mut self, j: usize) {
@@ -175,7 +216,7 @@ impl Zh {
                 self.extend(&d, &State { start: i as u16, cost, ..root }, NONE, e, j, &mut new, &mut cut);
                 for node in d.roots() { self.extend(&d, &State { node, user: (0, 0), start: i as u16, cost, ..root }, NONE, e, j, &mut new, &mut cut); }
             }
-            for k in c.s0..c.s1 { let s = self.st[k as usize]; if (s.depth as usize) < MAX_SYL { self.extend(&d, &s, k, e, j, &mut new, &mut cut); } }
+            for k in c.s0..c.s1 { let s = self.st[k as usize]; if s.depth > 0 && (s.depth as usize) < MAX_SYL { self.extend(&d, &s, k, e, j, &mut new, &mut cut); } }
         }
         // Best first, so that the beam fills up with good sentences and the rest is cut off early.
         let key = |s: &State| self.cols[s.start as usize].base + s.cost + if s.node == NONE { 6.0 } else if s.start == 0 && self.follow.nodes.contains_key(&s.node) { d.node_best(s.node).min(4.0) } else { d.node_best(s.node) };
@@ -321,13 +362,13 @@ impl Zh {
     pub fn end_glide(&mut self) { self.glide_open = false; }
     /// Replace the first `n` keys (nine-key: the user picked a concrete syllable).
     pub fn replace_head(&mut self, n: usize, with: &[u8]) { let mut i = with.to_vec(); i.extend_from_slice(&self.input[n.min(self.input.len())..]); self.input = i; self.reset_lattice(); self.refresh(); }
-    pub fn clear(&mut self) { self.input.clear(); self.near.clear(); self.glide_at = None; self.alts.clear(); self.fixed.clear(); self.manual = false; self.cands.clear(); self.extra.clear(); self.reset_lattice(); }
+    pub fn clear(&mut self) { self.input.clear(); self.near.clear(); self.glide_at = None; self.alts.clear(); self.fixed.clear(); self.manual = false; self.cands.clear(); self.extra.clear(); self.ja.clear(); self.reset_lattice(); }
     /// The cursor moved or the field changed: what we committed last is no longer the context.
     pub fn forget_context(&mut self) { self.ctx = (LM_BOS, NONE); self.last_seg = None; self.said.clear(); if !self.is_composing() { self.clear(); } }
     pub fn raw(&self) -> String { let mut s: String = self.fixed.iter().map(|f| f.text.as_str()).collect(); s.extend(self.input.iter().filter(|c| **c != b'\'').map(|&c| c as char)); s }
 
     fn refresh(&mut self) {
-        if self.input.is_empty() { self.cands.clear(); self.extra.clear(); self.reset_lattice(); return; }
+        if self.input.is_empty() { self.cands.clear(); self.extra.clear(); self.ja.clear(); self.reset_lattice(); return; }
         #[cfg(feature = "prof")] let t = std::time::Instant::now();
         self.sync();
         if !self.py.lost && { let s = self.strain(); s >= 99.0 || s >= LOST && self.py.scheme().is_double() } { self.reset_lattice(); self.py.lost = true; self.lost_at = self.input.len(); self.sync(); }
@@ -343,15 +384,17 @@ impl Zh {
         (c.h0..c.h1).chain(self.tail.h0..self.tail.h1).filter(|&h| self.hy[h as usize].word != NONE).min_by(|&a, &b| self.hy[a as usize].score.total_cmp(&self.hy[b as usize].score))
     }
     fn chain(&self, mut h: u32) -> Vec<u32> { let mut v = vec![]; while h != NONE && self.hy[h as usize].word != NONE { v.push(h); h = self.hy[h as usize].prev; } v.reverse(); v }
-    fn word_text(&self, w: u32, out: &mut String) { if w & USER_BIT != 0 { out.push_str(&self.user.word(w & !USER_BIT).text) } else { self.d.push_text(w, out) } }
+    fn word_text(&self, w: u32, out: &mut String) { if let Some((e, f)) = abroad(w) { if let Some(t) = self.japan.as_ref().and_then(|j| j.forms(e).nth(f)) { out.push_str(&t); } } else if w & USER_BIT != 0 { out.push_str(&self.user.word(w & !USER_BIT).text) } else { self.d.push_text(w, out) } }
 
     fn collect(&mut self) {
-        let n = self.input.len(); let mut cands = std::mem::take(&mut self.cands); cands.clear(); self.extra.clear();
+        let n = self.input.len(); let mut cands = std::mem::take(&mut self.cands); cands.clear(); self.extra.clear(); self.ja.clear();
         let d = self.d.clone(); let ctx = self.hy[0]; let row = d.row(ctx.lm);
         let t9 = self.py.scheme() == Scheme::T9; let cap = if t9 { 160 } else { MAX_GROUP };
         // `low` is the best plain cost seen in the group; words are sorted, so a hopeless tail is skipped whole.
         let push = |me: &Self, j: usize, si: u32, group: &mut Vec<Cand>, low: &mut f32| {
             let s = me.st[si as usize]; if s.start != 0 { return; }
+            if s.depth == 0 { let Some(jp) = &me.japan else { return }; let own = me.form(jp, s.user.0, &japan::canon(std::str::from_utf8(&me.input[..j]).unwrap()));
+                for f in 0..jp.forms(s.user.0).count().min(4) { group.push(Cand { r: Ref::Word { word: ABROAD | s.user.0 << 2 | f as u32, state: si }, consumed: j as u16, cost: row.bo + s.cost + if f == own { 0.0 } else { 0.6 + f as f32 * 0.1 } }); } return; }
             if s.node != NONE { let reach = if s.depth == 1 && !t9 { 99.0 } else { 14.0 }; *low = low.min(d.node_best(s.node) + s.cost); for w in d.node_words(s.node) {
                 if d.cost(w) + s.cost > *low + reach { break; }
                 let u = me.user.by_sid(w);
@@ -364,7 +407,7 @@ impl Zh {
                 group.push(Cand { r: Ref::Word { word: if uw.sid != NONE { uw.sid } else { u | USER_BIT }, state: si }, consumed: j as u16, cost: me.mixed(&d, &ctx, lm, uni, u) + s.cost }); }
         };
         // When the input reads cleanly, corrected and abbreviated words are only noise further down.
-        let strain = self.strain(); let clean = strain < 3.4; let unsure = !clean && self.py.scheme().is_double(); let scost = |c: &Cand| match c.r { Ref::Word { state, .. } => self.st[state as usize].cost, _ => 0.0 };
+        let strain = self.strain(); let clean = strain < 3.4; let unsure = !clean && self.py.scheme().is_double(); let scost = |c: &Cand| match c.r { Ref::Word { state, .. } => self.st[state as usize].strain(), _ => 0.0 };
         let first = self.best_final().map_or(0, |b| self.st[self.hy[self.chain(b)[0] as usize].state as usize].end as usize);
         let mut group: Vec<Cand> = vec![];
         for j in (1..=n).rev() {
@@ -374,7 +417,7 @@ impl Zh {
             if j == n { self.complete(&d, &mut group); }
             // Double pinyin: a slip somewhere in the sentence is no reason to doubt its beginning.
             if unsure && j < n { group.retain(|c| scost(c) < 3.4 || c.consumed as usize == first && scost(c) <= strain); }
-            if clean { let b = group.iter().filter(|c| scost(c) < 3.4).map(|c| c.cost).fold(f32::MAX, f32::min); group.retain(|c| scost(c) < 3.4 || (j == n && c.cost < b)); }
+            if clean { let b = group.iter().filter(|c| scost(c) < 3.4).map(|c| c.cost).fold(f32::MAX, f32::min); group.retain(|c| scost(c) < 3.4 || (j == n && c.cost < if matches!(c.r, Ref::Word { word, .. } if abroad(word).is_some()) { b + 9.0 } else { b })); }
             if let Some(b) = group.iter().map(|c| c.cost).min_by(f32::total_cmp) { group.retain(|c| c.cost < b + 14.0 || (!t9 && scost(c) < 1.6)); }
             if group.len() > cap { group.select_nth_unstable_by(cap, |a, b| a.cost.total_cmp(&b.cost)); group.truncate(cap); }
             group.sort_unstable_by(|a, b| a.cost.total_cmp(&b.cost));
@@ -388,8 +431,12 @@ impl Zh {
             alt.sort_by(|&x, &y| self.hy[x as usize].score.total_cmp(&self.hy[y as usize].score));
             let mut lead = vec![Cand { r: Ref::Sentence(b), consumed: n as u16, cost: bs }];
             if ch.len() > 1 { lead.extend(alt.iter().take(if unsure { 4 } else { 2 }).filter(|&&h| self.chain(h).len() > 1).map(|&h| Cand { r: Ref::Sentence(h), consumed: n as u16, cost: self.hy[h as usize].score })); }
+            // Loose characters are rarely what was meant when there is a word for it: 千叶, not 钱也.
+            if clean && ch.len() > 1 && ch.iter().all(|&h| self.st[self.hy[h as usize].state as usize].depth == 1) {
+                if let Some(w) = cands.iter().take_while(|c| c.consumed as usize == n).find(|c| scost(c) < 3.4 && c.cost < bs + 2.5) { lead.insert(0, *w); }
+            }
             // What was typed without a slip, up to where it stops making sense.
-            if unsure || self.py.lost { let p = ch.iter().map(|&h| self.st[self.hy[h as usize].state as usize]).find(|s| s.cost >= 3.4).map_or(0, |s| s.start as usize);
+            if unsure || self.py.lost { let p = ch.iter().map(|&h| self.st[self.hy[h as usize].state as usize]).find(|s| s.strain() >= 3.4).map_or(0, |s| s.start as usize);
                 let c = self.cols[p]; if p > 0 && c.h0 < c.h1 && self.chain(c.arg).len() > 1 { lead.push(Cand { r: Ref::Sentence(c.arg), consumed: p as u16, cost: self.hy[c.arg as usize].score }); } }
             cands.splice(0..0, lead);
         }
@@ -399,13 +446,94 @@ impl Zh {
         self.cands = cands; let mut k = 0;
         for i in 0..self.cands.len() {
             let c = self.cands[i];
-            if blocking && !matches!(c.r, Ref::Text(_)) { buf.clear(); self.ref_text(&c.r, &mut buf); if self.user.is_blocked(&buf) && buf.chars().count() > 1 { continue; } }
+            if blocking && !matches!(c.r, Ref::Text(_)) { buf.clear(); self.ref_text(&c.r, &mut buf); if self.user.is_blocked(&buf) && buf.chars().count() > 1 && !(i < LOOK && self.goes_first(&buf)) { continue; } }
             if seen.insert(self.ref_hash(&c.r), ()).is_none() { self.cands[k] = c; k += 1; }
         }
         self.seen = seen;
         self.cands.truncate(k);
         if self.emoji { self.add_emoji(); }
+        self.add_japanese();
     }
+
+    fn goes_first(&self, t: &str) -> bool { self.japan().is_some_and(|j| j.chinese(&t.encode_utf16().collect::<Vec<_>>()).any(|x| x.1)) }
+    /// The Japanese for a Chinese name, the likeliest way of writing it first, and how much it is wanted: 1 and more, before the Chinese.
+    fn abroad_for(&self, jp: &Japan, t: &str) -> Option<(Vec<Pick>, i8)> {
+        let hits: Vec<(u32, bool)> = jp.chinese(&t.encode_utf16().collect::<Vec<_>>()).collect();
+        if hits.is_empty() {
+            let (zh, ja) = japan::ENDINGS.iter().find(|e| t.ends_with(e.0) && t.chars().count() >= e.0.chars().count() + 2)?; let base = &t[..t.len() - zh.len()];
+            let v: Vec<u16> = base.encode_utf16().collect(); jp.chinese(&v).next()?; let (mut p, l) = self.abroad_for(jp, base)?; for x in &mut p { x.form.push_str(ja); } return Some((p, l));
+        }
+        let from = if hits.iter().any(|h| h.1) { 2 } else { 0 }; let (liked, level) = self.taste.get(t).map_or(("", from), |(f, n)| (f, n));
+        let mut v: Vec<String> = vec![]; for (e, _) in hits { for (i, f) in jp.forms(e).enumerate() { if i < 3 && !v.contains(&f) && f != t { v.push(f); } } }
+        if let Some(i) = v.iter().position(|f| f == liked) { let f = v.remove(i); v.insert(0, f); }
+        v.retain(|f| !self.user.is_blocked(f)); if v.is_empty() { return None; }
+        Some((v.into_iter().map(|form| Pick { key: t.into(), form, from }).collect(), level))
+    }
+    /// `r` with everything in it that has a Japanese way of writing: the ways to write it, and whether that goes first.
+    fn in_japanese(&self, jp: &Japan, r: &Ref, whole: bool) -> Option<(Vec<(String, Vec<Pick>)>, bool)> {
+        let words: Vec<u32> = match *r { Ref::Sentence(h) => self.chain(h).into_iter().map(|x| self.hy[x as usize].word).collect(), Ref::Word { word, .. } | Ref::Predict(word) => vec![word], _ => return None };
+        let texts: Vec<String> = words.iter().map(|&w| { let mut t = String::new(); self.word_text(w, &mut t); t }).collect();
+        let mut after = match self.fixed.last() { Some(f) => f.segs.last().is_some_and(|s| s.ja), None => self.last_seg.as_ref().is_some_and(|s| s.ja) };
+        let ending = |t: &str| japan::ENDINGS.iter().find(|e| e.0 == t).map(|e| e.1);
+        if !words.iter().any(|&w| abroad(w).is_some()) {
+            if let Some(e) = ending(&texts[0]).filter(|e| after && words.len() == 1 && *e != texts[0]) { return Some((vec![(e.into(), vec![])], true)); }
+            let t = texts.concat(); if t.chars().count() < 2 { return None; }
+            if let Some((p, level)) = self.abroad_for(jp, &t) { return (whole || level > 0).then(|| (p.into_iter().map(|p| (p.form.clone(), vec![p])).collect(), level > 0)); }
+        }
+        if words.len() < 2 { return None; }
+        let (mut out, mut picks, mut pure, mut least, mut i) = (String::new(), vec![], true, 3, 0); after = false; let mut changed = false;
+        while i < words.len() {
+            if abroad(words[i]).is_some() { out.push_str(&texts[i]); after = true; i += 1; continue; }
+            let hit = (i + 1..=words.len().min(i + 4)).rev().find_map(|k| { if words[i..k].iter().any(|&w| abroad(w).is_some()) { return None; } let t = texts[i..k].concat(); if t.chars().count() < 2 { return None; } let (p, l) = self.abroad_for(jp, &t)?; (l >= if self.japanese > 1 { 1 } else { 2 }).then(|| (k, p.into_iter().next().unwrap(), l)) });
+            if let Some((k, p, l)) = hit { out.push_str(&p.form); picks.push(p); least = least.min(l); after = true; changed = true; i = k; }
+            else if let Some(e) = ending(&texts[i]).filter(|_| after) { out.push_str(e); changed |= e != texts[i]; i += 1; }
+            else { out.push_str(&texts[i]); pure = false; after = false; i += 1; }
+        }
+        changed.then(|| (vec![(out, picks)], pure || self.japanese > 1 || least >= 3))
+    }
+    /// 唐吉诃德 is ドンキ to somebody in Japan, and 涩谷 is 渋谷: they come first, with the Chinese right behind.
+    fn add_japanese(&mut self) {
+        let Some(jp) = self.japan() else { return }; let n = self.input.len(); let cands = std::mem::take(&mut self.cands); let mut out: Vec<Cand> = Vec::with_capacity(cands.len() + 8);
+        let mut again = false; let mut sentences = 0;
+        for (i, &c) in cands.iter().enumerate() {
+            if i >= LOOK { out.extend_from_slice(&cands[i..]); break; }
+            let whole = c.consumed as usize >= n; let long = matches!(c.r, Ref::Sentence(h) if self.hy[self.hy[h as usize].prev as usize].word != NONE); if long { sentences += 1; }
+            let found = if long && sentences > 1 { None } else { self.in_japanese(&jp, &c.r, whole) };
+            let gone = self.user.has_blocked() && { let mut t = String::new(); self.ref_text(&c.r, &mut t); self.user.is_blocked(&t) && t.chars().count() > 1 };
+            let Some((forms, first)) = found else { if !gone { out.push(c); } continue };
+            let at = out.len(); if !gone { out.push(c); }
+            for (k, (text, picks)) in forms.into_iter().take(match (whole, first) { (true, true) => 3, _ => 1 }).enumerate() {
+                if self.ja.iter().any(|j| j.text == text) || self.user.is_blocked(&text) { continue; }
+                self.ja.push(Ja { text, of: Some(c.r), picks }); let r = Ref::Ja(self.ja.len() as u32 - 1); again |= self.seen.contains_key(&self.ref_hash(&r));
+                let new = Cand { r, consumed: c.consumed, cost: c.cost }; if first && k < 2 { out.insert(at + k.min(out.len() - at), new); } else { out.push(new); }
+            }
+        }
+        if again { let own: Vec<u64> = (0..self.ja.len() as u32).map(|i| self.ref_hash(&Ref::Ja(i))).collect(); out.retain(|c| matches!(c.r, Ref::Ja(_)) || !own.contains(&self.ref_hash(&c.r))); }
+        self.cands = out;
+    }
+    /// Names that begin with what was typed, for when it is not pinyin anyway: donk.
+    pub fn guess_names(&mut self, at: usize) {
+        let Some(jp) = self.japan() else { return }; if self.input.len() < 4 || self.input.contains(&b'\'') || !self.fixed.is_empty() && self.input.len() < 5 { return; }
+        let key = japan::canon(std::str::from_utf8(&self.input).unwrap()); if key.len() < 3 || jp.latin(&key).next().is_some() { return; }
+        for (i, e) in jp.begins(&key, if key.len() > 5 { 2 } else { 1 }).into_iter().filter(|&e| jp.rank(e) == 0 || jp.rank(e) == 1 && key.len() > 4).enumerate() {
+            let Some(text) = jp.forms(e).find(|f| japan::romaji(f).starts_with(&key)).or_else(|| jp.forms(e).next()) else { continue }; if self.user.is_blocked(&text) || self.ja.iter().any(|j| j.text == text) { continue; }
+            self.ja.push(Ja { text, of: None, picks: vec![] }); self.cands.insert((at + i).min(self.cands.len()), Cand { r: Ref::Ja(self.ja.len() as u32 - 1), consumed: self.input.len() as u16, cost: 0.0 });
+        }
+    }
+    /// What the Japanese engine makes of the input. Returns where it stands then.
+    pub fn insert_ja(&mut self, at: usize, text: String) -> Option<usize> {
+        if self.user.is_blocked(&text) { return None; } let at = at.min(self.cands.len());
+        if let Some(i) = (0..self.cands.len().min(12)).find(|&i| self.text(i).as_deref() == Some(&text)) { if i <= at { return Some(i.max(at.saturating_sub(1))); } let c = self.cands.remove(i); self.cands.insert(at, c); return Some(at); }
+        self.ja.push(Ja { text, of: None, picks: vec![] }); self.cands.insert(at, Cand { r: Ref::Ja(self.ja.len() as u32 - 1), consumed: self.input.len() as u16, cost: 0.0 }); Some(at)
+    }
+    /// The best reading has a name in romaji somewhere: 我去donki.
+    pub fn has_name(&self) -> bool { self.best_final().is_some_and(|b| self.chain(b).iter().any(|&x| abroad(self.hy[x as usize].word).is_some())) }
+    /// The text of candidate `i` if it is one of those.
+    pub fn heard(&self, i: usize) -> Option<String> { match self.cands.get(i)?.r { Ref::Ja(k) if self.ja[k as usize].of.is_none() => Some(self.ja[k as usize].text.clone()), _ => None } }
+    /// How unlikely the best reading of everything typed is.
+    pub fn best_cost(&self) -> f32 { self.best_final().map_or(99.0, |b| self.hy[b as usize].score) }
+    /// The first candidate is a name typed in romaji.
+    pub fn leads_with_name(&self) -> bool { self.cands.first().is_some_and(|c| match c.r { Ref::Word { word, .. } => abroad(word).is_some(), Ref::Sentence(h) => { let v = self.chain(h); v.len() == 1 && abroad(self.hy[v[0] as usize].word).is_some() } _ => false }) }
 
     /// "zhonghuaren" -> 中华人民共和国
     fn complete(&self, d: &ZhDict, group: &mut Vec<Cand>) {
@@ -443,19 +571,20 @@ impl Zh {
         match *r {
             Ref::Sentence(h) => for x in self.chain(h) { self.word_text(self.hy[x as usize].word, out) },
             Ref::Word { word, .. } | Ref::Predict(word) => self.word_text(word, out),
-            Ref::Text(i) => out.push_str(&self.extra[i as usize]), Ref::Alt(i) => out.push_str(&self.alts[i as usize].1),
+            Ref::Text(i) => out.push_str(&self.extra[i as usize]), Ref::Alt(i) => out.push_str(&self.alts[i as usize].1), Ref::Ja(i) => out.push_str(&self.ja[i as usize].text),
         }
     }
     /// Same text, same hash; never builds a string for the common case.
     fn ref_hash(&self, r: &Ref) -> u64 {
-        let mut h = Fx::default(); let mut word = |w: u32| if w & USER_BIT != 0 { for u in self.user.word(w & !USER_BIT).text.encode_utf16() { h.write_u32(u as u32); } } else { for &u in self.d.text(w) { h.write_u32(u as u32); } };
-        match *r { Ref::Sentence(x) => for x in self.chain(x) { word(self.hy[x as usize].word) }, Ref::Word { word: w, .. } | Ref::Predict(w) => word(w), Ref::Text(i) => for u in self.extra[i as usize].encode_utf16() { h.write_u32(u as u32) }, Ref::Alt(i) => for u in self.alts[i as usize].1.encode_utf16() { h.write_u32(u as u32) } }
+        let mut h = Fx::default(); let mut word = |w: u32| if abroad(w).is_some() { let mut t = String::new(); self.word_text(w, &mut t); for u in t.encode_utf16() { h.write_u32(u as u32); } } else if w & USER_BIT != 0 { for u in self.user.word(w & !USER_BIT).text.encode_utf16() { h.write_u32(u as u32); } } else { for &u in self.d.text(w) { h.write_u32(u as u32); } };
+        match *r { Ref::Sentence(x) => for x in self.chain(x) { word(self.hy[x as usize].word) }, Ref::Word { word: w, .. } | Ref::Predict(w) => word(w), Ref::Text(i) => for u in self.extra[i as usize].encode_utf16() { h.write_u32(u as u32) }, Ref::Alt(i) => for u in self.alts[i as usize].1.encode_utf16() { h.write_u32(u as u32) }, Ref::Ja(i) => for u in self.ja[i as usize].text.encode_utf16() { h.write_u32(u as u32) } }
         h.finish()
     }
     /// Lengths of the words in the best reading. For tools.
     #[doc(hidden)] pub fn word_lengths(&self) -> Vec<usize> { let mut b = String::new(); self.best_final().map_or(vec![], |h| self.chain(h).into_iter().map(|x| { b.clear(); self.word_text(self.hy[x as usize].word, &mut b); b.chars().count() }).collect()) }
     pub fn count(&self) -> usize { self.cands.len() }
     pub fn text(&self, i: usize) -> Option<String> { let mut s = String::new(); self.ref_text(&self.cands.get(i)?.r, &mut s); Some(s) }
+    #[doc(hidden)] pub fn cost(&self, i: usize) -> f32 { self.cands[i].cost }
     pub fn is_whole(&self, i: usize) -> bool { self.cands.get(i).is_some_and(|c| c.consumed as usize >= self.input.len()) }
     /// Insert a candidate produced elsewhere (e.g. an English word) that consumes all input.
     pub fn insert_extra(&mut self, at: usize, text: String) {
@@ -467,7 +596,7 @@ impl Zh {
     pub fn strain(&self) -> f32 {
         let Some(b) = self.best_final() else { return 99.0 };
         let (mut at, mut sum) = (0, 0.0); let skipped = |a: usize, b: usize| self.input[a.min(b)..b].iter().filter(|c| **c != b'\'').count() as f32 * C_SKIP;
-        for h in self.chain(b) { let s = self.st[self.hy[h as usize].state as usize]; sum += s.cost + skipped(at, s.start as usize); at = s.end as usize; }
+        for h in self.chain(b) { let s = self.st[self.hy[h as usize].state as usize]; sum += s.strain() + skipped(at, s.start as usize); at = s.end as usize; }
         sum + skipped(at, self.input.len())
     }
 
@@ -505,12 +634,12 @@ impl Zh {
     // ---------------------------------------------------------------- committing
 
     fn seg(&self, word: u32, state: u32) -> Seg {
-        let mut text = String::new(); self.word_text(word, &mut text);
-        if word & USER_BIT != 0 { return Seg { text, key: self.user.word(word & !USER_BIT).key.to_vec(), sid: NONE, lm: LM_NONE }; }
+        let mut text = String::new(); self.word_text(word, &mut text); if abroad(word).is_some() { return Seg { text, key: vec![], sid: NONE, lm: LM_NONE, ja: true }; }
+        if word & USER_BIT != 0 { return Seg { text, key: self.user.word(word & !USER_BIT).key.to_vec(), sid: NONE, lm: LM_NONE, ja: false }; }
         let mut key: Vec<u16> = self.state_syls(state).iter().map(|x| x.0).collect();
         let want = self.d.depth_of(word);
         if key.len() < want { key = self.key_below(self.st[state as usize].node, word, key, want); }
-        Seg { text, key, sid: word, lm: self.d.lm_of(word).0 }
+        Seg { text, key, sid: word, lm: self.d.lm_of(word).0, ja: false }
     }
     fn key_below(&self, node: u32, word: u32, key: Vec<u16>, want: usize) -> Vec<u16> {
         let mut stack = vec![(node, key)];
@@ -525,23 +654,46 @@ impl Zh {
     pub fn select(&mut self, i: usize) -> Option<Commit> {
         let mut c = *self.cands.get(i)?;
         if let Ref::Alt(a) = c.r { let t = self.alts[a as usize].0.clone(); self.input.truncate(self.glide_at.unwrap_or(0)); self.input.extend(t); self.alts.clear(); self.reset_lattice(); self.refresh(); c = *self.cands.first()?; }
-        self.glide_at = None; self.alts.clear();
-        if let Ref::Predict(w) = c.r { let s = self.predicted_seg(w); let t = s.text.clone(); self.finish(vec![s], i); return Some(Commit { text: t }); }
-        let segs = match c.r {
+        self.glide_at = None; self.alts.clear(); self.note_taste(i, &c);
+        // The place among the Chinese ones is what says how good the guess was.
+        let i = { let at = match c.r { Ref::Ja(k) => self.cands.iter().position(|x| Some(x.r) == self.ja[k as usize].of).unwrap_or(i), _ => i }; self.cands[..at].iter().filter(|x| !matches!(x.r, Ref::Ja(_))).count() };
+        let written = match c.r { Ref::Ja(k) => { let j = &self.ja[k as usize]; let t = j.text.clone(); match j.of { Some(r) => c.r = r, None => { self.extra.push(t.clone()); c.r = Ref::Text(self.extra.len() as u32 - 1); } } Some(t) } _ => None };
+        if let Ref::Predict(w) = c.r { let mut s = self.predicted_seg(w); s.ja = written.is_some(); let t = written.unwrap_or_else(|| s.text.clone()); self.finish(vec![s], i); return Some(Commit { text: t }); }
+        let mut segs: Vec<Seg> = match c.r {
             Ref::Sentence(h) => self.chain(h).into_iter().map(|h| { let h = self.hy[h as usize]; self.seg(h.word, h.state) }).collect(),
             Ref::Word { word, state } => vec![self.seg(word, state)],
-            Ref::Text(t) => vec![Seg { text: self.extra[t as usize].clone(), key: vec![], sid: NONE, lm: LM_NONE }],
-            Ref::Predict(_) | Ref::Alt(_) => return None,
+            Ref::Text(t) => vec![Seg { text: self.extra[t as usize].clone(), key: vec![], sid: NONE, lm: LM_NONE, ja: false }],
+            Ref::Predict(_) | Ref::Alt(_) | Ref::Ja(_) => return None,
         };
+        if written.is_some() { for s in &mut segs { s.ja = true; } }
         if i > 0 { self.manual = true; }
         let used: Vec<u8> = self.input.drain(..c.consumed as usize).collect(); self.near.clear();
         while self.input.first() == Some(&b'\'') { self.input.remove(0); }
-        self.fixed.push(Fixed { text: segs.iter().map(|s| s.text.as_str()).collect(), input: used, segs });
+        self.fixed.push(Fixed { text: written.unwrap_or_else(|| segs.iter().map(|s| s.text.as_str()).collect()), input: used, segs });
         if !self.input.is_empty() { self.reset_lattice(); self.refresh(); return None; }
         let text = self.fixed.iter().map(|f| f.text.as_str()).collect();
         let segs = std::mem::take(&mut self.fixed).into_iter().flat_map(|f| f.segs).collect();
         self.finish(segs, i);
         Some(Commit { text })
+    }
+
+    /// The Japanese was wanted, or it stood in front of the Chinese and was not.
+    fn note_taste(&mut self, i: usize, c: &Cand) {
+        if !self.learn || self.japan.is_none() { return; }
+        let typed = |s: &State| japan::canon(&String::from_utf8_lossy(&self.input[s.start as usize..s.end as usize]));
+        let mut yes: Vec<Pick> = vec![]; let mut no: Vec<Pick> = vec![];
+        if let Ref::Ja(k) = c.r { yes = self.ja[k as usize].picks.clone(); }
+        let r = match c.r { Ref::Ja(k) => self.ja[k as usize].of, r => Some(r) };
+        let mut own = |word: u32, state: u32| if abroad(word).is_some() { let mut form = String::new(); self.word_text(word, &mut form); yes.push(Pick { key: typed(&self.st[state as usize]), form, from: 0 }); true } else { false };
+        let named = match r { Some(Ref::Word { word, state }) => own(word, state), Some(Ref::Sentence(h)) => { let mut any = false; for x in self.chain(h) { let h = self.hy[x as usize]; any |= own(h.word, h.state); } any } _ => false };
+        for a in &self.cands[..i] { match a.r {
+            Ref::Ja(k) if self.ja[k as usize].of == Some(c.r) => { no = self.ja[k as usize].picks.clone(); }
+            Ref::Word { word, state } if !named && a.consumed == c.consumed && abroad(word).is_some() => no.push(Pick { key: typed(&self.st[state as usize]), form: String::new(), from: 0 }),
+            Ref::Sentence(h) if !named && a.consumed == c.consumed => if let [x] = self.chain(h)[..] { let h = self.hy[x as usize]; if abroad(h.word).is_some() { no.push(Pick { key: typed(&self.st[h.state as usize]), form: String::new(), from: 0 }); } },
+            _ => {}
+        } }
+        no.dedup_by(|a, b| a.key == b.key);
+        for p in yes { self.taste.choose(&p.key, Some(&p.form), p.from); } for p in no { self.taste.choose(&p.key, None, p.from); }
     }
 
     fn finish(&mut self, segs: Vec<Seg>, picked: usize) {
@@ -555,10 +707,10 @@ impl Zh {
                 prev = self.user.observe(prev, &s.key, &s.text, s.sid, w);
             }
             let syl: usize = segs.iter().map(|s| s.key.len()).sum();
-            if pieces >= 2 && syl <= 8 && self.manual && segs.iter().all(|s| !s.key.is_empty()) { self.learn_phrase(&segs); }
+            if pieces >= 2 && syl <= 8 && self.manual && segs.iter().all(|s| !s.key.is_empty() && !s.ja) { self.learn_phrase(&segs); }
             if let (1, Some(l)) = (pieces, self.last_seg.take()) {
                 let s = &segs[0];
-                if !s.key.is_empty() && l.key.len() + s.key.len() <= 4 && (l.key.len() == 1 || s.key.len() == 1) {
+                if !s.key.is_empty() && !l.ja && !s.ja && l.key.len() + s.key.len() <= 4 && (l.key.len() == 1 || s.key.len() == 1) {
                     let (a, b) = (self.user_idx(&l), self.user_idx(s));
                     if a != NONE && b != NONE && self.user.nexts(a).iter().any(|x| x.0 == b && x.1 >= 1.9) { self.learn_phrase(&[l, s.clone()]); }
                 }
@@ -601,12 +753,13 @@ impl Zh {
         v.sort_by(|a, b| a.0.total_cmp(&b.0));
         let mut seen = std::collections::HashSet::new();
         for (c, w) in v { if self.cands.len() >= 20 || !seen.insert(w) || self.user.has_blocked() && { let mut t = String::new(); self.word_text(w, &mut t); self.user.is_blocked(&t) } { continue; } self.cands.push(Cand { r: Ref::Predict(w), consumed: 0, cost: c }); }
+        self.ja.clear(); self.seen.clear(); self.add_japanese();
     }
     fn predicted_seg(&self, w: u32) -> Seg {
         let mut text = String::new(); self.word_text(w, &mut text);
-        if w & USER_BIT != 0 { return Seg { text, key: self.user.word(w & !USER_BIT).key.to_vec(), sid: NONE, lm: LM_NONE }; }
+        if w & USER_BIT != 0 { return Seg { text, key: self.user.word(w & !USER_BIT).key.to_vec(), sid: NONE, lm: LM_NONE, ja: false }; }
         let key = { let u = self.user.by_sid(w); if u != NONE { self.user.word(u).key.to_vec() } else { self.d.key_of(w) } };
-        Seg { text, key, sid: w, lm: self.d.lm_of(w).0 }
+        Seg { text, key, sid: w, lm: self.d.lm_of(w).0, ja: false }
     }
 }
 

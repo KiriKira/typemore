@@ -10,6 +10,10 @@
 二次元词库 moe.bin（CC BY-NC-SA 3.0 CN，仅限非商业使用）
 · 萌娘百科词条，来自 fcitx5-pinyin-moegirl / mw2fcitx。转成了简体和本应用的格式
 
+中日对照 jp.bin（GPL-3.0）
+· 手工整理的店名、地名、人名、作品名和常用词
+· Wikidata（CC0）的日中对照，读音来自 Mozc（BSD-3-Clause）
+
 日语词典 ja.bin
 · Mozc（BSD-3-Clause）及其所含的 IPAdic、冲绳词典等数据
 

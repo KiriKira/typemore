@@ -3,8 +3,8 @@
 词典压缩后放在 `app/src/main/assets/dict/`：每个切成 26 MB 一段再用 xz 压，手机上可以几段一起解。`index` 记着原始大小和校验值，内容没变的词典在应用更新后不会重新解压。
 
 ```bash
-scripts/dict.sh unpack 目录   # 得到 zh.bin moe.bin en.bin ja.bin
-scripts/dict.sh pack 目录     # 重新生成之后压回应用里
+scripts/dict.sh unpack 目录   # 得到 zh.bin moe.bin jp.bin en.bin ja.bin
+scripts/dict.sh pack 目录     # 重新生成之后压回应用里，没变的不会重压
 ```
 
 下面是从原始数据重新生成它们的步骤。以下命令假定 `$W` 是工作目录，`T=engine/target/release/typemore-tools`（`cd engine && cargo build --release -p typemore-tools`）。
@@ -18,6 +18,7 @@ scripts/dict.sh pack 目录     # 重新生成之后压回应用里
 | `$W/raw/arch/x_zhwiki/` | Arch 的 `rime-pinyin-zhwiki` 包，只用其中的 `web-slang` | CC BY-SA 4.0 / GFDL | 网络用语 |
 | `$W/raw/wd/*.tsv` | 在该目录里运行 `data/scripts/wikidata_places.sh`、`wikidata_kinds.sh` | CC0 | 日本地名、车站、市町村、店名、企业、人名、作品 |
 | `data/curated/japan_life_zh.txt` | 手工整理（在本仓库里） | GPL-3.0-or-later | 在日本生活常用词 |
+| `data/curated/japan_ja_*.tsv`、`japan_more.tsv` | 手工整理（在本仓库里） | GPL-3.0-or-later | 店名、地名、人名、作品名和日常用词的日文写法，以及打哪些中文说法和罗马字能找到它们 |
 | `$W/raw/mozc/` | https://github.com/google/mozc 的 `src/data/dictionary_oss/` 等 | BSD-3-Clause 等 | 日语词典、连接代价 |
 | `$W/raw/en/aosp.txt` | AOSP LatinIME 的 `en_US_wordlist.combined.gz` | Apache-2.0 | 英语词表 |
 
@@ -55,7 +56,20 @@ $T build-en $W/raw/en/aosp.txt $W/txt/subs_en.txt en.bin $W/raw/rime-ice/en_dict
 $T build-ja $W/raw/mozc ja.bin
 ```
 
-## 4. 评测
+## 4. 打中文时出日文
+
+```bash
+data/scripts/check_ja.py                                   # 检查手工整理的表：格式、重复、繁简、缺读音
+data/scripts/make_jp.py $W/raw data/curated $W/jp.tsv      # 手工表在前，其余来自 Wikidata 的日中对照和 mozc 的读音
+$T build-jp $W/jp.tsv zh.bin jp.bin
+engine/target/release/examples/misfire 词典目录 评测.tsv   # 开和关各打一遍：平时打中文有没有被抢
+```
+
+表里三栏：日文写法（最常用的在前）、中文说法、罗马字。
+中文说法前面的记号：不加 = 日文排在这个词前面；`~` = 这个词平时另有意思，日文排在它后面；`-` = 一般的词，打拼音不出日文，只能打罗马字（打 keai 的人要的是可爱）。
+罗马字前面的 `~` = 正好也是常见拼音，中文在前；`!` = 即使如此日文也在前。没有标的，生成时会对照 `zh.bin` 自动让开常用词。
+
+## 5. 评测
 
 ```bash
 $T eval-zh zh.bin $W/eval/chat.tsv full        # full t9 flypy zrm mspy sogou abbr

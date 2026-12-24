@@ -290,7 +290,7 @@ class TypemoreService : InputMethodService(), KeyboardView.Host, StripView.Host,
         /** Runs [done] once what the keyboard has learned is on disk; on whatever thread. */
         fun saved(done: () -> Unit) { val s = live; if (s != null) s.ctl.saved(done) else done() }
         fun booksChanged() { live?.ctl?.booksChanged() }
-        private val ENGINE = setOf("langs", "scheme", "fuzzy", "typos", "mix_en", "emoji_cands", "predict", "learn", "autocorrect", "inline_preedit")
+        private val ENGINE = setOf("langs", "scheme", "fuzzy", "typos", "mix_en", "zh_japanese", "emoji_cands", "predict", "learn", "autocorrect", "inline_preedit")
         private val KEYS = setOf("ja_romaji", "number_row", "arr_", "layout_")
         val TARGETS = listOf("日本語", "English", "简体中文", "繁體中文", "한국어", "Français", "Deutsch", "Español", "Italiano", "Português", "Русский", "Tiếng Việt", "ไทย", "Bahasa Indonesia", "العربية", "Українська")
     }

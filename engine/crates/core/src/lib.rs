@@ -7,6 +7,7 @@ pub mod user;
 pub mod zh;
 pub mod zhdict;
 pub mod ja;
+pub mod japan;
 pub mod jadict;
 pub mod romaji;
 pub mod en;

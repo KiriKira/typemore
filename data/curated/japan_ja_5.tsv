@@ -1,0 +1,436 @@
+# 购物 / 餐饮 / 料理 / 食品饮料 / 食材，补充第 1、2 份里没有的。格式同 japan_ja_1.tsv。
+# —— 超市 / 便利店商品
+ダイエー	大荣超市	daiei
+マックスバリュ	美思佰乐	maxvalu
+平和堂	平和堂	heiwado
+玉出|スーパー玉出	玉出超市	supatamade|tamade
+肉のハナマサ|ハナマサ		nikunohanamasa|hanamasa
+ヤオコー		yaoko
+いなげや		inageya
+ベルク		belc
+明治屋	明治屋	meijiya
+紀ノ国屋		kinokuniya
+トップバリュ	特慧优	topvalu
+セブンプレミアム		sevenpremium
+ファミチキ		famichiki
+からあげクン		karaagekun
+商店街	商店街	shotengai
+デパ地下		depachika
+# —— 商场 / 店铺
+ラフォーレ原宿|ラフォーレ		raforeharajuku|laforet
+有明ガーデン	有明花园	ariakegaden|ariakegarden
+イクスピアリ	伊克斯皮儿莉	ikspiari
+佐野アウトレット|佐野プレミアム・アウトレット	佐野奥特莱斯	sanoautoretto|sanooutlet
+伊東屋	伊东屋	itoya
+鳩居堂	鸠居堂	kyukyodo
+# —— 电器
+ドスパラ		dospara
+パソコン工房		pasokonkobo
+ベスト電器	倍适得电器	besutodenki|bestdenki
+カメラのキタムラ|キタムラ		kitamura
+マップカメラ		mapcamera
+イオシス		iosys
+ゲオ|GEO		geo
+家電量販店	家电量贩店	kadenryohanten
+家電	-家电	kaden
+# —— 二手 / 网购
+買取	买取	kaitori
+質屋	质屋|-当铺	shichiya
+古着	-古着	furugi
+古着屋	-古着店	furugiya
+トレファク|トレジャーファクトリー		trefac|treasurefactory
+ラグタグ		ragtag
+フリマ|フリーマーケット	-跳蚤市场	furima|fleamarket
+らくらくメルカリ便|メルカリ便	煤炉便	rakurakumerukaribin|merukaribin
+匿名配送	匿名配送	tokumeihaiso
+新品未使用	新品未使用	shinpinmishiyo
+即購入		sokukonyu
+値下げ	-降价	nesage
+値引き	-砍价	nebiki
+通販	-网购	tsuhan
+ロハコ		lohaco
+アスクル		askul
+在庫	在库|-库存	zaiko
+在庫切れ|品切れ	-缺货|-断货	zaikogire|shinagire
+売り切れ	卖切|-售罄|-卖完	urikire
+入荷	入荷|-到货	nyuka
+再入荷	再入荷|-补货	sainyuka
+お取り寄せ|取り寄せ	-调货	otoriyose|toriyose
+返品	-退货	henpin
+返金	-退款	henkin
+保証書	保证书	hoshosho
+転売	-倒卖	tenbai
+転売ヤー	-黄牛|-二道贩子	tenbaiya
+爆買い	爆买	bakugai
+# —— 服饰 / 眼镜 / 包表珠宝
+コムデギャルソン	川久保玲	commedesgarcons|cdg
+イッセイミヤケ|三宅一生	三宅一生	isseimiyake|miyakeissei|isseymiyake
+ヨウジヤマモト|山本耀司	山本耀司	yojiyamamoto|yamamotoyoji|yohjiyamamoto
+サカイ		sacai
+アンダーカバー		undercover
+ネイバーフッド		neighborhood
+アーバンリサーチ		urbanresearch
+グローバルワーク		globalwork
+ローリーズファーム		lowrysfarm
+ヒートテック		heattech
+エアリズム		airism
+ワコール	华歌尔	wacoal
+ピーチ・ジョン	蜜桃派	peachjohn
+グンゼ	郡是	gunze
+チュチュアンナ	趣趣安娜	tutuanna
+靴下屋	靴下屋	kutsushitaya
+アツギ	~厚木	atsugi
+洋服の青山	青山洋服	yofukunoaoyama
+ムーンスター	~月星	moonstar
+ナイキ	~耐克	nike
+アディダス	~阿迪达斯|~阿迪	adidas
+プーマ	~彪马	puma
+ニューバランス	~新百伦	newbalance
+ノースフェイス|ザ・ノース・フェイス	~北面|~北脸	northface|thenorthface
+スノーピーク	~雪峰	snowpeak
+コールマン		coleman
+ヨネックス	尤尼克斯	yonex
+グランドセイコー	冠蓝狮	grandseiko
+ミキモト	御木本	mikimoto
+TASAKI	塔思琦	tasaki
+吉田カバン|ポーター	吉田包	yoshidakaban|porter
+パリミキ|メガネのパリミキ	巴黎三城	parismiki
+金子眼鏡	金子眼镜	kanekomegane|kanekogankyo
+フォーナインズ		fournines
+メガネ|眼鏡	-眼镜	megane
+試着	试着|-试穿	shichaku
+試着室	试着室|-试衣间	shichakushitsu
+# —— 餐饮店
+ウェンディーズ|ウェンディーズ・ファーストキッチン	~温蒂汉堡	wendys
+ファーストキッチン		firstkitchen
+シェイクシャック	~昔客堡	shakeshack
+クア・アイナ		kuaaina
+ペッパーランチ	胡椒厨房	pepperlunch
+いきなり!ステーキ|いきなりステーキ		ikinarisuteki|ikinaristeak
+ステーキガスト		steakgusto
+来来亭	来来亭	rairaitei
+丸源ラーメン	丸源拉面	marugenramen
+山岡家|ラーメン山岡家	山冈家	yamaokaya
+六厘舎	六厘舍	rokurinsha
+阿夫利|AFURI	阿夫利	afuri
+三田製麺所	三田制面所	mitaseimenjo
+蒙古タンメン中本|中本	蒙古汤面中本	mokotanmennakamoto|nakamoto
+麺屋武蔵	面屋武藏	menyamusashi
+博多一幸舎|一幸舎	一幸舍|博多一幸舍	hakataikkosha|ikkosha
+金龍ラーメン|金龍	金龙拉面	kinryuramen|kinryu
+神座|どうとんぼり神座	神座	kamukura
+町田商店	町田商店	machidashoten
+壱角家	壹角家|一角家	ichikakuya
+ゆで太郎		yudetaro
+資さんうどん		sukesanudon
+牧のうどん		makinoudon
+つるとんたん		tsurutontan
+551蓬莱|蓬莱	~蓬莱	gogoichihorai|horai
+世界の山ちゃん		sekainoyamachan
+矢場とん		yabaton
+笑笑		warawara
+土間土間		domadoma
+はなの舞		hananomai
+かに道楽	蟹道乐	kanidoraku
+木曽路	木曾路	kisoji
+梅の花		umenohana
+華屋与兵衛	华屋与兵卫	hanayayohei
+夢庵	梦庵	yumean
+銀のさら		ginnosara
+焼肉ライク		yakinikuraiku|yakinikulike
+牛繁	牛繁	gyushige
+美登利寿司|梅丘寿司の美登利	美登利寿司|美登利	midorizushi|midorisushi|umegaokazushinomidori
+根室花まる	根室花丸	nemurohanamaru
+魚べい		uobei
+北極星	~北极星	hokkyokusei
+中村屋|新宿中村屋	中村屋	nakamuraya|shinjukunakamuraya
+資生堂パーラー		shiseidopara|shiseidoparlour
+木村屋|銀座木村家	银座木村家	kimuraya|ginzakimuraya
+猿田彦珈琲	猿田彦咖啡	sarutahikokohi|sarutahikocoffee
+珈琲館		kohikan
+カフェ・ド・クリエ		cafedecrie
+ベローチェ|カフェ・ベローチェ		veloce
+アフタヌーンティー		afternoontea
+春水堂	春水堂	chunsuitan
+ジ・アレイ|THE ALLEY	鹿角巷	thealley
+幸せのパンケーキ	幸福松饼|幸福的松饼	shiawasenopankeki
+クリスピー・クリーム・ドーナツ		krispykreme
+ミーシュー|蜜雪冰城	~蜜雪冰城	mixue
+ゴディバ	~歌帝梵|~高迪瓦	godiva
+リンツ	~瑞士莲	lindt
+喫茶店	吃茶店	kissaten
+純喫茶	纯吃茶	junkissa
+町中華	町中华	machichuka
+ガチ中華	-正宗中餐	gachichuka
+中華料理	中华料理	chukaryori
+# —— 料理
+カツカレー	-炸猪排咖喱|-猪排咖喱饭	katsukare|katsucurry
+スープカレー	汤咖喱	soupcurry
+オムライス	-蛋包饭	omuraisu|omurice
+ナポリタン	那不勒斯意面|拿破仑意面	naporitan|napolitan
+コロッケ	-可乐饼	korokke
+メンチカツ	-炸肉饼	menchikatsu
+エビフライ|海老フライ	-炸虾	ebifurai
+カキフライ|牡蠣フライ	-炸牡蛎|-炸生蚝	kakifurai
+チキン南蛮	南蛮鸡|南蛮炸鸡	chikinnanban
+生姜焼き|豚の生姜焼き	姜烧猪肉|-姜烧	shogayaki|butanoshogayaki
+肉じゃが	-土豆炖肉	nikujaga
+茶碗蒸し	茶碗蒸|-蒸蛋羹	chawanmushi
+冷奴	冷奴|-凉拌豆腐	hiyayakko
+焼き餃子		yakigyoza
+水餃子	-水饺	suigyoza
+天津飯	天津饭	tenshinhan
+冷やし中華	中华冷面|中华凉面	hiyashichuka
+レバニラ|レバニラ炒め	-韭菜炒猪肝	rebaniraitame|rebanira
+ホイコーロー|回鍋肉	-回锅肉	hoikoro
+麻婆豆腐	-麻婆豆腐	mabodofu
+麻辣湯|マーラータン	-麻辣烫	maratan
+火鍋	-火锅	hinabe
+ちゃんこ鍋	相扑火锅|相扑锅	chankonabe
+水炊き	水炊锅|水炊	mizutaki
+豚汁	豚汁|-猪肉味噌汤	tonjiru|butajiru
+ジンギスカン	成吉思汗烤肉|~成吉思汗	jingisukan
+ホルモン|ホルモン焼き	-烤内脏	horumon|horumonyaki
+広島焼き|広島風お好み焼き	广岛烧	hiroshimayaki|hiroshimafuokonomiyaki
+明石焼き	明石烧	akashiyaki
+釜飯	釜饭	kamameshi
+ひつまぶし|櫃まぶし	鳗鱼三吃	hitsumabushi
+ちらし寿司	散寿司|散寿司饭	chirashizushi
+いなり寿司|お稲荷さん	稻荷寿司|-豆皮寿司	inarizushi|oinarisan
+手巻き寿司	手卷寿司	temakizushi
+軍艦巻き	军舰卷|军舰寿司	gunkanmaki
+握り寿司|にぎり寿司	握寿司	nigirizushi
+おまかせ	-主厨推荐|-厨师发办	omakase
+懐石料理	怀石料理	kaisekiryori
+会席料理	会席料理	kaisekiryori
+炉端焼き	炉端烧	robatayaki
+鉄板焼き|鉄板焼	-铁板烧	teppanyaki
+串焼き	-串烧	kushiyaki
+照り焼き	照烧|-照烧鸡	teriyaki
+西京焼き	西京烧	saikyoyaki
+お造り		otsukuri
+味玉|煮玉子|煮卵	-溏心蛋|-卤蛋	ajitama|nitamago
+温泉卵|温玉	温泉蛋	onsentamago|ontama
+チャーシュー|叉焼	-叉烧	chashu
+メンマ	-笋干	menma
+冷麺	-冷面	reimen
+そうめん|素麺	-素面	somen
+讃岐うどん	赞岐乌冬|赞岐乌冬面	sanukiudon
+稲庭うどん	稻庭乌冬|稻庭乌冬面	inaniwaudon
+きつねうどん	狐狸乌冬|狐狸乌冬面	kitsuneudon
+沖縄そば	冲绳荞麦面|冲绳面	okinawasoba
+わんこそば	碗子荞麦面	wankosoba
+喜多方ラーメン	喜多方拉面	kitakataramen
+博多ラーメン	博多拉面	hakataramen
+札幌ラーメン	札幌拉面	sappororamen
+台湾まぜそば	台湾拌面	taiwanmazesoba
+# —— 点心 / 零食品牌
+ハイチュウ	嗨啾	hichew
+プリッツ	百力滋	pretz
+コアラのマーチ	乐天小熊饼|乐天小熊饼干	koalanomarch
+アルフォート	帆船巧克力|帆船饼干	alfort
+メルティーキッス	雪吻|雪吻巧克力	meltykiss
+きのこの山	蘑菇山	kinokonoyama
+たけのこの里	竹笋里	takenokonosato
+ブラックサンダー	雷神巧克力|~雷神	blackthunder
+かっぱえびせん	卡乐比虾条	kappaebisen
+フルグラ	富果乐|卡乐比麦片	frugra
+ポテチ|ポテトチップス	-薯片	potechi|potatochips
+うまい棒	美味棒	umaibo
+ガリガリ君	嘎哩嘎哩君	garigarikun
+雪見だいふく	雪见大福	yukimidaifuku
+ベビースター|ベビースターラーメン	模范生点心面|童星点心面	babystar
+柿の種	柿种|柿之种	kakinotane
+ハッピーターン		happyturn
+せんべい|煎餅	仙贝	senbei
+駄菓子	粗点心	dagashi
+駄菓子屋	粗点心店	dagashiya
+わらび餅	蕨饼	warabimochi
+桜餅	樱饼	sakuramochi
+柏餅	柏饼	kashiwamochi
+大福	大福	daifuku
+おはぎ	萩饼	ohagi
+羊羹	-羊羹	yokan
+最中	~最中	monaka
+カステラ	长崎蛋糕	castella
+バウムクーヘン|バームクーヘン	-年轮蛋糕	baumkuchen
+治一郎	治一郎	jiichiro
+ねんりん家	年轮家	nenrinya
+堂島ロール	堂岛卷	dojimaroru|dojimaroll
+シュガーバターの木	砂糖黄油树	shugabatanoki|sugarbutternoki
+プレスバターサンド		pressbuttersand
+マルセイバターサンド		maruseibatasando
+北菓楼	北果楼	kitakaro
+石屋製菓	石屋制果	ishiyaseika
+萩の月	萩之月	haginotsuki
+信玄餅|桔梗信玄餅	信玄饼|桔梗信玄饼	shingenmochi|kikyoshingenmochi
+赤福|赤福餅	赤福|赤福饼	akafuku|akafukumochi
+もみじ饅頭	红叶馒头|枫叶馒头	momijimanju
+うなぎパイ	鳗鱼派	unagipai
+ちんすこう	金楚糕	chinsuko
+紅いもタルト	红芋挞|紫薯挞	beniimotaruto
+博多通りもん|通りもん		hakatatorimon|torimon
+鳩サブレー	鸽子饼干	hatosabure
+福砂屋	福砂屋	fukusaya
+文明堂	文明堂	bunmeido
+舟和	舟和	funawa
+ハーブス|HARBS		harbs
+キルフェボン		quilfebon
+辻利|祇園辻利	祇园辻利	tsujiri|giontsujiri
+中村藤吉|中村藤吉本店	中村藤吉	nakamuratokichi
+伊藤久右衛門	伊藤久右卫门	itokyuemon
+丸久小山園	丸久小山园	marukyukoyamaen
+一保堂|一保堂茶舗	一保堂	ippodo
+ルピシア	绿碧茶园	lupicia
+ナナズグリーンティー	七叶和茶	nanasgreentea
+# —— 饮料 / 酒
+三ツ矢サイダー	三矢汽水	mitsuyasaida|mitsuyacider
+ラムネ	波子汽水|弹珠汽水	ramune
+リポビタンD	力保健|力保美达	ripobitandi|lipovitan
+オロナミンC	奥乐蜜	oronamin|oronaminc
+モンスター|モンスターエナジー	~魔爪	monster|monsterenergy
+レッドブル	~红牛	redbull
+コカ・コーラ	~可口可乐	cocacola
+ペプシ	~百事可乐	pepsi
+いろはす|い・ろ・は・す		ilohas|irohasu
+爽健美茶	爽健美茶	sokenbicha
+十六茶	十六茶	jurokucha
+生茶	生茶	namacha
+伊右衛門	伊右卫门	iemon
+烏龍茶|ウーロン茶	-乌龙茶	uroncha|oolongcha
+緑茶	-绿茶	ryokucha
+紅茶	-红茶	kocha
+ほうじ茶	焙茶	hojicha
+玄米茶	玄米茶	genmaicha
+抹茶	-抹茶	matcha
+宇治抹茶	宇治抹茶	ujimatcha
+野菜生活	野菜生活	yasaiseikatsu
+カゴメ	可果美	kagome
+タピオカ|タピオカミルクティー	-珍珠奶茶	tapioca
+スーパードライ		superdry
+一番搾り	一番榨	ichibanshibori
+黒ラベル		kuroraberu|kurolabel
+プレモル|ザ・プレミアム・モルツ		premiummalts
+金麦	金麦	kinmugi
+オリオンビール	奥利恩啤酒|猎户座啤酒	orionbeer
+氷結	~冰结	hyoketsu
+檸檬堂	柠檬堂	remondo|lemondo
+角ハイボール|角ハイ	-角瓶嗨棒	kakuhaiboru|kakuhai
+缶ビール	-罐装啤酒	kanbiru
+クラフトビール|地ビール	-精酿啤酒	jibiru|craftbeer
+CHOYA|チョーヤ	俏雅|蝶矢|蝶矢梅酒	choya
+月桂冠	~月桂冠	gekkeikan
+菊正宗	菊正宗	kikumasamune
+白鶴	~白鹤	hakutsuru
+久保田		kubota
+八海山	八海山	hakkaisan
+十四代	十四代	juyondai
+純米大吟醸	纯米大吟酿	junmaidaiginjo
+大吟醸	大吟酿	daiginjo
+黒霧島	黑雾岛	kurokirishima
+泡盛	泡盛	awamori
+ニッカ|ニッカウヰスキー	日果威士忌|一甲威士忌	nikka
+竹鶴	竹鹤	taketsuru
+余市	余市	yoichi
+知多	知多	chita
+みたらし団子	御手洗团子	mitarashidango
+# —— 方便食品 / 调味料 / 食品公司
+どん兵衛	咚兵卫|日清咚兵卫	donbe|donbei
+赤いきつね		akaikitsune
+サッポロ一番	札幌一番	sapporoichiban
+出前一丁	出前一丁	demaeitcho
+ラ王|日清ラ王	日清拉王	rao|nisshinrao
+ペヤング		peyoung
+永谷園	永谷园	nagatanien
+バーモントカレー	百梦多|百梦多咖喱	vermontcurry
+ジャワカレー	爪哇咖喱	javacurry
+ニチレイ	日冷	nichirei
+伊藤ハム	伊藤火腿	itohamu|itoham
+井村屋	井村屋	imuraya
+カレールー|カレールウ	-咖喱块	currylu|kareru
+めんつゆ|麺つゆ	-日式面汁|-面汁	mentsuyu
+白だし		shirodashi
+だし|出汁	出汁|-高汤	dashi
+みりん|味醂	味淋	mirin
+ポン酢	柚子醋|椪醋	ponzu
+七味|七味唐辛子	七味粉|七味唐辛子	shichimi|shichimitogarashi
+ごま油	-香油|-芝麻油	gomaabura
+片栗粉	-淀粉|-太白粉	katakuriko
+薄力粉	-低筋面粉	hakurikiko
+強力粉	-高筋面粉	kyorikiko
+パン粉	-面包糠	panko
+かつお節|鰹節	-木鱼花|-柴鱼片	katsuobushi
+ふりかけ	-拌饭料|-香松	furikake
+# —— 米 / 肉 / 鱼 / 菜 / 水果
+お米	-大米	okome
+無洗米	-免洗米	musenmai
+コシヒカリ	越光米	koshihikari
+あきたこまち	秋田小町	akitakomachi
+豚肉	-猪肉	butaniku
+鶏肉	-鸡肉	toriniku
+豚バラ|豚バラ肉	-五花肉	butabara|butabaraniku
+ひき肉|挽き肉	-肉馅|-肉末	hikiniku
+鶏むね肉|鶏胸肉	-鸡胸肉	torimuneniku
+鶏もも肉	-鸡腿肉	torimomoniku
+手羽先	-鸡翅	tebasaki
+和牛	和牛	wagyu
+黒毛和牛	黑毛和牛	kurogewagyu
+神戸牛|神戸ビーフ	神户牛|神户牛肉	kobegyu|kobebifu|kobebeef
+松阪牛	松阪牛	matsusakaushi|matsusakagyu
+絹豆腐|絹ごし豆腐	绢豆腐|-嫩豆腐	kinudofu|kinugoshidofu
+木綿豆腐	木棉豆腐|-老豆腐	momendofu
+油揚げ	-油豆腐|-油豆皮	aburaage
+こんにゃく	-魔芋	konnyaku
+明太子	明太子	mentaiko
+大トロ	-金枪鱼大腹	otoro
+中トロ	-金枪鱼中腹	chutoro
+ネギトロ		negitoro
+穴子|アナゴ	-星鳗	anago
+海苔	-海苔	nori
+生卵	-生鸡蛋	namatamago
+玉ねぎ	-洋葱	tamanegi
+ほうれん草	-菠菜	horenso
+小松菜	-小松菜	komatsuna
+大葉	-紫苏叶	oba
+シャインマスカット	阳光玫瑰葡萄|~阳光玫瑰	shinemuscat
+あまおう	甘王草莓	amao
+夕張メロン	夕张蜜瓜	yubarimeron|yubarimelon
+# —— 超市 / 餐厅常见说法
+賞味期限	赏味期限	shomikigen
+消費期限	消费期限	shohikigen
+特売	特卖	tokubai
+割引券	割引券	waribikiken
+見切り品		mikirihin
+訳あり|訳あり品	-瑕疵品	wakeari|wakearihin
+期間限定	期间限定	kikangentei
+税込	税入|-含税	zeikomi
+税抜|税別	税拔|税别|-不含税	zeinuki|zeibetsu
+免税	-免税	menzei
+免税店	-免税店	menzeiten
+セルフレジ	-自助收银	serufureji
+試食	-试吃	shishoku
+割り箸	-一次性筷子	waribashi
+満席	满席|-满座	manseki
+相席	相席|-拼桌	aiseki
+個室	-包间	koshitsu
+日替わり定食|日替わりランチ|日替わり	日替定食	higawariteishoku|higawariranchi|higawari
+食券	食券	shokken
+定休日	定休日	teikyubi
+年中無休	年中无休	nenjumukyu
+激辛	激辛	gekikara
+甘口	甘口	amakuchi
+# —— 会员 / 积分 / 卡券
+ポイ活		poikatsu
+ポイント還元	积分返还	pointokangen
+会員証	会员证	kaiinsho
+WAON|ワオン		waon
+nanaco|ナナコ		nanaco
+楽天Edy|Edy		rakutenedy|edy
+QUICPay|クイックペイ		quicpay
+商品券	商品券	shohinken
+図書カード	图书卡	toshokado
+QUOカード|クオカード		quocard|kuokado
+ギフト券	-礼品券	gifutoken|giftken
+アマギフ|Amazonギフト券		amagifu|amazongifutoken
+株主優待	股东优待	kabunushiyutai
+先着順	先着顺	senchakujun

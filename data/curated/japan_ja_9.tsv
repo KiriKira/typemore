@@ -1,0 +1,406 @@
+# 只收引擎自己打不出来的：省略长音 / 不标准的拼写，和恰好也是合法拼音的罗马字。罗马字前加 ~：这个拼音在中文里很常见，中文排在前面。
+# —— 形容词
+可愛い|かわいい|カワイイ	-可爱	kawaii|kawai
+すごい|凄い	-厉害	sugoi|sugoii
+やばい|ヤバい|ヤバイ	-糟了	yabai
+かっこいい|カッコいい|格好いい	-好帅	kakkoii|kakoii|kakkoi
+美味しい|おいしい	-好吃	oishii|oishi
+楽しい|たのしい	-开心	tanoshii|tanoshi
+嬉しい|うれしい	-高兴	ureshii|ureshi
+寂しい|さみしい|さびしい	-寂寞	sabishii|sabishi|samishii|samishi
+恥ずかしい|はずかしい	-害羞	hazukashii|hazukashi
+羨ましい|うらやましい	-羡慕	urayamashii|urayamashi
+優しい|やさしい	-温柔	yasashii|yasashi
+難しい|むずかしい	-好难	muzukashii|muzukashi
+忙しい|いそがしい	-好忙	isogashii|isogashi
+めんどくさい|面倒くさい	-麻烦死了	mendokusai|mendoukusai
+もったいない|勿体ない	-好浪费	mottainai|motainai
+ちょうどいい|丁度いい	-刚刚好	chodoii|chodoi
+気持ちいい|きもちいい	-好舒服	kimochiii|kimochii|kimochi
+まずい|不味い	-难吃	~mazui
+高い|たかい	-好贵	~takai
+安い|やすい	-便宜	~yasui
+大きい|おおきい	-好大	okii|ookii
+近い|ちかい	-很近	chikai
+長い|ながい	-好长	~nagai
+短い|みじかい	-好短	mijikai
+少ない|すくない	-很少	sukunai
+古い|ふるい	-旧的	furui
+軽い|かるい	-好轻	karui
+明るい|あかるい	-明亮	akarui
+若い|わかい	-年轻	~wakai
+甘い|あまい	-好甜	amai
+苦い|にがい	-好苦	~nigai
+臭い|くさい	-好臭	kusai
+硬い|固い|かたい	-好硬	katai
+悪い|わるい	-不好	warui
+偉い|えらい	-了不起	erai
+危ない|あぶない	-危险	abunai
+だるい	-浑身没劲	darui
+ずるい|ズルい	-狡猾	zurui
+ダサい|ださい	-土气	~dasai
+ゆるい|緩い	-太松	yurui
+仕方ない|しかたない	-没办法	shikatanai
+しょうがない	-没辙	shoganai|shouganai
+ありえない|あり得ない	-不可能吧	arienai
+# —— 形容动词 / 名词
+上手|じょうず	-很拿手	jozu
+下手|へた	-不擅长	~heta
+無理|ムリ|むり	-办不到	muri
+ダメ|だめ|駄目	-不行	dame
+大変|たいへん	-够呛	~taihen
+簡単|かんたん	-简单	~kantan
+残念|ざんねん	-真可惜	zannen
+最高|さいこう	-太棒了	saiko|saikou
+最悪|さいあく	-糟透了	saiaku
+最低|さいてい	-差劲	saitei
+微妙|びみょう	-不好说	bimyo
+真面目|まじめ	-认真	majime
+余裕|よゆう	-小意思	yoyu|yoyuu
+幸せ|しあわせ	-幸福	shiawase
+有名|ゆうめい	-出名	~yumei|yuumei
+かわいそう|可哀想	-可怜	kawaiso|kawaisou
+わがまま	-任性	wagamama
+バカ|馬鹿|ばか	-笨蛋	baka
+変態|へんたい|ヘンタイ	-变态	hentai
+ケチ|けち	-小气	~kechi
+本当|ほんとう|ほんと|ホント	-真的	honto
+冗談|じょうだん	-开玩笑	jodan
+迷惑|めいわく	-添麻烦	meiwaku
+面倒|めんどう	-麻烦	mendo|mendou
+無視|むし	-不理人	~mushi
+勘違い|かんちがい	-误会	kanchigai
+勉強|べんきょう	-学习	benkyo
+宿題|しゅくだい	-作业	shukudai
+休み|やすみ	-放假	yasumi
+散歩|さんぽ	-散步	sanpo
+料理|りょうり	-做饭	ryori
+掃除|そうじ	-打扫	soji|~souji
+喧嘩|けんか|ケンカ	-吵架	kenka
+夢|ゆめ	-做梦	yume
+花|鼻|はな	-花儿	hana
+猫|ネコ|ねこ	-猫咪	neko
+魚|さかな	-鱼	sakana
+水|みず	-水	mizu
+酒|お酒|さけ	-酒	sake|osake
+車|くるま	-汽车	kuruma
+名前|なまえ	-名字	namae
+お金|おかね	-钱	okane
+話|はなし	-说话	hanashi
+映画|えいが	-电影	eiga
+部屋|へや	-房间	heya
+同期|どうき	-同一批入职	doki|douki
+空港|くうこう	-机场	kuko|kuukou
+病気|びょうき	-生病	byoki
+中国語|ちゅうごくご	-中文	chugokugo
+# —— 副词 / 疑问 / 感叹
+まだ	-还没	~mada
+また	-又来	~mata
+もう一回|もういっかい	-再来一次	moikkai
+もう一度|もういちど	-再一次	moichido
+もうすぐ	-快了	mosugu|mousugu
+まあまあ	-马马虎虎	~mama|maamaa
+たまに	-偶尔	~tamani
+結構|けっこう	-挺	kekko
+全然|ぜんぜん	-完全不	zenzen
+さすが|流石	-不愧是	sasuga
+早く|はやく	-快点	hayaku
+みんな|皆|みな	-大家	minna
+だいたい|大体	-差不多	daitai
+たくさん|沢山	-很多	takusan
+全部|ぜんぶ	-全部	~zenbu
+ちょうど|丁度	-正好	chodo
+何|なに	-什么	~nani
+なんで|何で	-为什么	~nande
+どうして	-怎么会	doshite|doushite
+なぜ|何故	-为何	naze
+誰|だれ	-谁	~dare
+何時|なんじ	-几点	~nanji
+どうしよう	-怎么办	doshiyo|~doushiyou|doshiyou
+どうしたの	-怎么了	doshitano|doushitano
+どうした	-咋了	doshita|~doushita
+どうする	-咋办	dosuru|dousuru
+マジ|まじ	-真的假的	~maji
+マジで|まじで	-真的吗	majide
+ガチ	-动真格	gachi
+そうです	-是的	sodesu|soudesu
+そうですね	-是呀	sodesune|soudesune
+そうだね	-是啊	sodane|soudane
+そうなんだ|そうなんですね	-是这样啊	sonanda|sounanda
+だよね	-就是说嘛	dayone
+確かに|たしかに	-确实	tashikani
+わかる|分かる	-我懂	wakaru
+わかった|分かった	-知道了	wakatta|wakata
+わかりました|分かりました	-我知道了	wakarimashita
+わからない|分からない	-不懂	wakaranai
+知らない|しらない	-不知道	shiranai
+あれ	-咦	are
+もしもし	-喂你好	moshimoshi
+やった|やったー	-太好啦	yatta|yata
+黙れ	-闭嘴	damare
+ふざけるな|ふざけんな	-别开玩笑	fuzakeruna|fuzakenna
+# —— 短句
+待って|まって	-等等我	matte|mate
+やめて|止めて	-别这样	yamete
+助けて|たすけて	-救命	tasukete
+お願い|おねがい	-求你了	onegai
+頑張って|がんばって	-加油	ganbatte|gambatte|ganbate
+頑張れ|がんばれ	-加油加油	ganbare|gambare
+頑張る|がんばる	-我会加油	ganbaru
+愛してる|愛している|あいしてる	-我爱你	aishiteru
+会いたい|あいたい	-想见你	aitai
+帰りたい|かえりたい	-想回家	kaeritai
+寝たい|ねたい	-想睡觉	netai
+行こう|いこう	-走吧	iko
+帰る|かえる	-回家	kaeru
+寝る|ねる	-睡觉	neru
+終わり|おわり	-结束	owari
+お腹すいた|お腹空いた	-肚子饿了	onakasuita
+忘れた|わすれた	-忘了	wasureta
+間違い|まちがい	-错误	machigai
+楽しみ|たのしみ	-好期待	tanoshimi
+任せて|まかせて	-交给我	makasete
+どうぞ	-请用	dozo
+まあいいか|まあいっか	-算了	maiika|maiikka|maaiika
+# —— 寒暄
+お疲れ|おつかれ	-辛苦啦	otsukare
+ただいま	-我回来了	tadaima
+おかえり|お帰り	-你回来啦	okaeri
+おかえりなさい|お帰りなさい	-欢迎回来	okaerinasai
+行ってきます|いってきます	-我出门了	ittekimasu
+行ってらっしゃい|いってらっしゃい	-路上小心	itterasshai|itterashai
+さようなら|さよなら	-再见	sayonara
+じゃあね|じゃね	-走啦	jane|jaane
+またね	-回头见	matane
+また明日|またあした	-明天见	mataashita
+はじめまして|初めまして	-初次见面	hajimemashite
+いらっしゃいませ	-欢迎光临	irasshaimase|irashaimase
+ようこそ	-欢迎	yokoso
+どうも	-谢了	domo|doumo
+あざす|あざっす	-谢啦	azasu|azassu
+どういたしまして	-不客气	doitashimashite
+助かります	-帮大忙了	tasukarimasu
+ごめん	-抱歉	gomen
+ごめんなさい	-我错了	gomennasai|gomenasai
+すみませんでした	-刚才对不起	sumimasendeshita
+申し訳ない	-过意不去	moshiwakenai|moushiwakenai
+乾杯|かんぱい	-干杯	kanpai|kampai
+おめでとう	-恭喜	omedeto|omedetou
+おめでとうございます	-恭喜您	omedetogozaimasu
+誕生日おめでとう|お誕生日おめでとう	-生日快乐	tanjobiomedeto|otanjobiomedeto
+あけおめ	-新年好	akeome
+あけましておめでとう|明けましておめでとう	-新年快乐	akemashiteomedeto|akemashiteomedetou
+良いお年を|よいお年を	-提前祝新年快乐	yoiotoshio|yoiotoshiwo
+気をつけて|お気をつけて	-注意安全	kiotsukete|kiwotsukete
+お大事に|おだいじに	-早日康复	odaijini
+お待たせ	-久等了	omatase
+お待たせしました	-让您久等了	omataseshimashita
+おかげさまで	-托您的福	okagesamade
+お楽しみに	-敬请期待	otanoshimini
+了解|了解です|了解しました	-明白收到	ryokai|ryokaidesu
+少々お待ちください	-请稍等	shoshoomachikudasai|shoshomachikudasai
+お手数ですが|お手数をおかけしますが	-麻烦您	otesudesuga
+結構です	-不用了	kekkodesu
+# —— 网络 / 年轻人用语
+草	-笑死	kusa
+バズる	-爆火	bazuru
+未読スルー	-不读不回	midokusuru
+リア充	-现充	riaju|riajuu
+コミュ障	-社恐	komyusho
+ググる	-上网搜	guguru
+塩対応	-爱答不理	shiotaio|shiotaiou
+空気読めない|空気が読めない	-没眼力见	kukiyomenai
+あるある	-常有的事	aruaru
+映え	-上镜	bae
+彼氏|かれし	-男朋友	kareshi
+お見合い	-相亲	omiai
+痴漢	-色狼	chikan
+寝坊|ねぼう	-睡过头	nebo|nebou
+夜更かし	-熬夜	yofukashi
+サボる|さぼる	-翘班	saboru
+もふもふ|モフモフ	-毛茸茸	mofumofu
+ふわふわ|フワフワ	-软绵绵	fuwafuwa
+ワクワク|わくわく	-兴奋期待	wakuwaku
+誕プレ|誕生日プレゼント	-生日礼物	tanpure|tanjobipurezento
+# —— 人 / 时间
+私|わたし	-我	watashi
+僕|ぼく	-在下	boku
+俺|おれ	-老子	ore
+お前|おまえ	-你小子	omae
+あなた|貴方	-亲爱的	anata
+お兄ちゃん|おにいちゃん	-哥哥	onichan|oniichan
+お兄さん|おにいさん	-小哥哥	onisan|oniisan
+お姉ちゃん|おねえちゃん	-姐姐	onechan|oneechan
+お姉さん|おねえさん	-小姐姐	onesan|oneesan
+お母さん|おかあさん	-妈妈	okasan|okaasan
+お父さん|おとうさん	-爸爸	otosan|otousan
+おじさん|叔父さん	-大叔	ojisan
+おばさん|叔母さん	-阿姨	obasan
+おばあちゃん	-奶奶	obaachan
+おばあさん	-老奶奶	obaasan
+妹|いもうと	-妹妹	imoto
+弟|おとうと	-弟弟	ototo
+奥さん	-太太	okusan
+奥様	-尊夫人	okusama
+娘|むすめ	-女儿	musume
+赤ちゃん	-小宝宝	akachan
+今日|きょう	-今天	kyo
+明日|あした	-明天	ashita
+昨日|きのう	-昨天	kino
+今朝|けさ	-今天早上	kesa
+今週|こんしゅう	-这周	konshu
+来週|らいしゅう	-下周	raishu
+先週|せんしゅう	-上周	senshu|senshuu
+週末|しゅうまつ	-周末	shumatsu
+朝|あさ	-早上	asa
+夕方|ゆうがた	-傍晚	yugata|yuugata
+夜|よる	-晚上	yoru
+月曜日|月曜	-周一	getsuyobi|getsuyo
+火曜日|火曜	-周二	kayobi|kayoubi|kayo
+水曜日|水曜	-周三	suiyobi|suiyoubi|suiyo
+木曜日|木曜	-周四	mokuyobi|mokuyoubi|mokuyo
+金曜日|金曜	-周五	kinyobi|kinyo
+土曜日|土曜	-周六	doyobi|doyo
+日曜日|日曜	-周日	nichiyobi|nichiyoubi|nichiyo
+誕生日|たんじょうび	-生日	tanjobi
+# —— 吃喝
+餃子|ギョーザ	-煎饺	gyoza
+醤油|しょうゆ	-酱油	shoyu|~shouyu
+牛タン	-牛舌	gyutan
+牛乳|ぎゅうにゅう	-牛奶	gyunyu
+豆乳|とうにゅう	-豆浆	tonyu
+お茶|おちゃ	-喝茶	ocha
+お湯	-热水	oyu
+きゅうり|キュウリ	-黄瓜	kyuri
+にんにく|ニンニク	-大蒜	ninniku
+にんじん|人参	-胡萝卜	ninjin
+かぼちゃ|カボチャ	-南瓜	kabocha
+なす|ナス|茄子	-茄子	nasu
+枝豆|えだまめ	-毛豆	edamame
+ぶどう|ブドウ	-葡萄	budo|~budou
+エビ|海老|えび	-大虾	ebi
+カニ|蟹|かに	-螃蟹	kani
+団子|お団子	-日式团子	dango|odango
+お餅|餅|おもち	-日式年糕	omochi|mochi
+お茶漬け	-茶泡饭	ochazuke
+肉まん	-肉包子	nikuman
+おかず	-下饭菜	okazu
+大盛り|大盛	-大份	omori|oomori
+少なめ	-少一点	sukuname
+おかわり|お代わり	-续杯	okawari
+替え玉|替玉	-加面	kaedama
+氷なし|氷抜き	-去冰	korinashi|korinuki
+おすすめ|オススメ|お勧め	-推荐	osusume
+注文|ちゅうもん	-点单	chumon
+# —— 生活 / 身体
+無料|むりょう	-免费	muryo
+おまけ	-赠品	omake
+値上げ	-涨价	neage
+おしゃれ|オシャレ|お洒落	-时髦	oshare
+傘|かさ	-雨伞	kasa
+財布|さいふ	-钱包	saifu
+包丁|ほうちょう	-菜刀	hocho|houchou
+お箸|箸	-筷子	ohashi|hashi
+毛布|もうふ	-毛毯	mofu|moufu
+おもちゃ|玩具	-玩具	omocha
+美容院|美容室	-美发店	biyoin|biyoshitsu
+雨|飴|あめ	-下雨	ame
+虹|にじ	-彩虹	~niji
+風邪|風|かぜ	-感冒	kaze
+頭が痛い	-头疼	atamagaitai
+お腹が痛い|お腹痛い	-肚子疼	onakagaitai|onakaitai
+めまい|目眩	-头晕	memai
+下痢	-拉肚子	~geri
+くしゃみ	-打喷嚏	kushami
+怪我|けが|ケガ	-受伤	kega
+具合が悪い	-不舒服	guaigawarui
+# —— 工作
+立て替え|立替	-垫付	tatekae
+絵文字	-表情符号	emoji
+# —— 最常用的片假名外来语（带长音的补上省略长音的打法）
+トイレ	-厕所
+テレビ	-电视
+リモコン	-遥控器
+ソファ|ソファー	-沙发
+カーテン	-窗帘	katen
+テーブル	-桌子	teburu
+キッチン	-厨房
+リビング	-客厅
+エレベーター	-电梯	erebeta|elebeta
+エスカレーター	-扶梯	esukareta
+シャワー	-淋浴	shawa
+タオル	-毛巾
+シャンプー	-洗发水	shanpu
+タバコ|たばこ|煙草	-香烟	tabako
+ライター	-打火机	raita
+コップ	-杯子
+スプーン	-勺子	supun
+フォーク	-叉子	foku
+ストロー	-吸管	sutoro
+カバン|鞄	-包包	kaban
+スーツケース	-行李箱	sutsukesu
+パーカー	-卫衣
+スーツ	-西装	sutsu
+スカート	-裙子	sukato
+スニーカー	-运动鞋	sunika
+ネイル	-美甲
+メイク	-化妆
+化粧|けしょう	-涂脂抹粉	kesho
+キーボード	-键盘	kibodo
+ノート	-笔记本	noto
+ボールペン	-圆珠笔	borupen
+パン	-面包	~pan
+ケーキ	-蛋糕	keki
+チョコ|チョコレート	-巧克力	choko|chokoreto
+ドーナツ	-甜甜圈	donatsu
+デザート	-餐后甜点	dezato
+スイーツ	-甜品	suitsu
+コーヒー|珈琲	-咖啡	kohi|koohii|kohii
+コーラ	-可乐	kora
+ジュース	-果汁	jusu
+ビール	-啤酒	~biru
+チーズ	-芝士	chizu
+バター	-黄油	~bata
+マヨネーズ|マヨ	-蛋黄酱	mayonezu
+カレー	-咖喱	kare
+パスタ	-意面
+ピザ	-披萨
+ハンバーガー	-汉堡	hanbaga
+ハンバーグ	-汉堡肉	hanbagu
+スープ	-例汤	supu
+チャーハン|炒飯	-炒饭	chahan
+バナナ	-香蕉
+ランチ	-午饭
+メニュー	-菜单	menyu
+サイズ	-尺码
+クーポン	-优惠券	kupon
+キャンセル	-取消
+プレゼント	-礼物
+デート	-约会	deto
+イケメン	-帅哥
+ジム	-健身房	~jimu
+プール	-游泳池	puru
+サッカー	-足球	sakka
+バスケ|バスケットボール	-篮球
+カフェ	-咖啡馆
+マッサージ	-按摩	massaji
+メール	-邮件	meru
+アプリ	-应用程序
+パスワード	-密码	pasuwado
+ダウンロード	-下载	daunrodo
+コピー	-复印	kopi
+スタンプ	-表情包
+フォロー	-关注	foro
+ナンパ	-搭讪
+コスパ	-性价比
+タイパ	-时间性价比
+ドタキャン	-放鸽子
+ワンオペ	-一个人带娃
+クレーム	-投诉	kuremu
+リスケ	-改期
+スケジュール	-日程	sukejuru
+ミーティング	-开会	mitingu
+プレゼン	-演讲汇报
+エンジニア	-工程师
+サーバー	-服务器
+バグ	-程序错误

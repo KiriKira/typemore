@@ -40,6 +40,7 @@ object Prefs {
     class S(private val k: String, private val d: String) { operator fun getValue(o: Any?, p: KProperty<*>) = sp.getString(k, d)!!; operator fun setValue(o: Any?, p: KProperty<*>, v: String) = sp.edit().putString(k, v).apply() }
 
     // languages
+    /** Japanese names and words while typing Chinese: 0 never, 1 in front when typed on their own, 2 in sentences too. */ var japanese by I("zh_japanese", 1)
     var langs by I("langs", 7); var lang by I("lang", 0)
     var scheme by I("scheme", 0); var fuzzy by I("fuzzy", 0); var typos by B("typos", true)
     var mixEnglish by B("mix_en", true); var pangu by B("pangu", true); var emojiCands by B("emoji_cands", true); var predict by B("predict", true)

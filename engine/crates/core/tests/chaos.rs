@@ -6,7 +6,7 @@ fn never_panics() {
     let Ok(dict) = std::env::var("TYPEMORE_DICT") else { return }; let rounds: usize = std::env::var("ROUNDS").ok().and_then(|r| r.parse().ok()).unwrap_or(30_000);
     std::thread::scope(|sc| for seed in 1..=3u64 { let dict = &dict; sc.spawn(move || {
         let dir = std::env::temp_dir().join(format!("typemore-chaos-{}-{seed}", std::process::id())); std::fs::create_dir_all(&dir).unwrap();
-        let mut s = Session::new(&dir); if let Ok(p) = Container::open(&Path::new(&dict).join("moe.bin")) { s.add_pack(p); } for (l, f) in [(Lang::Zh, "zh.bin"), (Lang::En, "en.bin"), (Lang::Ja, "ja.bin")] { s.load(l, Container::open(&Path::new(dict).join(f)).unwrap()).unwrap(); }
+        let mut s = Session::new(&dir); if let Ok(p) = Container::open(&Path::new(&dict).join("moe.bin")) { s.add_pack(p); } if let Ok(p) = Container::open(&Path::new(&dict).join("jp.bin")) { s.add_japan(p).unwrap(); } for (l, f) in [(Lang::Zh, "zh.bin"), (Lang::En, "en.bin"), (Lang::Ja, "ja.bin")] { s.load(l, Container::open(&Path::new(dict).join(f)).unwrap()).unwrap(); }
         let mut r = seed.wrapping_mul(0x9E3779B97F4A7C15); let mut rnd = move |n: usize| { r ^= r << 13; r ^= r >> 7; r ^= r << 17; (r >> 11) as usize % n }; let mut buf = vec![0u16; 65536];
         for _ in 0..rounds {
             match rnd(100) {

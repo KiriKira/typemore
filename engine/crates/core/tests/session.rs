@@ -3,7 +3,7 @@ use typemore_core::{bin::Container, pinyin::{fuzzy, Scheme}, session::{Lang, Ses
 use std::path::{Path, PathBuf};
 
 fn dict() -> Option<PathBuf> { std::env::var_os("TYPEMORE_DICT").map(PathBuf::from) }
-fn load(s: &mut Session, d: &Path) { if let Ok(p) = Container::open(&d.join("moe.bin")) { s.add_pack(p); } for (l, f) in [(Lang::Zh, "zh.bin"), (Lang::En, "en.bin"), (Lang::Ja, "ja.bin")] { s.load(l, Container::open(&d.join(f)).unwrap()).unwrap(); } }
+fn load(s: &mut Session, d: &Path) { if let Ok(p) = Container::open(&d.join("moe.bin")) { s.add_pack(p); } if let Ok(p) = Container::open(&d.join("jp.bin")) { s.add_japan(p).unwrap(); } for (l, f) in [(Lang::Zh, "zh.bin"), (Lang::En, "en.bin"), (Lang::Ja, "ja.bin")] { s.load(l, Container::open(&d.join(f)).unwrap()).unwrap(); } }
 fn open(name: &str) -> Option<(Session, PathBuf)> {
     let d = dict()?; let u = std::env::temp_dir().join(format!("typemore-{}-{name}", std::process::id())); std::fs::create_dir_all(&u).unwrap();
     let mut s = Session::new(&u); load(&mut s, &d); Some((s, u))

@@ -26,7 +26,7 @@ const C_USER_ONLY: i32 = 8500;
 pub struct Ja {
     d: Arc<JaDict>, pub user: User, pub comp: Composer, fixed: Vec<Fixed>,
     units: Vec<(char, char)>, st: Vec<State>, nd: Vec<Node>, br: Vec<(u16, i32, u32)>, cols: Vec<Col>,
-    cands: Vec<Cand>, ctx: u32, pub learn: bool, pub predict: bool,
+    cands: Vec<Cand>, ctx: u32, pub learn: bool, pub predict: bool, heard: String,
 }
 
 pub fn unit(c: char) -> u16 { let c = c as u32; if (0x3000..0x3100).contains(&c) { (c - 0x3000) as u16 } else { (c + 0x100).min(0xffff) as u16 } }
@@ -35,7 +35,7 @@ pub fn unit_char(u: u16) -> char { char::from_u32(if u < 0x100 { u as u32 + 0x30
 
 impl Ja {
     pub fn new(d: Arc<JaDict>, user: User) -> Self {
-        let mut j = Self { d, user, comp: Composer::default(), fixed: vec![], units: vec![], st: vec![], nd: vec![], br: vec![], cols: vec![], cands: vec![], ctx: NONE, learn: true, predict: true };
+        let mut j = Self { d, user, comp: Composer::default(), fixed: vec![], units: vec![], st: vec![], nd: vec![], br: vec![], cols: vec![], cands: vec![], ctx: NONE, learn: true, predict: true, heard: String::new() };
         j.reset(); j
     }
     pub fn dict(&self) -> &Arc<JaDict> { &self.d }
@@ -201,6 +201,20 @@ impl Ja {
         all.sort_by_key(|x| x.0); all.truncate(10); found.extend(all);
         found.into_iter().map(|f| f.1).collect()
     }
+
+    /// For somebody typing Chinese: what `typed` is as romaji, the likeliest first, and how likely the first is, in nats. Nothing when it is no romaji.
+    pub fn hear(&mut self, typed: &str) -> Option<(Vec<String>, f32)> {
+        if self.heard.is_empty() || !typed.starts_with(&self.heard) { self.comp.clear(); self.cands.clear(); self.heard.clear(); }
+        for c in typed[self.heard.len()..].chars() { self.comp.key(c); } self.heard = typed.into();
+        if self.comp.kana.len() < 2 || !(self.comp.pending.is_empty() || self.comp.pending == "n") || !self.comp.kana.iter().all(|c| ('ぁ'..='ー').contains(c)) { return None; }
+        self.sync(); let p = self.nbest(3); let cost = |p: &[u32]| { let mut c = 0.0; let mut at = 0; for &k in p { let n = &self.nd[k as usize]; c += self.edge(&self.nd[at as usize], n) as f32; at = k; } (c + self.d.conn(self.nd[at as usize].rid, 0) as f32) / S }; let best = cost(p.first()?);
+        // Spelled out for want of a word: then it was no Japanese.
+        let made_up = |p: &[u32]| p.iter().any(|&k| matches!(self.nd[k as usize].e, KATA_NODE | KANA_NODE)); if made_up(&p[0]) { return None; }
+        let mut v: Vec<String> = vec![]; for p in &p { if cost(p) > best + 3.0 { break; } if made_up(p) { continue; } let t: String = p.iter().map(|&k| self.node_seg(k).text).collect(); if !v.contains(&t) && !self.user.is_blocked(&t) { v.push(t); } } Some((v, best))
+    }
+    /// One of those was taken: learn from it like from anything typed as Japanese.
+    pub fn heard_right(&mut self, text: &str) { if !self.heard.is_empty() { self.refresh(); if let Some(i) = self.cands.iter().position(|c| c.text == text) { self.select(i); } } self.forget_heard(); }
+    pub fn forget_heard(&mut self) { if !self.heard.is_empty() { self.heard.clear(); self.ctx = NONE; self.clear(); } }
 
     // ---------------------------------------------------------------- editing
     pub fn is_composing(&self) -> bool { !self.comp.is_empty() || !self.fixed.is_empty() }
