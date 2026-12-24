@@ -27,12 +27,23 @@ struct Next { w: u32, count: f32, last: u32 }
 /// What one use changed, to put it back as it was.
 struct Undo { i: u32, fresh: bool, was: (f32, u32), prev: u32, next: Option<Next>, dropped: Option<Next>, unblocked: bool, clock: (u32, f32, u32) }
 
+/// Which of the words belongs to an id of the dictionary. The lattice asks for thousands with every key, nearly all of them
+/// not in here: a bit per hash says so without a visit to the table.
+#[derive(Default)]
+struct Sids { of: FxMap<u32, u32>, maybe: Vec<u64> }
+impl Sids {
+    #[inline(always)] fn bit(sid: u32) -> (usize, u64) { let h = sid.wrapping_mul(0x9E37_79B1) >> 15; ((h >> 6) as usize, 1 << (h & 63)) }
+    #[inline(always)] fn get(&self, sid: u32) -> u32 { let (i, b) = Self::bit(sid); if self.maybe.get(i).is_none_or(|x| x & b == 0) { NONE } else { self.of.get(&sid).copied().unwrap_or(NONE) } }
+    fn insert(&mut self, sid: u32, i: u32) { self.maybe.resize(1 << 11, 0); let (k, b) = Self::bit(sid); self.maybe[k] |= b; self.of.insert(sid, i); }
+    fn new(w: &[Word]) -> Self { let mut s = Self::default(); for (i, x) in w.iter().enumerate() { if x.sid != NONE { s.insert(x.sid, i as u32); } } s }
+}
+
 #[derive(Default)]
 pub struct User {
     words: Vec<Word>,
     order: Vec<u32>,              // indices sorted by (key, idx)
     first: Vec<u32>,              // order offset per first key unit
-    sid: FxMap<u32, u32>,
+    sid: Sids,
     next: FxMap<u32, Vec<Next>>,
     blocked: std::collections::HashSet<Box<str>>,
     tick: u32, total: f32, total_at: u32, dirty: bool,
@@ -47,7 +58,7 @@ impl User {
     pub fn is_empty(&self) -> bool { self.words.is_empty() }
     pub fn is_dirty(&self) -> bool { self.dirty }
     #[inline] pub fn word(&self, i: u32) -> &Word { &self.words[i as usize] }
-    #[inline] pub fn by_sid(&self, sid: u32) -> u32 { self.sid.get(&sid).copied().unwrap_or(NONE) }
+    #[inline] pub fn by_sid(&self, sid: u32) -> u32 { self.sid.get(sid) }
     pub fn has_blocked(&self) -> bool { !self.blocked.is_empty() }
     pub fn is_blocked(&self, t: &str) -> bool { !self.blocked.is_empty() && self.blocked.contains(t) }
     #[inline] pub fn eff(&self, i: u32) -> f32 { let w = &self.words[i as usize]; decay(w.count, self.tick - w.last) }
@@ -68,7 +79,7 @@ impl User {
         let w = &self.words;
         self.order = (0..w.len() as u32).collect();
         self.order.sort_unstable_by(|&a, &b| w[a as usize].key.cmp(&w[b as usize].key).then(a.cmp(&b)));
-        self.sid = w.iter().enumerate().filter(|(_, x)| x.sid != NONE).map(|(i, x)| (x.sid, i as u32)).collect();
+        self.sid = Sids::new(w);
         self.index_first();
     }
     fn index_first(&mut self) {
@@ -118,7 +129,7 @@ impl User {
         } }
         if u.fresh {
             let pos = self.order.iter().position(|&o| o == u.i).unwrap(); self.order.remove(pos); let w = self.words.pop().unwrap(); debug_assert_eq!(self.words.len(), u.i as usize);
-            if w.sid != NONE { self.sid.remove(&w.sid); } for f in &mut self.first[w.key[0] as usize + 1..] { *f -= 1; }
+            if w.sid != NONE { self.sid.of.remove(&w.sid); } for f in &mut self.first[w.key[0] as usize + 1..] { *f -= 1; }
             if u.unblocked { self.blocked.insert(w.text); }
         } else { let w = &mut self.words[u.i as usize]; (w.count, w.last) = u.was; if u.unblocked { let t = w.text.clone(); self.blocked.insert(t); } }
         (self.tick, self.total, self.total_at) = u.clock; self.dirty = true;
@@ -157,7 +168,7 @@ impl User {
         i
     }
     /// Look all words up again after the dictionaries behind them changed.
-    pub fn relink(&mut self, resolve: impl Fn(&[u16], &str) -> u32) { self.settle(); for w in &mut self.words { w.sid = resolve(&w.key, &w.text); } self.sid = self.words.iter().enumerate().filter(|(_, x)| x.sid != NONE).map(|(i, x)| (x.sid, i as u32)).collect(); if !self.words.is_empty() { self.dirty = true; } }
+    pub fn relink(&mut self, resolve: impl Fn(&[u16], &str) -> u32) { self.settle(); for w in &mut self.words { w.sid = resolve(&w.key, &w.text); } self.sid = Sids::new(&self.words); if !self.words.is_empty() { self.dirty = true; } }
     /// Take in words used elsewhere, with how often. They count as used just now, but no more than a few dozen times.
     pub fn merge(&mut self, es: Vec<(Vec<u16>, String, u32, f32)>) {
         self.settle();
