@@ -222,7 +222,14 @@ class Controller(private val ctx: Context, private val out: Out) {
         val t = tr; if (t != null && t.text.isNotEmpty()) { val n = last(t.text); val gone = letters(t.text.takeLast(n)); t.erase(n); engine.erased(gone); publish(); caps(); return@post }
         var gone = 0
         if (selection > 0) { val n = selection; ic?.commitText("", 1); cursor = if (cursor >= 0) cursor - n else -1; selection = 0 }
-        else { val b = ic?.getTextBeforeCursor(24, 0)?.toString(); if (b.isNullOrEmpty()) { if (f.raw || b == null || cursor != 0) key(KeyEvent.KEYCODE_DEL) } else { val n = if (repeat > 24) wordLength(b) else last(b); gone = letters(b.takeLast(n)); erase(n) } }
+        else { val b = ic?.getTextBeforeCursor(24, 0)?.toString()
+            when {
+                // Nothing before the cursor may still be a list that a real key press ends. A key held down stops here.
+                b.isNullOrEmpty() -> if (f.raw || b == null || cursor != 0 || repeat == 0) key(KeyEvent.KEYCODE_DEL)
+                // At the start of a line only the app knows what goes: the line break, or just the bullet or number in front, which is not in the text. Where the cursor ends up is reported.
+                b.last() == '\n' -> { key(KeyEvent.KEYCODE_DEL); cursor = -1 }
+                else -> { val n = if (repeat > 24) wordLength(b) else last(b); gone = letters(b.takeLast(n)); erase(n) }
+            } }
         // Words deleted right after they were written were a mistake, and must not come first next time.
         if (gone > 0) engine.erased(gone) else engine.other(); if (engine.lang == Lang.EN && repeat == 0 && f.fixes) resume() else wordContext(); publish(); caps()
     }
