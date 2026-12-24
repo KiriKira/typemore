@@ -181,6 +181,8 @@ class TypemoreService : InputMethodService(), KeyboardView.Host, StripView.Host,
     }
     /** Up, up, down, down, left, right, left, right, B, A, and the space bar for Start. */
     private var heard = ""
+    /** Among the symbols it is meant as it stands: the engine must not make a full-width ； of ; or a ー of -. */
+    override fun onPick(text: String) { if (text.isNotEmpty() && (page == Page.SYM1 || page == Page.SYM2)) { heard = ""; ctl.insert(text) } else onKey(Key(text = text), text, 0) }
     override fun onHold(key: Key) { when (key.code) { K.ENTER -> openEmoji(); K.LANG, K.SPACE -> getSystemService(InputMethodManager::class.java).showInputMethodPicker(); K.SYM -> setPage(Page.NUM); K.CLEAR -> ctl.clearComposing(); K.LEFT -> ctl.press(KeyEvent.KEYCODE_MOVE_HOME); K.RIGHT -> ctl.press(KeyEvent.KEYCODE_MOVE_END) } }
     override fun onRepeat(key: Key, count: Int) { if (key.code == K.DEL) ctl.delete(count) }
     override fun onCursor(dx: Int) = ctl.moveCursor(dx).let {}

@@ -37,6 +37,16 @@ class FeedbackTest {
     /** Whatever is first in a menu is what lifting the finger types, on either side of the keyboard. */
     @Test fun menuStartsWithTheFirst() { val h = Harness(); for (s in listOf("。", "，", "q", "p", "a", "l")) { h.edit.setText(""); val c = h.cell(s); h.hold(c); assertEquals(s, c.key.more[0], h.text) }; h.close() }
 
+    /** Holding a full-width symbol and letting go types the half-width one. */
+    @Test @Config(sdk = [34], qualifiers = INNER) fun halfWidthByHolding() { for ((lang, page, want) in listOf(Triple(Lang.ZH, K.SYM, "（( ）) ？? ！! ：: ；; 、, “\" ”\" ～~"), Triple(Lang.ZH, K.SYM2, "【[ 】] 《< 》> 〈< 〉>"), Triple(Lang.JA, K.SYM, "（( ）) ？? ！! ：: ＆& ー-"))) { val h = Harness { this.lang = lang }
+        h.tap(h.code(K.SYM)); h.settle(); if (page == K.SYM2) { h.tap(h.code(K.SYM2)); h.settle() }; for (w in want.split(' ')) { h.edit.setText(""); h.hold(h.cell(w.take(1))); assertEquals(w.drop(1), h.text) }
+        if (page == K.SYM) { assertTrue("¿" in h.cell("？").key.more); assertTrue("¡" in h.cell("！").key.more); val c = h.cell("？"); h.touch(MotionEvent.ACTION_DOWN, c.cx, c.cy); h.settle(400); h.shot("symbols_menu_$lang", 0); h.touch(MotionEvent.ACTION_CANCEL, c.cx, c.cy) }; h.shot("symbols_${lang}_${-page}"); h.close() } }
+    /** Brackets and the like fill only one half of their square, but have to stand in the middle of the key. */
+    @Test @Config(sdk = [34], qualifiers = INNER) fun symbolsAreCentred() { val h = Harness { hints = false }; for (page in listOf(K.SYM, K.SYM2)) { h.tap(h.code(page)); h.settle()
+        for (c in h.keys.geometry!!.cells.filter { it.key.code == K.TEXT && it.key.text.length == 1 && it.key.text[0] in "（）：；！？、【】《》「」『』〈〉" }) { val w = c.w.toInt(); val b = android.graphics.Bitmap.createBitmap(w, c.h.toInt(), android.graphics.Bitmap.Config.ARGB_8888); h.keys.paint(android.graphics.Canvas(b), c.key, android.graphics.RectF(0f, 0f, c.w, c.h))
+            val face = b.getPixel(w / 2, (h.keys.face(c).top - c.t + 3).toInt()); val y0 = (h.keys.face(c).top - c.t + 3).toInt(); val y1 = (h.keys.face(c).bottom - c.t - 3).toInt(); val ink = (w / 5 until w * 4 / 5).filter { x -> (y0 until y1).any { y -> b.getPixel(x, y) != face } }
+            assertEquals("${c.key.text} is off centre", c.w / 2, (ink.first() + ink.last() + 1) / 2f, 1.5f) } }; h.close() }
+
     @Test fun repeatedMarks() { val h = Harness(); h.type("hao "); h.tap(h.code(K.SYM)); h.settle(); repeat(3) { h.tap(h.cell("！")); h.settle() }; assertEquals("好！！！", h.text); h.tap(h.code(K.SPACE)); h.settle(); assertTrue("space goes back to the letters", h.keys.geometry!!.cells.any { it.key.text == "q" }); h.close() }
 
     // ---- a space between Chinese and Latin
