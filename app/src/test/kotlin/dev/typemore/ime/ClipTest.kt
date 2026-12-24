@@ -9,6 +9,7 @@ import android.os.Looper
 import android.os.PersistableBundle
 import dev.typemore.ime.clip.Clip
 import dev.typemore.ime.clip.ClipStore
+import dev.typemore.ime.clip.losesIndent
 import dev.typemore.ime.ui.StripView
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -49,6 +50,21 @@ class ClipTest {
         s.pin(l[2].id, true); s.clearUnpinned(); assertEquals(listOf("bold text"), list(s).map { it.text }); h.close()
         // A new process sees the same history.
         fresh(); val again = list(ClipStore.get(app)); assertEquals(1, again.size); assertTrue(again[0].pinned)
+    }
+    private val code = "while (true) {\n  if (a < b) {\n    c();\n\td();\n  }\n}"
+    private fun lines(f: (String) -> String) = code.lines().map { f(it.replace("<", "&lt;")) }
+    /** Plain spaces in front of a line mean nothing in HTML. */
+    @Test fun indentation() {
+        assertTrue(losesIndent(code, "<span>" + lines { it }.joinToString("<br>") + "</span>")); assertTrue(losesIndent(code, lines { "<div><span>$it</span></div>" }.joinToString(""))); assertTrue("run together", losesIndent("  a();\n  b();", "<code>  a();</code><br><code>  b();</code>"))
+        assertTrue("only the tab", losesIndent(code, lines { it.replace(Regex("^ +")) { m -> "&nbsp;".repeat(m.value.length) } }.joinToString("<br>")))
+        val spaces = code.replace("\t", "    "); assertTrue("fixed spaces stay", !losesIndent(spaces, spaces.lines().joinToString("<br>") { it.replace("<", "&lt;").replace(Regex("^ +")) { m -> "&nbsp;".repeat(m.value.length) } }))
+        assertTrue(!losesIndent(code, "<pre>" + lines { it }.joinToString("\n") + "</pre>")); assertTrue(!losesIndent(code, lines { "<span style=\"color: red; white-space: pre-wrap;\">$it</span>" }.joinToString("<br>")))
+        assertTrue("a list is one without spaces", !losesIndent("a\n  b", "<ul><li>a<ul><li>b</li></ul></li></ul>")); assertTrue("spaces between tags", !losesIndent("a\nb", "<div>\n    <p>a</p>\n    <p>b</p>\n</div>")); assertTrue(!losesIndent("bold text", "<b>bold</b> text")); assertTrue(!losesIndent("  bold", "  <b>bold</b>"))
+    }
+    /** Code keeps its indentation, anything else its formatting. */
+    @Test fun pastedCode() {
+        val h = Harness(); val s = ClipStore.get(app); cm.setPrimaryClip(ClipData.newHtmlText("code", code, lines { it }.joinToString("<br>"))); h.sync(); h.takeOffer(); assertEquals(code, h.text); assertEquals("code", cm.primaryClipDescription!!.label)
+        h.focus(android.widget.EditText(app)); later(1); cm.setPrimaryClip(ClipData.newHtmlText("rich", "bold text", "<b>bold</b> text")); h.sync(); h.service.paste(list(s).first(), false); h.sync(); h.sync(); assertEquals("through the app's own paste", "typemore-clip", cm.primaryClipDescription!!.label); h.close()
     }
     @Test fun turnedOff() { val h = Harness { clip = false }; cm.setPrimaryClip(ClipData.newPlainText("a", "x")); h.settle(); assertEquals(0, list(ClipStore.get(app)).size); h.close() }
     @Test fun suggestion() { val h = Harness(); cm.setPrimaryClip(ClipData.newPlainText("a", "秋葉原駅 電気街口")); h.settle(); list(ClipStore.get(app)); h.settle(300); assertTrue(h.stage.strip.prompting); h.shot("clip_suggest"); h.stripTap(h.stage.strip.width * .45f); list(ClipStore.get(app)); h.settle(50); assertEquals("秋葉原駅 電気街口", h.text); assertTrue(!h.stage.strip.prompting); h.close() }

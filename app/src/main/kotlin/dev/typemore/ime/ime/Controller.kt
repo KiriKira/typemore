@@ -292,7 +292,7 @@ class Controller(private val ctx: Context, private val out: Out) {
 
     fun paste(text: String) = handler.post { if (field == null) return@post; settle(); commit(text); engine.other(); publish(); caps() }
     /** Rich text goes through the app's own paste so that it keeps its formatting. */
-    fun pasteRich(fallback: CharSequence) = handler.post { settle(); if (tr != null || ic?.performContextMenuAction(android.R.id.paste) != true) commit(fallback.toString()); cursor = -1; publish() }
+    fun pasteRich(fallback: String) = handler.post { settle(); if (tr != null || ic?.performContextMenuAction(android.R.id.paste) != true) commit(fallback); cursor = -1; publish() }
     fun pasteImage(uri: android.net.Uri, mime: String, done: (Boolean) -> Unit) = handler.post {
         settle(); val f = field; val ok = f != null && (f.info.contentMimeTypes?.any { ClipDescription.compareMimeTypes(mime, it) } == true) && f.ic?.commitContent(InputContentInfo(uri, ClipDescription("image", arrayOf(mime)), null), InputConnection.INPUT_CONTENT_GRANT_READ_URI_PERMISSION, null) == true
         done(ok || f != null && f.ic?.performContextMenuAction(android.R.id.paste) == true && f.info.contentMimeTypes?.isNotEmpty() == true); publish()
