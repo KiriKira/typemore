@@ -7,7 +7,7 @@ pub fn zh(bin: &str, test: &str, scheme: &str) {
     let mut d = ZhDict::open(Path::new(bin)).unwrap(); if let Ok(p) = Container::open(&Path::new(bin).with_file_name("moe.bin")) { let _ = d.set_pack(p); }
     // A folder that `import` filled.
     if let Ok(b) = std::env::var("BOOKS") { let b = typemore_core::book::index::chinese(Path::new(&b), &d); d.set_book(b); } let d = Arc::new(d);
-    let mut z = Zh::new(d, User::default()); z.learn = false; z.predict = false; z.emoji = false;
+    let mut z = Zh::new(d, User::default()); z.learn = false; z.predict = false; z.emoji = false; if std::env::var("PLAIN").is_err() { english(&mut z, bin); }
     let sc = self::scheme(scheme); let pin = typemore_core::pinyin::Pinyin::new(sc, 0); let mut unspelled = std::collections::BTreeSet::new();
     z.configure(sc, 0, true);
     let t9 = |c: u8| b"22233344455566677778889999"[(c - b'a') as usize];
@@ -32,6 +32,8 @@ pub fn zh(bin: &str, test: &str, scheme: &str) {
     if !unspelled.is_empty() { println!("  no keys for {unspelled:?}"); }
     #[cfg(feature = "prof")] prof();
 }
+/// English words may turn up within sentences, as they do on the phone.
+fn english(z: &mut Zh, bin: &str) { if let Ok(d) = Container::open(&Path::new(bin).with_file_name("en.bin")).and_then(typemore_core::en::EnDict::new) { z.set_english(Some(&Arc::new(d))); } }
 /// What it takes to get `text` out of the candidates, always choosing the one that gets furthest: every choice counts 1, and
 /// every candidate in front of it, which has to be read first, a tenth.
 fn effort(z: &mut Zh, text: &str) -> f64 {
@@ -52,7 +54,7 @@ fn slipped(mut k: Vec<u8>, how: &str, rnd: &mut impl FnMut(usize) -> usize) -> V
 /// Interactive-ish: print candidates for each input.
 pub fn show(bin: &str, inputs: &[&str]) {
     let d = Arc::new(ZhDict::open(Path::new(bin)).unwrap());
-    let mut z = Zh::new(d, User::default());
+    let mut z = Zh::new(d, User::default()); english(&mut z, bin);
     for i in inputs {
         z.committed_other(); if i.bytes().next().is_some_and(|c| c.is_ascii_digit()) { z.configure(Scheme::T9, 0, true) } else if z.scheme() == Scheme::T9 { z.configure(Scheme::Full, 0, true) }
         for c in i.bytes() { z.push(c, &[]); }

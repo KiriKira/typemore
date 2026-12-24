@@ -72,6 +72,8 @@ impl Pinyin {
         match scheme { Scheme::Full => p.build_typos(), Scheme::T9 => p.build_t9(), _ => p.build_double(scheme) }
         p
     }
+    /// Whether these letters are full pinyin from beginning to end.
+    pub fn spells(s: &[u8]) -> bool { let mut ok = 1u64; for j in 1..=s.len().min(63) { if (j.saturating_sub(MAX_LEN)..j).any(|i| ok >> i & 1 != 0 && std::str::from_utf8(&s[i..j]).is_ok_and(|t| id(t).is_some())) { ok |= 1 << j; } } ok >> s.len().min(63) & 1 != 0 }
     pub fn scheme(&self) -> Scheme { self.scheme }
 
     fn build_fuzzy(&mut self, f: u32) {

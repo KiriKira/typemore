@@ -23,6 +23,10 @@ impl EnDict {
     pub fn text(&self, w: u32) -> &str { std::str::from_utf8(&self.text[self.toff.range(w as usize)]).unwrap_or("") }
     fn node(&self, s: &str) -> Option<u32> { let mut n = 0; for b in s.bytes() { n = self.step(n, b)?; } Some(n) }
     pub fn find(&self, s: &str) -> Option<u32> { let n = self.node(&s.to_ascii_lowercase())?; let r = self.words(n); r.clone().find(|&w| self.text(w) == s).or(r.clone().next()) }
+    /// One letter further down the trie, if a word of at most this cost still lies there.
+    #[inline] pub fn follow(&self, n: u32, c: u8, most: f32) -> Option<u32> { self.step(n, c).filter(|&n| self.best[n as usize] as f32 * STEP <= most) }
+    /// The usual way to write what ends at `n`, and its cost.
+    pub fn word_at(&self, n: u32) -> Option<(u32, f32)> { self.words(n).map(|w| (w, self.cost(w))).min_by(|a, b| a.1.total_cmp(&b.1)) }
     fn bigram(&self, prev: u32, w: u32) -> f32 {
         if prev == NONE || prev as usize + 1 >= self.row.len() { return self.cost(w); }
         let e = &self.bi[self.row[prev as usize] as usize..self.row[prev as usize + 1] as usize]; let i = e.partition_point(|&x| x >> 8 < w);

@@ -71,7 +71,7 @@ impl Session {
         match self.lang {
             Lang::Zh => { let Some(z) = &mut self.zh else { return false };
                 let ok = c.is_ascii_lowercase() || (c == '\'' && z.is_composing()) || (c == ';' && z.is_composing() && matches!(z.scheme(), Scheme::Mspy | Scheme::Sogou)) || (z.scheme() == Scheme::T9 && ('2'..='9').contains(&c));
-                if !ok { return false; } z.push(c as u8, near); self.mix(); true }
+                if !ok { return false; } z.set_english(self.en.as_ref().filter(|_| self.mix_english).map(|e| e.dict())); z.push(c as u8, near); self.mix(); true }
             Lang::En => { let Some(e) = &mut self.en else { return false }; if !(c.is_alphabetic() || (c == '\'' && e.is_composing())) { return false; } e.push(c, near) }
             Lang::Ja => { let Some(j) = &mut self.ja else { return false }; let ok = c.is_ascii_lowercase() || ('ぁ'..='ー').contains(&c) || (j.is_composing() && (c == '-' || c == '\'' || c.is_ascii_digit())); if !ok { return false; } j.push(c); self.dates_ja(); true }
         }

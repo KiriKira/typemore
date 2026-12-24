@@ -34,6 +34,18 @@ macro_rules! need { ($n:expr) => { match open($n) { Some(x) => x, None => { epri
     pick(&mut s, &other); committed(&mut s); fresh(&mut s, "shishi"); assert_eq!(s.text(0).unwrap(), other);
     s.save().unwrap(); let mut t = Session::new(&u); load(&mut t, &dict().unwrap()); ty(&mut t, "shishi"); assert_eq!(t.text(0).unwrap(), other, "survives restart");
 }
+/// English words within a sentence, but not where the letters are plain pinyin or initials.
+#[test] fn english_within_sentences() {
+    let (mut s, _u) = need!("latin");
+    for (k, w) in [("womenqukfc", "我们去KFC"), ("woyongpythonxiedaima", "我用Python写代码"), ("jintiandeadlinedaole", "今天deadline到了"), ("fayigepdfgeiwo", "发一个PDF给我"), ("iphonehuaile", "iPhone坏了")] { fresh(&mut s, k); assert_eq!(s.text(0).unwrap(), w); }
+    assert_eq!(s.preedit(), "iphone'huai'le"); pick(&mut s, "iPhone"); assert_eq!(s.text(0).unwrap(), "坏了"); s.select(0); committed(&mut s);
+    for (k, w) in [("womenkaishi", "我们开始"), ("nanrenhenduo", "男人很多"), ("tahenhao", "他很好"), ("shanghaidaxue", "上海大学")] { fresh(&mut s, k); assert_eq!(s.text(0).unwrap(), w); }
+    // The English word is not learned, what stands around it is; and deleting counts its letters.
+    s.clear_learned(); fresh(&mut s, "womenqukfc"); s.select(0); assert_eq!(committed(&mut s), "我们去KFC"); let used = |s: &Session| s.zh.as_ref().unwrap().user.len(); assert_eq!(used(&s), 2); s.erased(3); assert_eq!(used(&s), 2); s.erased(1); assert_eq!(used(&s), 1);
+    // Typing on, deleting and typing again come to the same.
+    fresh(&mut s, "womenqukfcchifan"); let v = top(&s, 6); for _ in 0..8 { s.backspace(); } ty(&mut s, "fcchifan"); assert_eq!(top(&s, 6), v); s.reset();
+    s.mix_english = false; fresh(&mut s, "womenqukfc"); assert!(top(&s, 9).iter().all(|t| t.is_ascii() || !t.contains("KFC"))); s.mix_english = true; fresh(&mut s, "womenqukfc"); assert_eq!(s.text(0).unwrap(), "我们去KFC");
+}
 /// A longer word that was picked once is offered early for its beginning, whether the dictionary has it or not, and keeps its whole reading.
 #[test] fn completions_follow_use() {
     let (mut s, u) = need!("complete");

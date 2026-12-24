@@ -42,9 +42,9 @@ class Harness(type: Int = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_
         val s = stage.strip; val i = StripView::class.java.getDeclaredMethod("candAt", Float::class.javaPrimitiveType).apply { isAccessible = true }.invoke(s, x) as Int
         return if (i < 0) "" else (StripView::class.java.getDeclaredField("snap").apply { isAccessible = true }.get(s) as dev.typemore.ime.ime.Snap).cands[i]
     }
+    val ctl get() = TypemoreService::class.java.getDeclaredField("ctl").apply { isAccessible = true }.get(service) as dev.typemore.ime.ime.Controller
     /** Let the engine thread and the UI finish; [ms] of animation time pass. */
     fun settle(ms: Long = 0) {
-        val ctl = TypemoreService::class.java.getDeclaredField("ctl").apply { isAccessible = true }.get(service) as dev.typemore.ime.ime.Controller
         repeat(3) { val l = java.util.concurrent.CountDownLatch(1); ctl.handler.post { l.countDown() }; check(l.await(20, java.util.concurrent.TimeUnit.SECONDS)) { "engine thread stuck" }; shadowOf(Looper.getMainLooper()).idle() }
         if (ms > 0) shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ms))
     }

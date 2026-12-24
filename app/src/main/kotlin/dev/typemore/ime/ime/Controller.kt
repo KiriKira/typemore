@@ -103,6 +103,8 @@ class Controller(private val ctx: Context, private val out: Out) {
         if (s.isEmpty() || !spacing()) return s; val h = han(s.codePointAt(0)); if (!h && !latin(s[0])) return s
         val b = before(4 + shown.length); if (!b.endsWith(shown)) return s; val p = b.dropLast(shown.length); return if (if (h) word(p) else ideograph(p)) " $s" else s
     }
+    /** The same within a sentence that came out of the engine with English words in it. What is shorter belongs to a word: T恤, 卡拉OK. */
+    private fun inner(s: String) = if (engine.lang == Lang.ZH && spacing() && s.any { latin(it) }) MIXED.replace(s) { m -> val a = m.range.first; val e = m.range.last + 1; (if (ideograph(s.substring(0, a))) " " else "") + m.value + if (e < s.length && han(s.codePointAt(e))) " " else "" } else s
     /** English typed in the middle of Chinese follows the same rule; in the middle of Japanese it does not. */
     private fun spacing(): Boolean { val f = field ?: return false; return Prefs.pangu && !f.raw && !f.latin && f.compose && (engine.lang == Lang.ZH || engine.lang == Lang.EN && east == Lang.ZH) }
     private var east = -1
@@ -119,7 +121,7 @@ class Controller(private val ctx: Context, private val out: Out) {
     private inline fun batch(f: () -> Unit) { val c = if (tr == null) ic else null; c?.beginBatchEdit(); try { f() } finally { c?.endBatchEdit() } }
 
     /** Push engine output to the editor and the UI. */
-    private fun flush() { engine.read(0, PAGE); val c = engine.commit; batch { if (c.isNotEmpty()) commit(spaced(c)); compose(engine.preedit) }; if (c.isNotEmpty() && engine.lang != Lang.EN) east = engine.lang; publish() }
+    private fun flush() { engine.read(0, PAGE); val c = engine.commit; batch { if (c.isNotEmpty()) commit(spaced(inner(c))); compose(engine.preedit) }; if (c.isNotEmpty() && engine.lang != Lang.EN) east = engine.lang; publish() }
     private fun publish() { if (engine.lang < 0) return; if (field?.compose == false) { out.publish(Snap(engine.lang, false, false, "", 0, Engine.NONE, Engine.NONE, -1)); return }
         engine.read(0, PAGE); out.publish(Snap(engine.lang, engine.composing, engine.willFix && field?.fixes == true, engine.preedit, engine.total, engine.cands, engine.side, hl)) }
     private fun caps() { val f = field ?: return; out.caps(engine.lang == Lang.EN && Prefs.autocap && !f.latin && !engine.composing && (tr?.let { it.text.isEmpty() || END.containsMatchIn(it.text) } ?: ((ic?.getCursorCapsMode(f.info.inputType or if (f.info.inputType and InputType.TYPE_MASK_CLASS == InputType.TYPE_CLASS_TEXT) InputType.TYPE_TEXT_FLAG_CAP_SENTENCES else 0) ?: 0) != 0))) }
@@ -136,7 +138,7 @@ class Controller(private val ctx: Context, private val out: Out) {
         if (f0 != null) fix = null
     }
     private fun takeHighlighted() { if (hl >= 0) { val i = hl; hl = -1; engine.select(i); flushCommitOnly() } }
-    private fun flushCommitOnly() { engine.read(0, 1); val c = engine.commit; if (c.isNotEmpty()) { commit(spaced(c)); if (engine.lang != Lang.EN) east = engine.lang } }
+    private fun flushCommitOnly() { engine.read(0, 1); val c = engine.commit; if (c.isNotEmpty()) { commit(spaced(inner(c))); if (engine.lang != Lang.EN) east = engine.lang } }
 
     /** Punctuation, digits, emoji: finish the current word, then insert. */
     private fun other(text: String) {
@@ -146,7 +148,9 @@ class Controller(private val ctx: Context, private val out: Out) {
                 Lang.JA -> { engine.raw(); flushCommitOnly() }
                 else -> takeAll()
             } else if (autoSpace && text.length == 1 && text[0] in ".,!?;:)" && before(1) == " ") erase(1)
-            commit(spaced(text))
+            // A digit right behind says that the full stop was a decimal point, and the colon one of a time.
+            val dot = if (text.length == 1 && text[0] in '0'..'9' && engine.lang != Lang.EN) before(2).takeIf { it.length == 2 && it[0] in '0'..'9' }?.let { NARROW[it[1]] } else null
+            if (dot != null) { erase(1); commit(dot + text) } else commit(spaced(text))
         }
         autoSpace = false; engine.other(); publish(); caps()
     }
@@ -296,6 +300,7 @@ class Controller(private val ctx: Context, private val out: Out) {
     fun textNearCursor(n: Int, done: (String) -> Unit) = handler.post { done(ic?.getSelectedText(0)?.toString()?.takeIf { it.isNotEmpty() } ?: "") }
 
     companion object {
+        private val MIXED = Regex("[A-Za-z][A-Za-z']{2,}"); private val NARROW = mapOf('。' to ".", '：' to ":")
         private fun han(cp: Int) = Character.isIdeographic(cp)
         private fun latin(c: Char) = c in '0'..'9' || c in 'a'..'z' || c in 'A'..'Z' || c in '\u00C0'..'\u024F' && c != '×' && c != '÷' || c in '\u0370'..'\u04FF'
         private fun ideograph(s: String) = s.isNotEmpty() && han(s.codePointBefore(s.length))
