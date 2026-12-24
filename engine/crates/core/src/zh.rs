@@ -13,6 +13,10 @@ const MARGIN: f32 = 7.0;
 const STATE_CUT: f32 = 13.0;
 const STATE_CUT_T9: f32 = 9.5;
 const C_ABBR_START: f32 = 4.5;
+/// A key that nothing can be made of is passed over.
+const C_SKIP: f32 = 12.0;
+/// A reading of double pinyin as forced as this one makes us look for missing keys.
+const LOST: f32 = 8.0;
 const MAX_GROUP: usize = 420;
 const MAX_CANDS: usize = 1600;
 const USER_BIT: u32 = 1 << 31;
@@ -58,6 +62,8 @@ const SAID: usize = 8;
 pub struct Zh {
     d: Arc<ZhDict>, pub user: User, py: Pinyin,
     input: Vec<u8>, near: Vec<[(u8, f32); NEAR]>, fixed: Vec<Fixed>,
+    /// How many keys there were when they stopped making sense.
+    lost_at: usize,
     /// Input length before the last glide, and what else that glide may have meant.
     glide_at: Option<usize>, glide_open: bool, alts: Vec<(Vec<u8>, String)>,
     st: Vec<State>, hy: Vec<Hyp>, cols: Vec<Col>, tail: Col,
@@ -69,7 +75,7 @@ pub struct Zh {
 
 impl Zh {
     pub fn new(d: Arc<ZhDict>, user: User) -> Self {
-        let mut z = Self { d, user, py: Pinyin::default(), input: vec![], near: vec![], glide_at: None, glide_open: false, alts: vec![], fixed: vec![], st: vec![], hy: vec![], cols: vec![], tail: Col::default(), edges: vec![], scratch: vec![], cands: vec![], extra: vec![], seen: Default::default(), ctx: (LM_BOS, NONE), last_seg: None, manual: false, said: vec![], follow: Follow::default(), emoji: true, learn: true, predict: true };
+        let mut z = Self { d, user, py: Pinyin::default(), input: vec![], near: vec![], lost_at: 0, glide_at: None, glide_open: false, alts: vec![], fixed: vec![], st: vec![], hy: vec![], cols: vec![], tail: Col::default(), edges: vec![], scratch: vec![], cands: vec![], extra: vec![], seen: Default::default(), ctx: (LM_BOS, NONE), last_seg: None, manual: false, said: vec![], follow: Follow::default(), emoji: true, learn: true, predict: true };
         z.reset_lattice(); z
     }
     pub fn configure(&mut self, scheme: Scheme, fuzzy: u32, typos: bool) { self.py = Pinyin::new(scheme, fuzzy); self.py.correct_typos = typos; self.clear(); }
@@ -84,6 +90,7 @@ impl Zh {
     // ---------------------------------------------------------------- lattice
 
     fn reset_lattice(&mut self) {
+        self.py.lost = false;
         self.st.clear(); self.hy.clear(); self.cols.clear();
         let (lm, u) = self.fixed.last().and_then(|f| f.segs.last()).map_or(self.ctx, |s| (s.lm, self.user_idx(s)));
         self.hy.push(Hyp { word: NONE, uidx: u, lm, state: NONE, prev: NONE, score: 0.0 });
@@ -126,7 +133,23 @@ impl Zh {
             self.py.edges(&self.input, j, &mut e); self.py.near_edges(&self.input, &self.near, j, &mut e);
             if spelled { let inp = &self.input; e.retain(|e| e.kind == Kind::Exact && (e.start == 0 || inp[e.start as usize - 1] == b'\'')); }
         }
+        // The touch knows better than the table how likely the key next to it is.
+        if self.py.scheme().is_double() { e.sort_unstable_by(|a, b| (a.start, a.lo).cmp(&(b.start, b.lo)).then(a.cost.total_cmp(&b.cost))); e.dedup_by(|a, b| a.start == b.start && a.lo == b.lo); }
         let c = self.column(j, &e, BEAM); self.cols.push(c); self.edges = e;
+        if !spelled { if j < self.input.len() { self.initials(j); } if self.py.lost { self.pass_over(j); } }
+    }
+    /// The last column gains "bare initial" readings when something follows it.
+    fn initials(&mut self, j: usize) {
+        let mut e = std::mem::take(&mut self.edges); self.py.abbr_edges(&self.input, j, &mut e);
+        if !e.is_empty() { let old = self.cols[j]; let c = self.column(j, &e, BEAM / 2); self.cols[j] = Col { s0: old.s0, h0: old.h0, s1: c.s1, h1: c.h1, base: old.base.min(c.base), arg: if old.base <= c.base { old.arg } else { c.arg } }; }
+        self.edges = e;
+    }
+    /// Nothing ends at `j`: go on from the key before as if this one had not been typed.
+    fn pass_over(&mut self, j: usize) {
+        if self.cols[j].h0 < self.cols[j].h1 { return; } let p = self.cols[j - 1]; let (s0, h0) = (self.st.len() as u32, self.hy.len() as u32);
+        for k in p.s0..p.s1.min(p.s0 + 64) { let s = self.st[k as usize]; self.st.push(State { end: j as u16, cost: s.cost + C_SKIP, ..s }); }
+        for k in p.h0..p.h1 { let h = self.hy[k as usize]; self.hy.push(Hyp { score: h.score + C_SKIP, ..h }); }
+        self.cols[j] = Col { s0, s1: self.st.len() as u32, h0, h1: self.hy.len() as u32, base: p.base + C_SKIP, arg: h0 + (p.arg - p.h0) };
     }
     fn sync(&mut self) {
         while self.cols.len() <= self.input.len() { self.grow(false); }
@@ -249,18 +272,13 @@ impl Zh {
         self.drop_tail();
         self.input.push(c);
         // The column before the new key gains "bare initial" readings now that something follows it.
-        let j = self.cols.len() - 1;
-        if j > 0 {
-            let mut e = std::mem::take(&mut self.edges); self.py.abbr_edges(&self.input, j, &mut e);
-            if !e.is_empty() { let old = self.cols[j]; let c = self.column(j, &e, BEAM / 2); self.cols[j] = Col { s0: old.s0, h0: old.h0, s1: c.s1, h1: c.h1, base: old.base.min(c.base), arg: if old.base <= c.base { old.arg } else { c.arg } }; }
-            self.edges = e;
-        }
+        let j = self.cols.len() - 1; if j > 0 { self.initials(j); }
         self.refresh(); true
     }
     pub fn backspace(&mut self) -> bool {
         if let Some(at) = self.glide_at.take() { self.alts.clear(); if at > 0 || self.fixed.is_empty() { self.input.truncate(at); self.reset_lattice(); self.refresh(); return true; } }
         if self.input.pop().is_some() {
-            self.pop_col(); if self.cols.len() > 1 { self.pop_col(); }
+            if self.py.lost && self.input.len() < self.lost_at { self.reset_lattice(); } else { self.pop_col(); if self.cols.len() > 1 { self.pop_col(); } }
             if self.input.is_empty() && !self.fixed.is_empty() { return self.unfix(); }
             self.refresh(); return true;
         }
@@ -308,6 +326,7 @@ impl Zh {
         if self.input.is_empty() { self.cands.clear(); self.extra.clear(); self.reset_lattice(); return; }
         #[cfg(feature = "prof")] let t = std::time::Instant::now();
         self.sync();
+        if !self.py.lost && { let s = self.strain(); s >= 99.0 || s >= LOST && self.py.scheme().is_double() } { self.reset_lattice(); self.py.lost = true; self.lost_at = self.input.len(); self.sync(); }
         #[cfg(feature = "prof")] let u = std::time::Instant::now();
         self.collect();
         #[cfg(feature = "prof")] unsafe { PROF.0 += (u - t).as_nanos() as u64; PROF.1 += u.elapsed().as_nanos() as u64; PROF.2 += self.cands.len() as u64; PROF.3 += self.st.len() as u64; PROF.4 += 1; }
@@ -317,7 +336,7 @@ impl Zh {
 
     fn best_final(&self) -> Option<u32> {
         let c = self.cols[self.input.len()];
-        (c.h0..c.h1).chain(self.tail.h0..self.tail.h1).min_by(|&a, &b| self.hy[a as usize].score.total_cmp(&self.hy[b as usize].score))
+        (c.h0..c.h1).chain(self.tail.h0..self.tail.h1).filter(|&h| self.hy[h as usize].word != NONE).min_by(|&a, &b| self.hy[a as usize].score.total_cmp(&self.hy[b as usize].score))
     }
     fn chain(&self, mut h: u32) -> Vec<u32> { let mut v = vec![]; while h != NONE && self.hy[h as usize].word != NONE { v.push(h); h = self.hy[h as usize].prev; } v.reverse(); v }
     fn word_text(&self, w: u32, out: &mut String) { if w & USER_BIT != 0 { out.push_str(&self.user.word(w & !USER_BIT).text) } else { self.d.push_text(w, out) } }
@@ -341,13 +360,16 @@ impl Zh {
                 group.push(Cand { r: Ref::Word { word: if uw.sid != NONE { uw.sid } else { u | USER_BIT }, state: si }, consumed: j as u16, cost: me.mixed(&d, &ctx, lm, uni, u) + s.cost }); }
         };
         // When the input reads cleanly, corrected and abbreviated words are only noise further down.
-        let clean = self.strain() < 3.4; let scost = |c: &Cand| match c.r { Ref::Word { state, .. } => self.st[state as usize].cost, _ => 0.0 };
+        let strain = self.strain(); let clean = strain < 3.4; let unsure = !clean && self.py.scheme().is_double(); let scost = |c: &Cand| match c.r { Ref::Word { state, .. } => self.st[state as usize].cost, _ => 0.0 };
+        let first = self.best_final().map_or(0, |b| self.st[self.hy[self.chain(b)[0] as usize].state as usize].end as usize);
         let mut group: Vec<Cand> = vec![];
         for j in (1..=n).rev() {
             group.clear(); let mut low = f32::MAX;
             if j == n { for si in self.tail.s0..self.tail.s1 { push(self, j, si, &mut group, &mut low); } }
             let c = self.cols[j]; for si in c.s0..c.s1 { push(self, j, si, &mut group, &mut low); }
             if j == n { self.complete(&d, &mut group); }
+            // Double pinyin: a slip somewhere in the sentence is no reason to doubt its beginning.
+            if unsure && j < n { group.retain(|c| scost(c) < 3.4 || c.consumed as usize == first && scost(c) <= strain); }
             if clean { let b = group.iter().filter(|c| scost(c) < 3.4).map(|c| c.cost).fold(f32::MAX, f32::min); group.retain(|c| scost(c) < 3.4 || (j == n && c.cost < b)); }
             if let Some(b) = group.iter().map(|c| c.cost).min_by(f32::total_cmp) { group.retain(|c| c.cost < b + 14.0 || (!t9 && scost(c) < 1.6)); }
             if group.len() > cap { group.select_nth_unstable_by(cap, |a, b| a.cost.total_cmp(&b.cost)); group.truncate(cap); }
@@ -358,10 +380,10 @@ impl Zh {
         if let Some(b) = self.best_final() {
             let ch = self.chain(b);
             let bs = self.hy[b as usize].score;
-            let c = self.cols[n]; let mut alt: Vec<u32> = (c.h0..c.h1).chain(self.tail.h0..self.tail.h1).filter(|&h| h != b && self.hy[h as usize].score < bs + 2.5).collect();
+            let c = self.cols[n]; let mut alt: Vec<u32> = (c.h0..c.h1).chain(self.tail.h0..self.tail.h1).filter(|&h| h != b && self.hy[h as usize].word != NONE && self.hy[h as usize].score < bs + if unsure { 4.0 } else { 2.5 }).collect();
             alt.sort_by(|&x, &y| self.hy[x as usize].score.total_cmp(&self.hy[y as usize].score));
             let mut lead = vec![Cand { r: Ref::Sentence(b), consumed: n as u16, cost: bs }];
-            if ch.len() > 1 { lead.extend(alt.iter().take(2).filter(|&&h| self.chain(h).len() > 1).map(|&h| Cand { r: Ref::Sentence(h), consumed: n as u16, cost: self.hy[h as usize].score })); }
+            if ch.len() > 1 { lead.extend(alt.iter().take(if unsure { 4 } else { 2 }).filter(|&&h| self.chain(h).len() > 1).map(|&h| Cand { r: Ref::Sentence(h), consumed: n as u16, cost: self.hy[h as usize].score })); }
             cands.splice(0..0, lead);
         }
         // Dedupe by text; blocked words vanish here.
@@ -437,7 +459,9 @@ impl Zh {
     /// How forced the best reading is: 0 = clean pinyin, large = corrections and abbreviations.
     pub fn strain(&self) -> f32 {
         let Some(b) = self.best_final() else { return 99.0 };
-        self.chain(b).iter().map(|&h| self.st[self.hy[h as usize].state as usize].cost).sum()
+        let (mut at, mut sum) = (0, 0.0); let skipped = |a: usize, b: usize| self.input[a.min(b)..b].iter().filter(|c| **c != b'\'').count() as f32 * C_SKIP;
+        for h in self.chain(b) { let s = self.st[self.hy[h as usize].state as usize]; sum += s.cost + skipped(at, s.start as usize); at = s.end as usize; }
+        sum + skipped(at, self.input.len())
     }
 
     fn state_syls(&self, si: u32) -> Vec<(u16, u16, u16)> {
@@ -449,12 +473,14 @@ impl Zh {
     pub fn preedit(&self) -> String {
         let mut s: String = self.fixed.iter().map(|f| f.text.as_str()).collect();
         let Some(b) = self.best_final() else { s.extend(self.input.iter().map(|&c| c as char)); return s };
-        let t9 = self.py.scheme() == Scheme::T9; let mut first = true;
+        let t9 = self.py.scheme() == Scheme::T9; let mut first = true; let mut at = 0;
         for h in self.chain(b) { for (syl, a, e) in self.state_syls(self.hy[h as usize].state) {
             if !first { s.push('\''); } first = false;
-            let raw = &self.input[a as usize..e as usize]; let len = raw.iter().filter(|c| **c != b'\'').count();
+            // Keys that were passed over stay visible, in front of what comes next.
+            let raw = &self.input[at.min(a as usize)..e as usize]; at = e as usize; let len = raw.iter().filter(|c| **c != b'\'').count();
             if t9 { s.push_str(self.py.shown(syl, len)); } else { s.extend(raw.iter().filter(|c| **c != b'\'').map(|&c| c as char)); }
         } }
+        s.extend(self.input[at..].iter().filter(|c| **c != b'\'').map(|&c| c as char));
         if self.input.last() == Some(&b'\'') && self.glide_at.is_none() { s.push('\''); }
         s
     }

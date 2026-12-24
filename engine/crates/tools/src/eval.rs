@@ -2,20 +2,23 @@
 use typemore_core::{bin::Container, pinyin::Scheme, user::User, zh::Zh, zhdict::ZhDict};
 use std::{fs, path::Path, sync::Arc, time::Instant};
 
+fn scheme(s: &str) -> Scheme { match s { "t9" => Scheme::T9, "flypy" => Scheme::Flypy, "zrm" => Scheme::Zrm, "mspy" => Scheme::Mspy, "sogou" => Scheme::Sogou, _ => Scheme::Full } }
 pub fn zh(bin: &str, test: &str, scheme: &str) {
     let mut d = ZhDict::open(Path::new(bin)).unwrap(); if let Ok(p) = Container::open(&Path::new(bin).with_file_name("moe.bin")) { let _ = d.set_pack(p); }
     // A folder that `import` filled.
     if let Ok(b) = std::env::var("BOOKS") { let b = typemore_core::book::index::chinese(Path::new(&b), &d); d.set_book(b); } let d = Arc::new(d);
     let mut z = Zh::new(d, User::default()); z.learn = false; z.predict = false; z.emoji = false;
-    let sc = match scheme { "t9" => Scheme::T9, "flypy" => Scheme::Flypy, "zrm" => Scheme::Zrm, "mspy" => Scheme::Mspy, "sogou" => Scheme::Sogou, _ => Scheme::Full }; let pin = typemore_core::pinyin::Pinyin::new(sc, 0); let mut unspelled = std::collections::BTreeSet::new();
+    let sc = self::scheme(scheme); let pin = typemore_core::pinyin::Pinyin::new(sc, 0); let mut unspelled = std::collections::BTreeSet::new();
     z.configure(sc, 0, true);
     let t9 = |c: u8| b"22233344455566677778889999"[(c - b'a') as usize];
+    // SLIP=wrong|swap|drop|extra: one such mistake somewhere in every sentence, with no word of where the finger was.
+    let slip = std::env::var("SLIP").unwrap_or_default(); let mut r = 88172645463325252u64; let mut rnd = |n: usize| { r ^= r << 13; r ^= r >> 7; r ^= r << 17; (r >> 11) as usize % n };
     let show = std::env::var("SHOW").is_ok();
     let (mut n, mut ok, mut top3, mut ch, mut chok) = (0, 0, 0, 0, 0); let mut lat: Vec<u32> = vec![];
     for l in fs::read_to_string(test).unwrap().lines() {
         let (text, py) = l.split_once('\t').unwrap();
         let keys: Vec<u8> = if scheme == "abbr" { py.split(' ').map(|s| s.as_bytes()[0]).collect() } else if sc.is_double() { py.split(' ').flat_map(|y| pin.double_keys(y).unwrap_or_else(|| { unspelled.insert(y.to_string()); [b'a', b'a'] })).collect() } else { py.bytes().filter(|c| *c != b' ').map(|c| if sc == Scheme::T9 { t9(c) } else { c }).collect() };
-        z.committed_other();
+        z.committed_other(); let keys = if slip.is_empty() { keys } else { slipped(keys, &slip, &mut rnd) };
         for k in keys { let t = Instant::now(); z.push(k, &[]); lat.push(t.elapsed().as_nanos() as u32); }
         let got = z.text(0).unwrap_or_default(); n += 1;
         if got == text { ok += 1; } else if show { println!("{text}\t{got}"); }
@@ -26,6 +29,12 @@ pub fn zh(bin: &str, test: &str, scheme: &str) {
     println!("{scheme:>6}  sentences {n}  exact {:.1}%  top3 {:.1}%  char {:.2}%   per key: p50 {:.0}us p95 {:.0}us p99 {:.0}us max {:.0}us", 100.0 * ok as f64 / n as f64, 100.0 * top3 as f64 / n as f64, 100.0 * chok as f64 / ch as f64, p(0.5), p(0.95), p(0.99), p(1.0));
     if !unspelled.is_empty() { println!("  no keys for {unspelled:?}"); }
     #[cfg(feature = "prof")] prof();
+}
+fn slipped(mut k: Vec<u8>, how: &str, rnd: &mut impl FnMut(usize) -> usize) -> Vec<u8> {
+    const ADJ: [&str; 26] = ["qwsz", "vghn", "xdfv", "serfcx", "wsdr", "drtgvc", "ftyhbv", "gyujnb", "ujko", "huikmn", "jiolm", "kop", "njk", "bhjm", "iklp", "ol", "wa", "edft", "awedxz", "rfgy", "yhji", "cfgb", "qase", "zsdc", "tghu", "asx"];
+    let i = rnd(k.len()); let near = |c: u8, r: usize| if c.is_ascii_lowercase() { let a = ADJ[(c - b'a') as usize].as_bytes(); a[r % a.len()] } else { c };
+    match how { "wrong" => k[i] = near(k[i], rnd(64)), "swap" => if i + 1 < k.len() { k.swap(i, i + 1) }, "drop" => { k.remove(i); } "extra" => { let c = if rnd(2) == 0 { k[i] } else { near(k[i], rnd(64)) }; k.insert(i, c); } _ => panic!("no such slip") }
+    k
 }
 #[cfg(feature = "prof")] pub fn prof() { let p = unsafe { typemore_core::zh::PROF }; println!("  lattice {}us  collect {}us  cands {}  states {}", p.0 / p.4 / 1000, p.1 / p.4 / 1000, p.2 / p.4, p.3 / p.4); }
 /// Interactive-ish: print candidates for each input.
@@ -109,12 +118,13 @@ pub fn glide(dir: &str, test: &str, sigma: f32) {
 /// Sloppy tapping: every tap lands at a random distance from its key. `tol` is the assumed spread the keyboard
 /// uses to weigh neighbours (0 = only the key that was hit counts). SIGMA is in key widths.
 pub fn tap(bin: &str, test: &str, sigma: f32, tol: f32) {
-    use typemore_core::glide::qwerty; let d = Arc::new(ZhDict::open(Path::new(bin)).unwrap()); let mut z = Zh::new(d, User::default()); z.learn = false; z.predict = false; z.emoji = false; z.configure(Scheme::Full, 0, true);
+    use typemore_core::glide::qwerty; let d = Arc::new(ZhDict::open(Path::new(bin)).unwrap()); let mut z = Zh::new(d, User::default()); z.learn = false; z.predict = false; z.emoji = false; let sc = scheme(&std::env::var("SCHEME").unwrap_or_default()); z.configure(sc, 0, true); let pin = typemore_core::pinyin::Pinyin::new(sc, 0);
     let walk = std::env::var("WALK").is_ok(); let (lim, cap) = if walk { (7.0, 4) } else { (5.0, 2) }; let base: f32 = std::env::var("BASE").ok().and_then(|v| v.parse().ok()).unwrap_or(0.3); let keys = qwerty(); let mut r = 88172645463325252u64; let mut un = move || { r ^= r << 13; r ^= r >> 7; r ^= r << 17; (r % 1_000_003) as f32 / 1_000_003.0 }; let mut g = move || { let (a, b) = (un().max(1e-6), un()); (-2.0 * a.ln()).sqrt() * (6.2831853 * b).cos() };
     let (mut n, mut ok, mut ch, mut chok, mut taps, mut miss) = (0, 0, 0, 0, 0, 0); let mut lat: Vec<u32> = vec![];
     for l in fs::read_to_string(test).unwrap().lines() {
         let (text, py) = l.split_once('\t').unwrap(); z.committed_other();
-        for c in py.bytes().filter(|c| *c != b' ') {
+        let typed: Vec<u8> = if sc.is_double() { py.split(' ').flat_map(|y| pin.double_keys(y).unwrap_or([b'a'; 2])).collect() } else { py.bytes().filter(|c| *c != b' ').collect() }; if !typed.iter().all(u8::is_ascii_lowercase) { continue; }
+        for c in typed {
             let k = keys[(c - b'a') as usize]; let (x, y) = (k.0 + g() * sigma, k.1 + g() * sigma * 0.76); let dist = |i: usize| { let q = keys[i]; (q.0 - x) * (q.0 - x) + (q.1 - y) * (q.1 - y) };
             let mut o: Vec<usize> = (0..26).collect(); o.sort_by(|a, b| dist(*a).total_cmp(&dist(*b))); let hit = o[0]; taps += 1; miss += (hit as u8 + b'a' != c) as usize;
             let near: Vec<(u8, f32)> = if tol > 0.0 { o[1..5].iter().map(|&i| (i as u8 + b'a', (base + (dist(i) - dist(hit)) / (2.0 * tol * tol)).clamp(0.25, 31.0))).filter(|n| n.1 < lim).take(cap).collect() } else { vec![] };

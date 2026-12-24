@@ -29,6 +29,8 @@ pub const C_ABBR: f32 = 4.0;
 pub const C_TAIL: f32 = 1.0;
 pub const C_TAIL_MORE: f32 = 3.5;
 const MAX_LEN: usize = 6;
+/// Slips in double pinyin: keys swapped, the one next to it, one twice, one too many, one missing; and what is added when the keys spell something as they are.
+const C_SWAP2: f32 = 4.5; const C_NEAR2: f32 = 5.5; const C_TWICE2: f32 = 6.0; const C_MORE2: f32 = 7.5; const C_LESS2: f32 = 6.0; const C_DOUBT: f32 = 4.0;
 
 /// 5 bits per letter, left aligned: numeric order == byte order, prefixes == numeric ranges.
 #[inline]
@@ -52,16 +54,20 @@ pub struct Pinyin {
     fuzzy: Vec<Vec<u16>>,
     typo: Vec<(u32, u16, f32)>,
     double: Vec<([u8; 2], u16)>,
+    /// Double pinyin: what else a pair of keys may have been meant to be.
+    slips: Vec<([u8; 2], u16, f32)>,
     t9: Vec<(u32, u16)>,
     t9_prefix: Vec<(u32, u16, u16)>,
     pub correct_typos: bool,
+    /// What was typed makes little sense so far: consider missing keys too, which costs too much time to do always.
+    pub lost: bool,
 }
 
 impl Default for Pinyin { fn default() -> Self { Self::new(Scheme::Full, 0) } }
 
 impl Pinyin {
     pub fn new(scheme: Scheme, fuzzy_flags: u32) -> Self {
-        let mut p = Self { keys: SYL.iter().map(|s| pack(s.as_bytes())).collect(), scheme, fuzzy: vec![], typo: vec![], double: vec![], t9: vec![], t9_prefix: vec![], correct_typos: true };
+        let mut p = Self { keys: SYL.iter().map(|s| pack(s.as_bytes())).collect(), scheme, fuzzy: vec![], typo: vec![], double: vec![], slips: vec![], t9: vec![], t9_prefix: vec![], correct_typos: true, lost: false };
         if fuzzy_flags != 0 { p.build_fuzzy(fuzzy_flags); }
         match scheme { Scheme::Full => p.build_typos(), Scheme::T9 => p.build_t9(), _ => p.build_double(scheme) }
         p
@@ -150,8 +156,20 @@ impl Pinyin {
             if ms && rest == "v" { out.push(([ini, b'v'], i)); }
         }
         out.sort_unstable(); out.dedup();
+        // Most pairs of keys spell something, so a slip usually looks like another syllable. Those cost more to doubt.
+        let near = |c: u8| if c.is_ascii_lowercase() { NEIGHBOR[(c - b'a') as usize].as_bytes() } else { b"lp" as &[u8] }; let valid = |k: [u8; 2]| out.binary_search_by(|e| e.0.cmp(&k)).is_ok();
+        let mut t: Vec<([u8; 2], u16, f32)> = vec![];
+        for &([a, b], i) in &out {
+            let mut put = |k: [u8; 2], c: f32| if k != [a, b] { t.push((k, i, if valid(k) { c + C_DOUBT } else { c })) };
+            put([b, a], C_SWAP2); for &n in near(a) { put([n, b], C_NEAR2); } for &n in near(b) { put([a, n], C_NEAR2); }
+            if ms && b == b'l' { put([a, b';'], C_NEAR2); }
+        }
+        t.retain(|e| !out.contains(&(e.0, e.1))); t.sort_unstable_by(|a, b| (a.0, a.1).cmp(&(b.0, b.1)).then(a.2.total_cmp(&b.2))); t.dedup_by(|a, b| a.0 == b.0 && a.1 == b.1); self.slips = t;
         self.double = out;
     }
+    fn pair(&self, k: [u8; 2]) -> &[([u8; 2], u16)] { let a = self.double.partition_point(|e| e.0 < k); let n = self.double[a..].iter().take_while(|e| e.0 == k).count(); &self.double[a..a + n] }
+    /// Every syllable that begins with this key.
+    fn initial(&self, c: u8) -> (u16, u16) { match c { b'v' => prefix("zh"), b'i' => prefix("ch"), b'u' => prefix("sh"), c if c.is_ascii_lowercase() => self.range(&[c]), _ => (0, 0) } }
 
     #[inline]
     fn exact(&self, s: &[u8]) -> Option<u16> {
@@ -173,7 +191,14 @@ impl Pinyin {
             let s = &input[i..end];
             if s[0] == b'\'' { break; }
             if self.scheme.is_double() {
-                if s.len() == 2 { let k = [s[0], s[1]]; let a = self.double.partition_point(|e| e.0 < k); for e in self.double[a..].iter().take_while(|e| e.0 == k) { self.push(i, e.1, out); } }
+                if s.len() == 2 {
+                    let k = [s[0], s[1]]; for e in self.pair(k) { self.push(i, e.1, out); }
+                    if self.correct_typos { let a = self.slips.partition_point(|e| e.0 < k); for e in self.slips[a..].iter().take_while(|e| e.0 == k) { out.push(Edge { start: i as u16, lo: e.1, hi: e.1 + 1, cost: e.2, kind: Kind::Typo }); } }
+                } else if s.len() == 3 && self.correct_typos {
+                    // One key too many.
+                    let [a, b, c] = [s[0], s[1], s[2]]; let twice = a == b || b == c;
+                    for (n, k) in [[a, b], [a, c], [b, c]].into_iter().enumerate() { if n == 1 && k == [a, b] || n == 2 && k == [a, c] { continue; } for e in self.pair(k) { out.push(Edge { start: i as u16, lo: e.1, hi: e.1 + 1, cost: if twice { C_TWICE2 } else { C_MORE2 }, kind: Kind::Typo }); } }
+                }
                 continue;
             }
             if s[0].is_ascii_digit() {
@@ -193,7 +218,9 @@ impl Pinyin {
     /// Bare initials ending at `j`; only meaningful once another key follows.
     pub fn abbr_edges(&self, input: &[u8], j: usize, out: &mut Vec<Edge>) {
         out.clear();
-        if self.scheme.is_double() || j == 0 || j >= input.len() { return; }
+        if j == 0 || j >= input.len() { return; }
+        // Every syllable has two keys here, so a single one means that the other got lost.
+        if self.scheme.is_double() { if self.lost && self.correct_typos && input[j - 1] != b'\'' { let (lo, hi) = self.initial(input[j - 1]); if lo < hi { out.push(Edge { start: j as u16 - 1, lo, hi, cost: C_LESS2, kind: Kind::Abbr }); } } return; }
         let end = Self::trim(input, j);
         for i in (0..end).rev().take(2) {
             let s = &input[i..end];
@@ -206,7 +233,15 @@ impl Pinyin {
     }
     /// Readings where one touch landed on the wrong side of a key border. `near[k]` lists likely keys for position k.
     pub fn near_edges(&self, input: &[u8], near: &[[(u8, f32); NEAR]], j: usize, out: &mut Vec<Edge>) {
-        if self.scheme != Scheme::Full || near.len() < j { return; }
+        if near.len() < j { return; }
+        if self.scheme.is_double() {
+            if j < 2 || input[j - 2] == b'\'' || input[j - 1] == b'\'' { return; } let (a, b) = (input[j - 2], input[j - 1]);
+            let mut put = |k: [u8; 2], cost: f32| for e in self.pair(k) { out.push(Edge { start: j as u16 - 2, lo: e.1, hi: e.1 + 1, cost, kind: Kind::Typo }); };
+            for &(c, x) in near[j - 2].iter().take_while(|n| n.0 != 0) { put([c, b], x); for &(d, y) in near[j - 1].iter().take_while(|n| n.0 != 0) { if x + y <= NEAR_PAIR { put([c, d], x + y); } } }
+            for &(d, y) in near[j - 1].iter().take_while(|n| n.0 != 0) { put([a, d], y); }
+            return;
+        }
+        if self.scheme != Scheme::Full { return; }
         for i in (0..j).rev().take(MAX_LEN) {
             if !input[i].is_ascii_lowercase() { break; }
             let l = j - i; let mut b = [0u8; MAX_LEN]; b[..l].copy_from_slice(&input[i..j]);
@@ -260,7 +295,7 @@ impl Pinyin {
             if s[0] == b'\'' { break; }
             if self.scheme.is_double() {
                 if s.len() == 1 {
-                    let (lo, hi) = match s[0] { b'v' => prefix("zh"), b'i' => prefix("ch"), b'u' => prefix("sh"), c => { let b = [c]; self.range(&b) } };
+                    let (lo, hi) = self.initial(s[0]);
                     if lo < hi { out.push(Edge { start: i as u16, lo, hi, cost: C_TAIL, kind: Kind::Tail }); }
                 }
                 continue;

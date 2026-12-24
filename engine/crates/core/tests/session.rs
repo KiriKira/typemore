@@ -119,3 +119,28 @@ macro_rules! need { ($n:expr) => { match open($n) { Some(x) => x, None => { epri
     for _ in 0..3 { for c in py.chars() { s.key(c, &[]); } let i = top(&s, 40).iter().position(|x| *x == t).unwrap(); s.select(i); }
     s.save().unwrap(); let mut s = Session::new(&dir); load(&mut s, &d); s.set_lang(Lang::Zh); for c in py.chars() { s.key(c, &[]); } assert_eq!(top(&s, 40)[0], t, "learned words come first after a restart");
 }
+
+/// A slip somewhere in a sentence must not cost everything after it.
+#[test] fn double_pinyin_forgives() {
+    let (mut s, _u) = need!("double"); s.zh.as_mut().unwrap().configure(Scheme::Flypy, 0, true);
+    for (what, k) in [("as it should be", "veuiyijuhfihdehjzi"), ("a pair that spells nothing", "veuiyijuhfihdejjxi"), ("one key too many", "veuiyijjuhfihdehjzi"), ("swapped", "veuiiyjuhfihdehjzi")] {
+        fresh(&mut s, k); let t = s.text(0).unwrap(); assert!(t.starts_with("这是一句很长的") && t.chars().count() == 9, "{what}: {k} {:?}", top(&s, 5)); assert!((1..8).any(|i| s.text(i).as_deref() == Some("这是")), "{what}: {:?}", top(&s, 10));
+    }
+    fresh(&mut s, "jbtmtmqhfhc"); assert_eq!(s.text(0).as_deref(), Some("今天天气很好"), "a missing key");
+    // Where the finger was says more than which keys are next to each other.
+    s.reset(); for c in "nih".chars() { s.key(c, &[]); } s.key('x', &[(b'c', 0.6)]); assert!(top(&s, 2).contains(&"你好".into()), "{:?}", top(&s, 5));
+    // Turned off, nothing is corrected, but the rest is still read.
+    s.zh.as_mut().unwrap().configure(Scheme::Flypy, 0, false); fresh(&mut s, "veuiyijuhfihdejjzi"); assert!(s.text(0).unwrap().starts_with("这是一句很长的"), "{:?}", top(&s, 5));
+}
+/// Whatever is typed, there is something to choose, every key stays visible, and deleting is the same as not having typed.
+#[test] fn never_stuck() {
+    let (mut s, _u) = need!("stuck"); let mut r = 88172645463325252u64; let mut rnd = |n: u64| { r ^= r << 13; r ^= r >> 7; r ^= r << 17; (r >> 11) % n };
+    for sc in [Scheme::Full, Scheme::Flypy, Scheme::Zrm, Scheme::Mspy, Scheme::Sogou] { for typos in [true, false] { s.zh.as_mut().unwrap().configure(sc, 0, typos);
+        for _ in 0..60 {
+            let t: String = (0..2 + rnd(22)).map(|_| (b'a' + rnd(26) as u8) as char).collect(); fresh(&mut s, &t); let p = s.preedit(); assert_eq!(p.replace('\'', ""), t, "{sc:?}");
+            if t.len() > 3 || !t.bytes().any(|c| matches!(c, b'v' | b'i' | b'u')) { assert!(s.count() > 0, "{sc:?} {t}"); }
+            let want = top(&s, 12); let more = rnd(6) as usize + 1; for _ in 0..more { s.key((b'a' + rnd(26) as u8) as char, &[]); } for _ in 0..more { s.backspace(); } assert_eq!(top(&s, 12), want, "{sc:?} {t}");
+        } } }
+}
+/// Choosing the first word leaves the rest as readable as it was.
+#[test] fn initials_after_a_choice() { let (mut s, _u) = need!("rest"); fresh(&mut s, "nihaozgr"); pick(&mut s, "你好"); assert!(top(&s, 6).contains(&"中国人".into()), "{:?}", top(&s, 6)); }
