@@ -21,7 +21,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.abs
 
 /** Everything the UI needs to draw one state of the candidate bar. Immutable, handed over by reference. */
-class Snap(@JvmField val lang: Int, @JvmField val composing: Boolean, @JvmField val willFix: Boolean, @JvmField val preedit: String, @JvmField val total: Int, @JvmField val cands: Array<String>, @JvmField val side: Array<String>, @JvmField val hl: Int)
+class Snap(@JvmField val lang: Int, @JvmField val composing: Boolean, @JvmField val willFix: Boolean, @JvmField val preedit: String, @JvmField val total: Int, @JvmField val cands: Array<String>, @JvmField val side: Array<String>, @JvmField val hl: Int, /** Which one of [side] was picked. */ @JvmField val picked: Int = -1)
 
 /** What kind of field we are typing into. */
 class Field(val ic: InputConnection?, val info: EditorInfo) {
@@ -121,7 +121,7 @@ class Controller(private val ctx: Context, private val out: Out) {
     /** Push engine output to the editor and the UI. */
     private fun flush() { engine.read(0, PAGE); val c = engine.commit; batch { if (c.isNotEmpty()) commit(spaced(c)); compose(engine.preedit) }; if (c.isNotEmpty() && engine.lang != Lang.EN) east = engine.lang; publish() }
     private fun publish() { if (engine.lang < 0) return; if (field?.compose == false) { out.publish(Snap(engine.lang, false, false, "", 0, Engine.NONE, Engine.NONE, -1)); return }
-        engine.read(0, PAGE); out.publish(Snap(engine.lang, engine.composing, engine.willFix && field?.fixes == true, engine.preedit, engine.total, engine.cands, engine.side, hl)) }
+        engine.read(0, PAGE); out.publish(Snap(engine.lang, engine.composing, engine.willFix && field?.fixes == true, engine.preedit, engine.total, engine.cands, engine.side, hl, engine.picked)) }
     private fun caps() { val f = field ?: return; out.caps(engine.lang == Lang.EN && Prefs.autocap && !f.latin && !engine.composing && (tr?.let { it.text.isEmpty() || END.containsMatchIn(it.text) } ?: ((ic?.getCursorCapsMode(f.info.inputType or if (f.info.inputType and InputType.TYPE_MASK_CLASS == InputType.TYPE_CLASS_TEXT) InputType.TYPE_TEXT_FLAG_CAP_SENTENCES else 0) ?: 0) != 0))) }
 
     fun page(from: Int, max: Int, done: (Array<String>) -> Unit) = handler.post { if (engine.lang >= 0) { engine.read(from, max); done(engine.cands) } }
@@ -179,6 +179,10 @@ class Controller(private val ctx: Context, private val out: Out) {
     }
     fun forget(i: Int) = handler.post { engine.forget(i); publish(); engine.save() }
     fun syllable(i: Int) = handler.post { engine.syllable(i); flush() }
+    /** All candidates are on screen, with what the first character may be read as, or no longer. */
+    fun firsts(on: Boolean) = handler.post { engine.firsts(on); if (on && engine.lang == Lang.ZH && engine.composing) publish() }
+    /** Has the password manager asked again, if nothing is in the field yet. Fields of the system know this as the entry "Autofill" of their menu; others ignore it. */
+    fun refill(f: Field) = handler.post { if (field === f && f.ic != null && f.ic.getTextBeforeCursor(1, 0)?.isEmpty() == true && f.ic.getTextAfterCursor(1, 0)?.isEmpty() == true) f.ic.performContextMenuAction(android.R.id.autofill) }
     fun modify() = handler.post { if (engine.lang == Lang.JA && engine.modify()) flush() }
     /** Drops what is being composed if it is just these [letters]. */
     fun discard(letters: String) = handler.post { if (engine.composing && shown.filter { it.isLetter() }.equals(letters, true)) { engine.reset(); hl = -1; flush() } }

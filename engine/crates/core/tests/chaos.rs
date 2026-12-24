@@ -1,5 +1,5 @@
 //! Random operations in random order. A panic here would take the keyboard down with it.
-use typemore_core::{bin::Container, session::{Lang, Session}};
+use typemore_core::{bin::Container, pinyin::Scheme, session::{Lang, Session}};
 use std::path::Path;
 #[test]
 fn never_panics() {
@@ -7,10 +7,11 @@ fn never_panics() {
     std::thread::scope(|sc| for seed in 1..=3u64 { let dict = &dict; sc.spawn(move || {
         let dir = std::env::temp_dir().join(format!("typemore-chaos-{}-{seed}", std::process::id())); std::fs::create_dir_all(&dir).unwrap();
         let mut s = Session::new(&dir); if let Ok(p) = Container::open(&Path::new(&dict).join("moe.bin")) { s.add_pack(p); } if let Ok(p) = Container::open(&Path::new(&dict).join("jp.bin")) { s.add_japan(p).unwrap(); } for (l, f) in [(Lang::Zh, "zh.bin"), (Lang::En, "en.bin"), (Lang::Ja, "ja.bin")] { s.load(l, Container::open(&Path::new(dict).join(f)).unwrap()).unwrap(); }
-        let mut r = seed.wrapping_mul(0x9E3779B97F4A7C15); let mut rnd = move |n: usize| { r ^= r << 13; r ^= r >> 7; r ^= r << 17; (r >> 11) as usize % n }; let mut buf = vec![0u16; 65536];
+        let mut r = seed.wrapping_mul(0x9E3779B97F4A7C15); let mut rnd = move |n: usize| { r ^= r << 13; r ^= r >> 7; r ^= r << 17; (r >> 11) as usize % n }; let mut buf = vec![0u16; 65536]; s.firsts = true;
         for _ in 0..rounds {
-            match rnd(100) {
-                0 => s.set_lang([Lang::Zh, Lang::En, Lang::Ja][rnd(3)]),
+            match rnd(104) {
+                0 => { s.set_lang([Lang::Zh, Lang::En, Lang::Ja][rnd(3)]); if rnd(3) == 0 { s.zh.as_mut().unwrap().configure(Scheme::from_u8(rnd(6) as u8), if rnd(2) == 0 { 0 } else { 0x1ff }, rnd(4) > 0); } }
+                100..=103 => { let n = rnd(24) + 1; s.syllable(rnd(n)); }
                 1..=9 => { s.backspace(); } 10..=17 => { s.select(rnd(20)); } 18 => { s.commit_raw(); } 19 => { s.reset(); } 20 => { s.committed_other(); } 21 => { s.forget(rnd(8)); } 22 => { s.modify(); } 23 => { s.save().unwrap(); s.release(); }
                 28 => { let t = ["行李", "东海道新干", "的", "abc ", "，", "𠮷野", ""][rnd(7)]; s.set_context(if rnd(8) == 0 { None } else { Some(t) }); }
                 24..=26 => { let c = ['\'', ';', '2', '9', 'あ', 'ー', 'é', '한', '😀', '\0'][rnd(10)]; s.key(c, &[]); }

@@ -30,34 +30,71 @@ import dev.typemore.ime.layout.Key
 import dev.typemore.ime.llm.Incoming
 import dev.typemore.ime.llm.Llm
 
-/** All candidates, flowing over as many rows as needed. */
+/** All candidates, and beside them what the first character may be read as: a tap there leaves only what begins like that. */
 @SuppressLint("ViewConstructor")
-class CandPanel(ctx: Context, t: Theme, private val more: (Int) -> Unit, private val pick: (Int) -> Unit, private val hold: (Int, String) -> Unit) : RowList(ctx, t) {
+class CandPanel(ctx: Context, t: Theme, more: (Int) -> Unit, pick: (Int) -> Unit, hold: (Int, String) -> Unit, first: (Int) -> Unit) : ViewGroup(ctx) {
+    val flow = CandFlow(ctx, t, more, pick, hold); val firsts = FirstList(ctx, t, first)
+    private var margin = 0f
+    init { addView(flow); addView(firsts); firsts.visibility = GONE }
+    fun restyle(t: Theme) { if (t === flow.theme) return; flow.theme = t; firsts.theme = t; flow.reload(true); firsts.reload(true) }
+    fun bounds(m: Float, gap: Float) { if (m != margin) { margin = m; requestLayout() }; flow.bounds(m, gap) }
+    fun set(all: Int, anew: Boolean = false) = flow.set(all, anew)
+    fun add(from: Int, a: Array<String>) = flow.add(from, a)
+    /** [room]: there will be some in a moment. */
+    fun firsts(v: Array<String>, picked: Int, room: Boolean = false) { val on = v.isNotEmpty() || room; firsts.visibility = if (on) VISIBLE else GONE; flow.lead = if (on) dp(LEAD).toFloat() else 0f; firsts.set(v, picked) }
+    override fun onMeasure(ws: Int, hs: Int) { val w = MeasureSpec.getSize(ws); val h = MeasureSpec.getSize(hs); setMeasuredDimension(w, h); val eh = MeasureSpec.makeMeasureSpec(h, MeasureSpec.EXACTLY); flow.measure(MeasureSpec.makeMeasureSpec(w, MeasureSpec.EXACTLY), eh); firsts.measure(MeasureSpec.makeMeasureSpec(dp(LEAD) - dp(6), MeasureSpec.EXACTLY), eh) }
+    override fun onLayout(c: Boolean, l: Int, t: Int, r: Int, b: Int) { flow.layout(0, 0, r - l, b - t); val x = margin.toInt(); firsts.layout(x, 0, x + firsts.measuredWidth, b - t) }
+    private companion object { const val LEAD = 72 }
+}
+
+/** What the first character may be read as. */
+@SuppressLint("ViewConstructor")
+class FirstList(ctx: Context, t: Theme, private val pick: (Int) -> Unit) : RowList(ctx, t) {
+    private var items = emptyArray<String>(); private var picked = -1; private val p = textPaint(dp(17f)); private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
+    fun set(v: Array<String>, at: Int) { if (v.contentEquals(items) && at == picked) return; val same = v.contentEquals(items); items = v; picked = at; reload(same) }
+    override fun rows() = items.size
+    override fun rowHeight(i: Int) = dp(42)
+    override fun drawRow(c: Canvas, i: Int, w: Int) {
+        val on = i == picked; fill.color = if (on) theme.accent else theme.card; c.drawRoundRect(dp(2f), dp(3f), w - dp(2f), dp(39f), dp(10f), dp(10f), fill)
+        p.color = if (on) theme.onAccent else theme.text; p.textSize = dp(17f); val m = p.measureText(items[i]); val max = w - dp(12f); if (m > max) p.textSize *= max / m; c.drawText(items[i], w / 2f, p.baseline(dp(21f)), p)
+    }
+    override fun hot(i: Int, x: Float, y: Float) = RectF(dp(2f), dp(3f), width - dp(2f), dp(39f))
+    override fun onTap(i: Int, x: Float, y: Float) = pick(i)
+}
+
+/** Candidates, flowing over as many rows as needed. */
+@SuppressLint("ViewConstructor")
+class CandFlow(ctx: Context, t: Theme, private val more: (Int) -> Unit, private val pick: (Int) -> Unit, private val hold: (Int, String) -> Unit) : RowList(ctx, t) {
     private var items = ArrayList<String>(); private var starts = IntArray(1); private var xs = FloatArray(0); private var size = 0; private var asked = 0
     private val p = textPaint(dp(20f)); private val line = Paint()
     /** Empty space at the sides; on a split keyboard only the columns above the two halves are used. */
     private var margin = 0f; private var hole = 0f
     fun bounds(m: Float, gap: Float) { if (m != margin || gap != hole) { margin = m; hole = gap; reload(true) } }
+    /** Taken by something else at the left. */
+    var lead = 0f; set(v) { if (field != v) { field = v; reload(true) } }
     private val parts get() = if (hole > 0f) 2 else 1
-    private val span get() = if (hole > 0f) (width - hole) / 2 - margin else width - margin * 2
-    private fun from(seg: Int) = if (hole > 0f) (if (seg % 2 == 0) margin else (width + hole) / 2) else margin
-    fun set(all: Int) { items = ArrayList(); size = all; asked = 0; reload(); ask() }
-    private fun ask() { if (items.size >= asked && items.size < size) { asked = items.size + 1; more(items.size) } }
-    fun add(from: Int, a: Array<String>) { if (from != items.size) return; items.addAll(a); if (a.isEmpty()) size = items.size; reload(true) }
+    /** The candidates come in segments: as much as fits in a row, or above one half of the keyboard. */
+    private fun span(seg: Int) = (if (hole > 0f) (width - hole) / 2 - margin else width - margin * 2) - if (seg % parts == 0) lead else 0f
+    private fun from(seg: Int) = if (seg % parts == 1) (width + hole) / 2 else margin + lead
+    /** What is shown belongs to the past; it only stays until its successors are here. */
+    private var stale = false
+    fun set(all: Int, anew: Boolean) { size = all; asked = 0; if (anew || all == 0) { items = ArrayList(); stale = false; reload(); ask() } else { stale = true; more(0) } }
+    private fun ask() { if (!stale && items.size >= asked && items.size < size) { asked = items.size + 1; more(items.size) } }
+    fun add(from: Int, a: Array<String>) { if (stale && from == 0) { stale = false; items = ArrayList(a.asList()); reload(); return }; if (stale || from != items.size) return; items.addAll(a); if (a.isEmpty()) size = items.size; reload(true) }
     override fun arrange(w: Int) {
         xs = FloatArray(items.size + 1); val st = ArrayList<Int>(); var x = 0f; st += 0
-        val span = span; for (i in items.indices) { val cw = wide(i); if (x + cw > span && x > 0) { st += i; x = 0f }; xs[i] = x; x += cw }
+        for (i in items.indices) { val cw = wide(i); if (x + cw > span(st.size - 1) && x > 0) { st += i; x = 0f }; xs[i] = x; x += cw }
         st += items.size; starts = st.toIntArray(); if (items.isEmpty()) starts = IntArray(1)
     }
     override fun rows() = (starts.size - 1 + parts - 1) / parts
     override fun rowHeight(i: Int) = dp(46)
-    private fun wide(i: Int) = maxOf(p.measureText(items[i]) + dp(if (hole > 0f) 34f else 26f), dp(50f)).coerceAtMost(span)
+    private fun wide(i: Int) = maxOf(p.measureText(items[i]) + dp(if (hole > 0f) 34f else 26f), dp(50f)).coerceAtMost(span(0))
     /** Left edge of candidate [k] in segment [g]; [k] may be one past the last. */
-    private fun x(g: Int, k: Int): Float { val a = starts[g]; val b = starts[g + 1]; val last = g == starts.size - 2; val end = if (b == a) 0f else xs[b - 1] + wide(b - 1); val slack = if (last) 0f else (span - end) / (b - a); return from(g) + if (k == b) (if (last) end else span) else xs[k] + slack * (k - a) }
+    private fun x(g: Int, k: Int): Float { val a = starts[g]; val b = starts[g + 1]; val last = g == starts.size - 2; val end = if (b == a) 0f else xs[b - 1] + wide(b - 1); val slack = if (last) 0f else (span(g) - end) / (b - a); return from(g) + if (k == b) (if (last) end else span(g)) else xs[k] + slack * (k - a) }
     private fun segments(i: Int) = i * parts until minOf((i + 1) * parts, starts.size - 1)
     override fun drawRow(c: Canvas, i: Int, w: Int) { p.color = theme.text; line.color = theme.divider
-        for (g in segments(i)) { for (k in starts[g] until starts[g + 1]) { val l = x(g, k); val r = x(g, k + 1); val s = p.ellipsize(items[k], span - dp(20f)); c.drawText(s, (l + r) / 2, p.baseline(dp(23f)), p); if (k > starts[g]) c.drawRect(l, dp(14f), l + dp(.7f), dp(32f), line) }; c.drawRect(from(g) + dp(8f), dp(46f) - dp(.7f), from(g) + span - dp(8f), dp(46f), line) } }
-    private fun at(i: Int, px: Float): Int { for (g in segments(i)) for (k in starts[g] until starts[g + 1]) if (px >= x(g, k) && px < x(g, k + 1)) return k; return -1 }
+        for (g in segments(i)) { for (k in starts[g] until starts[g + 1]) { val l = x(g, k); val r = x(g, k + 1); val s = p.ellipsize(items[k], span(0) - dp(20f)); c.drawText(s, (l + r) / 2, p.baseline(dp(23f)), p); if (k > starts[g]) c.drawRect(l, dp(14f), l + dp(.7f), dp(32f), line) }; c.drawRect(from(g) + dp(8f), dp(46f) - dp(.7f), from(g) + span(g) - dp(8f), dp(46f), line) } }
+    private fun at(i: Int, px: Float): Int { if (!stale) for (g in segments(i)) for (k in starts[g] until starts[g + 1]) if (px >= x(g, k) && px < x(g, k + 1)) return k; return -1 }
     override fun hot(i: Int, x: Float, y: Float): RectF? { val k = at(i, x); if (k < 0) return null; val g = segments(i).first { k < starts[it + 1] }; return RectF(x(g, k) + dp(2f), dp(3f), x(g, k + 1) - dp(2f), dp(43f)) }
     override fun onTap(i: Int, x: Float, y: Float) { val k = at(i, x); if (k >= 0) pick(k) }
     override fun onHold(i: Int, x: Float, y: Float): Boolean { val k = at(i, x); if (k >= 0) hold(k, items[k]); return k >= 0 }

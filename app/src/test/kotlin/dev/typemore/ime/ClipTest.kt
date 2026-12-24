@@ -88,6 +88,13 @@ class ClipTest {
     @Test fun offerAboveOneHalf() {
         RuntimeEnvironment.setQualifiers(INNER); val h = Harness { setMode(Posture.INNER_PORT, Mode.SPLIT); setMode(Posture.INNER_LAND, Mode.SPLIT) }; cm.setPrimaryClip(ClipData.newPlainText("a", "展开的时候也要按得到，所以只放在左半边，长的话截断")); h.sync(); h.shot("clip_split"); h.stripTap(h.stage.strip.width / 2f); h.sync(); assertEquals("nothing in the middle", "", h.text); h.stripTap(h.stage.strip.width * .2f); h.sync(); h.sync(); assertTrue(h.text.startsWith("展开的时候")); h.close()
     }
+    /** Above both halves, or in the middle of one row. */
+    @Test fun offerForEitherThumb() {
+        RuntimeEnvironment.setQualifiers(INNER); val h = Harness { setMode(Posture.INNER_PORT, Mode.SPLIT); setMode(Posture.INNER_LAND, Mode.SPLIT); twinClip = true }; val w = h.stage.strip.width
+        cm.setPrimaryClip(ClipData.newPlainText("a", "两边都能点")); h.sync(); h.shot("clip_twin"); h.stripTap(w / 2f); h.sync(); assertEquals("nothing in the middle", "", h.text); h.stripTap(w * .8f); h.sync(); h.sync(); assertEquals("两边都能点", h.text); assertEquals(null, h.offer())
+        later(1); cm.setPrimaryClip(ClipData.newPlainText("a", "左边")); h.sync(); h.stripTap(w * .2f); h.sync(); h.sync(); assertEquals("两边都能点左边", h.text)
+        Prefs.splitBar = false; later(1); cm.setPrimaryClip(ClipData.newPlainText("a", "中间")); h.sync(); h.shot("clip_whole"); h.stripTap(w / 2f); h.sync(); h.sync(); assertEquals("两边都能点左边中间", h.text); h.close()
+    }
     /** A secret must not reach a translation service, however it is pasted. */
     @Test fun passwordsAreNotTranslated() {
         val h = Harness { trAutoClip = true }; copySecret("hunter2"); h.sync(); assertEquals("••••••••••", h.offer()); assertEquals("no panel with a translation", null, h.stage.panel)

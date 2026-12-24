@@ -54,6 +54,10 @@ object Prefs {
     /** Which of ui/Girls. */ var girl by I("girl", 0)
     // hands
     var dupKeys by B("dup_keys", true); var splitSpace by B("split_space", false)
+    /** Above a split keyboard: whether more than the candidates keeps to the two halves, and then what is there for either thumb. */
+    var splitBar by B("split_bar", true); var twinClip by B("twin_clip", false); var twinFills by B("twin_fills", false)
+    /** The half that has the entries of a password manager while the other one can call them over. */
+    var fillsRight by B("fills_right", false)
     var flickHand by B("flick_hand", true); /** 0 to 100: how hard a flick has to be. */ var flickLevel by I("flick_level", 17); var walkAssist by B("walk_assist", true)
     // clipboard
     var clip by B("clip", true); var clipImages by B("clip_images", true); var clipSensitive by B("clip_sensitive", true); var clipDays by I("clip_days", 0); var clipSuggest by B("clip_suggest", true)

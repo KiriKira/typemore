@@ -87,4 +87,29 @@ class FillTest {
             InlineSuggestionsResponse::class.java.getConstructor(List::class.java).newInstance(List(n) { one() }) as InlineSuggestionsResponse }
         assertTrue(h.service.onInlineSuggestionsResponse(r(0))); fill(h, entries(h, 1)); assertTrue(h.service.onInlineSuggestionsResponse(r(2))); h.settle(600); assertNull("nothing could be drawn", h.stage.fills); h.close()
     }
+    /** Above a split keyboard the entries can stay on one side while the other has a button that calls them over. */
+    @Test @Config(sdk = [34], qualifiers = INNER) fun forEitherThumb() {
+        val h = Harness(login) { twinFills = true }; val (l, r, hl, hr) = h.stage.strip.room().map { it.toInt() }; val v = entries(h, 3); val pin = entry(h, null, null, R.drawable.ic_settings); fill(h, v, listOf(pin)); h.shot("fill_twin")
+        fun call() = (0 until h.stage.fills!!.childCount).map { h.stage.fills!!.getChildAt(it) }.single { it.contentDescription == "把密码条目移到这边" }
+        fun on(x: View, a: Int, b: Int) = span(h, x).let { it.first >= a && it.last <= b }
+        assertTrue(on(v[0], l, hl) && on(pin, l, hl) && on(call(), hr, r)); call().performClick(); h.settle(300); h.shot("fill_twin_right"); assertTrue(on(v[0], hr, r) && on(pin, hr, r) && on(call(), l, hl)); assertTrue(Prefs.fillsRight)
+        assertTrue("the same views as before", v.all { it.isAttachedToWindow }); call().performClick(); h.settle(300); assertTrue(on(v[0], l, hl))
+        Prefs.twinFills = false; h.settle(300); assertTrue("spread again", on(v[0], l, hl) && v.any { on(it, hr, r) }); h.close()
+    }
+    @Test @Config(sdk = [34], qualifiers = INNER) fun oneRowWhileOnlyCandidatesAreSplit() {
+        val h = Harness(login) { splitBar = false }; val (l, r, hl, hr) = h.stage.strip.room().map { it.toInt() }; assertEquals(0, hl); assertEquals(0, hr); val v = entries(h, 6); fill(h, v); h.shot("fill_whole"); assertTrue(v.zipWithNext().all { (a, b) -> span(h, b).first - span(h, a).last < dp(8) }); assertTrue(span(h, v[0]).first >= l && r > h.stage.width * 3 / 4); h.close()
+    }
+    /** The system keeps "vault is locked" as long as the app is open. Coming back from elsewhere has it ask once more. */
+    @Test fun asksAgainAfterUnlocking() {
+        val h = Harness(login); var n = 0; val e = object : EditText(h.app) { override fun onTextContextMenuItem(id: Int): Boolean { if (id == android.R.id.autofill) n++; return true } }.apply { inputType = login; id = 77 }
+        val info = Class.forName("android.view.inputmethod.InlineSuggestionInfo"); val one = Class.forName("android.view.inputmethod.InlineSuggestion")
+        fun answer(type: String) { val spec = h.service.onCreateInlineSuggestionsRequest(Bundle())!!.inlinePresentationSpecs[0]; val x = one.getMethod("newInlineSuggestion", info).invoke(null, info.getMethod("newInlineSuggestionInfo", spec.javaClass, String::class.java, Array<String>::class.java, String::class.java, Boolean::class.javaPrimitiveType).invoke(null, spec, "android:autofill", null, type, false))
+            h.service.onInlineSuggestionsResponse(InlineSuggestionsResponse::class.java.getConstructor(List::class.java).newInstance(listOf(x)) as InlineSuggestionsResponse); h.settle(500) }
+        fun start() { h.info.packageName = "app"; h.info.fieldId = 77; h.service.onStartInput(h.info, false); h.focus(e); h.settle(800); h.settle() }; val locked = "android:autofill:action"
+        fun elsewhere() { h.service.onFinishInputView(false); h.service.onStartInput(android.view.inputmethod.EditorInfo().apply { packageName = "vault" }, false); h.settle(100) }
+        start(); assertEquals("nothing was offered yet", 0, n); answer(locked); h.service.onFinishInputView(false); start(); assertEquals("only hidden", 0, n)
+        elsewhere(); start(); assertEquals(1, n); answer(locked); h.service.onFinishInputView(false); start(); assertEquals("once", 1, n)
+        elsewhere(); e.setText("kiri"); start(); assertEquals("something is there already", 1, n); e.setText("")
+        elsewhere(); start(); assertEquals(2, n); answer("android:autofill:suggestion"); elsewhere(); start(); assertEquals("plain entries stay true", 2, n); h.close()
+    }
 }

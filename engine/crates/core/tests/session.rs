@@ -147,3 +147,27 @@ macro_rules! need { ($n:expr) => { match open($n) { Some(x) => x, None => { epri
 }
 /// Choosing the first word leaves the rest as readable as it was.
 #[test] fn initials_after_a_choice() { let (mut s, _u) = need!("rest"); fresh(&mut s, "nihaozgr"); pick(&mut s, "你好"); assert!(top(&s, 6).contains(&"中国人".into()), "{:?}", top(&s, 6)); }
+/// The readings on offer for the first character, and the one that was picked.
+fn firsts(s: &mut Session) -> (Vec<String>, Option<usize>) {
+    s.firsts = true; let mut b = vec![0u16; 16384]; s.write(0, 0, &mut b); let mut p = 2; for _ in 0..2 { p += 1 + b[p] as usize; }
+    let n = b[p]; p += 1; let (mut v, mut picked) = (vec![], None); for i in 0..n as usize { if b[p] == 1 { picked = Some(i); } let l = b[p + 1] as usize; v.push(String::from_utf16_lossy(&b[p + 2..p + 2 + l])); p += 2 + l; } (v, picked)
+}
+#[test] fn reads_the_first_character_as_told() {
+    let (mut s, _u) = need!("first"); fresh(&mut s, "fangan"); assert!(firsts(&mut s).0.len() == 3); s.firsts = false; let mut b = vec![0u16; 8192]; s.write(0, 0, &mut b); assert!(!String::from_utf16_lossy(&b[..40]).contains("fang\0")); 
+    // What candidates begin with comes first, and picking one leaves only that.
+    let (v, at) = firsts(&mut s); assert_eq!((v.join(" ").as_str(), at), ("fang fan fa", None)); let before = top(&s, 12); assert_eq!(before[0], "方案");
+    s.syllable(1); assert_eq!(s.text(0).unwrap(), "反感"); assert!(!top(&s, 60).iter().any(|t| t.starts_with('方') || t.starts_with('放'))); assert_eq!(firsts(&mut s), (v.clone(), Some(1)));
+    s.syllable(0); assert_eq!(s.text(0).unwrap(), "方案"); assert_eq!(firsts(&mut s), (v.clone(), Some(0)), "another one takes its place"); s.syllable(0); assert_eq!((top(&s, 12), firsts(&mut s)), (before.clone(), (v, None)), "the same one again takes it back");
+    // It holds while more is typed, and until one of its keys is deleted.
+    s.syllable(1); ty(&mut s, "de"); assert_eq!(s.text(0).unwrap(), "反感的"); for _ in 0..5 { s.backspace(); } assert_eq!((s.preedit().as_str(), firsts(&mut s).1), ("fan", Some(0)), "fang is too long by now"); assert_eq!(s.text(0).unwrap().chars().count(), 1); s.backspace(); assert_eq!(firsts(&mut s).1, None); ty(&mut s, "ngan"); assert_eq!(top(&s, 12), before);
+    // Also when letters are missing, and past a separator.
+    fresh(&mut s, "nhao"); let i = firsts(&mut s).0.iter().position(|x| x == "na").unwrap(); s.syllable(i); assert_eq!(s.text(0).unwrap(), "那好"); fresh(&mut s, "xi'an"); assert_eq!(firsts(&mut s).0, ["xi"]); s.syllable(0); assert_eq!(s.text(0).unwrap(), "西安");
+    // The rest gets a list of its own once the beginning is settled.
+    fresh(&mut s, "fangan"); s.syllable(2); pick(&mut s, "发"); let (v, at) = firsts(&mut s); assert_eq!(at, None); assert!(!v.contains(&"fa".into()) && !v.is_empty(), "{v:?}"); s.reset(); assert_eq!(firsts(&mut s), (vec![], None));
+}
+#[test] fn doubts_double_pinyin_only_as_far_as_told() {
+    let (mut s, _u) = need!("firstdouble"); s.zh.as_mut().unwrap().configure(Scheme::Flypy, 0, true);
+    // jq is jiu; ju or qu when a finger slipped.
+    fresh(&mut s, "jqui"); let v = firsts(&mut s).0; assert_eq!(v[0], "jiu"); let i = v.iter().position(|x| x == "qu").unwrap(); s.syllable(i); assert!(top(&s, 20).iter().all(|t| "去取趣区曲屈驱趋渠龋瞿蛆祛".contains(t.chars().next().unwrap())), "{:?}", top(&s, 20)); s.syllable(i); assert_eq!(s.text(0).unwrap(), "就是");
+    fresh(&mut s, "nihc"); s.syllable(0); assert_eq!(s.text(0).unwrap(), "你好"); assert!((0..s.count()).all(|i| !s.text(i).unwrap().starts_with('比')));
+}

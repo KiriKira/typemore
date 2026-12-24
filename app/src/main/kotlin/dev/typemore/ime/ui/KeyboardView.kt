@@ -134,31 +134,33 @@ class KeyboardView(ctx: Context, var theme: Theme, private val overlay: Overlay,
     fun ink(c: Cell): RectF? { val k = c.key; if (k.code != K.TEXT || !plain(k)) return null; val room = c.h - padY(c) * 2; text.textSize = letter(k, k.label, room, false); text.getTextBounds(k.label, 0, 1, glyph); val y = text.baseline(c.cy + lower(k)); val w = glyph.width() / 2f; return RectF(c.cx - w, y + glyph.top, c.cx + w, y + glyph.bottom) }
     /** A character moves down a little for the hint above it. */
     private fun lower(k: Key) = if (Prefs.hints && k.hint.isNotEmpty()) dp(if (layout?.kind == Layout.Kind.T9) 4f else 2f) else 0f
+    /** Coloured like a function key. With borders the comma and the full stop are too, while the language key and what takes its place among the symbols look like letters. That is how Gboard has it. */
+    fun toned(k: Key) = when (k.code) { K.TEXT -> Prefs.keyBorders && layout?.mark(k) == true; K.SPACE, K.SIDE, K.LANG -> false; K.NUM -> layout?.kind != Layout.Kind.SYMBOL; else -> true }
     private fun drawCell(cv: Canvas, c: Cell) {
         val k = c.key; if (k.code == K.HOLE) return
-        val ix = padX(c); val iy = padY(c); val w = c.w; val h = c.h; val r = dp(theme.radius); val room = h - iy * 2; val func = k.code != K.TEXT && k.code != K.SPACE && k.code != K.SIDE
+        val ix = padX(c); val iy = padY(c); val w = c.w; val h = c.h; val r = dp(theme.radius); val room = h - iy * 2; val toned = toned(k)
         val accent = k.code == K.ENTER || k.code == K.SHIFT && shift == 2
-        bgPaint.color = if (accent) theme.accent else if (func) theme.keyFn else if (k.code == K.SPACE) theme.space else theme.key
-        if (!c.ghost && (Prefs.keyBorders || func || k.code == K.SPACE)) { val rr = if (k.code == K.ENTER && c.h < c.w * 1.3f && theme.radius >= 8f) minOf(w, h) / 2 - iy else minOf(r, room / 2, w / 2 - ix); cv.drawRoundRect(ix, iy, w - ix, h - iy, rr, rr, bgPaint) }
-        val fg = if (accent) theme.onAccent else if (func) theme.onFn else theme.onKey; val cx = w / 2; val cy = h / 2
+        bgPaint.color = if (accent) theme.accent else if (toned) theme.keyFn else if (k.code == K.SPACE) theme.space else theme.key
+        if (!c.ghost && (Prefs.keyBorders || toned || k.code == K.SPACE)) { val rr = if (k.code == K.ENTER && c.h < c.w * 1.3f && theme.radius >= 8f) minOf(w, h) / 2 - iy else minOf(r, room / 2, w / 2 - ix); cv.drawRoundRect(ix, iy, w - ix, h - iy, rr, rr, bgPaint) }
+        val fg = if (accent) theme.onAccent else if (toned) theme.onFn else theme.onKey; val dim = if (toned) theme.fnDim else theme.keyDim; val cx = w / 2; val cy = h / 2
         val icon = when (k.code) {
             K.SHIFT -> if (shift == 2) R.drawable.ic_shift_lock else R.drawable.ic_shift; K.DEL -> R.drawable.ic_backspace; K.ENTER -> if (enterText.isEmpty()) enterIcon else 0; K.EMOJI -> R.drawable.ic_emoji; K.CLIP -> R.drawable.ic_content_paste
             K.TRANSLATE -> R.drawable.ic_translate; K.LEFT -> R.drawable.ic_chevron_left; K.RIGHT -> R.drawable.ic_chevron_right; K.UNDO -> R.drawable.ic_undo; K.REDO -> R.drawable.ic_redo; K.SETTINGS -> R.drawable.ic_settings; K.HIDE -> R.drawable.ic_keyboard_hide; K.HAND -> when (screen?.mode) { dev.typemore.ime.Mode.RIGHT -> R.drawable.ic_chevron_left; dev.typemore.ime.Mode.LEFT -> R.drawable.ic_chevron_right; else -> R.drawable.ic_back_hand }; K.FULL -> R.drawable.ic_open_in_full; else -> 0 }
         if (k.code == K.SIDE) { drawSide(cv, c, ix, iy); return }
         if (icon != 0 && k.label.isEmpty()) { Icons.draw(cv, context, icon, if (k.code == K.SHIFT && shift == 1) theme.link else if (c.ghost) theme.textDim else fg, cx, cy, if (c.ghost && k.code == K.HAND) dp(30f) else minOf(dp(23f * (arr?.font ?: 1f).coerceIn(.8f, 1.4f)), room * .8f, (w - ix * 2) * .8f)); return }
         if (k.code == K.LANG && k.label.isEmpty()) { // current language, then the one a tap leads to, centred together
-            val nx = nextLang(lang); fn.color = fg; fn.textSize = type(16f, room * .7f); small.textSize = type(11.5f, room * .5f); small.color = theme.fnDim; var a = fn.measureText(Lang.short[lang]); var b = if (nx == lang) 0f else small.measureText(Lang.short[nx])
+            val nx = nextLang(lang); fn.color = fg; fn.textSize = type(16f, room * .7f); small.textSize = type(11.5f, room * .5f); small.color = dim; var a = fn.measureText(Lang.short[lang]); var b = if (nx == lang) 0f else small.measureText(Lang.short[nx])
             val fit = (w - ix * 2 - dp(5f)) / (a + b); if (fit < 1f) { fn.textSize *= fit; small.textSize *= fit; a *= fit; b *= fit }; val x = cx - (a + b) / 2
             cv.drawText(Lang.short[lang], x + a / 2, fn.baseline(cy), fn); if (b > 0) cv.drawText(Lang.short[nx], x + a + b / 2, small.baseline(cy + dp(5f)), small); return }
         if (k.code == K.SPACE) { fn.color = theme.onSpace; fn.textSize = type(14f, room * .7f); lines(cv, k.label.ifEmpty { if (c.w > dp(70f)) Lang.names[lang] else "␣" }, cx, cy, fn, w - ix * 2 - dp(4f)); return }
         val s = if (k.code == K.ENTER) enterText else if (shift != 0 && k.letter != 0) k.label.uppercase() else k.label.ifEmpty { K.names[k.code] ?: "" }
-        if (func) { fn.color = fg; fn.textSize = type(16f, room * .7f); lines(cv, s, cx, cy, fn, w - ix * 2 - dp(4f)) }
+        if (k.code != K.TEXT) { fn.color = fg; fn.textSize = type(16f, room * .7f); lines(cv, s, cx, cy, fn, w - ix * 2 - dp(4f)) }
         else { text.color = fg; val big = layout?.kind; val hs = Prefs.hints && k.hint.isNotEmpty(); val corner = big != Layout.Kind.T9; val y = cy + lower(k); val rose = big == Layout.Kind.KANA && k.flick.size >= 4 && Prefs.hints; text.textSize = letter(k, s, room, rose)
             // Full-width punctuation sits in one corner of its square: centre what is visible of it.
             val off = if (s.length == 1 && s[0] in "，。、；：！？") { text.getTextBounds(s, 0, 1, glyph); text.measureText(s) / 2 - glyph.exactCenterX() } else 0f
             lines(cv, s, cx + off, y, text, w - ix * 2 - dp(if (rose) 26f else 2f))
-            if (hs) { small.color = theme.keyDim; small.textSize = type(11.5f, room * .28f); val up = small.textSize; if (corner) cv.drawText(k.hint, w - ix - maxOf(dp(3f) + up * .36f, small.measureText(k.hint) / 2 + dp(2f)), iy + dp(3f) + up * .73f, small) else cv.drawText(k.hint, cx, iy + dp(4f) + up * .73f, small) }
-            if (rose) { small.color = theme.keyDim; small.textSize = type(10.5f, room * .24f); val fx = ix + minOf(small.textSize * .95f, w * .13f); cv.drawText(k.flick[0], fx, small.baseline(cy), small); cv.drawText(k.flick[1], cx, iy + small.textSize * .95f, small); cv.drawText(k.flick[2], w - fx, small.baseline(cy), small); cv.drawText(k.flick[3], cx, h - iy - dp(2f), small) } }
+            if (hs) { small.color = dim; small.textSize = type(11.5f, room * .28f); val up = small.textSize; if (corner) cv.drawText(k.hint, w - ix - maxOf(dp(3f) + up * .36f, small.measureText(k.hint) / 2 + dp(2f)), iy + dp(3f) + up * .73f, small) else cv.drawText(k.hint, cx, iy + dp(4f) + up * .73f, small) }
+            if (rose) { small.color = dim; small.textSize = type(10.5f, room * .24f); val fx = ix + minOf(small.textSize * .95f, w * .13f); cv.drawText(k.flick[0], fx, small.baseline(cy), small); cv.drawText(k.flick[1], cx, iy + small.textSize * .95f, small); cv.drawText(k.flick[2], w - fx, small.baseline(cy), small); cv.drawText(k.flick[3], cx, h - iy - dp(2f), small) } }
     }
     private fun lines(cv: Canvas, s: String, cx: Float, cy: Float, p: Paint, max: Float) {
         val i = s.indexOf('\n'); if (i >= 0) { p.textSize *= .82f; cv.drawText(s, 0, i, cx, p.baseline(cy - p.textSize * .58f), p); cv.drawText(s, i + 1, s.length, cx, p.baseline(cy + p.textSize * .58f), p); return }

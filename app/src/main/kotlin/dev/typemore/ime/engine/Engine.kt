@@ -17,7 +17,8 @@ class Engine(private val ctx: Context) {
     var total = 0; private set
     var commit = ""; private set
     var preedit = ""; private set
-    var side: Array<String> = NONE; private set
+    /** What the first syllable may be, and which of these was picked. */ var side: Array<String> = NONE; private set
+    var picked = -1; private set
     var cands: Array<String> = NONE; private set
 
     fun open() { h = Native.create(ctx.filesDir.path, buf) }
@@ -52,6 +53,8 @@ class Engine(private val ctx: Context) {
     fun clearLearned() = Native.op(h, 7, 0)
     fun save() = Native.op(h, 8, 0)
     fun syllable(i: Int) = Native.op(h, 9, i)
+    /** Whether [side] is wanted on keyboards with letters too. */
+    fun firsts(on: Boolean) = Native.op(h, 13, if (on) 1 else 0)
     fun endStroke() = Native.op(h, 10, 0)
     /** Give dictionary pages back to the system while nobody types. */
     fun release() = Native.op(h, 11, 0)
@@ -63,7 +66,7 @@ class Engine(private val ctx: Context) {
 
     fun read(from: Int, max: Int) {
         Native.result(h, from, max); pos = 0; val f = u(); composing = f and 1 != 0; willFix = f and 2 != 0; total = u(); commit = s(); preedit = s()
-        val n = u(); side = if (n == 0) NONE else Array(n) { u(); s() }; val k = u(); cands = if (k == 0) NONE else Array(k) { s() }
+        val n = u(); picked = -1; side = if (n == 0) NONE else Array(n) { if (u() == 1) picked = it; s() }; val k = u(); cands = if (k == 0) NONE else Array(k) { s() }
     }
     private fun u() = chars.get(pos++).code
     private fun s(): String { val n = u(); if (n == 0) return ""; if (n > tmp.size) { val a = CharArray(n); for (i in 0 until n) a[i] = chars.get(pos + i); pos += n; return String(a) }; chars.position(pos); chars.get(tmp, 0, n); pos += n; return String(tmp, 0, n) }

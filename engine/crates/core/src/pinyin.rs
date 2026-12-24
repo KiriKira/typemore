@@ -274,7 +274,7 @@ impl Pinyin {
         out.push(Edge { start: i as u16, lo: id, hi: id + 1, cost: 0.0, kind: Kind::Exact });
         if let Some(f) = self.fuzzy.get(id as usize) { for &v in f { out.push(Edge { start: i as u16, lo: v, hi: v + 1, cost: C_FUZZY, kind: Kind::Fuzzy }); } }
     }
-    fn trim(input: &[u8], j: usize) -> usize { let mut e = j; while e > 0 && input[e - 1] == b'\'' { e -= 1; } e }
+    pub fn trim(input: &[u8], j: usize) -> usize { let mut e = j; while e > 0 && input[e - 1] == b'\'' { e -= 1; } e }
 
     /// Extra edges for the unfinished syllable at the very end of the input.
     pub fn tail_edges(&self, input: &[u8], out: &mut Vec<Edge>) {

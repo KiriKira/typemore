@@ -47,6 +47,8 @@ class Layout(val id: String, val name: String, val kind: Kind, val rows: List<Ro
     /** What the left and the right thumb get when split; without it both get everything. */
     val halves: Pair<List<Block>, List<Block>>? = null) {
     enum class Kind { QWERTY, T9, KANA, SYMBOL, NUMBER }
+    /** The comma or the full stop beside the space bar. The same character among the symbols is one of many. */
+    fun mark(k: Key) = k.code == K.TEXT && k.text.length == 1 && k.text[0] in "，。、,." && (kind == Kind.QWERTY || kind == Kind.SYMBOL && rows.last().keys.any { it.text == k.text })
     val heightUnits: Float get() { var s = 0f; for (r in rows) s += r.h; return s }
 
     fun toJson(): JSONObject = JSONObject().put("id", id).put("name", name).put("kind", kind.name).put("units", units.toDouble()).put("rows", JSONArray().also { a ->
