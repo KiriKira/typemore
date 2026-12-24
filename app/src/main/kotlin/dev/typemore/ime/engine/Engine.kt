@@ -49,7 +49,10 @@ class Engine(private val ctx: Context) {
     fun forget(i: Int) = Native.op(h, 5, i)
     fun modify() = Native.op(h, 6, 0)
     fun clearLearned() = Native.op(h, 7, 0)
+    /** Everything learned is on disk once this returns. */
     fun save() = Native.op(h, 8, 0)
+    /** The same while typing goes on. */
+    fun saveSoon() = Native.op(h, 14, 0)
     fun syllable(i: Int) = Native.op(h, 9, i)
     fun endStroke() = Native.op(h, 10, 0)
     /** Give dictionary pages back to the system while nobody types. */

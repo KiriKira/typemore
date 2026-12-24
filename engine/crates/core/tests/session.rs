@@ -44,6 +44,15 @@ macro_rules! need { ($n:expr) => { match open($n) { Some(x) => x, None => { epri
     s.reset(); ty(&mut s, "chenwuyou"); for c in ["晨", "雾", "悠"] { pick(&mut s, c); } committed(&mut s); fresh(&mut s, "chenwu"); assert!(top(&s, 3).contains(&"晨雾悠".into()), "{:?}", top(&s, 5)); pick(&mut s, "晨雾悠"); assert_eq!(committed(&mut s), "晨雾悠");
     s.save().unwrap(); let mut t = Session::new(&u); load(&mut t, &dict().unwrap()); ty(&mut t, "zhiyuan"); assert_eq!(t.text(1).unwrap(), "志愿者");
 }
+/// A damaged file costs what was learned since the save before, not everything; and clearing leaves no copy.
+#[test] fn learned_words_have_a_backup() {
+    let (mut s, u) = need!("backup"); let has = |u: &Path| { let mut t = Session::new(u); load(&mut t, &dict().unwrap()); ty(&mut t, "gongji"); t.text(0).unwrap() == "公鸡" };
+    ty(&mut s, "gongji"); pick(&mut s, "公鸡"); s.save_soon(); ty(&mut s, "shishi"); s.select(1); s.save().unwrap(); assert!(has(&u));
+    let f = u.join("zh.user"); let mut b = std::fs::read(&f).unwrap(); let n = b.len(); b[n / 2] ^= 4; std::fs::write(&f, b).unwrap(); assert!(has(&u), "from the backup"); std::fs::remove_file(&f).ok(); assert!(has(&u), "nothing but the backup");
+    s.clear_learned(); assert_eq!(std::fs::read_dir(&u).unwrap().count(), 0); s.save().unwrap(); assert!(!has(&u));
+    // As when the disk is full: what could not be written is written later.
+    std::fs::create_dir(u.join("zh.tmp")).unwrap(); s.reset(); ty(&mut s, "gongji"); pick(&mut s, "公鸡"); assert!(s.save().is_err()); std::fs::remove_dir(u.join("zh.tmp")).unwrap(); s.save().unwrap(); assert!(has(&u));
+}
 /// What is deleted right after it was written was a mistake and leaves no trace; what stays keeps what it taught.
 #[test] fn deleting_takes_back() {
     let (mut s, _u) = need!("undo"); let used = |s: &Session| { let mut v: Vec<(String, String)> = s.zh.as_ref().unwrap().user.iter().map(|w| (w.1.to_string(), format!("{:.4}", w.2))).collect(); v.sort(); v };

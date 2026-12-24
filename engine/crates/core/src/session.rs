@@ -1,33 +1,32 @@
 //! One object the host talks to: routes keys to the active language, mixes English and dates into
 //! Chinese candidates, and serialises results into a flat UTF-16 buffer (no per-candidate objects).
-use crate::{bin::Container, book::{self, index::{self, Letters}, Kind}, en::{En, EnDict}, ja::Ja, jadict::JaDict, pinyin::Scheme, user::{User, NONE}, zh::Zh, zhdict::ZhDict};
+use crate::{bin::Container, book::{self, index::{self, Letters}, Kind}, en::{En, EnDict}, ja::Ja, jadict::JaDict, pinyin::Scheme, store::{self, Store}, user::{User, NONE}, zh::Zh, zhdict::ZhDict};
 use std::{io, path::{Path, PathBuf}, sync::Arc, time::{SystemTime, UNIX_EPOCH}};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Lang { Zh, En, Ja }
 impl Lang { pub fn from_u8(v: u8) -> Self { match v { 1 => Self::En, 2 => Self::Ja, _ => Self::Zh } } }
 
+/// Where the words learned are kept: Chinese, English, Japanese.
+const FILES: [&str; 3] = ["zh.user", "en.user", "ja.user"];
+
 pub struct Session {
     pub zh: Option<Zh>, pub en: Option<En>, pub ja: Option<Ja>, lang: Lang, dir: PathBuf,
-    pub tz_minutes: i32, pub mix_english: bool, commit: String, now: Option<i64>, pack: Option<Container>, letters: Option<Arc<Letters>>, pub keys: crate::glide::Keys,
+    pub tz_minutes: i32, pub mix_english: bool, commit: String, now: Option<i64>, pack: Option<Container>, letters: Option<Arc<Letters>>, pub keys: crate::glide::Keys, store: Store,
 }
 
 fn civil(days: i64) -> (i64, u32, u32) { let z = days + 719468; let era = z.div_euclid(146097); let doe = z.rem_euclid(146097); let yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365; let doy = doe - (365 * yoe + yoe / 4 - yoe / 100); let mp = (5 * doy + 2) / 153; let m = if mp < 10 { mp + 3 } else { mp - 9 }; (yoe + era * 400 + (m <= 2) as i64, m as u32, (doy - (153 * mp + 2) / 5 + 1) as u32) }
 
 impl Session {
-    pub fn new(dir: &Path) -> Self { Self { zh: None, en: None, ja: None, lang: Lang::Zh, dir: dir.to_path_buf(), tz_minutes: 0, mix_english: true, commit: String::new(), now: None, pack: None, letters: None, keys: crate::glide::qwerty() } }
+    pub fn new(dir: &Path) -> Self { Self { zh: None, en: None, ja: None, lang: Lang::Zh, dir: dir.to_path_buf(), tz_minutes: 0, mix_english: true, commit: String::new(), now: None, pack: None, letters: None, keys: crate::glide::qwerty(), store: Store::default() } }
     fn path(&self, n: &str) -> PathBuf { self.dir.join(n) }
-    /// A damaged user file must never stop the keyboard: set it aside and start fresh.
-    fn user(&self, n: &str, id: u32, resolve: impl Fn(&[u16], &str) -> u32) -> User {
-        let p = self.path(n); match User::load(&p, id, resolve) { Ok(u) => u, Err(e) => { if e.kind() != io::ErrorKind::NotFound { let _ = std::fs::rename(&p, p.with_extension("damaged")); } User::default() } }
-    }
     /// Extra Chinese words from a file of their own. Takes effect when Chinese is loaded, so call it first.
     pub fn add_pack(&mut self, c: Container) { self.pack = Some(c); }
     pub fn load(&mut self, lang: Lang, c: Container) -> io::Result<()> {
         match lang {
-            Lang::Zh => { let mut d = ZhDict::new(c)?; if let Some(p) = self.pack.take() { let _ = d.set_pack(p); } let b = index::chinese(&self.dir, &d); d.set_book(b); let d = Arc::new(d); let u = self.user("zh.user", d.build_id(), |k, t| d.find(k, t).unwrap_or(NONE)); self.zh = Some(Zh::new(d, u)); }
-            Lang::En => { let d = Arc::new(EnDict::new(c)?); let u = self.user("en.user", d.build_id(), |_, t| d.find(t).unwrap_or(NONE)); self.en = Some(En::new(d, u)); }
-            Lang::Ja => { let mut d = JaDict::new(c)?; let b = index::japanese(&self.dir, &d); d.set_book(b); let d = Arc::new(d); let u = self.user("ja.user", d.build_id(), |k, t| { let k: Vec<char> = k.iter().map(|&x| crate::ja::unit_char(x)).collect(); d.find(&k, t).unwrap_or(NONE) }); self.ja = Some(Ja::new(d, u)); }
+            Lang::Zh => { let mut d = ZhDict::new(c)?; if let Some(p) = self.pack.take() { let _ = d.set_pack(p); } let b = index::chinese(&self.dir, &d); d.set_book(b); let d = Arc::new(d); let u = store::load(&self.path(FILES[0]), d.build_id(), |k, t| d.find(k, t).unwrap_or(NONE)); self.zh = Some(Zh::new(d, u)); }
+            Lang::En => { let d = Arc::new(EnDict::new(c)?); let u = store::load(&self.path(FILES[1]), d.build_id(), |_, t| d.find(t).unwrap_or(NONE)); self.en = Some(En::new(d, u)); }
+            Lang::Ja => { let mut d = JaDict::new(c)?; let b = index::japanese(&self.dir, &d); d.set_book(b); let d = Arc::new(d); let u = store::load(&self.path(FILES[2]), d.build_id(), |k, t| { let k: Vec<char> = k.iter().map(|&x| crate::ja::unit_char(x)).collect(); d.find(&k, t).unwrap_or(NONE) }); self.ja = Some(Ja::new(d, u)); }
         }
         if self.letters.is_none() { self.letters = Letters::load(&self.dir).map(Arc::new); }
         self.take_in(); Ok(())
@@ -44,14 +43,20 @@ impl Session {
         self.letters = Letters::load(&dir).map(Arc::new); self.take_in(); self.reset();
     }
     pub fn loaded(&self, l: Lang) -> bool { match l { Lang::Zh => self.zh.is_some(), Lang::En => self.en.is_some(), Lang::Ja => self.ja.is_some() } }
-    pub fn save(&mut self) -> io::Result<()> {
-        let (a, b, c) = (self.path("zh.user"), self.path("en.user"), self.path("ja.user"));
-        if let Some(z) = &mut self.zh { if z.user.is_dirty() { let id = z.dict().build_id(); z.user.save(&a, id)?; } }
-        if let Some(z) = &mut self.en { if z.user.is_dirty() { let id = z.dict().build_id(); z.user.save(&b, id)?; } }
-        if let Some(z) = &mut self.ja { if z.user.is_dirty() { let id = z.dict().build_id(); z.user.save(&c, id)?; } }
-        Ok(())
+    /// Everything learned, with the id of the dictionary it refers to, in the order of `FILES`.
+    fn learned(&mut self) -> [Option<(&mut User, u32)>; 3] {
+        [self.zh.as_mut().map(|z| { let id = z.dict().build_id(); (&mut z.user, id) }), self.en.as_mut().map(|z| { let id = z.dict().build_id(); (&mut z.user, id) }), self.ja.as_mut().map(|z| { let id = z.dict().build_id(); (&mut z.user, id) })]
     }
-    pub fn clear_learned(&mut self) { for k in Kind::ALL { book::take_queue(&self.dir, k); } if let Some(z) = &mut self.zh { z.clear(); z.user.clear(); z.forget_context(); } if let Some(e) = &mut self.en { e.committed_other(); e.user.clear(); } if let Some(j) = &mut self.ja { j.clear(); j.user.clear(); j.forget_context(); } }
+    /// What could not be written is still to be saved.
+    fn retry(&mut self) -> io::Result<()> { let mut r = Ok(()); for (n, e) in self.store.failed() { if let Some((u, _)) = &mut self.learned()[n] { u.touch(); } r = Err(e); } r }
+    /// Have everything new written while typing goes on.
+    pub fn save_soon(&mut self) {
+        let _ = self.retry(); let p = FILES.map(|n| self.path(n)); let b = self.learned().map(|u| u.filter(|u| u.0.is_dirty()).map(|(u, id)| u.image(id)));
+        for (n, (p, b)) in p.into_iter().zip(b).enumerate() { if let Some(b) = b { self.store.write(n, p, b); } }
+    }
+    /// Everything is on disk once this returns.
+    pub fn save(&mut self) -> io::Result<()> { self.save_soon(); self.store.wait(); self.retry() }
+    pub fn clear_learned(&mut self) { self.store.wait(); for n in FILES { store::erase(&self.path(n)); } for k in Kind::ALL { book::take_queue(&self.dir, k); } if let Some(z) = &mut self.zh { z.clear(); z.user.clear(); z.forget_context(); } if let Some(e) = &mut self.en { e.committed_other(); e.user.clear(); } if let Some(j) = &mut self.ja { j.clear(); j.user.clear(); j.forget_context(); } }
     pub fn set_learning(&mut self, on: bool) { if let Some(z) = &mut self.zh { z.learn = on; } if let Some(z) = &mut self.en { z.learn = on; } if let Some(z) = &mut self.ja { z.learn = on; } }
     pub fn set_predict(&mut self, on: bool) { if let Some(z) = &mut self.zh { z.predict = on; } if let Some(z) = &mut self.en { z.predict = on; } if let Some(z) = &mut self.ja { z.predict = on; } }
     pub fn lang(&self) -> Lang { self.lang }

@@ -1,6 +1,6 @@
 //! What the engine learns on device: words, phrases and word pairs with exponential decay, used as a
 //! cache language model mixed into the static one. Bounded in size, written as one small snapshot.
-use std::{collections::HashMap, fs, hash::{BuildHasherDefault, Hasher}, io::{self, Write}, path::Path};
+use std::{collections::HashMap, fs, hash::{BuildHasherDefault, Hasher}, io, path::Path};
 
 #[derive(Default, Clone)]
 pub struct Fx(u64);
@@ -199,7 +199,10 @@ impl User {
     }
     pub fn clear(&mut self) { *self = User { dirty: true, ..Default::default() }; }
 
-    pub fn save(&mut self, path: &Path, dict_id: u32) -> io::Result<()> {
+    /// There is something to save again.
+    pub fn touch(&mut self) { self.dirty = true; }
+    /// What `load` reads, but for the checksum that `seal` adds. Counts as saved from here on.
+    pub fn image(&mut self, dict_id: u32) -> Vec<u8> {
         let mut o: Vec<u8> = Vec::with_capacity(64 + self.words.len() * 40);
         o.extend(MAGIC);
         let u32s = |o: &mut Vec<u8>, x: u32| o.extend(x.to_le_bytes());
@@ -210,18 +213,16 @@ impl User {
         for (p, v) in &self.next { u32s(&mut o, *p); o.push(v.len() as u8); for n in v { for x in [n.w, n.count.to_bits(), n.last] { u32s(&mut o, x); } } }
         u32s(&mut o, self.blocked.len() as u32);
         for b in &self.blocked { strs(&mut o, b); }
-        let sum = o.iter().fold(0xcbf29ce484222325u64, |h, &c| (h ^ c as u64).wrapping_mul(0x100000001b3)) as u32; u32s(&mut o, sum);
-        let tmp = path.with_extension("tmp");
-        { let mut f = fs::File::create(&tmp)?; f.write_all(&o)?; f.sync_data()?; }
-        fs::rename(&tmp, path)?; self.dirty = false; Ok(())
+        self.dirty = false; o
     }
+    fn sum(b: &[u8]) -> [u8; 4] { (b.iter().fold(0xcbf29ce484222325u64, |h, &c| (h ^ c as u64).wrapping_mul(0x100000001b3)) as u32).to_le_bytes() }
+    pub fn seal(o: &mut Vec<u8>) { let s = Self::sum(o); o.extend(s); }
     /// `resolve` re-links words to the static dictionary after a dictionary update.
     pub fn load(path: &Path, dict_id: u32, resolve: impl Fn(&[u16], &str) -> u32) -> io::Result<Self> {
         let b = fs::read(path)?; let err = || io::Error::new(io::ErrorKind::InvalidData, "user data damaged");
         if b.len() < 32 || &b[..8] != MAGIC { return Err(err()); }
         let (body, tail) = b.split_at(b.len() - 4);
-        let sum = body.iter().fold(0xcbf29ce484222325u64, |h, &c| (h ^ c as u64).wrapping_mul(0x100000001b3)) as u32;
-        if sum.to_le_bytes() != tail { return Err(err()); }
+        if Self::sum(body) != tail { return Err(err()); }
         let mut p = 8usize;
         let mut take = |n: usize| -> io::Result<&[u8]> { let s = body.get(p..p + n).ok_or_else(err)?; p += n; Ok(s) };
         macro_rules! u32r { () => { u32::from_le_bytes(take(4)?.try_into().unwrap()) } }
@@ -264,7 +265,7 @@ mod tests {
         assert!(u.p_uni(b) > u.p_uni(a)); assert!(u.p_bi(a, b) > 0.5); assert_eq!(u.nexts(a)[0].0, b);
         let r = u.step(u.root(), 0, 3, 4); assert_eq!(r.1 - r.0, 2); let r2 = u.step(r, 1, 9, 10); assert_eq!(&*u.word(u.at(r2.0)).text, "ac");
         let dir = std::env::temp_dir().join(format!("hyt{}", std::process::id())); std::fs::create_dir_all(&dir).unwrap(); let p = dir.join("u.bin");
-        u.save(&p, 1).unwrap(); let v = User::load(&p, 2, |_, _| 42).unwrap();
+        let mut o = u.image(1); User::seal(&mut o); std::fs::write(&p, o).unwrap(); let v = User::load(&p, 2, |_, _| 42).unwrap();
         assert_eq!(v.len(), 3); assert_eq!(v.by_sid(42), v.find(&[3, 5], "ab")); assert!((v.p_uni(b) - u.p_uni(b)).abs() < 1e-6);
         let mut raw = std::fs::read(&p).unwrap(); raw[20] ^= 1; std::fs::write(&p, raw).unwrap(); assert!(User::load(&p, 1, |_, _| NONE).is_err());
         u.forget("ac"); assert!(u.is_blocked("ac")); assert_eq!(u.find(&[3, 9], "ac"), NONE); assert_eq!(u.len(), 2);

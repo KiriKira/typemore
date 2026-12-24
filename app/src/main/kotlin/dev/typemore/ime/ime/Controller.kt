@@ -73,7 +73,7 @@ class Controller(private val ctx: Context, private val out: Out) {
     }
     /** Keys typed while a dictionary is being unpacked, right after installing, queue up behind this. */
     private fun use(l: Int) { val wait = engine.waits(l); if (wait) out.dictionary(true, false); engine.use(l); if (wait) out.dictionary(false, engine.has(l)) }
-    fun end() = handler.post { settle(); tr?.close(); tr = null; engine.reset(); field = null; engine.save(); engine.release() }
+    fun end() = handler.post { settle(); tr?.close(); tr = null; engine.reset(); field = null; engine.saveSoon(); engine.release() }
     private var hidden = false
     private fun mayLearn() = !hidden && field?.learn != false
     fun incognito(on: Boolean) = handler.post { hidden = on; if (engine.lang >= 0) engine.configure(mayLearn()) }
@@ -108,7 +108,7 @@ class Controller(private val ctx: Context, private val out: Out) {
     private var east = -1
     /** Length of the last character of [s], along with the space that is only there because of it. */
     private fun last(s: String): Int { val n = lastCluster(s); if (s.length < n + 2 || s[s.length - n - 1] != ' ' || !spacing()) return n; val p = s.dropLast(n + 1); val c = s.codePointAt(s.length - n); return if (han(c) && word(p) || latin(c.toChar()) && c < 0x10000 && ideograph(p)) n + 1 else n }
-    private val saver = Runnable { engine.save() }
+    private val saver = Runnable { engine.saveSoon() }
     private fun compose(s: String) {
         val t = tr; if (t != null) { t.compose(s, engine.lang == Lang.EN); shown = s; return }
         if (s == shown) return
@@ -177,7 +177,7 @@ class Controller(private val ctx: Context, private val out: Out) {
         if (field == null) return@post; hl = -1; val en = engine.lang == Lang.EN; val typing = engine.composing; engine.select(i)
         if (en) { batch { if (!typing && before(1).let { it.isNotEmpty() && !it[0].isWhitespace() }) commit(" "); flushCommitOnly(); commit(" ") }; autoSpace = true; publish(); caps() } else flush()
     }
-    fun forget(i: Int) = handler.post { engine.forget(i); publish(); engine.save() }
+    fun forget(i: Int) = handler.post { engine.forget(i); publish(); engine.saveSoon() }
     fun syllable(i: Int) = handler.post { engine.syllable(i); flush() }
     fun modify() = handler.post { if (engine.lang == Lang.JA && engine.modify()) flush() }
     /** Drops what is being composed if it is just these [letters]. */
