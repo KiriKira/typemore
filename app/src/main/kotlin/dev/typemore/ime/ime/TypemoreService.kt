@@ -249,11 +249,18 @@ class TypemoreService : InputMethodService(), KeyboardView.Host, StripView.Host,
     @TargetApi(30) override fun onCreateInlineSuggestionsRequest(extras: Bundle): InlineSuggestionsRequest? = if (Prefs.fills) Fills.request(this, theme, stage?.strip?.let { if (it.width == 0) 0 else { val (l, r, hl, hr) = it.room(); (if (hr > hl) hl - l else r - l).toInt() } } ?: 0) else null
     @TargetApi(30) override fun onInlineSuggestionsResponse(r: InlineSuggestionsResponse): Boolean {
         val all = r.inlineSuggestions; if (!Prefs.fills || all.isEmpty()) { fill(emptyList(), emptyList()); return true }
-        val round = ++fillRound; val got = arrayOfNulls<View>(all.size); var left = all.size
-        // They are drawn by other processes. One that takes too long joins the others later.
-        val show = Runnable { if (round == fillRound) { val (pin, rest) = all.indices.filter { got[it] != null }.partition { all[it].info.isPinned }; put(rest.map { got[it]!! }, pin.map { got[it]!! }) } }
-        for ((i, x) in all.withIndex()) runCatching { x.inflate(this, Fills.size(), mainExecutor) { v -> got[i] = v; if (--left <= 0) { ui.removeCallbacks(show); show.run() } } }.onFailure { left-- }
-        if (left > 0) ui.postDelayed(show, 400); return true
+        val g = Gather(all.map { it.info.isPinned }); val round = ++fillRound
+        g.show = { rest, pin -> if (round == fillRound) put(rest, pin) }
+        for ((i, x) in all.withIndex()) runCatching { x.inflate(this, Fills.size(), mainExecutor) { v -> g.got(i, v) } }.onFailure { g.got(i, null) }
+        ui.postDelayed(g::late, 400); return true
+    }
+    /** Entries are drawn by other processes, each in its own time. They appear together, except that nobody waits for one that takes too long. */
+    internal class Gather(private val pinned: List<Boolean>) {
+        lateinit var show: (List<View>, List<View>) -> Unit
+        private val views = arrayOfNulls<View>(pinned.size); private var left = pinned.size; private var late = false
+        fun got(i: Int, v: View?) { views[i] = v; left--; if (left == 0 || late && v != null) all() }
+        fun late() { late = true; if (left > 0 && views.any { it != null }) all() }
+        private fun all() { val (p, r) = views.indices.filter { views[it] != null }.partition { pinned[it] }; show(r.map { views[it]!! }, p.map { views[it]!! }) }
     }
     private fun fill(views: List<View>, pinned: List<View>) { fillRound++; put(views, pinned) }
     private fun put(views: List<View>, pinned: List<View>) { val s = stage ?: return; val had = s.fills != null; s.fill(views, pinned); if (!had && s.fills != null) { if (s.strip.offering) s.strip.prompt(null); offer() } }

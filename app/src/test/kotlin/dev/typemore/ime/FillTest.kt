@@ -76,6 +76,11 @@ class FillTest {
         fill(h, entries(h, 2)); assertFalse(h.stage.strip.offering); assertTrue(h.stage.fills!!.leading); h.shot("fill_and_copied"); val b = ((h.stage.fills!!.getChildAt(0) as ViewGroup).getChildAt(0) as ViewGroup).getChildAt(0); assertEquals("粘贴密码", b.contentDescription); b.performClick(); until { h.text == "hunter2" }; assertFalse(h.stage.fills!!.leading); h.close()
     }
     @Test fun switchedOff() { val h = Harness(login) { fills = false }; assertNull(h.service.onCreateInlineSuggestionsRequest(Bundle())); h.close() }
+    @Test fun slowOnesJoinLater() {
+        val c = org.robolectric.RuntimeEnvironment.getApplication(); val v = List(4) { View(c) }; val seen = ArrayList<Pair<List<View>, List<View>>>(); val g = TypemoreService.Gather(listOf(false, true, false, false)); g.show = { a, b -> seen += a to b }
+        g.late(); assertTrue("nothing to show yet", seen.isEmpty()); g.got(2, v[2]); assertEquals(listOf(v[2]) to emptyList<View>(), seen.last()); g.got(3, null); assertEquals(1, seen.size); g.got(0, v[0]); g.got(1, v[1]); assertEquals(listOf(v[0], v[2]) to listOf(v[1]), seen.last())
+        val h = TypemoreService.Gather(listOf(false, false)); h.show = { a, b -> seen += a to b }; val n = seen.size; h.got(1, v[1]); assertEquals("together", n, seen.size); h.got(0, v[0]); assertEquals(listOf(v[0], v[1]) to emptyList<View>(), seen.last()); h.late(); assertEquals(n + 1, seen.size)
+    }
     @Test fun answersOfTheSystem() {
         val h = Harness(login); val r = { n: Int -> val i = Class.forName("android.view.inputmethod.InlineSuggestion"); val info = Class.forName("android.view.inputmethod.InlineSuggestionInfo"); val spec = h.service.onCreateInlineSuggestionsRequest(Bundle())!!.inlinePresentationSpecs[0]
             val one = { val x = info.getMethod("newInlineSuggestionInfo", spec.javaClass, String::class.java, Array<String>::class.java, String::class.java, Boolean::class.javaPrimitiveType).invoke(null, spec, "android:autofill", null, "android:autofill:suggestion", false); i.getMethod("newInlineSuggestion", info).invoke(null, x) }
