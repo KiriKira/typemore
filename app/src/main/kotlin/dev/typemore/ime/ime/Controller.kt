@@ -30,6 +30,8 @@ class Field(val ic: InputConnection?, val info: EditorInfo) {
     val numeric = cls == InputType.TYPE_CLASS_NUMBER || cls == InputType.TYPE_CLASS_PHONE || cls == InputType.TYPE_CLASS_DATETIME
     val latin = password || cls == InputType.TYPE_CLASS_TEXT && (v == InputType.TYPE_TEXT_VARIATION_URI || v == InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS || v == InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS)
     val raw = info.inputType == InputType.TYPE_NULL
+    /** Text on a web page. */
+    val web = cls == InputType.TYPE_CLASS_TEXT && v == InputType.TYPE_TEXT_VARIATION_WEB_EDIT_TEXT
     val compose = !password && !numeric
     val learn = !password && info.imeOptions and EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING == 0
     val fixes = !latin && !raw && info.inputType and InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS == 0
@@ -298,8 +300,8 @@ class Controller(private val ctx: Context, private val out: Out) {
     fun retranslate() = handler.post { tr?.redo() }
 
     fun paste(text: String) = handler.post { if (field == null) return@post; settle(); commit(text); engine.other(); publish(); caps() }
-    /** Rich text goes through the app's own paste so that it keeps its formatting. */
-    fun pasteRich(fallback: CharSequence) = handler.post { settle(); if (tr != null || ic?.performContextMenuAction(android.R.id.paste) != true) commit(fallback.toString()); cursor = -1; publish() }
+    /** The app's own paste of what is on the system clipboard, which says [text]. */
+    fun pasteSystem(text: String) = handler.post { settle(); if (tr != null || ic?.performContextMenuAction(android.R.id.paste) != true) commit(text); cursor = -1; engine.other(); publish() }
     fun pasteImage(uri: android.net.Uri, mime: String, done: (Boolean) -> Unit) = handler.post {
         settle(); val f = field; val ok = f != null && (f.info.contentMimeTypes?.any { ClipDescription.compareMimeTypes(mime, it) } == true) && f.ic?.commitContent(InputContentInfo(uri, ClipDescription("image", arrayOf(mime)), null), InputConnection.INPUT_CONTENT_GRANT_READ_URI_PERMISSION, null) == true
         done(ok || f != null && f.ic?.performContextMenuAction(android.R.id.paste) == true && f.info.contentMimeTypes?.isNotEmpty() == true); publish()
