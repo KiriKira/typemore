@@ -52,6 +52,8 @@ class ClipTest {
     private fun copySecret(t: String) { val c = ClipData.newPlainText("p", t); c.description.extras = PersistableBundle().apply { putBoolean("android.content.extra.IS_SENSITIVE", true) }; cm.setPrimaryClip(c) }
     private fun Harness.sync() { list(ClipStore.get(app)); settle(20) }
     private fun Harness.offer() = (StripView::class.java.getDeclaredField("prompt").apply { isAccessible = true }.get(stage.strip) as? StripView.Offer)?.text
+    /** For what takes several steps on the clipboard's own thread. */
+    private fun Harness.until(what: String, ok: () -> Boolean) { val end = System.nanoTime() + 10_000_000_000; while (!ok()) { check(System.nanoTime() < end) { "timed out: $what" }; Thread.sleep(5); settle(20) } }
     private fun Harness.takeOffer() { stripTap(stage.strip.width / 2f); sync(); sync() }
     private fun later(minutes: Long) { ClipStore.skew += minutes * 60_000; shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMinutes(minutes)) }
     private val files get() = java.io.File(app.filesDir, "clips").list()!!.toList()
@@ -77,7 +79,7 @@ class ClipTest {
         h.service.onFinishInputView(true); cm.setPrimaryClip(ClipData.newPlainText("a", "y")); h.sync(); later(6); h.focus(android.widget.EditText(app)); h.sync(); assertEquals(null, h.offer()); h.close()
     }
     /** The app was not running when something was copied. */
-    @Test fun copiedWhileGone() { val c = ClipData.newPlainText("a", "早一点复制的"); cm.setPrimaryClip(c); ClipDescription::class.java.getDeclaredMethod("setTimestamp", Long::class.javaPrimitiveType).invoke(cm.primaryClipDescription, System.currentTimeMillis() - 60_000); val h = Harness(); h.sync(); assertEquals("早一点复制的", h.offer()); h.focus(android.widget.EditText(app)); h.sync(); assertEquals(1, list(ClipStore.get(app)).size); h.close() }
+    @Test fun copiedWhileGone() { val c = ClipData.newPlainText("a", "早一点复制的"); cm.setPrimaryClip(c); ClipDescription::class.java.getDeclaredMethod("setTimestamp", Long::class.javaPrimitiveType).invoke(cm.primaryClipDescription, System.currentTimeMillis() - 60_000); val h = Harness(); h.until("the offer") { h.offer() == "早一点复制的" }; h.focus(android.widget.EditText(app)); h.sync(); assertEquals(1, list(ClipStore.get(app)).size); h.close() }
     @Test fun offerAboveOneHalf() {
         RuntimeEnvironment.setQualifiers(INNER); val h = Harness { setMode(Posture.INNER_PORT, Mode.SPLIT); setMode(Posture.INNER_LAND, Mode.SPLIT) }; cm.setPrimaryClip(ClipData.newPlainText("a", "展开的时候也要按得到，所以只放在左半边，长的话截断")); h.sync(); h.shot("clip_split"); h.stripTap(h.stage.strip.width / 2f); h.sync(); assertEquals("nothing in the middle", "", h.text); h.stripTap(h.stage.strip.width * .2f); h.sync(); h.sync(); assertTrue(h.text.startsWith("展开的时候")); h.close()
     }
@@ -101,10 +103,10 @@ class ClipTest {
         Library.pics.clear(); Library.asked = 0; org.robolectric.Robolectric.setupContentProvider(Library::class.java, "media"); later(1); Prefs.init(app); Prefs.sp.edit().clear().commit(); take(1, "DCIM/Screenshots/", "Screenshot_old.png", 0xFF000000.toInt()); later(1)
         val h = Harness(); val s = ClipStore.get(app); h.settle(400); h.sync(); assertEquals("nothing is read without the permission", 0, Library.asked)
         h.service.onTool(StripView.Tool.CLIP); h.sync(); h.shot("clip_hint"); h.service.closePanel()
-        shadowOf(app).grantPermissions(dev.typemore.ime.clip.Shots.permission); s.watch(); h.settle(400); h.sync(); assertEquals("not those from before", 0, list(s).size)
-        later(1); take(2, "DCIM/Camera/", "PXL_2026.jpg", 0xFF00FF00.toInt()); h.settle(400); h.sync(); assertEquals("only screenshots", 0, list(s).size)
-        take(3, "Pictures/Screenshots/", "Screenshot_20261224.png", 0xFFF0C48A.toInt()); h.settle(400); h.sync(); h.sync(); val c = list(s).single(); assertEquals("屏幕截图", c.text); assertTrue(c.image); assertEquals("屏幕截图", h.offer()); h.shot("clip_screenshot")
-        copySecret("x"); take(4, "DCIM/截屏/", "a.png", 0xFF8899EE.toInt()); h.settle(400); h.sync(); h.service.onTool(StripView.Tool.CLIP); h.sync(); h.sync(); h.shot("clip_screenshot_panel"); h.sync(); h.shot("clip_screenshot_panel"); val l = list(s); assertEquals(3, l.size); assertEquals(2, files.size)
+        shadowOf(app).grantPermissions(dev.typemore.ime.clip.Shots.permission); s.watch(); h.until("a look") { Library.asked > 0 }; h.sync(); assertEquals("not those from before", 0, list(s).size)
+        later(1); val n2 = Library.asked; take(2, "DCIM/Camera/", "PXL_2026.jpg", 0xFF00FF00.toInt()); h.until("a look") { Library.asked > n2 }; h.sync(); assertEquals("only screenshots", 0, list(s).size)
+        take(3, "Pictures/Screenshots/", "Screenshot_20261224.png", 0xFFF0C48A.toInt()); h.until("the offer") { h.offer() == "屏幕截图" }; h.sync(); h.sync(); val c = list(s).single(); assertEquals("屏幕截图", c.text); assertTrue(c.image); assertEquals("屏幕截图", h.offer()); h.shot("clip_screenshot")
+        copySecret("x"); take(4, "DCIM/截屏/", "a.png", 0xFF8899EE.toInt()); h.until("both") { list(s).size == 3 }; h.service.onTool(StripView.Tool.CLIP); h.sync(); h.sync(); h.shot("clip_screenshot_panel"); h.sync(); h.shot("clip_screenshot_panel"); val l = list(s); assertEquals(3, l.size); assertEquals(2, files.size)
         // A pinned one stays, the others go with their files, also after a restart in between.
         s.pin(l.first { it.image }.id, true); h.close(); fresh(); val again = ClipStore.get(app); again.listen(); list(again); assertEquals("what is only in memory is gone, pictures are not", 2, list(again).size); later(11); assertEquals(1, list(again).size); assertEquals(1, files.size); again.unlisten()
         // Turned off.
