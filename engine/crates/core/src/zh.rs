@@ -634,15 +634,21 @@ impl Zh {
             if let Some((p, level)) = self.abroad_for(jp, &t) { return (whole || level > 0).then(|| (p.into_iter().map(|p| (p.form.clone(), vec![p])).collect(), level > 0)); }
         }
         if words.len() < 2 { return None; }
-        let (mut out, mut picks, mut pure, mut least, mut i) = (String::new(), vec![], true, 3, 0); after = false; let mut changed = false;
-        while i < words.len() {
-            if abroad(words[i]).is_some() { out.push_str(&texts[i]); after = true; i += 1; continue; }
-            let hit = (i + 1..=words.len().min(i + 4)).rev().find_map(|k| { if words[i..k].iter().any(|&w| abroad(w).is_some()) { return None; } let t = texts[i..k].concat(); if t.chars().count() < 2 { return None; } let (p, l) = self.abroad_for(jp, &t)?; (l >= if self.japanese > 1 { 1 } else { 2 }).then(|| (k, p.into_iter().next().unwrap(), l)) });
-            if let Some((k, p, l)) = hit { out.push_str(&p.form); picks.push(p); least = least.min(l); after = true; changed = true; i = k; }
-            else if let Some(e) = ending(&texts[i]).filter(|_| after) { out.push_str(e); changed |= e != texts[i]; i += 1; }
-            else { out.push_str(&texts[i]); pure = false; after = false; i += 1; }
+        // Where the Chinese has been preferred, the Japanese can still be had, behind it.
+        let most = if self.japanese > 1 { 1 } else { 2 }; let mut passed = false;
+        for floor in [most, i8::MIN] {
+            let (mut out, mut picks, mut pure, mut least, mut i) = (String::new(), vec![], true, 3, 0); after = false; let mut changed = false;
+            while i < words.len() {
+                if abroad(words[i]).is_some() { out.push_str(&texts[i]); after = true; i += 1; continue; }
+                let hit = (i + 1..=words.len().min(i + 4)).rev().find_map(|k| { if words[i..k].iter().any(|&w| abroad(w).is_some()) { return None; } let t = texts[i..k].concat(); if t.chars().count() < 2 { return None; } let (p, l) = self.abroad_for(jp, &t)?; let p = p.into_iter().next().unwrap(); if l < floor || l < most && p.from < 2 { passed |= p.from >= 2; return None; } Some((k, p, l)) });
+                if let Some((k, p, l)) = hit { out.push_str(&p.form); picks.push(p); least = least.min(l); after = true; changed = true; i = k; }
+                else if let Some(e) = ending(&texts[i]).filter(|_| after) { out.push_str(e); changed |= e != texts[i]; i += 1; }
+                else { out.push_str(&texts[i]); pure = false; after = false; i += 1; }
+            }
+            if changed { return Some((vec![(out, picks)], least >= most && (pure || self.japanese > 1 || least >= 3))); }
+            if !passed { break; }
         }
-        changed.then(|| (vec![(out, picks)], pure || self.japanese > 1 || least >= 3))
+        None
     }
     /// 唐吉诃德 is ドンキ to somebody in Japan, and 涩谷 is 渋谷: they come first, with the Chinese right behind.
     fn add_japanese(&mut self) {
@@ -885,6 +891,9 @@ impl Zh {
             Ref::Sentence(h) if !named && a.consumed == c.consumed => if let [x] = self.chain(h)[..] { let h = self.hy[x as usize]; if abroad(h.word).is_some() { no.push(Pick { key: typed(&self.st[h.state as usize]), form: String::new(), from: 0 }); } },
             _ => {}
         } }
+        // 堂吉诃德 and 唐吉诃德 both lead to ドンキ, which is only there once: whichever is chosen, it was preferred to that.
+        if let (true, false, Some(jp)) = (no.is_empty(), named || matches!(c.r, Ref::Ja(_)), self.japan()) { let mut t = String::new(); self.ref_text(&c.r, &mut t);
+            if let Some((p, _)) = self.abroad_for(&jp, &t).filter(|x| x.1 > 0) { no.extend(p.into_iter().find(|p| self.cands[..i].iter().any(|a| a.consumed == c.consumed && matches!(a.r, Ref::Ja(k) if self.ja[k as usize].text == p.form)))); } }
         // KFC and not ケンタッキー for the very same letters in a sentence.
         let path = |r: &Ref| match *r { Ref::Sentence(h) => self.chain(h), Ref::Rival(i) => self.rivals.get(i).to_vec(), _ => vec![] };
         for x in r.iter().flat_map(&path) { let h = self.hy[x as usize]; if h.word & (USER_BIT | LATIN) != LATIN { continue; } let s = self.st[h.state as usize];
