@@ -66,7 +66,7 @@ class TypemoreService : InputMethodService(), KeyboardView.Host, StripView.Host,
     override fun onCreate() {
         super.onCreate(); live = this; Prefs.init(this); posture = Posture.of(resources.configuration); lang = Prefs.lang.takeIf { Prefs.langs shr it and 1 == 1 } ?: nextLang(Prefs.lang); theme = Theme(this)
         dev.typemore.ime.engine.Dicts.prepare(this); ctl = Controller(this, this); store = ClipStore.get(this); store.onCopied = ::copied; store.onChanged = { if (stage?.panel === clips) clips?.load(true) }; store.listen()
-        hands = HandDetector(this, ::flicked) { w -> stage?.keyboard?.walking = w }; Prefs.sp.registerOnSharedPreferenceChangeListener(this)
+        hands = HandDetector(this, { Prefs.flickLevel / 100f }, { stage?.display?.rotation ?: 0 }, ::flicked) { w -> stage?.keyboard?.walking = w }; Prefs.sp.registerOnSharedPreferenceChangeListener(this)
     }
     override fun onDestroy() { live = null; Prefs.sp.unregisterOnSharedPreferenceChangeListener(this); hands.set(false, false); store.unlisten(); store.onCopied = null; store.onChanged = null; ctl.shutdown(); super.onDestroy() }
 
@@ -118,7 +118,13 @@ class TypemoreService : InputMethodService(), KeyboardView.Host, StripView.Host,
     override fun language(l: Int) { ui.post { setLang(l) } }
     private fun setMode(m: Int) { Prefs.setMode(posture, m); arrange(true); sense(); if (stage?.panel === tiles) fillTiles() }
     private fun sense() { val m = Prefs.mode(posture); val one = m == Mode.LEFT || m == Mode.RIGHT; hands.set(one && Prefs.flickHand || Prefs.walkAssist && !posture.inner, one && Prefs.flickHand) }
-    private fun flicked(side: HandLogic.Side, speed: Float) { val s = stage ?: return; if (!visible || s.adjust != null || s.keyboard.isTouched || SystemClock.uptimeMillis() - lastKey < 350) return; val to = if (side == HandLogic.Side.LEFT) Mode.LEFT else Mode.RIGHT; if (Prefs.mode(posture) != to) { s.performHapticFeedback(if (Build.VERSION.SDK_INT >= 30) android.view.HapticFeedbackConstants.CONFIRM else android.view.HapticFeedbackConstants.CLOCK_TICK); s.push = (if (to == Mode.RIGHT) 1 else -1) * dp(900).toFloat() * minOf(speed, 1.5f); setMode(to) } }
+    private fun flicked(side: HandLogic.Side, h: HandLogic) {
+        val s = stage ?: return; val to = if (side == HandLogic.Side.LEFT) Mode.LEFT else Mode.RIGHT; if (!visible || s.adjust != null || Prefs.mode(posture) == to) return
+        // The thumb often rests on the keyboard while the arm swings. Tapping shakes the phone too, though, so then it takes a clearer flick.
+        if (s.keyboard.isTouched || SystemClock.uptimeMillis() - lastKey < 350) { if (h.force < maxOf(Prefs.flickLevel / 100f + .2f, .46f)) return; s.keyboard.cancelTouches() }
+        s.performHapticFeedback(if (Build.VERSION.SDK_INT >= 30) android.view.HapticFeedbackConstants.CONFIRM else android.view.HapticFeedbackConstants.CLOCK_TICK)
+        s.push = (if (to == Mode.RIGHT) 1 else -1) * dp(900).toFloat() * minOf(h.speed, 1.5f); setMode(to)
+    }
 
     // ---------------------------------------------------------------- rearranging the keyboard on the keyboard itself
 

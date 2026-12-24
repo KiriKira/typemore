@@ -24,6 +24,8 @@ import dev.typemore.ime.llm.Profile
 import dev.typemore.ime.llm.Profiles
 import dev.typemore.ime.llm.Providers
 import dev.typemore.ime.llm.Prompt
+import dev.typemore.ime.sensor.HandDetector
+import dev.typemore.ime.sensor.HandLogic
 import dev.typemore.ime.ui.Theme
 import org.json.JSONObject
 
@@ -34,7 +36,12 @@ class SettingsActivity : Activity() {
     override fun onNewIntent(i: Intent) { super.onNewIntent(i); stack.clear(); stack += "home"; i.getStringExtra("section")?.let { stack += it }; show() }
     override fun onSaveInstanceState(o: Bundle) { super.onSaveInstanceState(o); o.putStringArrayList("stack", stack) }
     override fun onWindowFocusChanged(has: Boolean) { super.onWindowFocusChanged(has); if (has && stack.last() == "home") show() }
-    override fun onResume() { super.onResume(); if (stack.last() == "layouts") show() }
+    override fun onResume() { super.onResume(); front = true; if (stack.last() == "layouts") show(); listen() }
+    override fun onPause() { super.onPause(); front = false; listen() }
+    /** The page with the flick setting shows how hard the phone was just flicked. */
+    private var front = false; private var flicked: ((HandLogic.Side, Float) -> Unit)? = null; private var hands: HandDetector? = null
+    private fun listen() { val on = front && Prefs.flickHand && stack.last() == "hands"; if (!on && hands == null) return
+        @Suppress("DEPRECATION") val h = hands ?: HandDetector(this, { 0f }, { windowManager.defaultDisplay.rotation }, { s, l -> flicked?.invoke(s, l.force) }, {}).also { hands = it }; h.set(on, on) }
     @Suppress("OVERRIDE_DEPRECATION") override fun onBackPressed() { if (stack.size > 1) { stack.removeAt(stack.size - 1); show() } else @Suppress("DEPRECATION") super.onBackPressed() }
     private fun go(s: String) { stack += s; show() }
     @Suppress("DEPRECATION") private fun back() = onBackPressed()
@@ -45,7 +52,7 @@ class SettingsActivity : Activity() {
         (page?.list?.parent as? android.view.View)?.let { scroll[shown] = it.scrollY }; val n = stack.last(); if (n != "profile") editing = null
         val p = Page(this, theme, titles[n] ?: name, if (stack.size > 1) ({ back() }) else null)
         when (n) { "home" -> home(p); "input" -> input(p); "feel" -> feel(p); "hands" -> hands(p); "adjust" -> adjust(p); "clip" -> clip(p); "translate" -> translate(p); "profile" -> profile(p); "layouts" -> layouts(p); "about" -> about(p); "licenses" -> licenses(p); else -> home(p) }
-        setContentView(p.root); page = p; shown = n; val y = scroll[n] ?: 0; if (y > 0) (p.list.parent as android.view.View).let { it.post { it.scrollY = y } }; @Suppress("DEPRECATION") p.root.requestApplyInsets()
+        setContentView(p.root); page = p; shown = n; listen(); val y = scroll[n] ?: 0; if (y > 0) (p.list.parent as android.view.View).let { it.post { it.scrollY = y } }; @Suppress("DEPRECATION") p.root.requestApplyInsets()
     }
 
     private fun home(p: Page) {
@@ -82,7 +89,9 @@ class SettingsActivity : Activity() {
         p.section("默认键盘形态"); for (x in Posture.entries) if (!x.inner || hasInner()) p.choice(x.title, null, Mode.names.toList(), Prefs.mode(x)) { Prefs.setMode(x, it); show() }
         p.section("分体键盘"); p.toggle("两侧重复中间按键", "G、V 等按键在左右两侧各显示一个", Prefs.dupKeys) { Prefs.dupKeys = it }; p.toggle("拆分空格键", "关闭时空格键横跨中缝", Prefs.splitSpace) { Prefs.splitSpace = it }; p.row("调整键盘", "中缝、两侧留空、键距，都能直接拖") { go("adjust") }
         p.section("单手键盘"); p.row("调整键盘", "宽度、离屏幕边缘的距离，空出来的一侧还能放键") { go("adjust") }
-        p.toggle("甩动换边", "向左或向右快速甩动手机，键盘移到对应一侧。与手机角度无关，打字过程中不触发", Prefs.flickHand) { Prefs.flickHand = it }; p.slider("甩动力度", 0, 2, 1, Prefs.flickForce, { listOf("轻", "中", "重")[it.coerceIn(0, 2)] }) { Prefs.flickForce = it }
+        p.toggle("甩动换边", "像甩手腕或小臂那样向左、向右一甩，键盘移到对应一侧。与手机角度无关，躺着也能用", Prefs.flickHand) { Prefs.flickHand = it; listen() }
+        val (bar, line) = p.gauge("甩动力度", "轻轻一甩", "用力甩", Prefs.flickLevel, "拿着手机甩一下试试，条上会标出刚才的力度。") { Prefs.flickLevel = it }
+        flicked = { side, force -> val f = (force * 100).toInt().coerceIn(0, 100); bar.mark = f; line.text = "刚才${if (side == HandLogic.Side.LEFT) "向左" else "向右"}甩，" + if (f >= Prefs.flickLevel) "够力度，会换边。" else "力度不够。把滑块拖到标记左边就会换边。" }
         p.section("走路打字"); p.toggle("走路防抖", "检测到走动时放宽触摸判定，减少误触。仅在键盘显示时使用传感器", Prefs.walkAssist) { Prefs.walkAssist = it }
     }
 

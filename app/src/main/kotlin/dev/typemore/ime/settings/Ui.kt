@@ -59,6 +59,19 @@ class Page(val act: Activity, val theme: Theme, title: String, onBack: (() -> Un
         // Keyboard and accessibility adjustments never start a touch, so save those as they happen.
         bar.setOnKeyListener { _, _, _ -> bar.post { set(min + bar.progress * step) }; false }
         add(LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL; addView(top); addView(bar) }) }
+    /** Like a slider, with words instead of numbers at its ends, a line below, and a mark for the value something just reached. */
+    class Gauge(ctx: Context, private val color: Int) : SeekBar(ctx) {
+        private val p = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+        /** In units of [progress], or less than 0 for none. */
+        var mark = -1; set(v) { field = v; invalidate() }
+        override fun onDraw(c: android.graphics.Canvas) { super.onDraw(c); if (mark < 0) return; p.color = color; val w = width - paddingLeft - paddingRight; val x = paddingLeft + w * mark.coerceAtMost(max) / max.toFloat(); val y = paddingTop + (height - paddingTop - paddingBottom) / 2f; c.drawRoundRect(x - dp(2f), y - dp(11f), x + dp(2f), y + dp(11f), dp(2f), dp(2f), p) }
+    }
+    fun gauge(title: String, low: String, high: String, now: Int, note: String, set: (Int) -> Unit): Pair<Gauge, TextView> {
+        val bar = Gauge(ctx, theme.accent).apply { max = 100; progress = now; contentDescription = title; setPadding(dp(18), dp(10), dp(18), dp(10)); setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener { override fun onProgressChanged(b: SeekBar, p: Int, user: Boolean) { if (user) set(p) }; override fun onStartTrackingTouch(b: SeekBar) {}; override fun onStopTrackingTouch(b: SeekBar) {} }) }
+        val ends = LinearLayout(ctx).apply { setPadding(dp(16), 0, dp(16), 0); addView(label(low, 13f, theme.textDim), LinearLayout.LayoutParams(0, -2, 1f)); addView(label(high, 13f, theme.textDim)) }
+        val line = label(note, 13f, theme.textDim).apply { setPadding(dp(16), dp(8), dp(16), dp(14)); accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE }
+        add(LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL; addView(line(title, null, null).apply { minimumHeight = 0; setPadding(dp(16), dp(12), dp(16), 0) }); addView(bar); addView(ends); addView(line) }); return bar to line
+    }
     fun choice(title: String, sub: String?, names: List<String>, now: Int, set: (Int) -> Unit) { row(title, sub, names.getOrElse(now) { "" }) { AlertDialog.Builder(ctx).setTitle(title).setSingleChoiceItems(names.toTypedArray(), now) { d, i -> d.dismiss(); set(i) }.show() } }
     fun multi(title: String, sub: String?, names: List<String>, flags: Int, atLeastOne: Boolean, set: (Int) -> Unit) { val v = names.filterIndexed { i, _ -> flags shr i and 1 == 1 }.joinToString("、").ifEmpty { "无" }
         row(title, sub, v) { var f = flags; AlertDialog.Builder(ctx).setTitle(title).setMultiChoiceItems(names.toTypedArray(), BooleanArray(names.size) { flags shr it and 1 == 1 }) { _, i, on -> f = if (on) f or (1 shl i) else f and (1 shl i).inv() }.setPositiveButton("确定") { _, _ -> if (f != 0 || !atLeastOne) set(f) }.setNegativeButton("取消", null).show() } }
