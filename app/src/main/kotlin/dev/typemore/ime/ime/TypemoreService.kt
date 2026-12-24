@@ -252,8 +252,8 @@ class TypemoreService : InputMethodService(), KeyboardView.Host, StripView.Host,
         if (x.secret) { if (translating) translate(false); ctl.paste(x.text) }
         else if (x.image) { store.given(x); store.toSystem(x); ctl.pasteImage(x.uri(), x.mime ?: "image/*") { ok -> if (!ok) ui.post { Toast.makeText(this, "此输入框不支持图片，已复制到系统剪贴板", Toast.LENGTH_SHORT).show() } } }
         else if (x.html != null && !plain) { store.toSystem(x); ctl.pasteRich(Html.fromHtml(x.html, Html.FROM_HTML_MODE_COMPACT)) } else ctl.paste(x.text) } }
-    override fun original(c: Clip) { store.full(c.id) { ctl.paste(it.raw ?: it.text) } }
     override fun translate(c: Clip) { if (!c.secret) store.full(c.id) { translateIncoming(it.text) } }
+    override fun original(c: Clip) { store.full(c.id) { ctl.paste(it.raw ?: it.text) } }
     override fun openClipSettings() = openSettings("clip")
     override fun askForShots() = openSettings("clip", "shots")
 
