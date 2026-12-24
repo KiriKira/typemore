@@ -8,36 +8,19 @@ import dev.typemore.ime.layout.Extra
 import dev.typemore.ime.layout.K
 import dev.typemore.ime.layout.Key
 import dev.typemore.ime.ui.dp
-import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
-import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.shadows.ShadowChoreographer
-import java.time.Duration
 
 @RunWith(RobolectricTestRunner::class) @Config(sdk = [34], qualifiers = INNER)
-class MascotTest {
+class MascotTest : Frames() {
     private val code = "wwssadadba"
-    /** Robolectric makes a new Choreographer for every test, but objects live on. */
-    private fun still() {
-        val t = dev.typemore.ime.ui.Ticker
-        fun f(n: String) = t.javaClass.getDeclaredField(n).apply { isAccessible = true }
-        f("posted").setBoolean(t, false); (f("active").get(t) as MutableCollection<*>).clear()
-    }
-    @Before fun fresh() { Arranges.forget(); still() }
-    /** From here on frames come every 16 ms of the test's own clock; otherwise every animation is over at once. */
-    private fun open(prefs: Prefs.() -> Unit = {}): Harness { ShadowChoreographer.setPaused(false); val h = Harness(prefs = prefs); h.settle(50); ShadowChoreographer.setPaused(true); ShadowChoreographer.setFrameDelay(Duration.ofMillis(16)); return h }
-    @After fun back() { ShadowChoreographer.setPaused(false); still() }
     private val Harness.guest get() = stage.mascot
-
-    /** One frame after the other; a single leap in time would be a single frame. */
-    private fun Harness.run(ms: Long) = repeat((ms / 16).toInt() + 1) { settle(16) }
     @Test fun comesOutOfTheSpaceBar() {
         val h = open(); h.type("nihao "); h.type(code.dropLast(1)); assertNull(h.guest); h.type("x "); assertNull("not the code", h.guest); h.edit.setText("你好"); h.edit.setSelection(2); h.settle()
         h.type(code.dropLast(1)); h.tap(h.code(K.DEL)); h.type("d"); h.tap(h.code(K.DEL)); h.type(" "); assertNull("something in between", h.guest); h.edit.setText("你好"); h.edit.setSelection(2); h.settle()
