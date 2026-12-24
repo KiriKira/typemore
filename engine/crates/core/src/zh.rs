@@ -1,7 +1,7 @@
 //! Chinese decoder. A column per typed key holds the partial words (trie states) and the best
 //! sentences (hypotheses) ending there; typing one key computes one column, deleting one pops it.
 use crate::{pinyin::{NEAR, NEAR_MAX, Edge, Kind, Pinyin, Scheme, SYL}, user::{Fx, FxMap, User, NONE}, zhdict::{ZhDict, LM_BOS, LM_NONE, MAX_SYL, EXTRA}};
-use std::{hash::Hasher, sync::Arc};
+use std::{cmp::Reverse, collections::BinaryHeap, hash::Hasher, sync::Arc};
 
 const BEAM: usize = 10;
 const WORDS_PER_STATE: usize = 32;
@@ -19,6 +19,8 @@ const C_SKIP: f32 = 12.0;
 const LOST: f32 = 8.0;
 const MAX_GROUP: usize = 420;
 const MAX_CANDS: usize = 1600;
+/// How many other readings of the whole input are offered behind the best one, and how much less likely they may be.
+const RIVALS: usize = 4; const RIVAL_REACH: f32 = 5.0;
 const USER_BIT: u32 = 1 << 31;
 /// Cache-model weights: static / user word / user pair.
 const W_S: f32 = 0.72; const W_U: f32 = 0.10; const W_B: f32 = 0.18;
@@ -36,7 +38,7 @@ struct Hyp { word: u32, uidx: u32, lm: u32, state: u32, prev: u32, score: f32 }
 struct Col { s0: u32, s1: u32, h0: u32, h1: u32, base: f32, arg: u32 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
-enum Ref { Sentence(u32), Word { word: u32, state: u32 }, Predict(u32), Text(u32), Alt(u32) }
+enum Ref { Sentence(u32), Rival(u32), Word { word: u32, state: u32 }, Predict(u32), Text(u32), Alt(u32) }
 #[derive(Clone, Copy, Debug)]
 pub struct Cand { r: Ref, pub consumed: u16, pub cost: f32 }
 
@@ -56,6 +58,18 @@ struct Follow {
     /// (last node, word, probability), sorted by node; `nodes` also has the ones on the way.
     words: Vec<(u32, u32, f32)>, nodes: FxMap<u32, ()>, of: FxMap<u32, f32>,
 }
+/// Other readings of all the input, best first, and what is needed to find them. Kept between keys so that nothing is allocated.
+#[derive(Default)]
+struct Rivals {
+    /// Hypotheses of every reading one after the other, first word first; `ends[i]` is where reading `i` stops.
+    path: Vec<u32>, ends: Vec<u32>, cost: Vec<f32>,
+    /// Sentence endings under consideration, linked from the front of the text to its end: (hypothesis, the one after it).
+    node: Vec<(u32, u32)>, heap: BinaryHeap<Reverse<(i32, i32, u32)>>, seen: Vec<u64>,
+}
+impl Rivals {
+    fn clear(&mut self) { self.path.clear(); self.ends.clear(); self.cost.clear(); self.node.clear(); self.heap.clear(); self.seen.clear(); }
+    fn get(&self, i: u32) -> &[u32] { let i = i as usize; &self.path[if i == 0 { 0 } else { self.ends[i - 1] as usize }..self.ends[i] as usize] }
+}
 /// Longest text that is looked at, in characters.
 const SAID: usize = 8;
 
@@ -70,14 +84,14 @@ pub struct Zh {
     glide_at: Option<usize>, glide_open: bool, alts: Vec<(Vec<u8>, String)>,
     st: Vec<State>, hy: Vec<Hyp>, cols: Vec<Col>, tail: Col,
     edges: Vec<Edge>, scratch: Vec<State>,
-    cands: Vec<Cand>, extra: Vec<String>, seen: FxMap<u64, ()>,
+    cands: Vec<Cand>, extra: Vec<String>, seen: FxMap<u64, ()>, rivals: Rivals,
     ctx: (u32, u32), last_seg: Option<Seg>, manual: bool, said: Vec<Vec<u16>>, follow: Follow,
     pub emoji: bool, pub learn: bool, pub predict: bool,
 }
 
 impl Zh {
     pub fn new(d: Arc<ZhDict>, user: User) -> Self {
-        let mut z = Self { d, user, py: Pinyin::default(), input: vec![], near: vec![], lost_at: 0, over: 0, glide_at: None, glide_open: false, alts: vec![], fixed: vec![], st: vec![], hy: vec![], cols: vec![], tail: Col::default(), edges: vec![], scratch: vec![], cands: vec![], extra: vec![], seen: Default::default(), ctx: (LM_BOS, NONE), last_seg: None, manual: false, said: vec![], follow: Follow::default(), emoji: true, learn: true, predict: true };
+        let mut z = Self { d, user, py: Pinyin::default(), input: vec![], near: vec![], lost_at: 0, over: 0, glide_at: None, glide_open: false, alts: vec![], fixed: vec![], st: vec![], hy: vec![], cols: vec![], tail: Col::default(), edges: vec![], scratch: vec![], cands: vec![], extra: vec![], seen: Default::default(), rivals: Rivals::default(), ctx: (LM_BOS, NONE), last_seg: None, manual: false, said: vec![], follow: Follow::default(), emoji: true, learn: true, predict: true };
         z.reset_lattice(); z
     }
     pub fn configure(&mut self, scheme: Scheme, fuzzy: u32, typos: bool) { self.py = Pinyin::new(scheme, fuzzy); self.py.correct_typos = typos; self.clear(); }
@@ -338,6 +352,40 @@ impl Zh {
 
     // ---------------------------------------------------------------- candidates
 
+    /// What `h` adds to the score of a sentence when it comes after `p`.
+    fn link(&self, d: &ZhDict, p: u32, h: u32) -> f32 {
+        let (p, x) = (&self.hy[p as usize], &self.hy[h as usize]);
+        let (lm, uni) = if x.word & USER_BIT != 0 { ((LM_NONE, 0.0), C_USER_ONLY) } else { (d.lm_of(x.word), d.cost(x.word)) };
+        let v = self.mixed(d, p, lm, uni, x.uidx); if x.uidx == NONE { v.min(d.row(p.lm).bo + uni) } else { v }
+    }
+    /// The columns keep only the best way to reach every word, so sentences that differ early on are not among the hypotheses
+    /// at the end. Walk back from there, always along the most promising way: the score of a hypothesis is exactly what the
+    /// part not walked yet will cost, so readings come out in order and nothing is looked at that could not be one of them.
+    fn find_rivals(&mut self, best: u32, reach: f32, max: usize) {
+        const UNIT: f32 = 1024.0;
+        let mut v = std::mem::take(&mut self.rivals); v.clear(); let d = &*self.d; let n = self.input.len(); let limit = self.hy[best as usize].score + reach;
+        let c = self.cols[n]; for h in (c.h0..c.h1).chain(self.tail.h0..self.tail.h1) { let x = &self.hy[h as usize]; if x.word != NONE && x.score < limit { v.node.push((h, NONE)); v.heap.push(Reverse(((x.score * UNIT) as i32, 0, v.node.len() as u32 - 1))); } }
+        v.seen.push(self.ref_hash(&Ref::Sentence(best))); let mut budget = 160;
+        while let Some(Reverse((f, g, at))) = v.heap.pop() {
+            budget -= 1; if budget < 0 || v.ends.len() >= max { break; }
+            let (h, next) = v.node[at as usize]; let x = &self.hy[h as usize]; let start = if x.word == NONE { 0 } else { self.st[x.state as usize].start as usize };
+            if start == 0 {
+                // The front of the text: a word that begins there, or nothing at all when the first keys were passed over.
+                let from = v.path.len(); let mut k = if x.word == NONE { next } else { at }; while k != NONE { let (h, next) = v.node[k as usize]; v.path.push(h); k = next; }
+                // A single word is among the candidates anyway, and the same text cut elsewhere is no news.
+                let t = self.hash_of(&v.path[from..]); if v.path.len() - from < 2 || v.seen.contains(&t) { v.path.truncate(from); } else { v.seen.push(t); v.ends.push(v.path.len() as u32); v.cost.push(f as f32 / UNIT); }
+                continue;
+            }
+            // Whatever the score has besides the link to its own predecessor (keys passed over) stays the same with any other.
+            let g = g as f32 / UNIT; let own = x.score - self.hy[x.prev as usize].score - self.link(d, x.prev, h); let c = self.cols[start];
+            for q in c.h0..c.h1 {
+                let to = g + if q == x.prev { x.score - self.hy[q as usize].score } else { own + self.link(d, q, h) }; let f = to + self.hy[q as usize].score;
+                if f < limit { v.node.push((q, at)); v.heap.push(Reverse(((f * UNIT) as i32, (to * UNIT) as i32, v.node.len() as u32 - 1))); }
+            }
+        }
+        self.rivals = v;
+    }
+
     fn best_final(&self) -> Option<u32> {
         let c = self.cols[self.input.len()];
         (c.h0..c.h1).chain(self.tail.h0..self.tail.h1).filter(|&h| self.hy[h as usize].word != NONE).min_by(|&a, &b| self.hy[a as usize].score.total_cmp(&self.hy[b as usize].score))
@@ -384,10 +432,15 @@ impl Zh {
         if let Some(b) = self.best_final() {
             let ch = self.chain(b);
             let bs = self.hy[b as usize].score;
-            let c = self.cols[n]; let mut alt: Vec<u32> = (c.h0..c.h1).chain(self.tail.h0..self.tail.h1).filter(|&h| h != b && self.hy[h as usize].word != NONE && self.hy[h as usize].score < bs + if unsure { 4.0 } else { 2.5 }).collect();
-            alt.sort_by(|&x, &y| self.hy[x as usize].score.total_cmp(&self.hy[y as usize].score));
             let mut lead = vec![Cand { r: Ref::Sentence(b), consumed: n as u16, cost: bs }];
-            if ch.len() > 1 { lead.extend(alt.iter().take(if unsure { 4 } else { 2 }).filter(|&&h| self.chain(h).len() > 1).map(|&h| Cand { r: Ref::Sentence(h), consumed: n as u16, cost: self.hy[h as usize].score })); }
+            if ch.len() > 1 {
+                // Other sentences and the words that are all of the input are the same kind of thing: the likelier one goes first.
+                self.find_rivals(b, RIVAL_REACH, RIVALS); let mut at = 0;
+                for (i, &cost) in self.rivals.cost.iter().enumerate() {
+                    while cands.get(at).is_some_and(|c| c.consumed as usize == n && c.cost < cost) { at += 1; }
+                    cands.insert(at, Cand { r: Ref::Rival(i as u32), consumed: n as u16, cost }); at += 1;
+                }
+            }
             // What was typed without a slip, up to where it stops making sense.
             if unsure || self.py.lost { let p = ch.iter().map(|&h| self.st[self.hy[h as usize].state as usize]).find(|s| s.cost >= 3.4).map_or(0, |s| s.start as usize);
                 let c = self.cols[p]; if p > 0 && c.h0 < c.h1 && self.chain(c.arg).len() > 1 { lead.push(Cand { r: Ref::Sentence(c.arg), consumed: p as u16, cost: self.hy[c.arg as usize].score }); } }
@@ -442,14 +495,17 @@ impl Zh {
     fn ref_text(&self, r: &Ref, out: &mut String) {
         match *r {
             Ref::Sentence(h) => for x in self.chain(h) { self.word_text(self.hy[x as usize].word, out) },
+            Ref::Rival(i) => for &x in self.rivals.get(i) { self.word_text(self.hy[x as usize].word, out) },
             Ref::Word { word, .. } | Ref::Predict(word) => self.word_text(word, out),
             Ref::Text(i) => out.push_str(&self.extra[i as usize]), Ref::Alt(i) => out.push_str(&self.alts[i as usize].1),
         }
     }
+    fn hash_word(&self, w: u32, h: &mut Fx) { if w & USER_BIT != 0 { for u in self.user.word(w & !USER_BIT).text.encode_utf16() { h.write_u32(u as u32); } } else { for &u in self.d.text(w) { h.write_u32(u as u32); } } }
+    fn hash_of(&self, path: &[u32]) -> u64 { let mut h = Fx::default(); for &x in path { self.hash_word(self.hy[x as usize].word, &mut h); } h.finish() }
     /// Same text, same hash; never builds a string for the common case.
     fn ref_hash(&self, r: &Ref) -> u64 {
-        let mut h = Fx::default(); let mut word = |w: u32| if w & USER_BIT != 0 { for u in self.user.word(w & !USER_BIT).text.encode_utf16() { h.write_u32(u as u32); } } else { for &u in self.d.text(w) { h.write_u32(u as u32); } };
-        match *r { Ref::Sentence(x) => for x in self.chain(x) { word(self.hy[x as usize].word) }, Ref::Word { word: w, .. } | Ref::Predict(w) => word(w), Ref::Text(i) => for u in self.extra[i as usize].encode_utf16() { h.write_u32(u as u32) }, Ref::Alt(i) => for u in self.alts[i as usize].1.encode_utf16() { h.write_u32(u as u32) } }
+        let mut h = Fx::default(); let mut text = |s: &str| for u in s.encode_utf16() { h.write_u32(u as u32) };
+        match *r { Ref::Sentence(x) => return self.hash_of(&self.chain(x)), Ref::Rival(i) => return self.hash_of(self.rivals.get(i)), Ref::Text(i) => text(&self.extra[i as usize]), Ref::Alt(i) => text(&self.alts[i as usize].1), Ref::Word { word: w, .. } | Ref::Predict(w) => self.hash_word(w, &mut h) }
         h.finish()
     }
     /// Lengths of the words in the best reading. For tools.
@@ -529,6 +585,7 @@ impl Zh {
         if let Ref::Predict(w) = c.r { let s = self.predicted_seg(w); let t = s.text.clone(); self.finish(vec![s], i); return Some(Commit { text: t }); }
         let segs = match c.r {
             Ref::Sentence(h) => self.chain(h).into_iter().map(|h| { let h = self.hy[h as usize]; self.seg(h.word, h.state) }).collect(),
+            Ref::Rival(i) => self.rivals.get(i).iter().map(|&h| { let h = self.hy[h as usize]; self.seg(h.word, h.state) }).collect(),
             Ref::Word { word, state } => vec![self.seg(word, state)],
             Ref::Text(t) => vec![Seg { text: self.extra[t as usize].clone(), key: vec![], sid: NONE, lm: LM_NONE }],
             Ref::Predict(_) | Ref::Alt(_) => return None,

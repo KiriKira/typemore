@@ -61,6 +61,16 @@ macro_rules! need { ($n:expr) => { match open($n) { Some(x) => x, None => { epri
     for (b, k, w) in [("行李", "xiang", "箱"), ("我刚买了个行李", "xiang", "箱"), ("坐东海道新干", "xian", "线"), ("OK，不好意", "si", "思"), ("在秋叶", "yuan", "原")] { s.reset(); s.set_context(Some(b)); assert_eq!(s.count(), 0, "nothing pops up by itself"); ty(&mut s, k); assert_eq!(s.text(0).unwrap(), w, "{b}"); }
     for b in [None, Some(""), Some("行李，"), Some("行李 "), Some("abc"), Some("😀"), Some("𠮷")] { s.reset(); s.set_context(b); ty(&mut s, "xiang"); assert_ne!(s.text(0).unwrap(), "箱", "{b:?}"); }
 }
+/// Sentences that differ only at their beginning, which the lattice itself does not keep apart.
+#[test] fn other_readings_of_a_sentence() {
+    let (mut s, _u) = need!("rivals");
+    for (k, a, b) in [("tadeshoujihuaile", "他的手机坏了", "她的手机坏了"), ("tamenxianghuijia", "他们想回家", "她们想回家")] {
+        fresh(&mut s, k); let v = top(&s, 6); assert!(v.contains(&a.into()) && v.contains(&b.into()), "{v:?}"); let u: std::collections::HashSet<_> = v.iter().collect(); assert_eq!(u.len(), v.len(), "nothing twice");
+        pick(&mut s, b); assert_eq!(committed(&mut s), b); fresh(&mut s, k); for _ in 0..2 { s.backspace(); } assert!(s.is_composing());
+    }
+    // Keys that nothing can be made of, at the front and in between.
+    for k in ["vtadeshoujihuaile", "tadeshoujivhuaile", "vvv", "vuivuivui"] { fresh(&mut s, k); for i in 0..s.count().min(8) { assert!(!s.text(i).unwrap().is_empty()); } if s.count() > 1 { s.select(1); } }
+}
 #[test] fn schemes() {
     let (mut s, _u) = need!("schemes");
     for (sc, f, k, w) in [(Scheme::Flypy, 0, "nihc", "你好"), (Scheme::Zrm, 0, "nihk", "你好"), (Scheme::Mspy, 0, "nihk", "你好"), (Scheme::T9, 0, "64426", "你好"), (Scheme::Full, fuzzy::SH, "sanghai", "上海")] {

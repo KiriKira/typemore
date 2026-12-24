@@ -57,8 +57,13 @@ $T build-ja $W/raw/mozc ja.bin
 
 ## 4. 评测
 
+评测句有两份：`make_eval.py` 从留出来的训练语料里取，`review_eval.py` 从 snownlp 自带的商品评论里取（句子不进仓库，用法写在脚本开头，同样的输入总是得到同样的 6000 句）。改权重或解码之前和之后各跑一遍，后者更能看出对没见过的文字是变好还是变坏。
+
+`exact` 是首选整句全对的比例，`top3`、`top5` 是整句出现在前几个候选里的比例，`effort` 是选出整句的平均代价：选一次算 1，每个排在前面的候选算 0.1。
+
 ```bash
 $T eval-zh zh.bin $W/eval/chat.tsv full        # full t9 flypy zrm mspy sogou abbr
+SLIP=wrong $T eval-zh zh.bin $W/eval/review.tsv full   # 每句随机错一个键；还有 swap drop extra
 $T eval-tap zh.bin $W/eval/chat.tsv 0.3 0.38   # 落点散布 0.3 个键宽；加 WALK=1 用走路时的容错
 $T eval-glide DICTDIR WORDS.tsv 0.2            # 合成的滑动轨迹
 cargo run --release -p typemore-core --example footprint -- DICTDIR $W/eval/chat.tsv
