@@ -238,6 +238,8 @@ fn tell(s: &mut Session, t: &str) { let (told, next) = syllables(s); let i = nex
     for _ in 0..9 { s.backspace(); } assert_eq!(told(&mut s), "xi an"); for _ in 0..3 { s.backspace(); } assert_eq!(told(&mut s), "xi"); assert_eq!(s.preedit(), "xi'a");
     // Choosing a word for the beginning keeps what was picked behind it, separator or not.
     for t in ["fangan", "fan'gan"] { fresh(&mut s, t); tell(&mut s, "fan"); let g = syllables(&mut s).1; assert_eq!(g[0], "gan", "{t}"); tell(&mut s, "gan"); assert_eq!(s.text(0).unwrap(), "反感"); pick(&mut s, "反"); assert_eq!(syllables(&mut s), (vec!["gan".into()], vec![]), "{t}"); assert_eq!(s.text(0).unwrap().chars().count(), 1); s.syllable(0); assert!(syllables(&mut s).1.contains(&"gan".into())); }
+    // A key in front that spells nothing takes no choice away, and what stands behind an English word is not the first character.
+    fresh(&mut s, "ihao"); tell(&mut s, "hao"); assert_eq!(s.text(0).unwrap(), "好"); fresh(&mut s, "wetni"); assert_eq!(s.text(0).unwrap(), "wet你"); assert!(!syllables(&mut s).1.contains(&"ni".into()));
     // Double pinyin.
     s.zh.as_mut().unwrap().configure(Scheme::Flypy, 0, true); fresh(&mut s, "wfti"); tell(&mut s, "wen"); assert_eq!(syllables(&mut s).1[0], "ti"); tell(&mut s, "ti"); assert_eq!((told(&mut s).as_str(), s.text(0).unwrap().as_str()), ("wen ti", "问题"));
     // Nine keys: letters take the place of the digits, and what is left has a list of its own.

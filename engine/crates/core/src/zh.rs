@@ -796,10 +796,11 @@ impl Zh {
         if self.input.last() == Some(&b'\'') && self.glide_at.is_none() { s.push('\''); }
         s
     }
-    /// The syllable that begins at key `p` on the way to state `k`.
-    fn syllable_at(&self, mut k: u32, p: usize) -> Option<&State> {
-        while k != NONE { let s = &self.st[k as usize]; if s.depth == 0 { return None; } let from = if s.parent == NONE { s.start } else { self.st[s.parent as usize].end } as usize; if from <= p { return if from == p { Some(s) } else { None }; } k = s.parent; }
-        None
+    /// The first syllable on the way to state `k` that begins at key `p` or, where keys were passed over, behind it; and where it begins.
+    fn syllable_from(&self, mut k: u32, p: usize) -> Option<(u32, usize)> {
+        let mut found = None;
+        while k != NONE { let s = &self.st[k as usize]; if s.depth == 0 { break; } let from = if s.parent == NONE { s.start } else { self.st[s.parent as usize].end } as usize; if from < p { break; } found = Some((k, from)); k = s.parent; }
+        found
     }
     /// Where the digits begin: in front of them stand the syllables that were picked.
     fn digits(&self) -> usize { self.input.iter().position(u8::is_ascii_digit).unwrap_or(self.input.len()) }
@@ -807,7 +808,7 @@ impl Zh {
     pub fn head_syllables(&self) -> Vec<(&'static str, usize)> {
         let p = self.digits(); let n = self.input.len(); if self.py.scheme() != Scheme::T9 || p == n { return vec![]; }
         let mut v: Vec<(usize, f32, &'static str)> = vec![];
-        let mut add = |k: u32, len: usize| { let s = &self.st[k as usize]; if s.node == NONE || !self.syllable_at(k, p).is_some_and(|x| std::ptr::eq(x, s)) { return; } let t = self.py.shown(s.syl, len); let c = self.cols[s.start as usize].base + self.d.node_best(s.node); match v.iter_mut().find(|x| x.2 == t) { Some(x) => x.1 = x.1.min(c), None => v.push((len, c, t)) } };
+        let mut add = |k: u32, len: usize| { let s = &self.st[k as usize]; if s.node == NONE || self.syllable_from(k, p) != Some((k, p)) { return; } let t = self.py.shown(s.syl, len); let c = self.cols[s.start as usize].base + self.d.node_best(s.node); match v.iter_mut().find(|x| x.2 == t) { Some(x) => x.1 = x.1.min(c), None => v.push((len, c, t)) } };
         for k in self.tail.s0..self.tail.s1 { add(k, n - p); }
         for j in p + 1..=n.min(p + 6) { let c = self.cols[j]; for k in c.s0..c.s1 { add(k, j - p); } }
         v.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.total_cmp(&b.1))); v.truncate(24);
@@ -823,11 +824,12 @@ impl Zh {
         // In the order in which candidates use them; then what no candidate has there because it takes a slip or a fuzzy sound to get to it.
         for c in self.cands.iter().take(200) {
             let r = match c.r { Ref::Ja(k) => match self.ja[k as usize].of { Some(r) => r, None => continue }, r => r };
-            let within = |v: &[u32]| v.iter().find_map(|&h| self.syllable_at(self.hy[h as usize].state, p));
-            if let Some(s) = match r { Ref::Word { state, .. } => self.syllable_at(state, p), Ref::Sentence(h) => within(&self.chain(h)), Ref::Rival(i) => within(self.rivals.get(i)), _ => None } { add(s); }
+            // The word that covers it decides; an English one has no syllables, and those behind it are other characters.
+            let within = |v: &[u32]| v.iter().map(|&h| self.hy[h as usize].state).find(|&k| self.st[k as usize].end as usize > p).and_then(|k| self.syllable_from(k, p));
+            if let Some((k, _)) = match r { Ref::Word { state, .. } => self.syllable_from(state, p), Ref::Sentence(h) => within(&self.chain(h)), Ref::Rival(i) => within(self.rivals.get(i)), _ => None } { add(&self.st[k as usize]); }
         }
         let mut more: Vec<(f32, u32)> = vec![];
-        for c in self.cols[p + 1..=n.min(p + 8)].iter().chain([&self.tail]) { for k in c.s0..c.s1 { let s = &self.st[k as usize]; if s.node != NONE && self.syllable_at(k, p).is_some_and(|x| std::ptr::eq(x, s)) { more.push((self.cols[s.start as usize].base + s.cost * 2.0 + self.d.node_best(s.node), k)); } } }
+        for c in self.cols[p + 1..=n.min(p + 8)].iter().chain([&self.tail]) { for k in c.s0..c.s1 { let s = &self.st[k as usize]; if s.node != NONE && self.syllable_from(k, p) == Some((k, p)) { more.push((self.cols[s.start as usize].base + s.cost * 2.0 + self.d.node_best(s.node), k)); } } }
         more.sort_unstable_by(|a, b| a.0.total_cmp(&b.0)); for (_, k) in more { add(&self.st[k as usize]); }
         v
     }
