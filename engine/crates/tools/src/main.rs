@@ -15,7 +15,7 @@ fn main() {
         ["show-ja", bin, inputs @ ..] => eval::show_ja(bin, inputs),
         ["build-en", aosp, corpus, out, extra @ ..] => build_en::build(aosp, corpus, extra, out),
         ["show-en", bin, inputs @ ..] => eval::show_en(bin, inputs),
-        ["eval-glide", dir, test, sigma] => eval::glide(dir, test, sigma.parse().unwrap()),
+        ["eval-glide", dir, test, hand] => eval::glide(dir, test, hand),
         ["eval-zh", bin, test, scheme] => eval::zh(bin, test, scheme),
         ["eval-tap", bin, test, sigma, tol] => eval::tap(bin, test, sigma.parse().unwrap(), tol.parse().unwrap()),
         ["eval-tap-en", dir, test, sigma, base] => eval::tap_en(dir, test, sigma.parse().unwrap(), base.parse().unwrap()),

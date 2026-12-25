@@ -41,7 +41,6 @@ pub fn build(aosp: &str, corpus: &str, extra: &[&str], out: &str) {
     for a in 0..n as u32 { let st = k; while k < bs.len() && bs[k].0 == a { k += 1; } let n1 = c[ord[a as usize] as usize].max(1.0); let r: Vec<_> = bs[st..k].iter().filter(|x| { let pb = p[ord[x.1 as usize] as usize]; x.2 * (x.2 / n1 / pb).ln() > 14.0 }).collect(); let b = (1.0 - r.iter().map(|x| (x.2 - 0.8) / n1).sum::<f64>()).clamp(0.03, 1.0); for x in r { let pr = (x.2 - 0.8) / n1 + b * p[ord[x.1 as usize] as usize]; big.push(x.1 << 8 | ((-pr.ln()) as f32 / STEP).round().clamp(0.0, 255.0) as u32); } row.push(big.len() as u32); bo.push((-b.ln() as f32 / STEP).round() as u8); }
     eprintln!("{n} words, {:.0}M tokens, {} nodes, {} bigrams", tot / 1e6, q.len(), big.len());
     let mut w = Writer::default();
-    typemore_core::glide::build(&mut w, ord.iter().enumerate().filter_map(|(i, &o)| { let t: Vec<u8> = lows[o as usize].bytes().filter(|c| *c != b'\'').collect(); (t.len() >= 2 && t.iter().all(u8::is_ascii_lowercase) && (cost[i] as f32) * STEP < 17.0).then_some((t, cost[i], i as u32)) }).collect());
     let (a, b) = Mono::encode(&child); w.add(b"NLAB", &label); w.add(b"NCHB", &a); w.add(b"NCHD", &b); let (a, b) = Mono::encode(&word); w.add(b"NWOB", &a); w.add(b"NWOD", &b); w.add(b"NMAX", &best); w.add(b"WCST", &cost); let (a, b) = Mono::encode(&to); w.add(b"WTXB", &a); w.add(b"WTXD", &b); w.add(b"WTXT", &tx); w.add(b"BROW", &row); w.add(b"BIGR", &big); w.add(b"BBOF", &bo);
     w.write(Path::new(out)).unwrap();
 }

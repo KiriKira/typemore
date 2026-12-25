@@ -158,6 +158,17 @@ macro_rules! need { ($n:expr) => { match open($n) { Some(x) => x, None => { epri
     let alt = s.text(1).unwrap(); s.select(1); let c = committed(&mut s); assert!(c == alt || s.is_composing(), "{c} {alt}");
     s.set_lang(Lang::En); s.glide(&path("keyboard"), true); assert_eq!(s.text(0).unwrap(), "Keyboard"); s.backspace(); assert!(!s.is_composing());
 }
+/// Nobody goes all the way to a key before turning around: the corners of these strokes are cut by a third of a key.
+#[test] fn glide_in_a_hurry() {
+    let (mut s, _u) = need!("hurry"); let k = typemore_core::glide::qwerty();
+    let path = |w: &str| { let c: Vec<(f32, f32)> = w.bytes().map(|b| k[(b - b'a') as usize]).collect(); let mut p = c.clone();
+        let to = |a: (f32, f32), b: (f32, f32)| { let l = (b.0 - a.0).hypot(b.1 - a.1); ((b.0 - a.0) / l, (b.1 - a.1) / l) };
+        for i in 1..c.len() - 1 { let (a, b) = (to(c[i], c[i - 1]), to(c[i], c[i + 1])); p[i] = (c[i].0 + (a.0 + b.0) * 0.17, c[i].1 + (a.1 + b.1) * 0.17); }
+        let mut out = vec![]; for x in p.windows(2) { for t in 0..10 { let t = t as f32 / 10.0; out.push((x[0].0 + (x[1].0 - x[0].0) * t, x[0].1 + (x[1].1 - x[0].1) * t)); } } out.push(*p.last().unwrap()); out };
+    for (py, text) in [("diyige", "第一个"), ("womenyiqi", "我们一起"), ("meiguanxi", "没关系"), ("xianzai", "现在")] { s.reset(); assert!(s.glide(&path(py), false)); s.end_glide(); assert_eq!(s.text(0).unwrap(), text, "{py}"); }
+    // Several words in one stroke, which the dictionary does not have as one.
+    s.reset(); assert!(s.glide(&path("womenmingtianqu"), false)); s.end_glide(); assert_eq!(s.text(0).unwrap(), "我们明天去");
+}
 
 /// Words from the pack behave like any other: found, committed, learned, and still known after a restart.
 #[test] fn pack_words() {
