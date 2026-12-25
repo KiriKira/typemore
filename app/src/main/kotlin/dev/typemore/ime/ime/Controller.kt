@@ -207,7 +207,7 @@ class Controller(private val ctx: Context, private val out: Out) {
     fun keep(i: Int, n: Int) = handler.post { if (field == null) return@post; engine.keep(i, n); flush() }
     fun forget(i: Int) = handler.post { engine.forget(i); publish(); engine.saveSoon() }
     fun syllable(i: Int) = handler.post { engine.syllable(i); flush() }
-    /** All candidates are on screen, with what the first character may be read as, or no longer. */
+    /** All candidates are on screen, with what their characters may be read as, or no longer. */
     fun firsts(on: Boolean) = handler.post { engine.firsts(on); if (on && engine.lang == Lang.ZH && engine.composing) publish() }
     /** Has the password manager asked again, if nothing is in the field yet. Fields of the system know this as the entry "Autofill" of their menu; others ignore it. */
     fun refill(f: Field) = handler.post { if (field === f && f.ic != null && f.ic.getTextBeforeCursor(1, 0)?.isEmpty() == true && f.ic.getTextAfterCursor(1, 0)?.isEmpty() == true) f.ic.performContextMenuAction(android.R.id.autofill) }

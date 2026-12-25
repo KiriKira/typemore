@@ -17,7 +17,7 @@ class Engine(private val ctx: Context) {
     var total = 0; private set
     var commit = ""; private set
     var preedit = ""; private set
-    /** What the first syllable may be, and which of these was picked. */ var side: Array<String> = NONE; private set
+    /** The syllables that were picked, and what the next one may be; [picked] is the last of the former. */ var side: Array<String> = NONE; private set
     var picked = -1; private set
     var cands: Array<String> = NONE; private set
 
