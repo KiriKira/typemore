@@ -45,6 +45,8 @@ class StripView(ctx: Context, var theme: Theme, private val host: Host) : View(c
     val filling get() = filled && prompt == null && !toolsForced && snap?.composing != true
     var onChanged: (() -> Unit)? = null
     private fun changed() { onChanged?.invoke() }
+    /** Everything is above the halves right now, and nothing between them. */
+    val hollow get() = apart && (prompt == null || prompt is Offer)
     /** That room: its two ends, and between them the two sides of the gap in a split keyboard. */
     fun room() = floatArrayOf(head + side, right, if (apart) to(0) else 0f, if (apart) from(1) else 0f)
 

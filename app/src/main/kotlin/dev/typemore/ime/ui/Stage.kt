@@ -52,7 +52,7 @@ class Stage(ctx: Context, var theme: Theme, kbHost: KeyboardView.Host, stripHost
 
     init {
         clipChildren = false; clipToPadding = false; card.clipChildren = false; setWillNotDraw(false); addView(card)
-        for (v in listOf(translate, strip, keyboard, overlay)) card.addView(v); trSlide.snap(0f); translate.visibility = GONE; strip.onChanged = ::showFills
+        for (v in listOf(translate, strip, keyboard, overlay)) card.addView(v); trSlide.snap(0f); translate.visibility = GONE; strip.onChanged = { showFills(); fitPad() }
     }
 
     fun restyle(t: Theme) { theme = t; strip.restyle(t); fills?.refresh(); keyboard.restyle(t); overlay.theme = t; translate.theme = t; translate.invalidate(); adjust?.let { it.theme = t; it.invalidate() }; mascot?.let { it.theme = t; it.invalidate() }; pad?.restyle(t); invalidate(); when (val p = panel) { is CandPanel -> p.restyle(t); is EmojiPanel -> p.restyle(t); is ClipPanel -> p.restyle(t); is ResultPanel -> p.restyle(t); is RowList -> { p.theme = t; p.reload(true) } } }
@@ -63,7 +63,7 @@ class Stage(ctx: Context, var theme: Theme, kbHost: KeyboardView.Host, stripHost
         // The window may keep its size while the keys inside move, so it is the card that has to ask.
         if (resize) { card.requestLayout(); if (adjust == null) host.onInsetsChanged() }
         val edge = if (s.split) dp(a.side) else dp(maxOf(a.side, 8f)); strip.bounds(edge, if (s.split) dp(a.gap) else 0f); (panel as? CandPanel)?.bounds(edge, if (s.split) dp(a.gap) else 0f)
-        fills?.requestLayout(); keyboard.setKeys(layout, lang, a, s, animate); seat(); layPad()
+        fills?.requestLayout(); keyboard.setKeys(layout, lang, a, s, animate); seat(); fitPad(); layPad()
         if (card.width > 0) { val x = handTarget(); if (animate && s.hand && was.hand) { if (push != 0f) slide.v = push; slide.to(x) } else slide.snap(x); push = 0f; follow() }
         invalidate()
     }
@@ -95,22 +95,25 @@ class Stage(ctx: Context, var theme: Theme, kbHost: KeyboardView.Host, stripHost
         val taken = a.placed(screen).map { it.second }.filter { it.common(z) > 0f && dp(it.t) < floor }.sortedBy { it.l }; var at = l; var best = l; var room = 0f
         for (t in taken) { if (dp(t.l) - at > room) { room = dp(t.l) - at; best = at }; at = maxOf(at, dp(t.r)) }; if (r - at > room) { room = r - at; best = at }
         // A little taller than a key.
-        val key = keyboard.geometry?.cells?.firstOrNull { !it.extra }?.let { keyboard.face(it).height() } ?: return; if (room < key) dismiss() else m.stand(best + room / 2, keyboard.top + floor, key * 1.35f)
+        val key = keyboard.geometry?.cells?.firstOrNull { !it.extra }?.let { keyboard.face(it).height() } ?: return; if (room < key) dismiss() else m.stand(best + room / 2, keyboard.top + floor, key * FIGURE)
     }
 
     // A touchpad for the cursor in the same place. It covers the mascot and keys put there for as long as it is open.
     var pad: Pad? = null; private set
     private val padAt = RectF()
+    /** 1 when it goes up between the two parts of the strip, 0 when it ends with the keys because the strip needs its middle. */
+    private val crown: Spring = Spring(520f, 1f) { layPad() }
+    fun fitPad() { val v = if (strip.hollow) 1f else 0f; if (pad == null) crown.snap(v) else crown.to(v) }
     /** Between the faces of the keys around it. False when there is too little room. */
-    private fun padRoom(): Boolean { val g = keyboard.gap() ?: return false; val a = arrange ?: return false; padAt.set(g.left + dp(6f), g.top + dp(a.padY), g.right - dp(6f), g.bottom - dp(a.padY)); return padAt.width() >= dp(Pad.LEAST) && padAt.height() >= dp(Pad.LEAST) }
+    private fun padRoom(): Boolean { val g = keyboard.gap() ?: return false; val a = arrange ?: return false; val low = g.top + dp(a.padY); padAt.set(g.left + dp(6f), low + (dp(6f) - stripH - low) * crown.x, g.right - dp(6f), g.bottom - dp(a.padY)); return padAt.width() >= dp(Pad.LEAST) && padAt.height() >= dp(Pad.LEAST) }
     /** Opens it out of the point [x], [y] of the keyboard. */
     fun openPad(x: Float, y: Float, h: Pad.Host) {
-        if (panel != null || adjust != null || !padRoom()) return; pad?.let { if (!it.closing) return; dropPad() }
+        if (panel != null || adjust != null) return; if (pad == null) fitPad(); if (!padRoom()) return; pad?.let { if (!it.closing) return; dropPad() }
         val p = Pad(context, theme, h, { keyboard.cover(padAt, it) }) { dropPad() }; pad = p; mascot?.visibility = INVISIBLE; card.addView(p, card.indexOfChild(overlay)); layPad(); p.open(x - padAt.left, y - padAt.top)
     }
     fun closePad() { pad?.close() }
     fun dropPad() { val p = pad ?: return; pad = null; p.cancel(); p.stop(); card.removeView(p); keyboard.cover(null, 0f); if (panel == null) mascot?.visibility = VISIBLE }
-    private fun layPad() { val p = pad ?: return; if (!padRoom()) { dropPad(); return }; val w = padAt.width().toInt(); val h = padAt.height().toInt(); p.measure(MeasureSpec.makeMeasureSpec(w, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(h, MeasureSpec.EXACTLY)); val l = padAt.left.toInt(); val t = keyboard.top + padAt.top.toInt(); p.layout(l, t, l + w, t + h) }
+    private fun layPad() { val p = pad ?: return; if (!padRoom()) { dropPad(); return }; val w = padAt.width().toInt(); val h = padAt.height().toInt(); keyboard.geometry?.cells?.firstOrNull { !it.extra }?.let { p.figure = keyboard.face(it).height() * FIGURE }; p.measure(MeasureSpec.makeMeasureSpec(w, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(h, MeasureSpec.EXACTLY)); val l = padAt.left.toInt(); val t = keyboard.top + padAt.top.toInt(); p.layout(l, t, l + w, t + h) }
 
     // While the keyboard is being adjusted its window fills the screen and the app underneath keeps the space it had, so that dragging moves nothing but keys.
     var adjust: Adjust? = null; private set
@@ -160,6 +163,6 @@ class Stage(ctx: Context, var theme: Theme, kbHost: KeyboardView.Host, stripHost
     @SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(e: MotionEvent): Boolean { when (e.actionMasked) { MotionEvent.ACTION_DOWN -> { lx = e.x; ly = e.y; dragging = screen.float && e.y > fy + card.height - dp(18f) }; MotionEvent.ACTION_MOVE -> if (dragging) { moveFloat(e.x - lx, e.y - ly); lx = e.x; ly = e.y }; MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> if (dragging) { dragging = false; requestLayout() } }; return true }
 
-    companion object { const val STRIP = 46 }
+    companion object { const val STRIP = 46; /** How tall the mascot is, in keys, wherever she stands. */ private const val FIGURE = 1.35f }
     fun visibleRect(out: Rect) { val r = Region(); insets(IntArray(1), r); out.set(r.bounds) }
 }
