@@ -131,6 +131,8 @@ pub struct Zh {
     glide_at: Option<usize>, glide_open: bool, alts: Vec<(Vec<u8>, String)>,
     /// The syllables at the beginning that the user has picked by hand, each with the number of keys up to its end, and whether the input made no sense before that.
     told: Vec<(u16, u16)>, was_lost: bool,
+    /// What there was to choose from, by how many were picked before. Taking a pick back brings back the same list; new keys make new ones.
+    offers: Vec<(usize, Vec<(u16, u16)>)>,
     st: Vec<State>, hy: Vec<Hyp>, cols: Vec<Col>, tail: Col,
     /// English words within sentences. `lat`: per column, where words began that may still go on, and how far down the trie they are.
     english: Option<Arc<EnDict>>, lat: Vec<(u16, u32)>,
@@ -150,7 +152,7 @@ pub struct Zh {
 
 impl Zh {
     pub fn new(d: Arc<ZhDict>, user: User) -> Self {
-        let mut z = Self { d, user, py: Pinyin::default(), input: vec![], near: vec![], lost_at: 0, over: 0, glide_at: None, glide_open: false, alts: vec![], told: vec![], was_lost: false, fixed: vec![], st: vec![], hy: vec![], cols: vec![], tail: Col::default(), english: None, lat: vec![], edges: vec![], scratch: vec![], order: vec![], cands: vec![], extra: vec![], seen: Default::default(), rivals: Rivals::default(), kept: Default::default(), plain: Default::default(), readings: Default::default(), ctx: (LM_BOS, NONE), last_seg: None, manual: false, said: vec![], follow: Follow::default(), emoji: true, learn: true, predict: true, japan: None, japanese: 1, taste: Taste::default(), ja: vec![] };
+        let mut z = Self { d, user, py: Pinyin::default(), input: vec![], near: vec![], lost_at: 0, over: 0, glide_at: None, glide_open: false, alts: vec![], told: vec![], was_lost: false, offers: vec![], fixed: vec![], st: vec![], hy: vec![], cols: vec![], tail: Col::default(), english: None, lat: vec![], edges: vec![], scratch: vec![], order: vec![], cands: vec![], extra: vec![], seen: Default::default(), rivals: Rivals::default(), kept: Default::default(), plain: Default::default(), readings: Default::default(), ctx: (LM_BOS, NONE), last_seg: None, manual: false, said: vec![], follow: Follow::default(), emoji: true, learn: true, predict: true, japan: None, japanese: 1, taste: Taste::default(), ja: vec![] };
         z.reset_lattice(); z
     }
     pub fn configure(&mut self, scheme: Scheme, fuzzy: u32, typos: bool) { self.py = Pinyin::new(scheme, fuzzy); self.py.correct_typos = typos; self.clear(); }
@@ -409,7 +411,7 @@ impl Zh {
         // A key that is ignored must not disturb the candidates on screen.
         if self.input.len() >= MAX_INPUT { return false; }
         if c == b'\'' && (self.input.is_empty() || self.input.last() == Some(&b'\'')) { return false; }
-        self.glide_at = None; self.alts.clear();
+        self.glide_at = None; self.alts.clear(); self.offers.clear();
         self.near.resize(self.input.len(), [(0, 0.0); NEAR]);
         let mut nb = [(0u8, 0f32); NEAR]; for (o, n) in nb.iter_mut().zip(near.iter().filter(|n| n.1 < NEAR_MAX)) { *o = *n; }
         self.near.push(nb);
@@ -420,6 +422,7 @@ impl Zh {
         self.refresh(); true
     }
     pub fn backspace(&mut self) -> bool {
+        self.offers.clear();
         if let Some(at) = self.glide_at.take() { self.alts.clear(); if at > 0 || self.fixed.is_empty() { self.input.truncate(at); self.told.clear(); self.reset_lattice(); self.refresh(); return true; } }
         if self.input.pop().is_some() {
             let n = self.input.len();
@@ -436,7 +439,7 @@ impl Zh {
     }
     /// One stroke = the pinyin of a word. Called repeatedly while the finger moves; each call replaces the last.
     pub fn glide(&mut self, path: &[(f32, f32)], keys: &crate::glide::Keys) -> bool {
-        if self.py.scheme() != Scheme::Full { return false; }
+        if self.py.scheme() != Scheme::Full { return false; } self.offers.clear();
         let at = if self.glide_open { self.glide_at.unwrap_or(self.input.len()) } else { self.input.len() }; self.glide_open = true; let d = self.d.clone(); let hits = d.glide(path, keys, 9);
         self.alts.clear(); self.input.truncate(at); self.near.clear(); self.glide_at = Some(at); if self.told_to() > at { self.told.clear(); self.reset_lattice(); }
         if at > 0 && self.input.last() != Some(&b'\'') { self.input.push(b'\''); }
@@ -466,7 +469,7 @@ impl Zh {
         let Some(&(t, n)) = self.head_syllables().get(i) else { return false }; let p = self.digits(); let mut with = t.as_bytes().to_vec(); if self.input.get(p + n) != Some(&b'\'') { with.push(b'\''); }
         self.input.splice(p..p + n, with); self.reset_lattice(); self.refresh(); true
     }
-    pub fn clear(&mut self) { self.input.clear(); self.told.clear(); self.near.clear(); self.glide_at = None; self.alts.clear(); self.fixed.clear(); self.manual = false; self.cands.clear(); self.extra.clear(); self.ja.clear(); self.reset_lattice(); }
+    pub fn clear(&mut self) { self.input.clear(); self.told.clear(); self.offers.clear(); self.near.clear(); self.glide_at = None; self.alts.clear(); self.fixed.clear(); self.manual = false; self.cands.clear(); self.extra.clear(); self.ja.clear(); self.reset_lattice(); }
     /// The cursor moved or the field changed: what we committed last is no longer the context.
     pub fn forget_context(&mut self) { self.ctx = (LM_BOS, NONE); self.last_seg = None; self.said.clear(); if !self.is_composing() { self.clear(); } }
     pub fn raw(&self) -> String { let mut s: String = self.fixed.iter().map(|f| f.text.as_str()).collect(); s.extend(self.input.iter().filter(|c| **c != b'\'').map(|&c| c as char)); s }
@@ -808,7 +811,7 @@ impl Zh {
     pub fn head_syllables(&self) -> Vec<(&'static str, usize)> {
         let p = self.digits(); let n = self.input.len(); if self.py.scheme() != Scheme::T9 || p == n { return vec![]; }
         let mut v: Vec<(usize, f32, &'static str)> = vec![];
-        let mut add = |k: u32, len: usize| { let s = &self.st[k as usize]; if s.node == NONE || self.syllable_from(k, p) != Some((k, p)) { return; } let t = self.py.shown(s.syl, len); let c = self.cols[s.start as usize].base + self.d.node_best(s.node); match v.iter_mut().find(|x| x.2 == t) { Some(x) => x.1 = x.1.min(c), None => v.push((len, c, t)) } };
+        let mut add = |k: u32, len: usize| { let s = &self.st[k as usize]; if s.node == NONE || self.syllable_from(k, p) != Some((k, p)) { return; } let t = self.py.shown(s.syl, len); let c = self.cols[s.start as usize].base - self.cols[p].base + self.d.node_best(s.node); match v.iter_mut().find(|x| x.2 == t) { Some(x) => x.1 = x.1.min(c), None => v.push((len, c, t)) } };
         for k in self.tail.s0..self.tail.s1 { add(k, n - p); }
         for j in p + 1..=n.min(p + 6) { let c = self.cols[j]; for k in c.s0..c.s1 { add(k, j - p); } }
         v.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.total_cmp(&b.1))); v.truncate(24);
@@ -819,6 +822,7 @@ impl Zh {
     pub fn told(&self) -> &[(u16, u16)] { &self.told }
     /// What the first syllable that was not picked yet may be, the likeliest first, and up to which key it goes.
     pub fn next_syllables(&self) -> Vec<(u16, u16)> {
+        if let Some((_, v)) = self.offers.iter().find(|x| x.0 == self.told.len()) { return v.clone(); }
         let n = self.input.len(); let p = self.past(self.told_to()); if p == n || self.py.scheme() == Scheme::T9 { return vec![]; }
         let mut v: Vec<(u16, u16)> = vec![]; let mut add = |s: &State| if v.len() < NEXT && !v.iter().any(|x| x.0 == s.syl) { v.push((s.syl, Pinyin::trim(&self.input, s.end as usize) as u16)); };
         // In the order in which candidates use them; then what no candidate has there because it takes a slip or a fuzzy sound to get to it.
@@ -829,13 +833,15 @@ impl Zh {
             if let Some((k, _)) = match r { Ref::Word { state, .. } => self.syllable_from(state, p), Ref::Sentence(h) => within(&self.chain(h)), Ref::Rival(i) => within(self.rivals.get(i)), _ => None } { add(&self.st[k as usize]); }
         }
         let mut more: Vec<(f32, u32)> = vec![];
-        for c in self.cols[p + 1..=n.min(p + 8)].iter().chain([&self.tail]) { for k in c.s0..c.s1 { let s = &self.st[k as usize]; if s.node != NONE && self.syllable_from(k, p) == Some((k, p)) { more.push((self.cols[s.start as usize].base + s.cost * 2.0 + self.d.node_best(s.node), k)); } } }
+        for c in self.cols[p + 1..=n.min(p + 8)].iter().chain([&self.tail]) { for k in c.s0..c.s1 { let s = &self.st[k as usize]; if s.node != NONE && self.syllable_from(k, p) == Some((k, p)) { more.push((self.cols[s.start as usize].base - self.cols[p].base + s.cost * 2.0 + self.d.node_best(s.node), k)); } } }
         more.sort_unstable_by(|a, b| a.0.total_cmp(&b.0)); for (_, k) in more { add(&self.st[k as usize]); }
         v
     }
     /// Number `i` of the picked syllables and, behind them, those on offer. One on offer is how the next character is read and no other way; a picked one is open again, along with all after it.
     pub fn pick_syllable(&mut self, i: usize) -> bool {
-        if i < self.told.len() { self.told.truncate(i); } else { let Some(&x) = self.next_syllables().get(i - self.told.len()) else { return false }; if self.told.is_empty() { self.was_lost = self.py.lost; } self.told.push(x); }
+        let n = self.told.len();
+        if i < n { self.told.truncate(i); self.offers.retain(|x| x.0 <= i); }
+        else { let v = self.next_syllables(); let Some(&x) = v.get(i - n) else { return false }; if n == 0 { self.was_lost = self.py.lost; } self.offers.retain(|x| x.0 < n); self.offers.push((n, v)); self.told.push(x); }
         self.alts.clear(); self.reset_lattice(); self.py.lost = self.told.is_empty() && self.was_lost; self.refresh(); true
     }
 
@@ -862,7 +868,7 @@ impl Zh {
 
     /// Choose candidate `i`. Returns the text to commit once all input is used up.
     pub fn select(&mut self, i: usize) -> Option<Commit> {
-        let mut c = *self.cands.get(i)?;
+        let mut c = *self.cands.get(i)?; self.offers.clear();
         if let Ref::Alt(a) = c.r { let t = self.alts[a as usize].0.clone(); self.input.truncate(self.glide_at.unwrap_or(0)); self.input.extend(t); self.alts.clear(); self.told.clear(); self.reset_lattice(); self.refresh(); c = *self.cands.first()?; }
         self.glide_at = None; self.alts.clear(); self.note_taste(i, &c);
         // The place among the Chinese ones is what says how good the guess was.

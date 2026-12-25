@@ -246,6 +246,22 @@ fn tell(s: &mut Session, t: &str) { let (told, next) = syllables(s); let i = nex
     s.zh.as_mut().unwrap().configure(Scheme::T9, 0, true); fresh(&mut s, "93684"); tell(&mut s, "wen"); let next = syllables(&mut s).1; assert!(next.contains(&"ti".into()) && next.iter().all(|t| "tuv".contains(&t[..1])), "{next:?}"); tell(&mut s, "ti"); assert_eq!(s.text(0).unwrap(), "问题"); assert!(syllables(&mut s).1.is_empty());
     fresh(&mut s, "94'26"); tell(&mut s, "xi"); tell(&mut s, "an"); assert_eq!((s.zh.as_ref().unwrap().input(), s.text(0).unwrap().as_str()), (b"xi'an'".as_slice(), "西安"));
 }
+/// All that may be meant is on offer, fuzzy sounds and slips included. What was picked is read like that and no other way, by every candidate, while the rest is as open as before.
+#[test] fn doubts_nothing_that_was_told() {
+    let (mut s, _u) = need!("nodoubt"); s.zh.as_mut().unwrap().japanese = 0; let all = fuzzy::ZH | fuzzy::CH | fuzzy::SH | fuzzy::NL | fuzzy::FH | fuzzy::RL | fuzzy::ANG | fuzzy::ENG | fuzzy::ING;
+    // Which characters may stand at the beginning, going by the dictionary. Words it spells in a way of their own are fine, like those with 笹 as shi.
+    let wrong = |s: &Session, told: &[String]| -> Vec<String> { let z = s.zh.as_ref().unwrap(); let d = z.dict(); let ids: Vec<u16> = z.told().iter().map(|x| x.0).collect(); (0..s.count()).map(|i| s.text(i).unwrap()).filter(|t| t.chars().zip(told).any(|(c, r)| ('\u{4e00}'..='\u{9fff}').contains(&c) && { let v = d.readings(c as u16); !v.is_empty() && !v.iter().any(|&x| typemore_core::zh::syllable(x) == r) })).filter(|t| !t.starts_with('笹') && d.find(&ids, t).is_none()).collect() };
+    let mut n = 0;
+    for (sc, keys) in [(Scheme::Flypy, ["ufme", "sigeui", "lhnmde", "wfti", "jqui"]), (Scheme::Zrm, ["ufme", "sigeui", "lhnmde", "wfti", "jqui"]), (Scheme::Mspy, ["ufme", "sigeui", "lhnmde", "wfti", "jqui"]), (Scheme::Sogou, ["ufme", "sigeui", "lhnmde", "wfti", "jqui"]), (Scheme::Full, ["shenme", "sigeshi", "langnide", "wenti", "jiushi"])] {
+        s.zh.as_mut().unwrap().configure(sc, all, true);
+        for k in keys { fresh(&mut s, k); let first = syllables(&mut s).1; assert!(first.len() >= 2, "{sc:?} {k}: {first:?}");
+            for i in 0..first.len() { s.syllable(i); let (told, next) = syllables(&mut s); assert_eq!(told, [first[i].clone()]); assert!(s.count() > 0 && !next.is_empty(), "{sc:?} {k} {told:?}"); let w = wrong(&s, &told); assert!(w.is_empty(), "{sc:?} {k} {told:?}: {w:?}");
+                for j in 0..next.len() { s.syllable(1 + j); let told = syllables(&mut s).0; assert_eq!(told, [first[i].clone(), next[j].clone()]); assert!(s.count() > 0); let w = wrong(&s, &told); assert!(w.is_empty(), "{sc:?} {k} {told:?}: {w:?}"); n += 1; s.syllable(1); assert_eq!(syllables(&mut s), (vec![first[i].clone()], next.clone())); }
+                s.syllable(0); assert_eq!(syllables(&mut s), (vec![], first.clone()));
+            } }
+    }
+    assert!(n > 500, "{n}");
+}
 #[test] fn doubts_double_pinyin_only_as_far_as_told() {
     let (mut s, _u) = need!("firstdouble"); s.zh.as_mut().unwrap().configure(Scheme::Flypy, 0, true);
     // jq is jiu; ju or qu when a finger slipped.
