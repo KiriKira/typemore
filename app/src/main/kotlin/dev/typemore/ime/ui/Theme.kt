@@ -53,6 +53,8 @@ class Theme(ctx: Context, look: Look? = Looks.now, night: Boolean = night(ctx), 
         press = text and 0xFFFFFF or (if (dark) 0x2E000000 else 0x1F000000)
         divider = text and 0xFFFFFF or 0x1A000000; danger = (if (dark) 0xFFFFB4AB.toInt() else 0xFFBA1A1A.toInt()).let { if (look == null) it else Tone.readable(it, 4f, bg, card) }
     }
+    /** The line around whoever stands on it, so that dark hats can be seen in the dark; 0 for none. */
+    val rim get() = if (dark) 0xFF7779A8.toInt() else 0
     /** As the start of someone's own colours. */
     fun parts() = mapOf(Part.BG to bg, Part.KEY to key, Part.FN to keyFn, Part.ACCENT to accent, Part.CHIP to chip, Part.POP to bubble, Part.INK to text, Part.TEXT to onKey, Part.HINT to keyDim, Part.FNTEXT to onFn, Part.ENTER to onAccent)
 

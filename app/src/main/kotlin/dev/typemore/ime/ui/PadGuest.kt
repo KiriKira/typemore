@@ -29,6 +29,6 @@ abstract class PadGuest(ctx: Context, var theme: Theme) : View(ctx) {
 
     companion object {
         /** Who stands on a new pad, if anybody. */
-        fun make(ctx: Context, theme: Theme): PadGuest? = null
+        fun make(ctx: Context, theme: Theme): PadGuest? = PadMascot(ctx, theme)
     }
 }

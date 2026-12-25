@@ -76,7 +76,7 @@ class Pad(ctx: Context, var theme: Theme, private val host: Host, /** How far it
     /** The first step does not wait. */
     private fun begin() { restX = 0f; restY = 0f; if (abs(ux) >= abs(uy)) restX = if (ux < 0) -1f else 1f else restY = if (uy < 0) -1f else 1f }
     private fun aim() {
-        var dx = x - x0; var dy = y - y0; val d = hypot(dx, dy); val r = reach(); if (d < 1f) return
+        var dx = x - x0; var dy = y - y0; val d = hypot(dx, dy); val r = reach(); if (d < 1f) { force = 0f; return }
         // Beyond that the beginning comes along, so that turning back slows down at once.
         if (d > r) { x0 = x - dx / d * r; y0 = y - dy / d * r; dx = x - x0; dy = y - y0 }
         // Back at the beginning it stands still.
