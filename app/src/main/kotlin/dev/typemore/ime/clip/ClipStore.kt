@@ -20,7 +20,9 @@ import android.os.ParcelFileDescriptor
 import android.os.Process
 import android.provider.OpenableColumns
 import android.text.Html
+import android.text.SpannableStringBuilder
 import android.text.Spanned
+import android.text.style.BulletSpan
 import android.webkit.MimeTypeMap
 import dev.typemore.ime.Prefs
 import java.io.File
@@ -34,18 +36,39 @@ class Clip(@JvmField val id: Long, @JvmField val text: String, @JvmField val htm
     val name get() = text.ifEmpty { "图片" }
     fun uri(): Uri = Uri.parse("content://${ClipStore.AUTHORITY}/$file")
     /**
-     * What to paste. One line that was copied out of a list or a paragraph often brings all of that along: pasted as it is, a single word has bullets in front and empty lines behind.
-     * So one line keeps only how its characters look, and is plain text if that is nothing special. Code stays code. A changed copy is no entry of the history and has no id.
+     * What to paste. A few characters out of a list or a paragraph often bring all of that along, and would have bullets in front. So a part of a line keeps only how its characters look,
+     * and is plain text if that is nothing special. A whole line stays what it was. Code stays code. A changed copy is no entry of the history and has no id.
      */
     fun piece(): Clip {
-        val h = html ?: return this; if ('\n' in text.trim()) return this; var list = false; var any = false; var rest = false
-        val s = TAG.replace(h) { m -> val n = m.groupValues[1].lowercase(); if (n.isEmpty() || n in BLOCKS) { any = true; if (n == "li") list = true; "" } else { rest = true; m.value } }
-        return if (!any) this else Clip(0, if (list) text.trim('\n', '\r') else text, if (rest) s.trim() else null, null, null, time, pinned, 0, 0, false, raw)
+        val h = html ?: return this; if ('\n' in text.trim()) return this; val names = HashSet<String>(); var rest = false
+        val s = TAG.replace(h) { m -> val n = m.groupValues[1].lowercase(); if (n.isEmpty() || n in BLOCKS) { names += n; "" } else { rest = true; m.value } }
+        if (names.isEmpty() || whole(h, names)) return this
+        return Clip(0, if ("li" in names) text.trim('\n', '\r') else text, if (rest) s.trim() else null, null, null, time, pinned, 0, 0, false, raw)
+    }
+    /**
+     * Nobody says whether one line was copied completely. Chromium only puts a list around it then, though it always does so with a heading. Other apps may do it for a single character:
+     * there it counts as complete if it ends as a sentence does.
+     */
+    private fun whole(html: String, names: Set<String>) = CHROMIUM in html && names.none { it.length == 2 && it[0] == 'h' && it[1].isDigit() } || text.trimEnd { it.isWhitespace() || it in CLOSING }.let { it.isNotEmpty() && it.last() in ENDING }
+    /**
+     * [html] as Android's own text fields show it. They would make this of it themselves, but with an empty line after every entry of a list, two at the end, and a bullet for every list around a list.
+     * Null if there is none, or if it has code in it, of which they would only keep the words.
+     */
+    fun styled(): Spanned? {
+        val h = html ?: return null; if (PRE.containsMatchIn(h)) return null
+        val s = SpannableStringBuilder(Html.fromHtml(h, Html.FROM_HTML_SEPARATOR_LINE_BREAK_LIST_ITEM or Html.FROM_HTML_SEPARATOR_LINE_BREAK_LIST))
+        var b = s.length; while (b > 0 && s[b - 1] == '\n') b--; s.delete(b, s.length); var a = 0; while (a < s.length && s[a] == '\n') a++; s.delete(0, a)
+        val at = HashSet<Int>(); for (x in s.getSpans(0, s.length, BulletSpan::class.java).sortedBy { s.getSpanEnd(it) }) if (!at.add(s.getSpanStart(x))) s.removeSpan(x)
+        return s
     }
     private companion object {
         /** A tag with its name, or a comment without one. */
         val TAG = Regex("<!--[\\s\\S]*?-->|</?([a-zA-Z!][a-zA-Z0-9-]*+)(?:[^>\"']++|\"[^\"]*+\"|'[^']*+')*+>")
         val BLOCKS = setOf("ul", "ol", "li", "dl", "dt", "dd", "p", "div", "blockquote", "h1", "h2", "h3", "h4", "h5", "h6", "br", "html", "head", "body", "meta", "!doctype")
+        /** Among the styles that it writes into everything it copies. */
+        const val CHROMIUM = "-webkit-text-stroke-width"
+        const val ENDING = "。！？；：…｡.!?;:"; const val CLOSING = "”’」』】）》〉)]}\"'"
+        val PRE = Regex("<pre[\\s>]", RegexOption.IGNORE_CASE)
     }
 }
 
@@ -174,10 +197,16 @@ class ClipStore private constructor(private val ctx: Context) {
     /** The entry that the system clipboard has as its app copied it, and since when. */
     @Volatile private var held: Pair<Long, Long>? = null
     private fun holds(c: Clip) = held.let { it != null && it.first == c.id && it.second == runCatching { manager.primaryClipDescription?.timestamp }.getOrNull() }
-    /** Put an entry back on the system clipboard without recording it again. Text that is still there stays as it is: its app may have said more about it than is kept here. */
-    fun toSystem(c: Clip) {
-        if (!c.image && holds(c)) return
-        manager.setPrimaryClip(if (c.image) ClipData(ClipDescription(OWN, arrayOf(c.mime ?: "image/*")), ClipData.Item(c.uri())) else if (c.html != null) ClipData.newHtmlText(OWN, c.text, c.html) else ClipData.newPlainText(OWN, c.text)) }
+    /**
+     * Put an entry back on the system clipboard without recording it again, and say what will be pasted. Text that is still there stays as it is: its app may have said more about it than is kept here.
+     * Except that a field that is not on a [web] page gets formatted text as it is to look, see [Clip.styled].
+     */
+    fun toSystem(c: Clip, web: Boolean = true): String {
+        val s = if (web || c.image) null else c.styled()
+        if (!c.image && holds(c) && (s == null || manager.primaryClip?.getItemAt(0)?.text is Spanned)) return c.text
+        manager.setPrimaryClip(if (c.image) ClipData(ClipDescription(OWN, arrayOf(c.mime ?: "image/*")), ClipData.Item(c.uri())) else if (c.html != null) ClipData.newHtmlText(OWN, s ?: c.text, c.html) else ClipData.newPlainText(OWN, c.text))
+        return s?.toString() ?: c.text
+    }
     fun copyText(s: String) = manager.setPrimaryClip(ClipData.newPlainText("text", s))
     /** Exactly this, for other apps only: neither recorded nor cleaned. */
     fun hand(s: String) = manager.setPrimaryClip(ClipData.newPlainText(OWN, s))
