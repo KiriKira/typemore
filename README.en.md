@@ -15,15 +15,15 @@ An Android keyboard for Chinese, English and Japanese, made for foldables and on
 
 [简体中文](README.md) · **English**
 
-<img src="docs/images/split.png" width="800" alt="The split keyboard on a foldable's inner screen, with Ayano standing on the space bar">
+<img src="docs/images/split.png" width="800" alt="The split keyboard on an unfolded phone, with Ayano standing on the space bar">
 
 </div>
 
 ## Features
 
-- **Three languages at once.** Type full pinyin, shuangpin or nine-key, drop English words into a pinyin sentence, and get Japanese words without switching.
-- **Made for foldables.** The keyboard splits on the inner screen and keeps candidates above your thumbs. Each screen remembers its own layout.
-- **Easy with one hand.** Flick the phone to either side and the keyboard moves there.
+- **Chinese, Japanese and English, natively.** Type full pinyin, shuangpin or nine-key, drop English words into a pinyin sentence, and get Japanese words without switching: both `qianye` and `chiba` give 千葉.
+- **Made for foldables.** Unfold the phone and the keyboard splits, with candidates above your thumbs. Folded and unfolded each remember their own layout. Specially tuned for the Fold8.
+- **Easy with one hand.** One-handed mode works together with glide typing.
 - **Yours to shape.** Drag right on the keyboard to change its size, spacing and lettering, or to add keys. Pick one colour and the rest of the theme follows.
 - **A smarter clipboard.** What you just copied waits in the candidate bar, and links lose their tracking parameters.
 - **Translate as you type.** Type in your language and the translation appears in the text field. Bring your own API key.
@@ -33,6 +33,11 @@ An Android keyboard for Chinese, English and Japanese, made for foldables and on
 |:---:|:---:|:---:|
 | <img src="docs/images/mixed.png" width="260" alt="Typing fayigepdfgeiwo gives 发一个PDF给我"> | <img src="docs/images/japanese.png" width="260" alt="Typing tangjihede gives ドンキ"> | <img src="docs/images/one-handed.png" width="260" alt="The one-handed keyboard on the right, in the silver Ayano theme"> |
 | `fayigepdfgeiwo` | `tangjihede` | Flick to switch sides |
+
+| Custom layout | Custom two-handed layout |
+|:---:|:---:|
+| <img src="docs/images/customize-folded.png" width="260" alt="Adjusting the keyboard on the folded phone, with a row of undo, cursor, copy, paste and send keys added below the letters"> | <img src="docs/images/customize-two-hands.png" width="520" alt="Adjusting the two-handed keyboard on the unfolded phone, with nine function keys added in the middle"> |
+| Folded, with a row of extra keys below | Unfolded, with extra keys between your hands |
 
 ## Install
 
@@ -56,8 +61,8 @@ Ayano (文乃) comes in blonde and silver. Choose one in the settings and the ap
 
 ## Development
 
-- **Engine:** Ayano, named after the mascot and written from scratch in Rust. It handles pinyin, whole sentences, Japanese conversion, English autocorrect and glide typing.
-- **Interface:** drawn from scratch in Kotlin, with no third-party UI library.
+- **Engine:** Ayano, inspired by Rime and Fcitx5 and built in Rust. It handles pinyin, whole sentences, Japanese conversion, English autocorrect and glide typing.
+- **Interface:** drawn from scratch in Kotlin, with no third-party UI library, to save memory.
 
 See the [development guide](docs/development.md) (in Chinese) for building, testing, releasing and the code layout, and [data/README.md](data/README.md) (in Chinese) for where the dictionaries come from.
 

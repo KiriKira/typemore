@@ -15,14 +15,14 @@
 
 **简体中文** · [English](README.en.md)
 
-<img src="docs/images/split.png" width="800" alt="折叠屏内屏上的分体键盘，文乃站在空格键上">
+<img src="docs/images/split.png" width="800" alt="折叠屏展开后的分体键盘，文乃站在空格键上">
 
 </div>
 
 ## 特点
 
 - **中日英原生支持**：全拼、双拼、九宫格，拼音里可以直接夹英文，也能直接打出日文，如 qianye/chiba 可以打出千葉。
-- **为折叠屏而做**：内屏左右分体，候选词就在两只手上方；外屏和内屏各记各的布局。基于 Fold8 特别优化。
+- **为折叠屏而做**：展开后左右分体，候选词就在两只手上方；折起来和展开各记各的布局。基于 Fold8 特别优化。
 - **单手也顺手**：单手模式+滑动输入支持。
 - **键盘随你捏**：直接在键盘上拖，改大小、间距和字号，或者多放几个键。配色选一个颜色就能自动搭好。
 - **剪贴板更聪明**：刚复制的内容在候选栏里等你粘贴，链接里的跟踪参数自动去掉。
@@ -33,6 +33,11 @@
 |:---:|:---:|:---:|
 | <img src="docs/images/mixed.png" width="260" alt="输入 fayigepdfgeiwo，得到“发一个PDF给我”"> | <img src="docs/images/japanese.png" width="260" alt="输入 tangjihede，得到“ドンキ”"> | <img src="docs/images/one-handed.png" width="260" alt="靠右的单手键盘，银发文乃配色"> |
 | `fayigepdfgeiwo` | `tangjihede` | 甩一下就换边 |
+
+| 自定义布局 | 自定义双手布局 |
+|:---:|:---:|
+| <img src="docs/images/customize-folded.png" width="260" alt="调整折叠时的键盘，字母键下面加了一排撤销、光标、复制、粘贴和发送"> | <img src="docs/images/customize-two-hands.png" width="520" alt="调整展开后的双手键盘，中间加了九个功能键"> |
+| 折起来，下面加一排功能键 | 展开来，功能键放在两手中间 |
 
 ## 安装
 
