@@ -43,6 +43,8 @@ abstract class RowList(ctx: Context, var theme: Theme) : View(ctx), Ticker.Anim 
     fun refresh(i: Int) { live.get(i)?.let { pool += it; live.remove(i) }; invalidate() }
     fun rowTop(i: Int) = tops[i]
     fun scrollToRow(i: Int) { scroller.abortAnimation(); scroller.startScroll(0, off.toInt(), 0, (tops[i].toFloat().coerceAtMost(max) - off).toInt(), 260); Ticker.start(this) }
+    /** Row [i] at the top, or as far up as it gets, without any movement to see. */
+    fun show(i: Int) { if (i in 1 until tops.size) { off = tops[i].toFloat().coerceAtMost(max); invalidate() } }
     fun firstVisible() = find(off)
     private fun drop() { for (i in 0 until live.size()) pool += live.valueAt(i); live.clear() }
     override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) { if (w != ow) reload(ow != 0) }
