@@ -1,6 +1,6 @@
 //! Chinese decoder. A column per typed key holds the partial words (trie states) and the best
 //! sentences (hypotheses) ending there; typing one key computes one column, deleting one pops it.
-use crate::{en::EnDict, japan::{self, Japan, Taste}, pinyin::{NEAR, NEAR_MAX, Edge, Kind, Pinyin, Scheme, SYL}, user::{Fx, FxMap, User, NONE}, zhdict::{ZhDict, LM_BOS, LM_NONE, RowAt, MAX_SYL, EXTRA}};
+use crate::{en::EnDict, glide::Glider, japan::{self, Japan, Taste}, pinyin::{NEAR, NEAR_MAX, Edge, Kind, Pinyin, Scheme, SYL}, user::{Fx, FxMap, User, NONE}, zhdict::{ZhDict, LM_BOS, LM_NONE, RowAt, MAX_SYL, EXTRA}};
 use std::{cmp::Reverse, collections::BinaryHeap, hash::Hasher, sync::Arc};
 
 const BEAM: usize = 10;
@@ -128,7 +128,7 @@ pub struct Zh {
     /// The last key that was passed over.
     over: usize,
     /// Input length before the last glide, and what else that glide may have meant.
-    glide_at: Option<usize>, glide_open: bool, alts: Vec<(Vec<u8>, String)>,
+    glide_at: Option<usize>, glide_open: bool, glider: Glider, alts: Vec<(Vec<u8>, String)>,
     /// The first syllable once the user has said which one it is, and what there was to choose from: the syllable and how many keys it takes.
     only: Option<(u16, u16)>, firsts: Vec<(u16, u16)>, was_lost: bool,
     st: Vec<State>, hy: Vec<Hyp>, cols: Vec<Col>, tail: Col,
@@ -150,7 +150,7 @@ pub struct Zh {
 
 impl Zh {
     pub fn new(d: Arc<ZhDict>, user: User) -> Self {
-        let mut z = Self { d, user, py: Pinyin::default(), input: vec![], near: vec![], lost_at: 0, over: 0, glide_at: None, glide_open: false, alts: vec![], only: None, firsts: vec![], was_lost: false, fixed: vec![], st: vec![], hy: vec![], cols: vec![], tail: Col::default(), english: None, lat: vec![], edges: vec![], scratch: vec![], order: vec![], cands: vec![], extra: vec![], seen: Default::default(), rivals: Rivals::default(), kept: Default::default(), plain: Default::default(), readings: Default::default(), ctx: (LM_BOS, NONE), last_seg: None, manual: false, said: vec![], follow: Follow::default(), emoji: true, learn: true, predict: true, japan: None, japanese: 1, taste: Taste::default(), ja: vec![] };
+        let mut z = Self { d, user, py: Pinyin::default(), input: vec![], near: vec![], lost_at: 0, over: 0, glide_at: None, glide_open: false, glider: Glider::default(), alts: vec![], only: None, firsts: vec![], was_lost: false, fixed: vec![], st: vec![], hy: vec![], cols: vec![], tail: Col::default(), english: None, lat: vec![], edges: vec![], scratch: vec![], order: vec![], cands: vec![], extra: vec![], seen: Default::default(), rivals: Rivals::default(), kept: Default::default(), plain: Default::default(), readings: Default::default(), ctx: (LM_BOS, NONE), last_seg: None, manual: false, said: vec![], follow: Follow::default(), emoji: true, learn: true, predict: true, japan: None, japanese: 1, taste: Taste::default(), ja: vec![] };
         z.reset_lattice(); z
     }
     pub fn configure(&mut self, scheme: Scheme, fuzzy: u32, typos: bool) { self.py = Pinyin::new(scheme, fuzzy); self.py.correct_typos = typos; self.clear(); }
@@ -436,7 +436,7 @@ impl Zh {
     pub fn glide(&mut self, path: &[(f32, f32)], keys: &crate::glide::Keys) -> bool {
         if self.py.scheme() != Scheme::Full { return false; }
         if self.only.is_none() { self.firsts.clear(); }
-        let at = if self.glide_open { self.glide_at.unwrap_or(self.input.len()) } else { self.input.len() }; self.glide_open = true; let d = self.d.clone(); let hits = d.glide(path, keys, 9);
+        let at = if self.glide_open { self.glide_at.unwrap_or(self.input.len()) } else { self.input.len() }; self.glide_open = true; let d = self.d.clone(); let hits = d.glide(&mut self.glider, path, keys, 9);
         self.alts.clear(); self.input.truncate(at); self.near.clear(); self.glide_at = Some(at);
         if at > 0 && self.input.last() != Some(&b'\'') { self.input.push(b'\''); }
         let base = self.input.len(); if hits.is_empty() { return self.glide_failed(at); }
@@ -445,7 +445,7 @@ impl Zh {
         while self.cols.len() < base { self.grow(false); }
         let mut tried: Vec<(f32, Vec<u8>, String)> = vec![];
         for h in &hits {
-            let mut p: Vec<u8> = d.node_key(h.id).iter().map(|&s| SYL[s as usize]).collect::<Vec<_>>().join("'").into_bytes(); p.push(b'\'');
+            let mut p: Vec<u8> = h.key.iter().map(|&s| SYL[s as usize]).collect::<Vec<_>>().join("'").into_bytes(); p.push(b'\'');
             self.input.truncate(base); self.input.extend(&p); if self.input.len() > MAX_INPUT { break; }
             while self.cols.len() <= self.input.len() { self.grow(self.cols.len() > base); }
             let c = self.cols[self.input.len()]; let b = (c.h0..c.h1).min_by(|&a, &b| self.hy[a as usize].score.total_cmp(&self.hy[b as usize].score));
@@ -460,6 +460,8 @@ impl Zh {
     /// Nothing fits the stroke, or nothing connects to what was typed before it: leave everything as it was.
     fn glide_failed(&mut self, at: usize) -> bool { self.input.truncate(at); self.glide_at = None; self.reset_lattice(); self.refresh(); false }
     pub fn end_glide(&mut self) { self.glide_open = false; }
+    /// Give back memory that is only needed while strokes are drawn.
+    pub fn rest(&mut self) { self.glider = Glider::default(); }
     /// Replace the first `n` keys (nine-key: the user picked a concrete syllable).
     pub fn replace_head(&mut self, n: usize, with: &[u8]) { let mut i = with.to_vec(); i.extend_from_slice(&self.input[n.min(self.input.len())..]); self.input = i; self.reset_lattice(); self.refresh(); }
     pub fn clear(&mut self) { self.input.clear(); self.any_first(); self.near.clear(); self.glide_at = None; self.alts.clear(); self.fixed.clear(); self.manual = false; self.cands.clear(); self.extra.clear(); self.ja.clear(); self.reset_lattice(); }
