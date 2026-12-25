@@ -32,7 +32,10 @@ class Field(val ic: InputConnection?, val info: EditorInfo) {
     val password = cls == InputType.TYPE_CLASS_TEXT && (v == InputType.TYPE_TEXT_VARIATION_PASSWORD || v == InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD || v == InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD) || cls == InputType.TYPE_CLASS_NUMBER && v == InputType.TYPE_NUMBER_VARIATION_PASSWORD
     val numeric = cls == InputType.TYPE_CLASS_NUMBER || cls == InputType.TYPE_CLASS_PHONE || cls == InputType.TYPE_CLASS_DATETIME
     val latin = password || cls == InputType.TYPE_CLASS_TEXT && (v == InputType.TYPE_TEXT_VARIATION_URI || v == InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS || v == InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS)
+    /** Not a text field at all but something that takes keys, like a terminal. */
     val raw = info.inputType == InputType.TYPE_NULL
+    /** Terminals use this too. */
+    val visible = cls == InputType.TYPE_CLASS_TEXT && v == InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD
     /** Text on a web page. */
     val web = cls == InputType.TYPE_CLASS_TEXT && v == InputType.TYPE_TEXT_VARIATION_WEB_EDIT_TEXT
     val compose = !password && !numeric
@@ -65,6 +68,8 @@ class Controller(private val ctx: Context, private val out: Out) {
     private var fix: Fix? = null
     private var stroke = false
     private val gliding = AtomicBoolean(false)
+    private val history = History()
+    private var base = ""           // text that was there before the composing text took its place
 
     init { handler.post { engine.open() } }
     inline fun run(crossinline f: Controller.() -> Unit) { handler.post { f() } }
@@ -72,13 +77,15 @@ class Controller(private val ctx: Context, private val out: Out) {
 
     // ---------------------------------------------------------------- session
 
-    fun begin(f: Field, lang: Int) = handler.post {
-        field = f; shown = ""; start = -1; hl = -1; fix = null; autoSpace = false; stroke = false; roaming = false; askedAt = 0L; synchronized(way) { way.fill(0); more = false }; cursor = f.info.initialSelEnd; selection = abs(f.info.initialSelEnd - f.info.initialSelStart)
+    /** [again]: the app only started the same field over. */
+    fun begin(f: Field, lang: Int, again: Boolean = false) = handler.post {
+        if (!again || place(field) != place(f)) { dropEdits(); own = false } else stopUndo()
+        field = f; shown = ""; base = ""; start = -1; hl = -1; fix = null; autoSpace = false; stroke = false; roaming = false; askedAt = 0L; synchronized(way) { way.fill(0); more = false }; cursor = f.info.initialSelEnd; selection = abs(f.info.initialSelEnd - f.info.initialSelStart)
         use(lang); engine.configure(mayLearn()); engine.reset(); wordContext(); publish(); caps()
     }
     /** Keys typed while a dictionary is being unpacked, right after installing, queue up behind this. */
     private fun use(l: Int) { val wait = engine.waits(l); if (wait) out.dictionary(true, false); engine.use(l); if (wait) out.dictionary(false, engine.has(l)) }
-    fun end() = handler.post { settle(); tr?.close(); tr = null; engine.reset(); field = null; engine.saveSoon(); engine.release() }
+    fun end() = handler.post { settle(); tr?.close(); tr = null; engine.reset(); dropEdits(); field = null; engine.saveSoon(); engine.release() }
     private var hidden = false
     private fun mayLearn() = !hidden && field?.learn != false
     fun incognito(on: Boolean) = handler.post { hidden = on; if (engine.lang >= 0) engine.configure(mayLearn()) }
@@ -87,7 +94,7 @@ class Controller(private val ctx: Context, private val out: Out) {
     fun letters(xy: FloatArray) = handler.post { engine.keys(xy) }
 
     /** Leave whatever is being typed in place, as it is. */
-    private fun settle() { if (engine.lang < 0) return; if (shown.isNotEmpty()) { val s = spaced(shown); if (tr != null || s !== shown) commit(s) else ic?.finishComposingText() }; shown = ""; start = -1; hl = -1; engine.reset() }
+    private fun settle() { if (engine.lang < 0) return; if (shown.isNotEmpty()) { val s = spaced(shown); if (tr != null || s !== shown) commit(s) else leave() }; shown = ""; start = -1; hl = -1; engine.reset() }
     /** Tells the engine what stands before the cursor when that is not just what it committed last. */
     private fun wordContext() {
         if (field?.compose != true) return
@@ -100,7 +107,8 @@ class Controller(private val ctx: Context, private val out: Out) {
     private fun commit(s: String) {
         if (s.isEmpty()) return
         val t = tr; if (t != null) { t.commit(s); shown = ""; return }
-        val at = if (start >= 0) start else if (cursor >= 0) cursor - selection else -1; ic?.commitText(s, 1); cursor = if (at >= 0) at + s.length else -1; selection = 0; shown = ""; start = -1
+        val gone = if (shown.isNotEmpty()) base else selected()
+        val at = if (start >= 0) start else if (cursor >= 0) cursor - selection else -1; ic?.commitText(s, 1); cursor = if (at >= 0) at + s.length else -1; selection = 0; shown = ""; start = -1; base = ""; note(gone, s, cursor)
         handler.removeCallbacks(saver); handler.postDelayed(saver, 5000)
     }
     /** Chinese typography: a space between Chinese characters and the Latin words or numbers beside them. Returns [s] itself when none is due. */
@@ -120,10 +128,12 @@ class Controller(private val ctx: Context, private val out: Out) {
         val t = tr; if (t != null) { t.compose(s, engine.lang == Lang.EN); shown = s; return }
         if (s == shown) return
         if (field?.raw == true || !Prefs.inlinePreedit && engine.lang == Lang.ZH) { shown = ""; return }
-        if (shown.isEmpty() && s.isNotEmpty()) start = if (cursor >= 0) cursor - selection else -1
-        ic?.setComposingText(s, 1); selection = 0; if (start >= 0) cursor = start + s.length; shown = s; if (s.isEmpty()) start = -1
+        if (shown.isEmpty() && s.isNotEmpty()) { start = if (cursor >= 0) cursor - selection else -1; base = selected() }
+        ic?.setComposingText(s, 1); selection = 0; if (start >= 0) cursor = start + s.length; shown = s; if (s.isEmpty()) { if (base.isNotEmpty()) note(base, "", cursor, before(History.CTX)); start = -1; base = "" }
     }
-    private inline fun batch(f: () -> Unit) { val c = if (tr == null) ic else null; c?.beginBatchEdit(); try { f() } finally { c?.endBatchEdit() } }
+    /** Ends composing with the text as it is. */
+    private fun leave() { ic?.finishComposingText(); val at = if (start >= 0) start + shown.length else -1; if (base.startsWith(shown) && base != shown) note(base.drop(shown.length), "", at, before(History.CTX)) else note(base, shown, at); base = "" }
+    private inline fun batch(f: () -> Unit) { val c = if (tr == null) ic else null; c?.beginBatchEdit(); history.open(); try { f() } finally { history.close(); c?.endBatchEdit() } }
 
     /** Push engine output to the editor and the UI. */
     private fun flush() { engine.read(0, PAGE); val c = engine.commit; batch { if (c.isNotEmpty()) commit(spaced(inner(c))); compose(engine.preedit) }; if (c.isNotEmpty() && engine.lang != Lang.EN) east = engine.lang; publish() }
@@ -152,10 +162,10 @@ class Controller(private val ctx: Context, private val out: Out) {
                 Lang.EN -> finishWord()
                 Lang.JA -> { engine.raw(); flushCommitOnly() }
                 else -> takeAll()
-            } else if (autoSpace && text.length == 1 && text[0] in ".,!?;:)" && before(1) == " ") erase(1)
+            } else if (autoSpace && text.length == 1 && text[0] in ".,!?;:)" && before(1) == " ") erase(" ")
             // A digit right behind says that the full stop was a decimal point, and the colon one of a time.
             val dot = if (text.length == 1 && text[0] in '0'..'9' && engine.lang != Lang.EN) before(2).takeIf { it.length == 2 && it[0] in '0'..'9' }?.let { NARROW[it[1]] } else null
-            if (dot != null) { erase(1); commit(dot + text) } else commit(spaced(text))
+            if (dot != null) { erase(before(1)); commit(dot + text) } else commit(spaced(text))
         }
         autoSpace = false; engine.other(); publish(); caps()
     }
@@ -175,7 +185,7 @@ class Controller(private val ctx: Context, private val out: Out) {
             engine.composing && engine.lang == Lang.ZH -> { engine.select(0); flush() }
             engine.composing && engine.lang == Lang.JA -> { hl = (hl + 1) % maxOf(1, engine.total); val t = engineText(hl); batch { compose(t) }; out.publish(Snap(Lang.JA, true, false, t, engine.total, engine.cands, Engine.NONE, hl)) }
             engine.composing -> { batch { val x = finishWord(); commit(" "); fix = x?.let { Fix(it.first, it.second, " ") } }; autoSpace = false; lastSpace = now; publish(); caps() }
-            engine.lang == Lang.EN && Prefs.doubleSpace && now - lastSpace < 700 && DOUBLE.containsMatchIn(before(2)) -> { batch { erase(1); commit(". ") }; lastSpace = 0; engine.other(); publish(); caps() }
+            engine.lang == Lang.EN && Prefs.doubleSpace && now - lastSpace < 700 && DOUBLE.containsMatchIn(before(2)) -> { batch { erase(" "); commit(". ") }; lastSpace = 0; engine.other(); publish(); caps() }
             autoSpace -> { autoSpace = false; lastSpace = now }
             else -> { commit(if (engine.lang == Lang.JA) "　" else " "); lastSpace = now; if (engine.lang != Lang.EN) { engine.other(); publish() } else { wordContext(); publish(); caps() } }
         }
@@ -206,7 +216,7 @@ class Controller(private val ctx: Context, private val out: Out) {
         val t = tr; if (t != null && t.text.isNotEmpty()) { t.send(); return@post }
         when {
             f.raw -> key(KeyEvent.KEYCODE_ENTER)
-            f.action != EditorInfo.IME_ACTION_NONE && f.action != EditorInfo.IME_ACTION_UNSPECIFIED -> ic?.performEditorAction(f.action)
+            f.action != EditorInfo.IME_ACTION_NONE && f.action != EditorInfo.IME_ACTION_UNSPECIFIED -> { ic?.performEditorAction(f.action); dropEdits() }
             f.info.inputType and InputType.TYPE_TEXT_FLAG_MULTI_LINE != 0 || f.info.inputType and InputType.TYPE_TEXT_FLAG_IME_MULTI_LINE != 0 -> commit("\n")
             else -> key(KeyEvent.KEYCODE_ENTER)
         }
@@ -222,23 +232,24 @@ class Controller(private val ctx: Context, private val out: Out) {
         if (hl >= 0) { hl = -1; engine.read(0, PAGE); compose(engine.preedit); publish(); return@post }
         if (engine.lang >= 0 && engine.composing) { engine.backspace(); flush(); if (!engine.composing) caps(); return@post }
         val x = fix; fix = null
-        if (x != null && repeat == 0 && before(x.fixed.length + x.tail.length) == x.fixed + x.tail) { batch { erase(x.fixed.length + x.tail.length); commit(x.typed) }; engine.reverted(x.typed); engine.other(); publish(); return@post }
+        if (x != null && repeat == 0 && before(x.fixed.length + x.tail.length) == x.fixed + x.tail) { batch { erase(x.fixed + x.tail); commit(x.typed) }; engine.reverted(x.typed); engine.other(); publish(); return@post }
         autoSpace = false
         val t = tr; if (t != null && t.text.isNotEmpty()) { val n = last(t.text); val gone = letters(t.text.takeLast(n)); t.erase(n); engine.erased(gone); publish(); caps(); return@post }
         var gone = 0
-        if (selection > 0) { val n = selection; ic?.commitText("", 1); cursor = if (cursor >= 0) cursor - n else -1; selection = 0 }
-        else { val b = ic?.getTextBeforeCursor(24, 0)?.toString()
+        if (selection > 0) { val n = selection; val s = selected(); val c = before(History.CTX); ic?.commitText("", 1); cursor = if (cursor >= 0) cursor - n else -1; selection = 0; note(s, "", cursor, c) }
+        else { val long = ic?.getTextBeforeCursor(24 + History.CTX, 0)?.toString(); val b = long?.takeLast(24)
             when {
                 // Nothing before the cursor may still be a list that a real key press ends. A key held down stops here.
                 b.isNullOrEmpty() -> if (f.raw || b == null || cursor != 0 || repeat == 0) key(KeyEvent.KEYCODE_DEL)
                 // At the start of a line only the app knows what goes: the line break, or just the bullet or number in front, which is not in the text. Where the cursor ends up is reported.
-                b.last() == '\n' -> { key(KeyEvent.KEYCODE_DEL); cursor = -1 }
-                else -> { val n = if (repeat > 24) wordLength(b) else last(b); gone = letters(b.takeLast(n)); erase(n) }
+                b.last() == '\n' -> { key(KeyEvent.KEYCODE_DEL); note("\n", "", if (cursor > 0) cursor - 1 else -1, long!!.dropLast(1).takeLast(History.CTX)); cursor = -1 }
+                else -> { val n = if (repeat > 24) wordLength(b) else last(b); gone = letters(b.takeLast(n)); erase(b.takeLast(n), long!!.dropLast(n).takeLast(History.CTX)) }
             } }
         // Words deleted right after they were written were a mistake, and must not come first next time.
         if (gone > 0) engine.erased(gone) else engine.other(); if (engine.lang == Lang.EN && repeat == 0 && f.fixes) resume() else wordContext(); publish(); caps()
     }
-    private fun erase(n: Int) { val t = tr; if (t != null) { t.erase(n); return }; ic?.deleteSurroundingText(n, 0); if (cursor >= 0) cursor = maxOf(0, cursor - n) }
+    /** Deletes [s], which is what stands before the cursor, behind [ctx]. */
+    private fun erase(s: String, ctx: String? = null) { val n = s.length; val t = tr; if (t != null) { t.erase(n); return }; ic?.deleteSurroundingText(n, 0); if (cursor >= 0) cursor = maxOf(0, cursor - n); note(s, "", cursor, ctx) }
     private fun letters(s: String) = s.codePoints().filter { !Character.isWhitespace(it) }.count().toInt()
     private fun lastCluster(s: String): Int { val b = BreakIterator.getCharacterInstance(); b.setText(s); val e = b.last(); val p = b.previous(); return if (p == BreakIterator.DONE) 1 else e - p }
     private fun wordLength(s: String): Int { val e = s.trimEnd(); val i = e.indexOfLast { it.isWhitespace() || it in "，。！？、,.!?" }; return s.length - (i + 1).coerceAtMost(s.length - 1) }
@@ -247,7 +258,7 @@ class Controller(private val ctx: Context, private val out: Out) {
         val c = ic ?: return; if (tr != null || cursor < 0 || selection > 0) return
         val w = WORD.find(before(32))?.value ?: return; if (w.length !in 2..24 || c.getTextAfterCursor(1, 0)?.firstOrNull()?.isLetter() == true) return
         for (ch in w) if (!engine.key(ch.code, 0)) { engine.reset(); return }
-        c.setComposingRegion(cursor - w.length, cursor); shown = w; start = cursor - w.length
+        c.setComposingRegion(cursor - w.length, cursor); shown = w; base = w; start = cursor - w.length
     }
 
     private var dragFrom = -1
@@ -255,11 +266,69 @@ class Controller(private val ctx: Context, private val out: Out) {
         val c = ic ?: return@post; if (tr != null) { if (done) tr!!.erase(n); return@post }
         if (dragFrom < 0) { settle(); dragFrom = cursor }
         if (dragFrom < 0) return@post
-        val a = maxOf(0, dragFrom - n); if (!done) { c.setSelection(a, dragFrom); cursor = dragFrom; selection = dragFrom - a } else { if (n > 0) { c.setSelection(a, dragFrom); c.commitText("", 1) } else c.setSelection(dragFrom, dragFrom); cursor = a; selection = 0; dragFrom = -1; engine.other(); wordContext(); publish(); caps() }
+        val a = maxOf(0, dragFrom - n); if (!done) { c.setSelection(a, dragFrom); cursor = dragFrom; selection = dragFrom - a } else { if (n > 0) { c.setSelection(a, dragFrom); val s = if (tracks()) c.getSelectedText(0)?.toString() else null; c.commitText("", 1); if (s?.length == dragFrom - a) note(s, "", a, before(History.CTX)) else dropEdits() } else c.setSelection(dragFrom, dragFrom); cursor = a; selection = 0; dragFrom = -1; engine.other(); wordContext(); publish(); caps() }
     }
     fun moveCursor(dx: Int) = handler.post { if (tr != null) return@post; if (engine.composing) { settle(); publish() } else if (engine.lang >= 0) { engine.other(); publish() }; repeat(minOf(abs(dx), 40)) { key(if (dx < 0) KeyEvent.KEYCODE_DPAD_LEFT else KeyEvent.KEYCODE_DPAD_RIGHT) }; cursor = -1 }
     fun press(code: Int, meta: Int = 0) = handler.post { settle(); publish(); key(code, meta); cursor = -1 }
-    fun edit(menuId: Int) = handler.post { settle(); publish(); if (menuId == android.R.id.paste) systemPaste() else ic?.performContextMenuAction(menuId); cursor = -1 }
+    fun edit(menuId: Int) = handler.post { settle(); publish(); val gone = if (menuId == android.R.id.cut) selected() else ""; val c = if (gone.isEmpty()) "" else before(History.CTX)
+        if (menuId == android.R.id.paste) systemPaste() else ic?.performContextMenuAction(menuId); if (gone.isNotEmpty()) note(gone, "", if (cursor >= 0) cursor - gone.length else -1, c); cursor = -1 }
+
+    // ---------------------------------------------------------------- undoing
+
+    /**
+     * No app says whether it can undo, and an answer to an input method is always yes. So each way is tried until the text
+     * is seen to change: the entry of the app's menu, which only the system's own text fields know; Ctrl+Z, which web pages,
+     * Compose and Flutter answer as well; and last the keyboard puts back what it changed itself.
+     */
+    private enum class Way { MENU, KEYS, OWN }
+    private val known = HashMap<String, Way>()
+    /** From the first change this keyboard took back itself, the app would only take back that one. */
+    private var own = false
+    private val asks = ArrayDeque<Boolean>()
+    private var check: Runnable? = null
+    private fun place(f: Field?) = f?.info?.run { "$packageName/$fieldId/$inputType" }
+    private fun dropEdits() { history.clear(); stopUndo() }
+    private fun stopUndo() { asks.clear(); check?.let(handler::removeCallbacks); check = null }
+    private fun tracks() = tr == null && field.let { it != null && !it.password && !it.raw }
+    private fun note(removed: String, added: String, at: Int, ctx: String? = null) { if (asks.isNotEmpty()) stopUndo(); if (tracks()) history.add(Edit(removed, added, at, ctx)) }
+    private fun selected() = if (selection > 0 && tracks()) ic?.getSelectedText(0)?.toString() ?: "" else ""
+
+    fun undo(again: Boolean) = handler.post { if (field == null) return@post; settle(); publish(); asks.addLast(again); if (asks.size == 1) nextUndo() }
+    private fun nextUndo() {
+        val f = field ?: return; val again = asks.firstOrNull() ?: return; val web = f.web || gecko(f); val k = known[place(f)]; val mine = history.peek(again)
+        val seen = look(); val empty = seen?.length == 1
+        // Where the text cannot be seen something else may be listening, and to a terminal Ctrl+Z means to stop the program.
+        val keys = !f.raw && !f.visible && (web || k == Way.KEYS || seen != null && (!empty || history.last?.added?.isEmpty() == true))
+        attempt(when { own -> listOf(Way.OWN); k == Way.OWN && mine != null -> listOf(Way.OWN); web || k == Way.KEYS -> listOf(Way.KEYS, Way.OWN); else -> Way.entries }.filter { it != Way.KEYS || keys }, 0, again, seen)
+    }
+    private fun look(): String? { val c = ic ?: return null; return (c.getTextBeforeCursor(LOOK, 0) ?: return null).toString() + '\u0000' + (c.getTextAfterCursor(LOOK, 0) ?: return null) }
+    private fun attempt(ways: List<Way>, i: Int, again: Boolean, seen: String?) {
+        val f = field ?: return; val w = ways.getOrNull(i)
+        when (w) {
+            null -> { undone(); return }
+            Way.OWN -> { if (seen != null && turn(again)) { if (Way.KEYS in ways && !f.web && !gecko(f)) place(f)?.let { known[it] = w }; own = true }; undone(); return }
+            Way.MENU -> ic?.performContextMenuAction(if (again) android.R.id.redo else android.R.id.undo)
+            Way.KEYS -> key(KeyEvent.KEYCODE_Z, KeyEvent.META_CTRL_ON or KeyEvent.META_CTRL_LEFT_ON or if (again) KeyEvent.META_SHIFT_ON or KeyEvent.META_SHIFT_LEFT_ON else 0)
+        }
+        if (seen == null) { cursor = -1; undone(); return }
+        // The menu is answered at once, keys take their way through the app.
+        val until = SystemClock.uptimeMillis() + if (w == Way.MENU) 40 else 300
+        check = object : Runnable { override fun run() {
+            check = null; val now = look()
+            if (now != null && now != seen) { cursor = -1; selection = 0; history.clear(); if (w == Way.KEYS) place(f)?.let { known[it] = w }; undone() }
+            else if (SystemClock.uptimeMillis() < until) { check = this; handler.postDelayed(this, 20) } else attempt(ways, i + 1, again, seen)
+        } }.also { it.run() }
+    }
+    private fun undone() { if (engine.lang >= 0) { fix = null; autoSpace = false; lastSpace = 0; engine.other(); wordContext(); publish(); caps() }; asks.removeFirstOrNull(); if (asks.isNotEmpty()) nextUndo() }
+    /** Takes the last change back, or makes it again, if the text is still what that change left. */
+    private fun turn(again: Boolean): Boolean {
+        val c = ic ?: return false; val e = history.peek(again) ?: return false; if (e.at < 0 && selection > 0) return false
+        val was = cursor; val long = selection; val move = e.at >= 0 && (cursor != e.at || long > 0); if (move) c.setSelection(e.at, e.at)
+        val b = before(e.added.length + History.CTX); val fits = if (e.added.isEmpty()) e.ctx != null && b == e.ctx else b.endsWith(e.added)
+        if (!fits) { if (move && was >= 0) c.setSelection(was - long, was); history.clear(); return false }
+        c.beginBatchEdit(); if (e.added.isNotEmpty()) c.deleteSurroundingText(e.added.length, 0); if (e.removed.isNotEmpty()) c.commitText(e.removed, 1); c.endBatchEdit()
+        cursor = if (e.at >= 0) e.at - e.added.length + e.removed.length else -1; selection = 0; history.turned(again, Edit(e.added, e.removed, cursor, b.dropLast(e.added.length).takeLast(History.CTX))); return true
+    }
 
     // The touchpad: the cursor goes on for as long as the finger says so. What is still to go is one sum instead of a queue, so a slow app is not left with steps to do after the finger has stopped.
     private val way = IntArray(2); private var walking = false; private var more = false // guarded by way
@@ -306,7 +375,7 @@ class Controller(private val ctx: Context, private val out: Out) {
         if (ours || late) { if (was < 0) cursor = ne; return@post }
         cursor = ne; selection = abs(ne - ns); if (was < 0 && shown.isEmpty()) return@post
         out.cursorMoved(); fix = null; autoSpace = false
-        if (tr == null) { if (shown.isNotEmpty() || engine.composing) { ic?.finishComposingText(); shown = ""; start = -1; hl = -1 }; engine.reset(); wordContext(); publish(); caps() }
+        if (tr == null) { if (shown.isNotEmpty() || engine.composing) { if (shown.isNotEmpty()) leave() else ic?.finishComposingText(); shown = ""; start = -1; hl = -1 }; engine.reset(); wordContext(); publish(); caps() }
     }
 
     // ---------------------------------------------------------------- gliding
@@ -330,7 +399,7 @@ class Controller(private val ctx: Context, private val out: Out) {
         if (on == (tr != null)) return@post; settle()
         if (on) tr = Outgoing(ctx, handler, object : Outgoing.Sink {
             override fun live(s: String) { if (s != liveShown) compose0(s) }
-            override fun final(s: String) { ic?.commitText(s, 1); if (cursor >= 0) cursor = (if (liveShown.isNotEmpty() && liveStart >= 0) liveStart else cursor) + s.length; liveShown = ""; liveStart = -1 }
+            override fun final(s: String) { dropEdits(); ic?.commitText(s, 1); if (cursor >= 0) cursor = (if (liveShown.isNotEmpty() && liveStart >= 0) liveStart else cursor) + s.length; liveShown = ""; liveStart = -1 }
             override fun state(text: String, st: Outgoing.State, msg: String) = out.outgoing(text, st, msg)
         }) else { tr?.close(); tr = null; if (liveShown.isNotEmpty()) ic?.finishComposingText(); liveShown = ""; liveStart = -1 }
         engine.reset(); publish(); caps()
@@ -346,7 +415,7 @@ class Controller(private val ctx: Context, private val out: Out) {
     /** Firefox answers an input method's paste by typing the plain text. For Ctrl+V it really pastes, as its own menu does. */
     private fun systemPaste(): Boolean = if (gecko(field)) { key(KeyEvent.KEYCODE_V, KeyEvent.META_CTRL_ON or KeyEvent.META_CTRL_LEFT_ON); true } else ic?.performContextMenuAction(android.R.id.paste) == true
     /** The app's own paste of what is on the system clipboard, which says [text]. */
-    fun pasteSystem(text: String) = handler.post { settle(); if (tr != null || !systemPaste()) commit(text); cursor = -1; engine.other(); publish() }
+    fun pasteSystem(text: String) = handler.post { settle(); if (tr != null || !systemPaste()) commit(text) else if (selection == 0) note("", text, if (cursor >= 0) cursor + text.length else -1); cursor = -1; engine.other(); publish() }
     fun pasteImage(uri: android.net.Uri, mime: String, done: (Boolean) -> Unit) = handler.post {
         settle(); val f = field; val ok = f != null && (f.info.contentMimeTypes?.any { ClipDescription.compareMimeTypes(mime, it) } == true) && f.ic?.commitContent(InputContentInfo(uri, ClipDescription("image", arrayOf(mime)), null), InputConnection.INPUT_CONTENT_GRANT_READ_URI_PERMISSION, null) == true
         done(ok || f != null && f.ic?.performContextMenuAction(android.R.id.paste) == true && f.info.contentMimeTypes?.isNotEmpty() == true); publish()
@@ -372,5 +441,5 @@ class Controller(private val ctx: Context, private val out: Out) {
         private fun ideograph(s: String) = s.isNotEmpty() && han(s.codePointBefore(s.length))
         /** Ends in a word or a number, 50% and C++ included. */
         private fun word(s: String) = s.isNotEmpty() && (latin(s.last()) || s.length > 1 && (s.last() in "%℃" && s[s.length - 2].isDigit() || s.last() == '#' && s[s.length - 2].let { it.isLetter() && latin(it) } || s.endsWith("++")))
-        const val PAGE = 48; private val WORD = Regex("[A-Za-z][A-Za-z']*$"); private val END = Regex("[.!?。！？\\n]\\s*$"); private val DOUBLE = Regex("[\\p{L}\\p{N})] $") }
+        const val PAGE = 48; private const val LOOK = 500; private val WORD = Regex("[A-Za-z][A-Za-z']*$"); private val END = Regex("[.!?。！？\\n]\\s*$"); private val DOUBLE = Regex("[\\p{L}\\p{N})] $") }
 }

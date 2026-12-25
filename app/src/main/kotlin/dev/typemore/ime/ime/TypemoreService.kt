@@ -29,6 +29,7 @@ import dev.typemore.ime.clip.Clip
 import dev.typemore.ime.clip.ClipStore
 import dev.typemore.ime.layout.Arrange
 import dev.typemore.ime.layout.Arranges
+import dev.typemore.ime.layout.Bare
 import dev.typemore.ime.layout.K
 import dev.typemore.ime.layout.Key
 import dev.typemore.ime.layout.Layout
@@ -91,7 +92,7 @@ class TypemoreService : InputMethodService(), KeyboardView.Host, StripView.Host,
         super.onStartInputView(info, restarting); visible = true; val f = Field(currentInputConnection, info).also { field = it }
         if (Layouts.version != layoutVersion) layoutVersion = Layouts.version
         if (!restarting) { page = if (f.numeric) Page.NUM else Page.MAIN; stage?.closePanel(); if (translating) translate(false) }
-        val l = if (f.latin && lang != Lang.EN) Lang.EN else lang; ctl.begin(f, l); shownLang = l; posture = Posture.of(resources.configuration); arrange(false); enterKey(f); if (adjustNext) { adjustNext = false; ui.post { adjust() } }; stage?.keyboard?.canGlide = f.compose; sense(); if (!restarting) { store.catchUp(); offer(); again(f) }
+        val l = if (f.latin && lang != Lang.EN) Lang.EN else lang; ctl.begin(f, l, restarting); shownLang = l; posture = Posture.of(resources.configuration); arrange(false); enterKey(f); if (adjustNext) { adjustNext = false; ui.post { adjust() } }; stage?.keyboard?.canGlide = f.compose; sense(); if (!restarting) { store.catchUp(); offer(); again(f) }
     }
     private var shownLang = 0
     override fun onStartInput(info: EditorInfo, restarting: Boolean) { super.onStartInput(info, restarting); if (!restarting) fill(emptyList(), emptyList()); if (info.packageName != asked?.packageName) away = true }
@@ -118,7 +119,9 @@ class TypemoreService : InputMethodService(), KeyboardView.Host, StripView.Host,
     private fun arrange(animate: Boolean) {
         val s = stage ?: return; val c = screen(); val m = c.mode
         s.keyboard.touches.use(posture.id + when (m) { Mode.LEFT -> "l"; Mode.RIGHT -> "r"; Mode.SPLIT -> "s"; else -> "" })
-        s.configure(layout(), shownLang, trial ?: Arranges.get(posture, c, insetDp()), c, animate); if (page != Page.MAIN || shownLang != Lang.ZH) s.keyboard.side = emptyArray()
+        // A terminal has no text to undo changes in. While the keys are being arranged all of them are there.
+        val a = trial ?: Arranges.get(posture, c, insetDp()); val l = layout(); val bare = field?.raw == true && s.adjust == null
+        s.configure(if (bare) Bare.of(l) else l, shownLang, if (bare) Bare.of(a) else a, c, animate); if (page != Page.MAIN || shownLang != Lang.ZH) s.keyboard.side = emptyArray()
     }
     private fun enterKey(f: Field) { val i = when (f.action) { EditorInfo.IME_ACTION_SEARCH -> R.drawable.ic_search; EditorInfo.IME_ACTION_SEND -> R.drawable.ic_send; EditorInfo.IME_ACTION_GO, EditorInfo.IME_ACTION_NEXT -> R.drawable.ic_arrow_forward; EditorInfo.IME_ACTION_DONE -> R.drawable.ic_done; else -> R.drawable.ic_keyboard_return }; stage?.keyboard?.setEnter(i, "") }
     private fun setPage(p: Page) { page = p; arrange(true) }
@@ -138,7 +141,7 @@ class TypemoreService : InputMethodService(), KeyboardView.Host, StripView.Host,
 
     /** What is being tried out while a finger is down. */
     private var trial: Arrange? = null; private var picker: KeyPicker? = null
-    fun adjust() { val s = stage ?: return; if (s.adjust != null) return; closePanel(); if (translating) translate(false); s.keyboard.shift = 0; if (page != Page.MAIN) setPage(Page.MAIN); s.startAdjust(Adjust(this, theme, s, this)) }
+    fun adjust() { val s = stage ?: return; if (s.adjust != null) return; closePanel(); if (translating) translate(false); s.keyboard.shift = 0; if (page != Page.MAIN) setPage(Page.MAIN); s.startAdjust(Adjust(this, theme, s, this)); if (field?.raw == true) arrange(false) }
     override fun adjusted() { val s = stage ?: return; if (s.adjust == null) return; trial = null; if (s.panel === picker) closePanel(); s.stopAdjust(); arrange(false) }
     override fun arranged(a: Arrange, keep: Boolean) { if (keep) { trial = null; Arranges.put(posture, Prefs.mode(posture), a) } else trial = a; arrange(false) }
     override fun startingArrange() = Arranges.default(posture, screen(), insetDp())
@@ -179,7 +182,7 @@ class TypemoreService : InputMethodService(), KeyboardView.Host, StripView.Host,
             K.SYM -> setPage(Page.SYM1); K.SYM2 -> setPage(Page.SYM2); K.NUM -> setPage(Page.NUM); K.ABC -> setPage(Page.MAIN); K.LANG -> setLang(nextLang(shownLang)); K.EMOJI -> openEmoji(); K.CLIP -> openClips(); K.TRANSLATE -> translate(!translating)
             K.KANA -> ctl.modify(); K.CLEAR -> ctl.clearComposing(); K.SEP -> ctl.type("'", 0); K.HAND -> { val m = Prefs.mode(posture); setMode(if (m == Mode.RIGHT) Mode.LEFT else if (m == Mode.LEFT) Mode.RIGHT else Prefs.lastHand) }
             K.LEFT -> ctl.press(KeyEvent.KEYCODE_DPAD_LEFT); K.RIGHT -> ctl.press(KeyEvent.KEYCODE_DPAD_RIGHT); K.UP -> ctl.press(KeyEvent.KEYCODE_DPAD_UP); K.DOWN -> ctl.press(KeyEvent.KEYCODE_DPAD_DOWN); K.HOME -> ctl.press(KeyEvent.KEYCODE_MOVE_HOME); K.END -> ctl.press(KeyEvent.KEYCODE_MOVE_END)
-            K.TAB -> ctl.press(KeyEvent.KEYCODE_TAB); K.ESC -> ctl.press(KeyEvent.KEYCODE_ESCAPE); K.ALL -> ctl.edit(android.R.id.selectAll); K.COPY -> ctl.edit(android.R.id.copy); K.CUT -> ctl.edit(android.R.id.cut); K.PASTE -> ctl.edit(android.R.id.paste); K.UNDO -> ctl.edit(android.R.id.undo); K.REDO -> ctl.edit(android.R.id.redo)
+            K.TAB -> ctl.press(KeyEvent.KEYCODE_TAB); K.ESC -> ctl.press(KeyEvent.KEYCODE_ESCAPE); K.ALL -> ctl.edit(android.R.id.selectAll); K.COPY -> ctl.edit(android.R.id.copy); K.CUT -> ctl.edit(android.R.id.cut); K.PASTE -> ctl.edit(android.R.id.paste); K.UNDO -> ctl.undo(false); K.REDO -> ctl.undo(true)
             K.SETTINGS -> openSettings(null); K.HIDE -> requestHideSelf(0); K.FULL -> setMode(Mode.FULL)
         }
     }
