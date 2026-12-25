@@ -46,6 +46,7 @@ import dev.typemore.ime.ui.EmojiPanel
 import dev.typemore.ime.ui.Icons
 import dev.typemore.ime.ui.KeyPicker
 import dev.typemore.ime.ui.KeyboardView
+import dev.typemore.ime.ui.Pad
 import dev.typemore.ime.ui.ResultPanel
 import dev.typemore.ime.ui.Stage
 import dev.typemore.ime.ui.StripView
@@ -54,7 +55,7 @@ import dev.typemore.ime.ui.TilePanel
 import dev.typemore.ime.ui.dp
 import dev.typemore.ime.ui.modeTiles
 
-class TypemoreService : InputMethodService(), KeyboardView.Host, StripView.Host, Stage.Host, Adjust.Host, ClipPanel.Host, Controller.Out, SharedPreferences.OnSharedPreferenceChangeListener {
+class TypemoreService : InputMethodService(), KeyboardView.Host, StripView.Host, Stage.Host, Adjust.Host, ClipPanel.Host, Controller.Out, Pad.Host, SharedPreferences.OnSharedPreferenceChangeListener {
     /** Asynchronous messages overtake pending layout passes, so results are drawn in the very next frame. */
     private val ui = Handler.createAsync(Looper.getMainLooper())
     private lateinit var ctl: Controller; private lateinit var store: ClipStore; private lateinit var hands: HandDetector
@@ -95,7 +96,8 @@ class TypemoreService : InputMethodService(), KeyboardView.Host, StripView.Host,
     private var shownLang = 0
     override fun onStartInput(info: EditorInfo, restarting: Boolean) { super.onStartInput(info, restarting); if (!restarting) fill(emptyList(), emptyList()); if (info.packageName != asked?.packageName) away = true }
     override fun onUnbindInput() { super.onUnbindInput(); away = true }
-    override fun onFinishInputView(finishing: Boolean) { super.onFinishInputView(finishing); visible = false; retract.run(); fill(emptyList(), emptyList()); adjusted(); stage?.dismiss(); heard = ""; if (translating) translate(false); ctl.end(); hands.set(false, false); stage?.run { keyboard.cancelTouches(); keyboard.touches.save(); overlay.reset(); if (panel === clips) clips?.closed(); closePanel() } }
+    override fun onFinishInputView(finishing: Boolean) { super.onFinishInputView(finishing); visible = false; stage?.run { if (finishing) pad?.cancel() else dropPad() }; retract.run(); fill(emptyList(), emptyList()); adjusted(); stage?.dismiss(); heard = ""; if (translating) translate(false); ctl.end(); hands.set(false, false); stage?.run { keyboard.cancelTouches(); keyboard.touches.save(); overlay.reset(); if (panel === clips) clips?.closed(); closePanel() } }
+    override fun onWindowHidden() { super.onWindowHidden(); stage?.dropPad() }
     override fun onUpdateSelection(os: Int, oe: Int, ns: Int, ne: Int, cs: Int, ce: Int) { super.onUpdateSelection(os, oe, ns, ne, cs, ce); ctl.selectionChanged(os, oe, ns, ne, cs, ce) }
     override fun onConfigurationChanged(c: Configuration) { posture = Posture.of(c); Icons.clear(); super.onConfigurationChanged(c) }
     override fun onTrimMemory(level: Int) { super.onTrimMemory(level); if (level >= TRIM_MEMORY_UI_HIDDEN) { val p = stage?.panel; if (p !== emoji) emoji = null; if (p !== clips) clips = null; if (p !== cands) cands = null; if (p !== tiles) tiles = null; if (p !== result) result = null; if (p !== picker) picker = null } }
@@ -162,6 +164,11 @@ class TypemoreService : InputMethodService(), KeyboardView.Host, StripView.Host,
     // ---------------------------------------------------------------- keys
 
     override fun onTouch(down: Boolean) { lastKey = SystemClock.uptimeMillis(); if (down) retract.run() }
+    // ---- the touchpad between the halves
+    override fun onGap(x: Float, y: Float) { stage?.openPad(x, y, this) }
+    override fun onPad(dx: Int, dy: Int, on: Boolean) = ctl.roam(dx, dy, on)
+    override fun onPadSentence() { ctl.sentence { ok -> if (ok) ui.post { stage?.pad?.selected() } } }
+    override fun roamed() { ui.post { stage?.pad?.moved() } }
     override fun onLetters(xy: FloatArray?) { if (xy != null) ctl.letters(xy) }
     override fun onKey(key: Key, text: String, near: Long) {
         if (key.code == K.SPACE && heard == CODE && Prefs.mode(posture) == Mode.SPLIT) { heard = ""; ctl.discard(CODE); stage?.summon(); return }
