@@ -15,34 +15,29 @@
 
 **简体中文** · [English](README.en.md)
 
-<img src="docs/images/split.png" width="800" alt="折叠屏内屏上的分体键盘，文乃站在空格键上">
+<img src="docs/images/split.png" width="800" alt="折叠屏展开后的分体键盘，文乃站在空格键上">
 
 </div>
 
 ## 特点
 
 - **中日英原生支持**：全拼、双拼、九宫格，拼音里可以直接夹英文，也能直接打出日文，如 qianye/chiba 可以打出千葉。
-- **为折叠屏而做**：内屏左右分体，候选词就在两只手上方；外屏和内屏各记各的布局。基于 Fold8 特别优化。
+- **为折叠屏而做**：展开后左右分体，候选词就在两只手上方；折起来和展开各记各的布局。基于 Fold8 特别优化。
 - **单手也顺手**：单手模式+滑动输入支持。
 - **键盘随你捏**：直接在键盘上拖，改大小、间距和字号，或者多放几个键。配色选一个颜色就能自动搭好。
 - **剪贴板更聪明**：刚复制的内容在候选栏里等你粘贴，链接里的跟踪参数自动去掉。
 - **边打边翻译**：键盘里打原文，输入框里出译文。填上自己的 API 就能用。
 - **词库全内置**：打字不需要联网，搜狗、Rime、Gboard 等的词库也能导进来。
 
-| 打中文，出日文 | 店名也行 | 整句里也行 |
+| 整句夹英文 | 拼音打日文 | 单手 |
 |:---:|:---:|:---:|
-| <img src="docs/images/japanese-place.png" width="260" alt="输入 qianye，第一个候选是“千葉”"> | <img src="docs/images/japanese.png" width="260" alt="输入 tangjihede，得到“ドンキ”"> | <img src="docs/images/japanese-sentence.png" width="260" alt="输入 wozaishibuya，得到“我在渋谷”"> |
-| `qianye` → 千葉 | `tangjihede` → ドンキ | `wozaishibuya` → 我在渋谷 |
+| <img src="docs/images/mixed.png" width="260" alt="输入 fayigepdfgeiwo，得到“发一个PDF给我”"> | <img src="docs/images/japanese.png" width="260" alt="输入 tangjihede，得到“ドンキ”"> | <img src="docs/images/one-handed.png" width="260" alt="靠右的单手键盘，银发文乃配色"> |
+| `fayigepdfgeiwo` | `tangjihede` | 甩一下就换边 |
 
-| 自定义键盘：直接在键盘上拖 | 调好之后 |
+| 自定义布局 | 自定义双手布局 |
 |:---:|:---:|
-| <img src="docs/images/customize.png" width="400" alt="调整键盘：拖边框改大小，拖圆点改键距和字号，中间加了九个功能键"> | <img src="docs/images/customized.png" width="400" alt="调好的分体键盘，中间是撤销、光标、复制、粘贴和发送"> |
-| 边框改大小，圆点改键距和字号，点 ＋ 加键 | 中间多了撤销、光标、复制粘贴和发送 |
-
-| 整句夹英文 | 单手 |
-|:---:|:---:|
-| <img src="docs/images/mixed.png" width="260" alt="输入 fayigepdfgeiwo，得到“发一个PDF给我”"> | <img src="docs/images/one-handed.png" width="260" alt="靠右的单手键盘，银发文乃配色"> |
-| `fayigepdfgeiwo` | 甩一下就换边 |
+| <img src="docs/images/customize-folded.png" width="260" alt="调整折叠时的键盘，字母键下面加了一排撤销、光标、复制、粘贴和发送"> | <img src="docs/images/customize-two-hands.png" width="520" alt="调整展开后的双手键盘，中间加了九个功能键"> |
+| 折起来，下面加一排功能键 | 展开来，功能键放在两手中间 |
 
 ## 安装
 

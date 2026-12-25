@@ -15,34 +15,29 @@ An Android keyboard for Chinese, English and Japanese, made for foldables and on
 
 [简体中文](README.md) · **English**
 
-<img src="docs/images/split.png" width="800" alt="The split keyboard on a foldable's inner screen, with Ayano standing on the space bar">
+<img src="docs/images/split.png" width="800" alt="The split keyboard on an unfolded phone, with Ayano standing on the space bar">
 
 </div>
 
 ## Features
 
 - **Chinese, Japanese and English, natively.** Type full pinyin, shuangpin or nine-key, drop English words into a pinyin sentence, and get Japanese words without switching: both `qianye` and `chiba` give 千葉.
-- **Made for foldables.** The keyboard splits on the inner screen and keeps candidates above your thumbs. Each screen remembers its own layout. Specially tuned for the Fold8.
+- **Made for foldables.** Unfold the phone and the keyboard splits, with candidates above your thumbs. Folded and unfolded each remember their own layout. Specially tuned for the Fold8.
 - **Easy with one hand.** One-handed mode works together with glide typing.
 - **Yours to shape.** Drag right on the keyboard to change its size, spacing and lettering, or to add keys. Pick one colour and the rest of the theme follows.
 - **A smarter clipboard.** What you just copied waits in the candidate bar, and links lose their tracking parameters.
 - **Translate as you type.** Type in your language and the translation appears in the text field. Bring your own API key.
 - **Dictionaries built in.** Typing works offline. You can also import dictionaries from Sogou, Rime, Gboard and others.
 
-| Type Chinese, get Japanese | Shop names too | And in sentences |
+| English inside pinyin | Japanese from pinyin | One-handed |
 |:---:|:---:|:---:|
-| <img src="docs/images/japanese-place.png" width="260" alt="Typing qianye offers 千葉 first"> | <img src="docs/images/japanese.png" width="260" alt="Typing tangjihede gives ドンキ"> | <img src="docs/images/japanese-sentence.png" width="260" alt="Typing wozaishibuya gives 我在渋谷"> |
-| `qianye` → 千葉 | `tangjihede` → ドンキ | `wozaishibuya` → 我在渋谷 |
+| <img src="docs/images/mixed.png" width="260" alt="Typing fayigepdfgeiwo gives 发一个PDF给我"> | <img src="docs/images/japanese.png" width="260" alt="Typing tangjihede gives ドンキ"> | <img src="docs/images/one-handed.png" width="260" alt="The one-handed keyboard on the right, in the silver Ayano theme"> |
+| `fayigepdfgeiwo` | `tangjihede` | Flick to switch sides |
 
-| Customise it right on the keyboard | The result |
+| Custom layout | Custom two-handed layout |
 |:---:|:---:|
-| <img src="docs/images/customize.png" width="400" alt="Adjusting the keyboard: borders change its size, dots change spacing and lettering, and nine keys were added in the middle"> | <img src="docs/images/customized.png" width="400" alt="The finished split keyboard with undo, cursor, copy, paste and send keys in the middle"> |
-| Drag borders and dots, tap ＋ to add keys | Editing keys now sit in the middle |
-
-| English inside pinyin | One-handed |
-|:---:|:---:|
-| <img src="docs/images/mixed.png" width="260" alt="Typing fayigepdfgeiwo gives 发一个PDF给我"> | <img src="docs/images/one-handed.png" width="260" alt="The one-handed keyboard on the right, in the silver Ayano theme"> |
-| `fayigepdfgeiwo` | Flick to switch sides |
+| <img src="docs/images/customize-folded.png" width="260" alt="Adjusting the keyboard on the folded phone, with a row of undo, cursor, copy, paste and send keys added below the letters"> | <img src="docs/images/customize-two-hands.png" width="520" alt="Adjusting the two-handed keyboard on the unfolded phone, with nine function keys added in the middle"> |
+| Folded, with a row of extra keys below | Unfolded, with extra keys between your hands |
 
 ## Install
 
