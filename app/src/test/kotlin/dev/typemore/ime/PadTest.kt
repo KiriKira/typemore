@@ -81,8 +81,41 @@ class PadTest : Frames() {
     /** At either end of the text an arrow key would go on to whatever is beside the field. */
     @Test fun staysInTheField() {
         val h = open { pad = true }; h.page("第一行👨‍👩‍👧\n第二行\n第三行", 14); h.info.imeOptions = h.info.imeOptions or EditorInfo.IME_FLAG_NAVIGATE_PREVIOUS; h.start(); h.call()
-        h.pull(0f, -50f, 900); assertEquals(0, h.at); h.pull(-50f, 0f, 400); h.poke(.07f, .5f); h.poke(.5f, .08f); assertEquals(0, h.at); h.pull(0f, 50f, 900); assertEquals(h.text.length, h.at); h.pull(50f, 0f, 400); h.pull(40f, 40f, 400); assertEquals(h.text.length, h.at); h.pull(-50f, 0f, 2500); assertEquals(0, h.at); h.pull(-40f, -40f, 400); assertEquals("nothing left the field", emptyList<Int>(), h.lost); h.close()
+        h.pull(0f, -50f, 900); assertEquals(0, h.at); h.pull(-50f, 0f, 400); h.poke(.07f, .5f); assertEquals(0, h.at); h.pull(0f, 50f, 900); assertEquals(h.text.length, h.at); h.pull(50f, 0f, 400); h.pull(40f, 40f, 400); assertEquals(h.text.length, h.at); h.pull(-50f, 0f, 2500); assertEquals(0, h.at); h.pull(-40f, -40f, 400); assertEquals("nothing left the field", emptyList<Int>(), h.lost); h.close()
         val s = open(InputType.TYPE_CLASS_TEXT) { pad = true }; s.page("只有一行", 2, 2000); s.call(); s.poke(.5f, .08f); assertEquals("up is the start of a single line", 0, s.at); s.poke(.5f, .92f); assertEquals(4, s.at); s.pull(0f, 50f, 300); assertEquals(emptyList<Int>(), s.lost); s.close() }
+
+    private val upDown = setOf(KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN); private val ends = setOf(KeyEvent.KEYCODE_MOVE_HOME, KeyEvent.KEYCODE_MOVE_END)
+    private val four = "第一行有几个字\n第二行也有几个\n短\n第四行又有几个"; private fun Harness.lineOf() = text.take(at).count { it == '\n' }
+    private fun Harness.up() = poke(.5f, .08f, 900); private fun Harness.down() = poke(.5f, .92f, 900)
+    /** Some editors do not say that they have several lines. */
+    @Test fun linesItDoesNotTell() {
+        val h = open { pad = true }; h.page(four, 10); h.info.inputType = InputType.TYPE_CLASS_TEXT; h.start(); h.call(); h.down(); assertEquals(2, h.lineOf()); h.up(); assertEquals(1, h.lineOf()); h.up(); assertEquals(0, h.lineOf()); assertTrue(h.sent.none { it in ends }); h.close()
+        val w = open { pad = true }; w.page(long.replace("\n", ""), 100); w.info.inputType = InputType.TYPE_CLASS_TEXT; w.start(); w.call(); 
+        fun line(): Int { return w.edit.layout.getLineForOffset(w.at) }
+        val from = line(); for (n in 1..3) { w.up(); assertEquals("a long line that wraps", from - n, line()) }; w.close()
+    }
+    /** Some do nothing at the end of a line. */
+    @Test fun deafAtTheEnd() {
+        val h = open { pad = true }; h.page(four, four.indexOf('\n')); h.deaf = { it in upDown && (h.at == h.text.length || h.text[h.at] == '\n') }; h.call()
+        h.down(); assertEquals(1, h.lineOf()); h.down(); assertEquals(2, h.lineOf()); h.down(); assertEquals(3, h.lineOf()); h.up(); assertEquals(2, h.lineOf()); h.up(); assertEquals(1, h.lineOf()); assertEquals(emptyList<Int>(), h.lost); h.close()
+    }
+    /** And some never do. */
+    @Test fun deafToArrows() {
+        for (puts in listOf(true, false)) for (type in listOf(InputType.TYPE_CLASS_TEXT, InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE)) {
+            val h = open { pad = true }; h.page(four, 5); h.info.inputType = type; h.start(); h.puts = puts; h.deaf = { it in upDown || it in ends }; h.call()
+            h.down(); assertEquals("$puts $type", 13, h.at); h.down(); assertEquals(17, h.at); h.down(); assertEquals("the same place again after a short line", 23, h.at); h.up(); h.up(); assertEquals(13, h.at); h.up(); assertEquals(5, h.at); h.up(); assertEquals(0, h.at)
+            h.pull(0f, 50f, 1500); assertEquals(h.text.length, h.at); assertEquals(emptyList<Int>(), h.lost); h.close()
+        }
+    }
+    /** A field for every paragraph: a tap goes on to the next one, a sliding finger does not. */
+    @Test fun nextParagraph() {
+        val h = open { pad = true }; h.page("一段", 2); h.info.imeOptions = h.info.imeOptions or EditorInfo.IME_FLAG_NAVIGATE_NEXT; h.start(); h.call(); h.pull(0f, 50f, 600); assertTrue(h.sent.none { it in upDown }); h.down(); assertEquals(1, h.sent.count { it == KeyEvent.KEYCODE_DPAD_DOWN })
+        h.info.imeOptions = h.info.imeOptions or EditorInfo.IME_FLAG_NAVIGATE_PREVIOUS; h.edit.setSelection(0); h.start(); h.pull(0f, -50f, 600); assertTrue(h.sent.none { it == KeyEvent.KEYCODE_DPAD_UP }); h.up(); assertEquals(1, h.sent.count { it == KeyEvent.KEYCODE_DPAD_UP }); h.close()
+    }
+    /** The keys up and down go the same ways. */
+    @Test fun keysUpAndDown() {
+        val h = open(); h.page(four, 5); h.deaf = { it in upDown }; h.ctl.climb(false); h.run(900); assertEquals(13, h.at); h.ctl.climb(true); h.run(900); assertEquals(5, h.at); h.deaf = { false }; h.edit.setSelection(h.text.length); h.start(); h.sent.clear(); h.ctl.climb(false); h.run(300); assertEquals("the app decides at the end", listOf(KeyEvent.KEYCODE_DPAD_DOWN), h.sent.toList()); h.close()
+    }
 
     @Test fun selectsTheSentence() {
         val h = open { pad = true }; val t = "今天天气真好。我们去公园吧！你说呢？"; h.page(t, 10); h.call(); h.poke(.5f, .5f, 60); h.poke(.5f, .5f, 100); h.shot("pad_sentence", 0); h.run(300); assertEquals("我们去公园吧！", t.substring(h.edit.selectionStart, h.edit.selectionEnd)); assertTrue(Prefs.padKnown)
