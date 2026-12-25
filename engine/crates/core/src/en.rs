@@ -1,7 +1,7 @@
 //! English: touch-aware correction and completion by beam search over a word trie, with a bigram
 //! model for ranking and next-word prediction. One beam per key, so backspace is free.
-use crate::{bin::{Container, Mono, Sec}, glide::{GlideIndex, Keys, W_LM}, user::{User, NONE}, book::index::{letters, Letters}};
-use std::{collections::BinaryHeap, cmp::Reverse, io, sync::Arc};
+use crate::{bin::{Container, Mono, Sec}, glide::{Glider, Keys, Lexicon, Next, W_LM}, user::{User, NONE}, book::index::{letters, Letters}};
+use std::{collections::BinaryHeap, cmp::Reverse, io, sync::{Arc, OnceLock}};
 
 pub const STEP: f32 = 0.08;
 const BEAM: usize = 220;
@@ -10,9 +10,9 @@ const C_VOWEL: f32 = 5.0;
 fn vowel(c: u8) -> bool { matches!(c, b'a' | b'e' | b'i' | b'o' | b'u') }
 const C_APOS: f32 = 0.7; const C_USER: f32 = 14.0;
 
-pub struct EnDict { label: Sec<u8>, child: Mono, word: Mono, best: Sec<u8>, cost: Sec<u8>, toff: Mono, text: Sec<u8>, row: Sec<u32>, bi: Sec<u32>, bo: Sec<u8>, pub glide: GlideIndex, c: Container }
+pub struct EnDict { label: Sec<u8>, child: Mono, word: Mono, best: Sec<u8>, cost: Sec<u8>, toff: Mono, text: Sec<u8>, row: Sec<u32>, bi: Sec<u32>, bo: Sec<u8>, pairs: OnceLock<[u32; 26]>, c: Container }
 impl EnDict {
-    pub fn new(c: Container) -> io::Result<Self> { Ok(Self { label: c.sec(b"NLAB")?, child: Mono::load(&c, b"NCHB", b"NCHD")?, word: Mono::load(&c, b"NWOB", b"NWOD")?, best: c.sec(b"NMAX")?, cost: c.sec(b"WCST")?, toff: Mono::load(&c, b"WTXB", b"WTXD")?, text: c.sec(b"WTXT")?, row: c.sec(b"BROW")?, bi: c.sec(b"BIGR")?, bo: c.sec(b"BBOF")?, glide: GlideIndex::load(&c, STEP)?, c }) }
+    pub fn new(c: Container) -> io::Result<Self> { Ok(Self { label: c.sec(b"NLAB")?, child: Mono::load(&c, b"NCHB", b"NCHD")?, word: Mono::load(&c, b"NWOB", b"NWOD")?, best: c.sec(b"NMAX")?, cost: c.sec(b"WCST")?, toff: Mono::load(&c, b"WTXB", b"WTXD")?, text: c.sec(b"WTXT")?, row: c.sec(b"BROW")?, bi: c.sec(b"BIGR")?, bo: c.sec(b"BBOF")?, pairs: OnceLock::new(), c }) }
     pub fn release(&self) { self.c.release(); }
     pub fn prefetch(&self) { self.c.prefetch(&[b"NLAB", b"NCHB", b"NCHD", b"NWOB", b"NWOD", b"NMAX", b"WCST"]); }
     pub fn build_id(&self) -> u32 { self.cost.len() as u32 ^ (self.bi.len() as u32) << 8 }
@@ -41,14 +41,26 @@ impl EnDict {
     }
 }
 
+impl Lexicon for EnDict {
+    type Place = u32;
+    fn begin(&self, out: &mut Vec<Next<u32>>) { Lexicon::follow(self, 0, out) }
+    /// Apostrophes are not drawn.
+    fn follow(&self, n: u32, out: &mut Vec<Next<u32>>) { for c in self.children(n) { match self.label[c as usize] { l @ b'a'..=b'z' => out.push(Next { letter: l - b'a', place: c, best: self.best[c as usize] as f32 * STEP, after: None }), b'\'' => Lexicon::follow(self, c, out), _ => {} } } }
+    fn end(&self, n: u32) -> Option<(u32, f32)> { self.word_at(n) }
+    fn key(&self, ids: &[u32]) -> Vec<u16> { ids.iter().flat_map(|&i| [i as u16, (i >> 16) as u16]).collect() }
+    fn pairs(&self) -> &[u32; 26] {
+        self.pairs.get_or_init(|| { let mut p = [0; 26]; let at = |c: u8| (c as usize).wrapping_sub(b'a' as usize); for n in 1..self.label.len() as u32 { let x = at(self.label[n as usize]); if x < 26 { for c in self.children(n) { let y = at(self.label[c as usize]); if y < 26 { p[x] |= 1 << y; } else if self.label[c as usize] == b'\'' { for c in self.children(c) { let y = at(self.label[c as usize]); if y < 26 { p[x] |= 1 << y; } } } } } } p })
+    }
+}
+
 #[derive(Clone, Copy)] struct St { node: u32, cost: f32, last: u8, swap: u8 }
 #[derive(Clone)] pub struct Cand { pub text: String, cost: f32, pub literal: bool }
-pub struct En { d: Arc<EnDict>, pub user: User, typed: String, cols: Vec<Vec<St>>, cands: Vec<Cand>, prev: (u32, u32), pub autocorrect: bool, fix: bool, glided: bool, pub learn: bool, pub predict: bool, pub book: Option<Arc<Letters>> }
+pub struct En { d: Arc<EnDict>, pub user: User, typed: String, cols: Vec<Vec<St>>, cands: Vec<Cand>, prev: (u32, u32), pub autocorrect: bool, fix: bool, glided: bool, glider: Glider, pub learn: bool, pub predict: bool, pub book: Option<Arc<Letters>> }
 
 fn key(s: &str) -> Vec<u16> { s.to_lowercase().encode_utf16().collect() }
 
 impl En {
-    pub fn new(d: Arc<EnDict>, user: User) -> Self { Self { d, user, typed: String::new(), cols: vec![vec![St { node: 0, cost: 0.0, last: 0, swap: 0 }]], cands: vec![], prev: (NONE, NONE), autocorrect: true, fix: false, glided: false, learn: true, predict: true, book: None } }
+    pub fn new(d: Arc<EnDict>, user: User) -> Self { Self { d, user, typed: String::new(), cols: vec![vec![St { node: 0, cost: 0.0, last: 0, swap: 0 }]], cands: vec![], prev: (NONE, NONE), autocorrect: true, fix: false, glided: false, glider: Glider::default(), learn: true, predict: true, book: None } }
     pub fn dict(&self) -> &Arc<EnDict> { &self.d }
     pub fn typed(&self) -> &str { &self.typed }
     pub fn is_composing(&self) -> bool { !self.typed.is_empty() }
@@ -85,10 +97,12 @@ impl En {
         self.cols.push(out); self.refresh(); true
     }
     pub fn backspace(&mut self) -> bool { if self.glided { self.clear(); return true; } if self.typed.pop().is_none() { return false; } self.cols.pop(); if self.typed.is_empty() { self.cands.clear(); self.fix = false; } else { self.refresh(); } true }
+    /// Give back memory that is only needed while strokes are drawn.
+    pub fn rest(&mut self) { self.glider = Glider::default(); }
     pub fn is_glided(&self) -> bool { self.glided }
     /// The whole word in one stroke; may be called repeatedly while the finger is still moving.
     pub fn glide(&mut self, path: &[(f32, f32)], keys: &Keys, caps: bool) -> bool {
-        let d = self.d.clone(); let mut v: Vec<Cand> = d.glide.decode(path, keys, 12).into_iter().map(|h| { let t = d.text(h.id); Cand { text: t.into(), cost: h.shape + W_LM * self.score(h.id, t), literal: false } }).filter(|c| !self.user.is_blocked(&c.text)).collect();
+        let d = self.d.clone(); let mut v: Vec<Cand> = self.glider.decode(&*d, path, keys, 12).into_iter().map(|h| { let t = d.text(h.ids[0]); Cand { text: t.into(), cost: h.shape + W_LM * self.score(h.ids[0], t), literal: false } }).filter(|c| !self.user.is_blocked(&c.text)).collect();
         v.sort_by(|a, b| a.cost.total_cmp(&b.cost)); let mut seen = std::collections::HashSet::new(); v.retain(|c| seen.insert(c.text.clone())); self.clear(); if v.is_empty() { return false; }
         if caps { for c in &mut v { let mut x = c.text.chars(); if let Some(f) = x.next() { c.text = f.to_uppercase().chain(x).collect(); } } }
         self.typed = v[0].text.clone(); self.cands = v; self.glided = true; true

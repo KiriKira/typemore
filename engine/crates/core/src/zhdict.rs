@@ -2,8 +2,8 @@
 //!
 //! Words at trie depth d are exactly d UTF-16 units long, so their text needs no offsets at all:
 //! position = level_text[d] + (id - level_word[d]) * d.
-use crate::{bin::{Container, Mono, Ranked, Sec}, glide::GlideIndex};
-use std::io;
+use crate::{bin::{Container, Mono, Ranked, Sec}, glide::{Glider, CHAIN, Hit, Lexicon, Next}, pinyin::SYL};
+use std::{io, sync::OnceLock};
 
 // Characters outside the BMP live in the table ASTR and are stored as private-use units, so that one
 // character is always one unit.
@@ -25,7 +25,7 @@ pub struct ZhDict {
     cost: Sec<u8>, text: Sec<u16>, level: Sec<u32>,
     lm_has: Ranked, lm_id: Sec<u32>, lm_word: Sec<u32>,
     bi_row: Sec<u32>, bi_bo: Sec<u8>, bi: Sec<u32>,
-    emo_key: Sec<u32>, emo_val: Sec<u16>, astral: Sec<u32>, glide: GlideIndex,
+    emo_key: Sec<u32>, emo_val: Sec<u16>, astral: Sec<u32>, /** First letters of all words, for `glide`. */ heads: OnceLock<Vec<Next<Spot>>>,
     /// Where words begin in `text`, if they need not be as long as their readings.
     off: Option<Mono>,
     /// More words from files of their own: the pack, so that data under another licence never mixes with this one, and the
@@ -54,7 +54,7 @@ impl ZhDict {
             cost: c.sec(b"WCST")?, text: c.sec(b"WTXT")?, level: c.sec(b"LEVL")?,
             lm_has: Ranked::load(&c, b"LHAS", b"LRNK")?, lm_id: c.sec(b"LMID")?, lm_word: c.sec(b"LMWD")?,
             bi_row: c.sec(b"BROW")?, bi_bo: c.sec(b"BBOF")?, bi: c.sec(b"BIGR")?,
-            emo_key: c.sec(b"EKEY")?, emo_val: c.sec(b"EVAL")?, astral: c.sec(b"ASTR")?, glide: GlideIndex::load(&c, COST_STEP)?, off: Mono::load(&c, b"WOFB", b"WOFD").ok(), c, extra: [None, None],
+            emo_key: c.sec(b"EKEY")?, emo_val: c.sec(b"EVAL")?, astral: c.sec(b"ASTR")?, heads: OnceLock::new(), off: Mono::load(&c, b"WOFB", b"WOFD").ok(), c, extra: [None, None],
         })
     }
     pub fn set_pack(&mut self, c: Container) -> io::Result<()> { self.extra[0] = Some(Box::new(Self::new(c)?)); Ok(()) }
@@ -172,12 +172,8 @@ impl ZhDict {
             self.node_words(n).find(|&w| self.text(w) == text).map(|w| (w, path))
         })
     }
-    /// Nodes whose spelling fits a stroke, best first.
-    pub fn glide(&self, path: &[(f32, f32)], keys: &crate::glide::Keys, top: usize) -> Vec<crate::glide::Hit> {
-        let mut v = self.glide.decode(path, keys, top);
-        for (root, p) in self.roots().zip(self.extra.iter().flatten()) { v.extend(p.glide.decode(path, keys, top).into_iter().map(|h| crate::glide::Hit { id: h.id | root, ..h })); v.sort_by(|a, b| a.score().total_cmp(&b.score())); v.truncate(top); }
-        v
-    }
+    /// Words whose spelling fits a stroke, best first. Their ids are nodes.
+    pub fn glide(&self, g: &mut Glider, path: &[(f32, f32)], keys: &crate::glide::Keys, top: usize) -> Vec<Hit> { g.decode(self, path, keys, top) }
     /// Emoji attached to a word, as UTF-16 separated by 0.
     pub fn emoji(&self, w: u32) -> impl Iterator<Item = String> + '_ {
         let n = if w & EXTRA == 0 { self.emo_key.len() / 2 } else { 0 }; let (mut lo, mut hi) = (0, n);
@@ -188,10 +184,43 @@ impl ZhDict {
     }
 }
 
+/// Siblings from `lo` to `hi` whose syllables have their first `n` letters in common: letters are read off the syllable trie.
+#[derive(Clone, Copy, Debug)]
+pub struct Spot { lo: u32, hi: u32, n: u8 }
+impl ZhDict {
+    /// Groups the syllables of a spot by their next letter.
+    fn letters(&self, s: Spot, out: &mut Vec<Next<Spot>>) {
+        // Where the syllables end that share so many letters with this one.
+        static ENDS: OnceLock<Vec<[u16; 6]>> = OnceLock::new();
+        let ends = ENDS.get_or_init(|| SYL.iter().map(|s| std::array::from_fn(|k| crate::pinyin::prefix(&s[..s.len().min(k + 1)]).1)).collect());
+        let (t, lo, bit) = self.at(s.lo); let n = s.n as usize; let r = lo..lo + (s.hi - s.lo) as usize; let (labels, bests) = (&t.label[r.clone()], &t.maxc[r]); let mut i = 0;
+        while let Some(&l) = labels.get(i) { let end = ends[l as usize][n]; let (a, mut best) = (i, u8::MAX); while i < labels.len() && labels[i] < end { best = best.min(bests[i]); i += 1; }
+            out.push(Next { letter: SYL[l as usize].as_bytes()[n] - b'a', place: Spot { lo: (lo + a) as u32 | bit, hi: (lo + i) as u32 | bit, n: s.n + 1 }, best: best as f32 * COST_STEP, after: None }); }
+    }
+    /// The node that ends with the last letter of a spot. It comes first, because the others go on.
+    fn whole(&self, s: Spot) -> Option<u32> { (SYL[self.label(s.lo) as usize].len() == s.n as usize).then_some(s.lo) }
+    fn heads(&self) -> &[Next<Spot>] { self.heads.get_or_init(|| { let mut v = vec![]; for r in [0].into_iter().chain(self.roots()) { let c = self.children(r); if c.start < c.end { self.letters(Spot { lo: c.start, hi: c.end, n: 0 }, &mut v); } } v }) }
+}
+impl Lexicon for ZhDict {
+    type Place = Spot;
+    fn begin(&self, out: &mut Vec<Next<Spot>>) { out.extend_from_slice(self.heads()); }
+    fn follow(&self, s: Spot, out: &mut Vec<Next<Spot>>) {
+        let Some(n) = self.whole(s) else { return self.letters(s, out) };
+        if s.lo + 1 < s.hi { self.letters(Spot { lo: s.lo + 1, ..s }, out); } let c = self.children(n); if c.start < c.end { self.letters(Spot { lo: c.start, hi: c.end, n: 0 }, out); }
+        if let Some(e) = self.end(s) { out.extend(self.heads().iter().map(|h| Next { after: Some((e.0, e.1 + CHAIN)), ..*h })); }
+    }
+    fn end(&self, s: Spot) -> Option<(u32, f32)> { let n = self.whole(s)?; let w = self.node_words(n); (w.start < w.end).then(|| (n, self.cost(w.start))) }
+    fn key(&self, ids: &[u32]) -> Vec<u16> { ids.iter().flat_map(|&n| self.node_key(n)).collect() }
+    fn pairs(&self) -> &[u32; 26] {
+        static P: OnceLock<[u32; 26]> = OnceLock::new();
+        P.get_or_init(|| { let mut p = [0; 26]; let at = |c: u8| (c - b'a') as usize; let first = SYL.iter().fold(0, |m, s| m | 1 << at(s.as_bytes()[0])); for s in SYL { let b = s.as_bytes(); for w in b.windows(2) { p[at(w[0])] |= 1 << at(w[1]); } p[at(b[b.len() - 1])] |= first; } p })
+    }
+}
+
 /// Writing what the rest of this file reads.
 pub mod build {
     use super::COST_STEP;
-    use crate::{bin::{Mono, Ranked, Writer}, pinyin};
+    use crate::bin::{Mono, Ranked, Writer};
     use std::collections::HashMap;
 
     /// What the bigram model contributes to a file; packs and books have none.
@@ -234,13 +263,7 @@ pub mod build {
         for (w, &i) in order_w.iter().enumerate() { if let Some(o) = m.get(&es[i].text) { if es[i].share < 1.0 { emo.push((w as u32, o.clone())); } } }
         let (mut ek, mut ev) = (vec![], vec![]); for (w, o) in emo { ek.extend([w, ev.len() as u32]); ev.extend(o); } ev.extend([0, 0]);
 
-        // ---- glide templates: spellings of reasonably common words
-        let mut spell: HashMap<Vec<u8>, (u8, u32)> = HashMap::new(); let mut stack = vec![(0u32, Vec::<u8>::new(), 0usize)];
-        while let Some((n, s, dep)) = stack.pop() {
-            if word[n as usize] < word[n as usize + 1] { let c = cost[word[n as usize] as usize]; if c as f32 * COST_STEP < 15.5 && s.len() >= 2 { let e = spell.entry(s.clone()).or_insert((255, 0)); if c < e.0 { *e = (c, n); } } }
-            if dep < 5 { for c in child[n as usize]..child[n as usize + 1] { if maxc[c as usize] as f32 * COST_STEP < 15.5 { let mut t = s.clone(); t.extend(pinyin::SYL[label[c as usize] as usize].bytes()); stack.push((c, t, dep + 1)); } } }
-        }
-        let mut wr = Writer::default(); crate::glide::build(&mut wr, spell.into_iter().map(|(s, (c, n))| (s, c, n)).collect());
+        let mut wr = Writer::default();
         level[1] = (cost.len() as u32).wrapping_mul(0x9E37_79B1) ^ lm.bi.len() as u32; // build id
         let (a, b) = Mono::encode(&child); wr.add(b"NLAB", &label); wr.add(b"NCHB", &a); wr.add(b"NCHD", &b);
         let (a, b) = Mono::encode(&word); wr.add(b"NWOB", &a); wr.add(b"NWOD", &b); wr.add(b"NMAX", &maxc);

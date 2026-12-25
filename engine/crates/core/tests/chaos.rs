@@ -32,6 +32,22 @@ fn stroke_after_nonsense() {
     s.reset(); assert!(s.glide(&path, false)); s.end_glide(); assert_eq!(s.text(0).as_deref(), Some("你好"));
     let before: Vec<_> = (0..12).map(|i| s.text(i)).collect(); s.key('\'', &[]); assert_eq!(before, (0..12).map(|i| s.text(i)).collect::<Vec<_>>()); let _ = std::fs::remove_dir_all(dir);
 }
+/// Another guess for a stroke brings candidates of its own, and there may be fewer of them than stood in front of it. What is chosen is still what was shown.
+#[test]
+fn every_guess_for_a_stroke() {
+    let Ok(dict) = std::env::var("TYPEMORE_DICT") else { return }; let dir = std::env::temp_dir().join(format!("typemore-guess-{}", std::process::id())); std::fs::create_dir_all(&dir).unwrap();
+    let mut s = Session::new(&dir); s.add_japan(Container::open(&Path::new(&dict).join("jp.bin")).unwrap()).unwrap(); s.load(Lang::Zh, Container::open(&Path::new(&dict).join("zh.bin")).unwrap()).unwrap(); let k = typemore_core::glide::qwerty(); let mut b = vec![0u16; 4096];
+    for (typed, word) in [("", "nihao"), ("", "nve"), ("xi", "an"), ("xi", "ou"), ("wo", "zhuang"), ("vv", "women"), ("vbgxyjqvpbbpfpovo", "shijianchangdian")] {
+        let path: Vec<(f32, f32)> = word.bytes().map(|c| k[(c - b'a') as usize]).collect();
+        // What was picked for the keys in front of the stroke holds as well.
+        for (i, told) in (0..14).flat_map(|i| [(i, false), (i, true)]) {
+            s.reset(); for c in typed.chars() { s.key(c, &[]); } if told && !typed.is_empty() { s.syllable(1); } s.glide(&path, false); s.end_glide(); let Some(shown) = s.text(i) else { continue }; s.select(i);
+            // What is not needed for it stays behind it.
+            s.write(0, 0, &mut b); let got = String::from_utf16_lossy(&b[3..3 + b[2] as usize]) + &s.preedit(); assert!(got.starts_with(&shown), "{typed} + {word}, {i}: {shown} became {got}");
+        }
+    }
+    let _ = std::fs::remove_dir_all(dir);
+}
 #[test]
 fn letters_after_an_english_stroke() {
     let Ok(dict) = std::env::var("TYPEMORE_DICT") else { return }; let dir = std::env::temp_dir().join(format!("typemore-suffix-{}", std::process::id())); std::fs::create_dir_all(&dir).unwrap();

@@ -1,6 +1,6 @@
 //! Chinese decoder. A column per typed key holds the partial words (trie states) and the best
 //! sentences (hypotheses) ending there; typing one key computes one column, deleting one pops it.
-use crate::{en::EnDict, japan::{self, Japan, Taste}, pinyin::{NEAR, NEAR_MAX, Edge, Kind, Pinyin, Scheme, SYL}, user::{Fx, FxMap, User, NONE}, zhdict::{ZhDict, LM_BOS, LM_NONE, RowAt, MAX_SYL, EXTRA}};
+use crate::{en::EnDict, glide::Glider, japan::{self, Japan, Taste}, pinyin::{NEAR, NEAR_MAX, Edge, Kind, Pinyin, Scheme, SYL}, user::{Fx, FxMap, User, NONE}, zhdict::{ZhDict, LM_BOS, LM_NONE, RowAt, MAX_SYL, EXTRA}};
 use std::{cmp::Reverse, collections::BinaryHeap, hash::Hasher, sync::Arc};
 
 const BEAM: usize = 10;
@@ -132,7 +132,7 @@ pub struct Zh {
     /// The last key that was passed over.
     over: usize,
     /// Input length before the last glide, and what else that glide may have meant.
-    glide_at: Option<usize>, glide_open: bool, alts: Vec<(Vec<u8>, String)>,
+    glide_at: Option<usize>, glide_open: bool, glider: Glider, alts: Vec<(Vec<u8>, String)>,
     /// The syllables at the beginning that the user has picked by hand, each with the number of keys up to its end, and whether the input made no sense before that.
     told: Vec<(u16, u16)>, was_lost: bool,
     /// What there was to choose from, by how many were picked before. Taking a pick back brings back the same list; new keys make new ones.
@@ -156,7 +156,7 @@ pub struct Zh {
 
 impl Zh {
     pub fn new(d: Arc<ZhDict>, user: User) -> Self {
-        let mut z = Self { d, user, py: Pinyin::default(), input: vec![], near: vec![], lost_at: 0, over: 0, glide_at: None, glide_open: false, alts: vec![], told: vec![], was_lost: false, offers: vec![], fixed: vec![], st: vec![], hy: vec![], cols: vec![], tail: Col::default(), english: None, lat: vec![], edges: vec![], scratch: vec![], order: vec![], cands: vec![], extra: vec![], seen: Default::default(), rivals: Rivals::default(), kept: Default::default(), plain: Default::default(), readings: Default::default(), ctx: (LM_BOS, NONE), last_seg: None, manual: false, said: vec![], follow: Follow::default(), emoji: true, learn: true, predict: true, japan: None, japanese: 1, taste: Taste::default(), ja: vec![] };
+        let mut z = Self { d, user, py: Pinyin::default(), input: vec![], near: vec![], lost_at: 0, over: 0, glide_at: None, glide_open: false, glider: Glider::default(), alts: vec![], told: vec![], was_lost: false, offers: vec![], fixed: vec![], st: vec![], hy: vec![], cols: vec![], tail: Col::default(), english: None, lat: vec![], edges: vec![], scratch: vec![], order: vec![], cands: vec![], extra: vec![], seen: Default::default(), rivals: Rivals::default(), kept: Default::default(), plain: Default::default(), readings: Default::default(), ctx: (LM_BOS, NONE), last_seg: None, manual: false, said: vec![], follow: Follow::default(), emoji: true, learn: true, predict: true, japan: None, japanese: 1, taste: Taste::default(), ja: vec![] };
         z.reset_lattice(); z
     }
     pub fn configure(&mut self, scheme: Scheme, fuzzy: u32, typos: bool) { self.py = Pinyin::new(scheme, fuzzy); self.py.correct_typos = typos; self.clear(); }
@@ -445,7 +445,7 @@ impl Zh {
     /// One stroke = the pinyin of a word. Called repeatedly while the finger moves; each call replaces the last.
     pub fn glide(&mut self, path: &[(f32, f32)], keys: &crate::glide::Keys) -> bool {
         if self.py.scheme() != Scheme::Full { return false; } self.offers.clear();
-        let at = if self.glide_open { self.glide_at.unwrap_or(self.input.len()) } else { self.input.len() }; self.glide_open = true; let d = self.d.clone(); let hits = d.glide(path, keys, 9);
+        let at = if self.glide_open { self.glide_at.unwrap_or(self.input.len()) } else { self.input.len() }; self.glide_open = true; let d = self.d.clone(); let hits = d.glide(&mut self.glider, path, keys, 9);
         self.alts.clear(); self.input.truncate(at); self.near.clear(); self.glide_at = Some(at); if self.told_to() > at { self.told.clear(); self.reset_lattice(); }
         if at > 0 && self.input.last() != Some(&b'\'') { self.input.push(b'\''); }
         let base = self.input.len(); if hits.is_empty() { return self.glide_failed(at); }
@@ -454,7 +454,7 @@ impl Zh {
         while self.cols.len() < base { self.grow(false); }
         let mut tried: Vec<(f32, Vec<u8>, String)> = vec![];
         for h in &hits {
-            let mut p: Vec<u8> = d.node_key(h.id).iter().map(|&s| SYL[s as usize]).collect::<Vec<_>>().join("'").into_bytes(); p.push(b'\'');
+            let mut p: Vec<u8> = h.key.iter().map(|&s| SYL[s as usize]).collect::<Vec<_>>().join("'").into_bytes(); p.push(b'\'');
             self.input.truncate(base); self.input.extend(&p); if self.input.len() > MAX_INPUT { break; }
             while self.cols.len() <= self.input.len() { self.grow(self.cols.len() > base); }
             let c = self.cols[self.input.len()]; let b = (c.h0..c.h1).min_by(|&a, &b| self.hy[a as usize].score.total_cmp(&self.hy[b as usize].score));
@@ -469,6 +469,8 @@ impl Zh {
     /// Nothing fits the stroke, or nothing connects to what was typed before it: leave everything as it was.
     fn glide_failed(&mut self, at: usize) -> bool { self.input.truncate(at); self.glide_at = None; self.reset_lattice(); self.refresh(); false }
     pub fn end_glide(&mut self) { self.glide_open = false; }
+    /// Give back memory that is only needed while strokes are drawn.
+    pub fn rest(&mut self) { self.glider = Glider::default(); }
     /// Nine-key: the user picked number `i` of `head_syllables`. Its letters take the place of the digits, and the next syllable is on offer.
     pub fn pick_head(&mut self, i: usize) -> bool {
         let Some(&(t, n)) = self.head_syllables().get(i) else { return false }; let p = self.digits(); let mut with = t.as_bytes().to_vec(); if self.input.get(p + n) != Some(&b'\'') { with.push(b'\''); }
@@ -873,11 +875,12 @@ impl Zh {
 
     /// Choose candidate `i`. Returns the text to commit once all input is used up.
     pub fn select(&mut self, i: usize) -> Option<Commit> {
-        let mut c = *self.cands.get(i)?; self.offers.clear();
-        if let Ref::Alt(a) = c.r { let t = self.alts[a as usize].0.clone(); self.input.truncate(self.glide_at.unwrap_or(0)); self.input.extend(t); self.alts.clear(); self.told.clear(); self.reset_lattice(); self.refresh(); c = *self.cands.first()?; }
-        self.glide_at = None; self.alts.clear(); self.note_taste(i, &c); self.note_english(i, &c);
+        let mut c = *self.cands.get(i)?; self.offers.clear(); let place = |z: &Self, at: usize| z.cands[..at].iter().filter(|x| !matches!(x.r, Ref::Ja(_))).count(); let mut guess = None;
+        // Another guess for a stroke is looked at anew, just as it was tried. The place among the old candidates means nothing among those that come of that.
+        if let Ref::Alt(a) = c.r { guess = Some(place(self, i)); let (t, shown) = self.alts[a as usize].clone(); self.input.truncate(self.glide_at.unwrap_or(0)); if self.input.last().is_some_and(|c| *c != b'\'') { self.input.push(b'\''); } self.input.extend(t); self.alts.clear(); self.reset_lattice(); self.refresh(); c = *self.cands.get((0..self.cands.len()).find(|&i| self.text(i).as_ref() == Some(&shown)).unwrap_or(0))?; }
+        self.glide_at = None; self.alts.clear(); { let i = if guess.is_some() { 0 } else { i }; self.note_taste(i, &c); self.note_english(i, &c); }
         // The place among the Chinese ones is what says how good the guess was.
-        let i = { let at = match c.r { Ref::Ja(k) => self.cands.iter().position(|x| Some(x.r) == self.ja[k as usize].of).unwrap_or(i), _ => i }; self.cands[..at].iter().filter(|x| !matches!(x.r, Ref::Ja(_))).count() };
+        let i = guess.unwrap_or_else(|| place(self, match c.r { Ref::Ja(k) => self.cands.iter().position(|x| Some(x.r) == self.ja[k as usize].of).unwrap_or(i), _ => i }));
         let written = match c.r { Ref::Ja(k) => { let j = &self.ja[k as usize]; let t = j.text.clone(); match j.of { Some(r) => c.r = r, None => { self.extra.push(t.clone()); c.r = Ref::Text(self.extra.len() as u32 - 1); } } Some(t) } _ => None };
         if let Ref::Predict(w) = c.r { let mut s = self.predicted_seg(w); s.ja = written.is_some(); let t = written.unwrap_or_else(|| s.text.clone()); let n = t.chars().count(); self.finish(vec![s], vec![n], i); return Some(Commit { text: t }); }
         let mut segs: Vec<Seg> = match c.r {
