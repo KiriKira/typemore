@@ -56,7 +56,10 @@ Ayano (文乃) comes in blonde and silver. Choose one in the settings and the ap
 
 ## Development
 
-The engine is written in Rust. The interface is drawn from scratch in Kotlin, with no third-party UI library. See the [development guide](docs/development.md) (in Chinese) for building, testing, releasing and the code layout, and [data/README.md](data/README.md) (in Chinese) for where the dictionaries come from.
+- **Engine:** Ayano, named after the mascot and written from scratch in Rust. It handles pinyin, whole sentences, Japanese conversion, English autocorrect and glide typing.
+- **Interface:** drawn from scratch in Kotlin, with no third-party UI library.
+
+See the [development guide](docs/development.md) (in Chinese) for building, testing, releasing and the code layout, and [data/README.md](data/README.md) (in Chinese) for where the dictionaries come from.
 
 Found a bug or have an idea? Open an [issue](https://github.com/KiriKira/typemore/issues).
 

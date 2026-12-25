@@ -44,6 +44,8 @@ class PadMascotTest : Frames() {
     private val Harness.at get() = edit.selectionEnd
 
     @Test @Config(sdk = [34], qualifiers = OUTER) fun narrow() { val h = open { pad = true; setMode(Posture.OUTER_PORT, Mode.SPLIT) }; h.page(long, 200); h.call(); val m = h.her; assertTrue("no fish", !m.fishing); assertTrue("inside the pad", m.scale * Swimmer.REACH * 2 <= m.width + 1); h.shot("guest_narrow", 0); h.pull(-50f, 0f, 1000); h.shot("guest_narrow_swim", 0); h.lift(); h.close() }
+    /** As big as the mascot who comes when she is called by the old code. */
+    @Test fun asBigAsTheOther() { for (q in 0..1) { val h = open { pad = true; girl = q }; h.stage.summon(); h.run(100); val s = h.stage.mascot!!.tall; h.call(); assertEquals(s, h.her.scale * Puppet.TALL, .1f); h.close() } }
     @Test fun dark() { val h = open { pad = true; padKnown = true; theme = 2 }; h.page(long, 200); h.call(); h.pull(50f, -50f, 1000); h.shot("guest_dark", 0); h.lift(); h.close() }
 
     /** As few pictures as a sprite needs, and after a minute and a half nearly none; a tap wakes her. */

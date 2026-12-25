@@ -54,7 +54,10 @@
 
 ## 开发
 
-引擎是 Rust，界面是 Kotlin 自绘，没有用第三方界面库。构建、测试、发布和代码结构见[开发文档](docs/development.md)，词典的来历见 [data/README.md](data/README.md)。
+- **引擎**：Ayano，和看板娘同名，用 Rust 从头写成。拼音切分、整句、日文变换、英文更正和滑动输入都由它负责。
+- **界面**：Kotlin 自绘，没有用第三方界面库。
+
+构建、测试、发布和代码结构见[开发文档](docs/development.md)，词典的来历见 [data/README.md](data/README.md)。
 
 遇到问题或有想法，欢迎提 [Issue](https://github.com/KiriKira/typemore/issues)。
 
