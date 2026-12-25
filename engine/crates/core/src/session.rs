@@ -15,7 +15,7 @@ const TASTE: &str = "zh.jp";
 pub struct Session {
     pub zh: Option<Zh>, pub en: Option<En>, pub ja: Option<Ja>, lang: Lang, dir: PathBuf,
     pub tz_minutes: i32, pub mix_english: bool, commit: String, now: Option<i64>, pack: Option<Container>, japan: Option<Arc<Japan>>, letters: Option<Arc<Letters>>, pub keys: crate::glide::Keys, store: Store,
-    /// Tell the host what the first character may be read as; only looked up while somebody is looking at it.
+    /// Tell the host what the characters may be read as, one after the other; only looked up while somebody is looking at it.
     pub firsts: bool,
 }
 
@@ -88,8 +88,8 @@ impl Session {
     /// Finger lifted: the next stroke is a new word.
     pub fn end_glide(&mut self) { if let Some(z) = &mut self.zh { z.end_glide(); } }
     fn mix(&mut self) {
-        // Whoever says how the first character is read means pinyin.
-        if self.zh.as_ref().is_some_and(Zh::first_is_picked) { return; }
+        // Whoever says how a character is read means pinyin.
+        if self.zh.as_ref().is_some_and(|z| !z.told().is_empty()) { return; }
         let english = self.mix_words(); let Some(z) = &mut self.zh else { return };
         if z.japanese == 0 || z.scheme() == Scheme::T9 || z.count() == 0 { return; } let (strain, cost, named) = (z.strain(), z.best_cost(), z.leads_with_name()); let forced = strain >= 3.4;
         if self.japan.is_some() && !named && (forced || cost >= 20.0) { z.guess_names(1); }
@@ -134,11 +134,11 @@ impl Session {
     }
 
     pub fn backspace(&mut self) -> bool { let r = match self.lang { Lang::Zh => self.zh.as_mut().is_some_and(|z| z.is_composing() && z.backspace()), Lang::En => self.en.as_mut().is_some_and(|z| z.backspace()), Lang::Ja => self.ja.as_mut().is_some_and(|z| z.is_composing() && z.backspace()) }; if r { match self.lang { Lang::Zh => self.mix(), Lang::Ja => self.dates_ja(), _ => {} } } r }
-    /// The user picked number `i` of the syllables on offer for the first character.
+    /// The user picked number `i` of the syllables beside the candidates.
     pub fn syllable(&mut self, i: usize) -> bool {
         let Some(z) = &mut self.zh else { return false };
-        if z.scheme() != Scheme::T9 { let ok = z.pick_first(i); self.mix(); return ok; }
-        let Some(&(t, n)) = z.head_syllables().get(i) else { return false }; let mut v = t.as_bytes().to_vec(); v.push(b'\''); z.replace_head(n, &v); true
+        if z.scheme() != Scheme::T9 { let ok = z.pick_syllable(i); self.mix(); return ok; }
+        z.pick_head(i)
     }
     pub fn modify(&mut self) -> bool { self.lang == Lang::Ja && self.ja.as_mut().is_some_and(Ja::modify_last) }
     pub fn select(&mut self, i: usize) -> bool {
@@ -177,9 +177,9 @@ impl Session {
         let mut w = Out { o: out, p: 0 };
         w.u(self.is_composing() as u16 | (self.will_fix() as u16) << 1); w.u(total.min(65535) as u16);
         let c = std::mem::take(&mut self.commit); w.s(&c); w.s(&self.preedit());
-        // Each syllable comes with a 1 if it is the one that was picked.
-        let (side, picked) = match &self.zh { Some(z) if self.lang == Lang::Zh => if z.scheme() == Scheme::T9 { (z.head_syllables().into_iter().map(|x| x.0).collect(), None) } else if self.firsts { let (v, p) = z.first_syllables(); (v.into_iter().map(|x| crate::zh::syllable(x.0)).collect(), p) } else { (vec![], None) }, _ => (vec![], None) };
-        w.u(side.len() as u16); for (i, t) in side.iter().enumerate() { w.u((picked == Some(i)) as u16); w.s(t); }
+        // Each syllable comes with a 1 if it was picked. Those are in front, and behind them is what the next one may be.
+        let (side, picked): (Vec<&str>, usize) = match &self.zh { Some(z) if self.lang == Lang::Zh => if z.scheme() == Scheme::T9 { (z.head_syllables().into_iter().map(|x| x.0).collect(), 0) } else if self.firsts { (z.told().iter().copied().chain(z.next_syllables()).map(|x| crate::zh::syllable(x.0)).collect(), z.told().len()) } else { (vec![], 0) }, _ => (vec![], 0) };
+        w.u(side.len() as u16); for (i, t) in side.iter().enumerate() { w.u((i < picked) as u16); w.s(t); }
         let at = w.p; w.u(0); let mut k = 0u16;
         for i in from..from + n { let Some(t) = self.text(i) else { break }; if !w.s(&t) { break; } k += 1; }
         w.o[at] = k; w.p

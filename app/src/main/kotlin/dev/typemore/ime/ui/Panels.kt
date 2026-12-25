@@ -30,7 +30,7 @@ import dev.typemore.ime.layout.Key
 import dev.typemore.ime.llm.Incoming
 import dev.typemore.ime.llm.Llm
 
-/** All candidates, and beside them what the first character may be read as: a tap there leaves only what begins like that. */
+/** All candidates, and beside them what their characters may be read as, one after the other: a tap there leaves only what is read like that. */
 @SuppressLint("ViewConstructor")
 class CandPanel(ctx: Context, t: Theme, more: (Int) -> Unit, pick: (Int) -> Unit, hold: (Int, String) -> Unit, first: (Int) -> Unit) : ViewGroup(ctx) {
     val flow = CandFlow(ctx, t, more, pick, hold); val firsts = FirstList(ctx, t, first)
@@ -47,15 +47,15 @@ class CandPanel(ctx: Context, t: Theme, more: (Int) -> Unit, pick: (Int) -> Unit
     private companion object { const val LEAD = 72 }
 }
 
-/** What the first character may be read as. */
+/** The syllables that were picked, marked, and behind them what the next character may be read as. [picked] is the last of the marked ones. */
 @SuppressLint("ViewConstructor")
 class FirstList(ctx: Context, t: Theme, private val pick: (Int) -> Unit) : RowList(ctx, t) {
     private var items = emptyArray<String>(); private var picked = -1; private val p = textPaint(dp(17f)); private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
-    fun set(v: Array<String>, at: Int) { if (v.contentEquals(items) && at == picked) return; val same = v.contentEquals(items); items = v; picked = at; reload(same) }
+    fun set(v: Array<String>, at: Int) { if (v.contentEquals(items) && at == picked) return; val same = v.contentEquals(items); items = v; picked = at; reload(same); if (!same) show(at - 1) }
     override fun rows() = items.size
     override fun rowHeight(i: Int) = dp(42)
     override fun drawRow(c: Canvas, i: Int, w: Int) {
-        val on = i == picked; fill.color = if (on) theme.accent else theme.card; c.drawRoundRect(dp(2f), dp(3f), w - dp(2f), dp(39f), dp(10f), dp(10f), fill)
+        val on = i <= picked; fill.color = if (on) theme.accent else theme.card; c.drawRoundRect(dp(2f), dp(3f), w - dp(2f), dp(39f), dp(10f), dp(10f), fill)
         p.color = if (on) theme.onAccent else theme.text; p.textSize = dp(17f); val m = p.measureText(items[i]); val max = w - dp(12f); if (m > max) p.textSize *= max / m; c.drawText(items[i], w / 2f, p.baseline(dp(21f)), p)
     }
     override fun hot(i: Int, x: Float, y: Float) = RectF(dp(2f), dp(3f), width - dp(2f), dp(39f))

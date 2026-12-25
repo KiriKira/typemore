@@ -62,7 +62,7 @@ pub extern "system" fn Java_dev_typemore_ime_engine_Native_glide(env: JNIEnv, _:
     let mut b = vec![0f32; (n.max(0) as usize).min(4096) * 2]; if env.get_float_array_region(&xy, 0, &mut b).is_err() { return 0; }
     let p: Vec<(f32, f32)> = b.chunks_exact(2).map(|c| (c[0], c[1])).collect(); unsafe { host(h) }.s.glide(&p, caps != 0) as jboolean
 }
-/// 0 backspace, 1 select, 2 raw commit, 3 reset, 4 other text went in, 5 forget, 6 kana modifier, 7 clear learned, 8 save now, 9 the first syllable is this one, 10 stroke ended, 11 rest, 12 word lists were imported or deleted, 13 list what the first syllable may be: 1 on, 0 off, 14 characters deleted by hand, 15 save in the background
+/// 0 backspace, 1 select, 2 raw commit, 3 reset, 4 other text went in, 5 forget, 6 kana modifier, 7 clear learned, 8 save now, 9 this one of the syllables on offer is meant, 10 stroke ended, 11 rest, 12 word lists were imported or deleted, 13 list what the syllables may be: 1 on, 0 off, 14 characters deleted by hand, 15 save in the background
 #[no_mangle]
 pub extern "system" fn Java_dev_typemore_ime_engine_Native_op(_: JNIEnv, _: JClass, h: jlong, op: jint, a: jint) -> jboolean {
     let s = unsafe { &mut host(h).s }; let i = a.max(0) as usize;
