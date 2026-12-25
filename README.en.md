@@ -21,18 +21,28 @@ An Android keyboard for Chinese, English and Japanese, made for foldables and on
 
 ## Features
 
-- **Three languages at once.** Type full pinyin, shuangpin or nine-key, drop English words into a pinyin sentence, and get Japanese words without switching.
-- **Made for foldables.** The keyboard splits on the inner screen and keeps candidates above your thumbs. Each screen remembers its own layout.
-- **Easy with one hand.** Flick the phone to either side and the keyboard moves there.
+- **Chinese, Japanese and English, natively.** Type full pinyin, shuangpin or nine-key, drop English words into a pinyin sentence, and get Japanese words without switching: both `qianye` and `chiba` give 千葉.
+- **Made for foldables.** The keyboard splits on the inner screen and keeps candidates above your thumbs. Each screen remembers its own layout. Specially tuned for the Fold8.
+- **Easy with one hand.** One-handed mode works together with glide typing.
 - **Yours to shape.** Drag right on the keyboard to change its size, spacing and lettering, or to add keys. Pick one colour and the rest of the theme follows.
 - **A smarter clipboard.** What you just copied waits in the candidate bar, and links lose their tracking parameters.
 - **Translate as you type.** Type in your language and the translation appears in the text field. Bring your own API key.
 - **Dictionaries built in.** Typing works offline. You can also import dictionaries from Sogou, Rime, Gboard and others.
 
-| English inside pinyin | Japanese from pinyin | One-handed |
+| Type Chinese, get Japanese | Shop names too | And in sentences |
 |:---:|:---:|:---:|
-| <img src="docs/images/mixed.png" width="260" alt="Typing fayigepdfgeiwo gives 发一个PDF给我"> | <img src="docs/images/japanese.png" width="260" alt="Typing tangjihede gives ドンキ"> | <img src="docs/images/one-handed.png" width="260" alt="The one-handed keyboard on the right, in the silver Ayano theme"> |
-| `fayigepdfgeiwo` | `tangjihede` | Flick to switch sides |
+| <img src="docs/images/japanese-place.png" width="260" alt="Typing qianye offers 千葉 first"> | <img src="docs/images/japanese.png" width="260" alt="Typing tangjihede gives ドンキ"> | <img src="docs/images/japanese-sentence.png" width="260" alt="Typing wozaishibuya gives 我在渋谷"> |
+| `qianye` → 千葉 | `tangjihede` → ドンキ | `wozaishibuya` → 我在渋谷 |
+
+| Customise it right on the keyboard | The result |
+|:---:|:---:|
+| <img src="docs/images/customize.png" width="400" alt="Adjusting the keyboard: borders change its size, dots change spacing and lettering, and nine keys were added in the middle"> | <img src="docs/images/customized.png" width="400" alt="The finished split keyboard with undo, cursor, copy, paste and send keys in the middle"> |
+| Drag borders to resize, dots for spacing and lettering, tap ＋ to add a key | Undo, cursor, copy, paste and send in the middle |
+
+| English inside pinyin | One-handed |
+|:---:|:---:|
+| <img src="docs/images/mixed.png" width="260" alt="Typing fayigepdfgeiwo gives 发一个PDF给我"> | <img src="docs/images/one-handed.png" width="260" alt="The one-handed keyboard on the right, in the silver Ayano theme"> |
+| `fayigepdfgeiwo` | Flick to switch sides |
 
 ## Install
 
@@ -56,8 +66,8 @@ Ayano (文乃) comes in blonde and silver. Choose one in the settings and the ap
 
 ## Development
 
-- **Engine:** Ayano, named after the mascot and written from scratch in Rust. It handles pinyin, whole sentences, Japanese conversion, English autocorrect and glide typing.
-- **Interface:** drawn from scratch in Kotlin, with no third-party UI library.
+- **Engine:** Ayano, inspired by Rime and Fcitx5 and built in Rust. It handles pinyin, whole sentences, Japanese conversion, English autocorrect and glide typing.
+- **Interface:** drawn from scratch in Kotlin, with no third-party UI library, to save memory.
 
 See the [development guide](docs/development.md) (in Chinese) for building, testing, releasing and the code layout, and [data/README.md](data/README.md) (in Chinese) for where the dictionaries come from.
 

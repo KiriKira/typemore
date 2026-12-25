@@ -29,10 +29,20 @@
 - **边打边翻译**：键盘里打原文，输入框里出译文。填上自己的 API 就能用。
 - **词库全内置**：打字不需要联网，搜狗、Rime、Gboard 等的词库也能导进来。
 
-| 整句夹英文 | 拼音打日文 | 单手 |
+| 打中文，出日文 | 店名也行 | 整句里也行 |
 |:---:|:---:|:---:|
-| <img src="docs/images/mixed.png" width="260" alt="输入 fayigepdfgeiwo，得到“发一个PDF给我”"> | <img src="docs/images/japanese.png" width="260" alt="输入 tangjihede，得到“ドンキ”"> | <img src="docs/images/one-handed.png" width="260" alt="靠右的单手键盘，银发文乃配色"> |
-| `fayigepdfgeiwo` | `tangjihede` | 甩一下就换边 |
+| <img src="docs/images/japanese-place.png" width="260" alt="输入 qianye，第一个候选是“千葉”"> | <img src="docs/images/japanese.png" width="260" alt="输入 tangjihede，得到“ドンキ”"> | <img src="docs/images/japanese-sentence.png" width="260" alt="输入 wozaishibuya，得到“我在渋谷”"> |
+| `qianye` → 千葉 | `tangjihede` → ドンキ | `wozaishibuya` → 我在渋谷 |
+
+| 自定义键盘：直接在键盘上拖 | 调好之后 |
+|:---:|:---:|
+| <img src="docs/images/customize.png" width="400" alt="调整键盘：拖边框改大小，拖圆点改键距和字号，中间加了九个功能键"> | <img src="docs/images/customized.png" width="400" alt="调好的分体键盘，中间是撤销、光标、复制、粘贴和发送"> |
+| 边框改大小，圆点改键距和字号，点 ＋ 加键 | 中间多了撤销、光标、复制粘贴和发送 |
+
+| 整句夹英文 | 单手 |
+|:---:|:---:|
+| <img src="docs/images/mixed.png" width="260" alt="输入 fayigepdfgeiwo，得到“发一个PDF给我”"> | <img src="docs/images/one-handed.png" width="260" alt="靠右的单手键盘，银发文乃配色"> |
+| `fayigepdfgeiwo` | 甩一下就换边 |
 
 ## 安装
 
