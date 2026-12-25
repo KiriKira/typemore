@@ -38,8 +38,9 @@ fn every_guess_for_a_stroke() {
     let mut s = Session::new(&dir); s.add_japan(Container::open(&Path::new(&dict).join("jp.bin")).unwrap()).unwrap(); s.load(Lang::Zh, Container::open(&Path::new(&dict).join("zh.bin")).unwrap()).unwrap(); let k = typemore_core::glide::qwerty(); let mut b = vec![0u16; 4096];
     for (typed, word) in [("", "nihao"), ("", "nve"), ("xi", "an"), ("xi", "ou"), ("wo", "zhuang"), ("vv", "women"), ("vbgxyjqvpbbpfpovo", "shijianchangdian")] {
         let path: Vec<(f32, f32)> = word.bytes().map(|c| k[(c - b'a') as usize]).collect();
-        for i in 0..14 {
-            s.reset(); for c in typed.chars() { s.key(c, &[]); } s.glide(&path, false); s.end_glide(); let Some(shown) = s.text(i) else { continue }; s.select(i);
+        // What was picked for the keys in front of the stroke holds as well.
+        for (i, told) in (0..14).flat_map(|i| [(i, false), (i, true)]) {
+            s.reset(); for c in typed.chars() { s.key(c, &[]); } if told && !typed.is_empty() { s.syllable(1); } s.glide(&path, false); s.end_glide(); let Some(shown) = s.text(i) else { continue }; s.select(i);
             // What is not needed for it stays behind it.
             s.write(0, 0, &mut b); let got = String::from_utf16_lossy(&b[3..3 + b[2] as usize]) + &s.preedit(); assert!(got.starts_with(&shown), "{typed} + {word}, {i}: {shown} became {got}");
         }
@@ -68,8 +69,8 @@ fn candidates_do_not_depend_on_the_way_there() {
             else { let c = text[at % text.len()]; at += 1; let c = if scheme == Scheme::T9 { b"22233344455566677778889999"[(c - b'a') as usize] } else { c }; z.push(c, &[]); keys.push(c); }
             fresh.committed_other(); for &k in &keys { fresh.push(k, &[]); }
             let all = |z: &Zh| (0..z.count()).map(|i| z.text(i)).collect::<Vec<_>>(); assert_eq!(all(&z), all(&fresh), "{scheme:?} {}", String::from_utf8_lossy(&keys));
-            // The same with the first syllable picked by hand, after which everything starts over.
-            if rnd(8) == 0 && scheme != Scheme::T9 { let i = rnd(3); assert_eq!(z.pick_first(i), fresh.pick_first(i)); assert_eq!(all(&z), all(&fresh), "{scheme:?} {} {i}", String::from_utf8_lossy(&keys)); z.committed_other(); keys.clear(); }
+            // The same with syllables picked by hand, after which everything starts over.
+            if rnd(8) == 0 && scheme != Scheme::T9 { for _ in 0..4 { let i = z.told().len() + rnd(3); let i = if rnd(5) == 0 { rnd(i + 1) } else { i }; assert_eq!(z.pick_syllable(i), fresh.pick_syllable(i)); assert_eq!((all(&z), z.next_syllables()), (all(&fresh), fresh.next_syllables()), "{scheme:?} {} {i}", String::from_utf8_lossy(&keys)); } z.committed_other(); keys.clear(); }
         }
     }); });
 }
