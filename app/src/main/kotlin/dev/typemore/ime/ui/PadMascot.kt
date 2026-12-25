@@ -31,7 +31,7 @@ class PadMascot(ctx: Context, theme: Theme, val girl: Girls = Girls.now) : PadGu
     private fun place() {
         val her = her ?: return; if (width == 0 || size <= 0f) return
         // On a narrow pad she is smaller, and there is no room for the fish.
-        val room = minOf(centre, width - centre); var s = minOf(size / Puppet.TALL, room / Swimmer.REACH); if (abs(s - s.roundToInt()) < .06f) s = s.roundToInt().toFloat(); if (s <= 0f) return
+        val room = minOf(centre, width - centre); var s = minOf(maxOf(1f, size / Puppet.TALL), room / Swimmer.REACH); if (abs(s - s.roundToInt()) < .06f) s = s.roundToInt().toFloat(); if (s <= 0f) return
         her.fishing = room >= Swimmer.FISH_REACH * s; if (s != scale) { scale = s; large.fit(s, Swimmer.CX + .5f) }; redraw()
     }
     override fun tap(side: Side) { wake(); her?.point(side.x, side.y); begin() }

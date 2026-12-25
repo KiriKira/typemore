@@ -44,6 +44,9 @@ class Field(val ic: InputConnection?, val info: EditorInfo) {
     val action = if (info.imeOptions and EditorInfo.IME_FLAG_NO_ENTER_ACTION != 0) EditorInfo.IME_ACTION_NONE else info.imeOptions and EditorInfo.IME_MASK_ACTION
 }
 
+/** Far places the touchpad sends the cursor to. */
+enum class Leap { LINE_START, LINE_END, START, END }
+
 /**
  * All text logic. Runs on its own thread together with the engine and every InputConnection call, so a
  * slow app can never make the keyboard drop a frame. Requests are handled strictly in order.
@@ -335,21 +338,40 @@ class Controller(private val ctx: Context, private val out: Out) {
     private var roaming = false; /** When the last key was sent, 0 once the app has told where the cursor is now. */ private var askedAt = 0L
     /** [dx] characters and [dy] lines further, and [on] when that is not all yet. Nothing more to go and not on: stop at once. */
     fun roam(dx: Int, dy: Int, on: Boolean) { val go = synchronized(way) { if (dx == 0 && dy == 0 && !on) way.fill(0); way[0] = (way[0] + dx).coerceIn(-12, 12); way[1] = (way[1] + dy).coerceIn(-3, 3); more = on; !walking.also { walking = true } }; if (go) handler.post(walk) }
+    /** Where to go once all steps are done, and where the last one led: 1 right, -1 left, 0 nowhere else. */
+    private var goal: Leap? = null /* guarded by way */; private var stepped = 0; private var unsure: Leap? = null
+    fun leap(to: Leap) { val go = synchronized(way) { goal = to; more = false; !walking.also { walking = true } }; if (go) handler.post(walk) }
+    /** The step that the first of two taps was may have led to another line, so it is taken back before the key for either end of this one. */
+    private fun leaping(to: Leap) {
+        val f = field ?: return; val back = to == Leap.LINE_START || to == Leap.START; val whole = (to == Leap.START || to == Leap.END) && !f.raw
+        if (!whole && stepped != 0) key(if (stepped > 0) KeyEvent.KEYCODE_DPAD_LEFT else KeyEvent.KEYCODE_DPAD_RIGHT)
+        key(if (back) KeyEvent.KEYCODE_MOVE_HOME else KeyEvent.KEYCODE_MOVE_END, if (whole) KeyEvent.META_CTRL_ON or KeyEvent.META_CTRL_LEFT_ON else 0)
+        if (whole && !f.web) unsure = to; stepped = 0; selection = 0; cursor = -1; askedAt = SystemClock.uptimeMillis()
+    }
+    /** Not every text field knows Ctrl with Home and End. Where they did nothing the cursor is put there. */
+    private fun missed(to: Leap) {
+        val c = ic ?: return; if ((if (to == Leap.START) c.getTextBeforeCursor(1, 0) else c.getTextAfterCursor(1, 0)).isNullOrEmpty()) return
+        val at = if (to == Leap.START) 0 else c.getExtractedText(ExtractedTextRequest(), 0)?.takeIf { it.text != null }?.let { it.startOffset + it.text.length } ?: return
+        c.setSelection(at, at); cursor = -1; askedAt = SystemClock.uptimeMillis()
+    }
     private val walk: Runnable = object : Runnable {
         override fun run() {
-            val f = field; if (f == null || f.ic == null || tr != null) { synchronized(way) { way.fill(0); walking = false }; roaming = false; askedAt = 0L; return }
+            val f = field; if (f == null || f.ic == null || tr != null) { synchronized(way) { way.fill(0); goal = null; walking = false }; roaming = false; askedAt = 0L; unsure = null; stepped = 0; return }
             // An app gives an arrow key it has no use for to whatever is next to the text field, which then has the focus. So at either end of the text nothing may be sent, and that takes knowing
             // where the last key led. Web pages and terminals keep their keys, and do not always tell what is around the cursor.
-            val free = f.raw || f.web; val wait = if (askedAt == 0L) 0L else askedAt + PATIENCE - SystemClock.uptimeMillis(); val x: Int; val y: Int
+            val free = f.raw || f.web; val wait = if (askedAt == 0L) 0L else askedAt + PATIENCE - SystemClock.uptimeMillis(); val x: Int; val y: Int; var to: Leap? = null
+            if (wait <= 0) unsure?.let { unsure = null; missed(it); handler.post(this); return }
             synchronized(way) {
-                val none = way[0] == 0 && way[1] == 0; if (wait > 0 && (none || !free)) { if (none && more) walking = false else handler.postDelayed(this, wait); return }
-                if (none) { walking = false; if (more) return }
+                val none = way[0] == 0 && way[1] == 0; if (wait > 0 && (none || !free)) { if (none && more && goal == null) walking = false else handler.postDelayed(this, wait); return }
+                if (none) { to = goal; goal = null; if (to == null) { walking = false; if (more) return } }
                 y = way[1].coerceIn(-1, 1); x = if (y != 0) 0 else way[0]; way[1] -= y; if (y == 0) way[0] = 0
             }
-            if (x == 0 && y == 0) { if (roaming) { roaming = false; askedAt = 0L; wordContext(); publish(); caps() }; return }
+            if (x == 0 && y == 0 && to == null) { if (roaming) { roaming = false; askedAt = 0L; wordContext(); publish(); caps() }; return }
             if (!roaming || shown.isNotEmpty() || engine.composing) { roaming = true; settle(); fix = null; autoSpace = false; if (engine.lang >= 0) { engine.other(); publish() } }
+            to?.let { leaping(it); handler.post(this); return }
             val back = x + y < 0; val n = abs(x + y); val lines = f.raw || f.web || f.info.inputType and (InputType.TYPE_TEXT_FLAG_MULTI_LINE or InputType.TYPE_TEXT_FLAG_IME_MULTI_LINE) != 0
             val room = if (free || selection > 0) n else (if (back) ic?.getTextBeforeCursor(n + 24, 0) else ic?.getTextAfterCursor(n + 24, 0))?.let { minOf(n, clusters(it.toString())) } ?: n
+            stepped = if (y != 0 || room == 0 || selection > 0) 0 else if (back) -1 else 1
             if (room > 0) { val code = if (y == 0) (if (back) KeyEvent.KEYCODE_DPAD_LEFT else KeyEvent.KEYCODE_DPAD_RIGHT) else if (lines) (if (back) KeyEvent.KEYCODE_DPAD_UP else KeyEvent.KEYCODE_DPAD_DOWN) else if (back) KeyEvent.KEYCODE_MOVE_HOME else KeyEvent.KEYCODE_MOVE_END
                 // With a selection the first key only goes to its end, and what comes after that is not known yet.
                 repeat(if (selection > 0 && !free) 1 else room) { key(code) }; selection = 0; cursor = -1; askedAt = SystemClock.uptimeMillis(); out.roamed() }

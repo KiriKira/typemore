@@ -54,7 +54,7 @@ class PadTest : Frames() {
     @Test fun steps() {
         val h = open { pad = true }; h.page(long, 100); h.call(); h.shot("pad_open", 0); val l = h.line
         h.poke(.93f, .5f); assertEquals(101, h.at); h.poke(.07f, .5f); h.poke(.07f, .5f); assertEquals(99, h.at); h.poke(.5f, .08f); assertEquals(l - 1, h.line); h.poke(.5f, .92f); h.poke(.5f, .92f); assertEquals(l + 1, h.line)
-        val was = h.at; repeat(4) { h.poke(.93f, .5f, 60) }; h.run(200); assertEquals("quick ones all count", was + 4, h.at); assertEquals(h.at, h.edit.selectionStart); h.poke(.5f, .5f); assertEquals("one in the middle does nothing", was + 4, h.at); h.close() }
+        val was = h.at; repeat(4) { h.poke(.93f, .5f, 260) }; h.run(200); assertEquals("quick ones all count", was + 4, h.at); val m = h.line; repeat(3) { h.poke(.5f, .08f, 60) }; h.run(200); assertEquals("up and down even the quickest", m - 3, h.line); repeat(3) { h.poke(.5f, .92f, 60) }; h.run(200); assertEquals(was + 4, h.at); assertEquals(h.at, h.edit.selectionStart); h.poke(.5f, .5f); assertEquals("one in the middle does nothing", was + 4, h.at); h.close() }
 
     @Test fun slides() {
         val h = open { pad = true }; h.page(long, 150); h.call(); val l = h.line; val n = h.edit.layout.lineCount
@@ -82,6 +82,25 @@ class PadTest : Frames() {
         val h = open { pad = true }; val t = "今天天气真好。我们去公园吧！你说呢？"; h.page(t, 10); h.call(); h.poke(.5f, .5f, 60); h.poke(.5f, .5f, 100); h.shot("pad_sentence", 0); h.run(300); assertEquals("我们去公园吧！", t.substring(h.edit.selectionStart, h.edit.selectionEnd)); assertTrue(Prefs.padKnown)
         h.poke(.07f, .5f); assertEquals("an arrow leaves the selection", 7, h.at); assertEquals(7, h.edit.selectionStart); h.poke(.5f, .5f, 500); h.poke(.5f, .5f, 500); assertEquals("two slow taps do nothing", h.edit.selectionStart, h.at)
         h.poke(.5f, .5f, 60); h.poke(.5f, .5f, 300); h.tap(h.code(K.DEL)); h.settle(100); assertEquals("今天天气真好。你说呢？", h.text); h.close() }
+
+    private fun Harness.double(x: Float, y: Float) { poke(x, y, 60); poke(x, y, 500) }
+    @Test fun leaps() {
+        val t = "第一行\n第二行有几个字\n\n第四行"; val h = open { pad = true }; h.page(t, 7); h.call(); val from = t.indexOf("第二"); val to = t.indexOf("\n\n")
+        fun put(at: Int) { val s = h.edit.selectionStart; val e = h.edit.selectionEnd; h.edit.setSelection(at); h.service.onUpdateSelection(s, e, at, at, -1, -1); h.run(300) }
+        for (at in listOf(from, from + 1, from + 3, to)) { put(at); h.double(.07f, .5f); assertEquals("start of the line from $at", from, h.at); put(at); h.double(.93f, .5f); assertEquals("its end from $at", to, h.at); assertEquals(h.at, h.edit.selectionStart) }
+        put(to + 1); h.double(.07f, .5f); assertEquals("an empty line", to + 1, h.at); h.double(.93f, .5f); assertEquals(to + 1, h.at)
+        for (at in listOf(0, 7, t.length)) { put(at); h.double(.07f, .08f); assertEquals("start of the text from $at", 0, h.at); put(at); h.double(.93f, .92f); assertEquals("its end from $at", t.length, h.at) }
+        h.double(.07f, .5f); h.double(.93f, .5f); assertEquals(t.length, h.at); h.type("a"); assertEquals("typing goes on there", emptyList<Int>(), h.lost); h.close()
+        val l = open { pad = true }; l.page(long, 200); l.call(); val n = l.line; l.double(.07f, .5f); assertEquals("a wrapped line", l.edit.layout.getLineStart(n), l.at); l.close() }
+    /** Some fields do not know the keys for it. */
+    @Test fun leapsWithoutKeys() { val h = open { pad = true }; h.page(long, 200); h.moves = false; h.call(); h.double(.07f, .08f); assertEquals(0, h.at); h.double(.93f, .92f); assertEquals(long.length, h.at); h.close() }
+
+    /** Up between the two parts of the strip, unless that needs its middle for something. */
+    @Test fun reachesUp() {
+        val h = open { pad = true; padKnown = true }; h.page(long, 200); val p = h.call(); val s = h.stage.strip; assertTrue("${p.top}", p.top > s.top && p.top < s.top + dp(10f)); h.shot("pad_high", 0); val b = p.bottom
+        s.prompt(dev.typemore.ime.ui.StripView.Prompt(R.drawable.ic_info, "问一句占满整行的话", null, listOf("好" to {})) {}); h.run(600); h.shot("pad_low", 0); assertTrue("out of the way of a question", p.top >= s.bottom); assertEquals(b, p.bottom); s.prompt(null); h.run(600); assertTrue(p.top < s.top + dp(10f))
+        h.type("nihao"); h.run(100); h.shot("pad_cands", 0); assertTrue("beside candidates", p.top < s.top + dp(10f)); h.close()
+        val w = open { pad = true; splitBar = false }; assertTrue("a strip in one piece", w.call().top >= w.stage.strip.bottom); w.close() }
 
     @Test fun sentences() {
         fun at(s: String): String? { val p = s.indexOf('|'); val t = s.replace("|", ""); return Controller.sentenceAt(t, p)?.let { t.substring(it) } }
