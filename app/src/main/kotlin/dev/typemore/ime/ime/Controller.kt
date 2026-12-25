@@ -45,6 +45,10 @@ class Field(val ic: InputConnection?, val info: EditorInfo) {
     /** Enter does what the app has asked for, instead of starting a new line. */
     val acts = action != EditorInfo.IME_ACTION_NONE && action != EditorInfo.IME_ACTION_UNSPECIFIED
     val lines = info.inputType and (InputType.TYPE_TEXT_FLAG_MULTI_LINE or InputType.TYPE_TEXT_FLAG_IME_MULTI_LINE) != 0
+    // What the arrow keys up and down turned out to do here.
+    /** It has more lines than it says. */ var tall = false
+    /** How often in a row they did nothing. */ var deaf = 0
+    /** They do nothing at the end of a line. */ var shy = false
 }
 
 /** Far places the touchpad sends the cursor to. */
@@ -86,7 +90,7 @@ class Controller(private val ctx: Context, private val out: Out) {
     /** [again]: the app only started the same field over. */
     fun begin(f: Field, lang: Int, again: Boolean = false) = handler.post {
         if (!again || place(field) != place(f)) { dropEdits(); own = false } else stopUndo()
-        field = f; shown = ""; base = ""; start = -1; hl = -1; fix = null; autoSpace = false; stroke = false; roaming = false; askedAt = 0L; synchronized(way) { way.fill(0); more = false }; cursor = f.info.initialSelEnd; selection = abs(f.info.initialSelEnd - f.info.initialSelStart)
+        field = f; shown = ""; base = ""; start = -1; hl = -1; fix = null; autoSpace = false; stroke = false; roaming = false; askedAt = 0L; climb = null; columnAt = -1; synchronized(way) { way.fill(0); more = false }; cursor = f.info.initialSelEnd; selection = abs(f.info.initialSelEnd - f.info.initialSelStart)
         use(lang); engine.configure(mayLearn()); engine.reset(); wordContext(); publish(); caps()
     }
     /** Keys typed while a dictionary is being unpacked, right after installing, queue up behind this. */
@@ -279,6 +283,11 @@ class Controller(private val ctx: Context, private val out: Out) {
         val a = maxOf(0, dragFrom - n); if (!done) { c.setSelection(a, dragFrom); cursor = dragFrom; selection = dragFrom - a } else { if (n > 0) { c.setSelection(a, dragFrom); val s = if (tracks()) c.getSelectedText(0)?.toString() else null; c.commitText("", 1); if (s?.length == dragFrom - a) note(s, "", a, before(History.CTX)) else dropEdits() } else c.setSelection(dragFrom, dragFrom); cursor = a; selection = 0; dragFrom = -1; engine.other(); wordContext(); publish(); caps() }
     }
     fun moveCursor(dx: Int) = handler.post { if (tr != null) return@post; if (engine.composing) { settle(); publish() } else if (engine.lang >= 0) { engine.other(); publish() }; repeat(minOf(abs(dx), 40)) { key(if (dx < 0) KeyEvent.KEYCODE_DPAD_LEFT else KeyEvent.KEYCODE_DPAD_RIGHT) }; cursor = -1 }
+    /** The keys up and down. Where they do nothing the cursor gets there another way, see [Climb]. */
+    fun climb(up: Boolean) = handler.post {
+        val f = field ?: return@post; if (tr == null && selection == 0 && !f.raw && !f.web && !gecko(f)) { settle(); val seen = look(); if (seen != null && (if (up) seen[0] != '\u0000' else seen.last() != '\u0000') && (f.lines || seen.any(::breaks))) { roam(0, if (up) -1 else 1, false); return@post } }
+        settle(); publish(); key(if (up) KeyEvent.KEYCODE_DPAD_UP else KeyEvent.KEYCODE_DPAD_DOWN); cursor = -1
+    }
     fun press(code: Int, meta: Int = 0) = handler.post { settle(); publish(); key(code, meta); cursor = -1 }
     fun edit(menuId: Int) = handler.post { settle(); publish(); val gone = if (menuId == android.R.id.cut) selected() else ""; val c = if (gone.isEmpty()) "" else before(History.CTX)
         if (menuId == android.R.id.paste) systemPaste() else ic?.performContextMenuAction(menuId); if (gone.isNotEmpty()) note(gone, "", if (cursor >= 0) cursor - gone.length else -1, c); cursor = -1 }
@@ -420,9 +429,54 @@ class Controller(private val ctx: Context, private val out: Out) {
         val f = field ?: return@Runnable; if (roaming || tr != null || selection > 0 || shown.isNotEmpty() || engine.composing || f.raw || f.web || !f.lines || f.info.imeOptions and EditorInfo.IME_FLAG_NAVIGATE_PREVIOUS != 0 || gecko(f)) return@Runnable
         val c = ic ?: return@Runnable; if (c.getTextBeforeCursor(1, 0)?.length == 0 && !c.getTextAfterCursor(1, 0).isNullOrEmpty()) key(KeyEvent.KEYCODE_DPAD_UP)
     }
+    /**
+     * One line up or down. Not every editor that draws its own text listens to the arrow keys for that, or listens everywhere, so whether the cursor has moved is looked at, and if it has not, the
+     * next way is tried: [ENDS] is for fields of a single line, [ASIDE] goes one to the left first because some do nothing at the end of a line, [PLACE] counts characters between line breaks and
+     * puts the cursor there, and [STEPS] goes there with the keys left and right. The last two do not know where a long line wraps.
+     */
+    private enum class How { ENDS, ARROW, ASIDE, PLACE, STEPS }
+    private class Climb(val up: Boolean, val how: How, /** The text around the cursor before, see [look]. */ val seen: String, val at: Long)
+    private var climb: Climb? = null; /** Where in its line the cursor was before it came to [columnAt] through shorter ones. */ private var column = 0; private var columnAt = -1
+    private fun breaks(c: Char) = c == '\n' || c == '\u2028' || c == '\u2029'
+    private fun climb(f: Field, up: Boolean, next: How? = null) {
+        val seen = look(); val arrow = if (up) KeyEvent.KEYCODE_DPAD_UP else KeyEvent.KEYCODE_DPAD_DOWN; askedAt = SystemClock.uptimeMillis(); if (seen == null) { key(arrow); cursor = -1; return }
+        val (b, a) = seen.split('\u0000', limit = 2); val aside = b.isNotEmpty() && !breaks(b.last()) && (a.isEmpty() || breaks(a[0]))
+        var how = next ?: if (!f.lines && !f.tall && !seen.any(::breaks)) How.ENDS else if (f.deaf >= 2) How.PLACE else if (f.shy) How.ASIDE else How.ARROW; if (how == How.ASIDE && !aside) how = if (next == null) How.ARROW else How.PLACE
+        when (how) {
+            How.ENDS -> key(if (up) KeyEvent.KEYCODE_MOVE_HOME else KeyEvent.KEYCODE_MOVE_END)
+            How.ARROW -> key(arrow)
+            How.ASIDE -> { key(KeyEvent.KEYCODE_DPAD_LEFT); key(arrow) }
+            How.PLACE, How.STEPS -> { val p = beyond(up); if (p == 0) { askedAt = 0L; climb = null; return }; val at = place(); if (at >= 0) columnAt = at + p
+                if (how == How.PLACE && at >= 0) { ic?.setSelection(at + p, at + p) } else { how = How.STEPS; val c = ic ?: return; repeat(minOf(400, clusters((if (up) c.getTextBeforeCursor(-p, 0) else c.getTextAfterCursor(p, 0)).toString()))) { key(if (up) KeyEvent.KEYCODE_DPAD_LEFT else KeyEvent.KEYCODE_DPAD_RIGHT) } } }
+        }
+        cursor = -1; climb = Climb(up, how, seen, askedAt)
+    }
+    /** Looks what has become of it. True when that is done and the next step can follow. */
+    private fun climbed(f: Field, c: Climb): Boolean {
+        val left = c.at + SLOW - SystemClock.uptimeMillis(); val told = askedAt == 0L; val now = look(); if (!told && left > 0 && now == c.seen) { handler.postDelayed(walk, minOf(left, 50L)); return false }
+        val half = c.how == How.ASIDE && now != null && onlyLeft(c.seen, now); if (half && left > 0) { handler.postDelayed(walk, left); return false }
+        climb = null; askedAt = 0L
+        if (now == null || (told || now != c.seen) && !half) {
+            when (c.how) { How.ENDS -> if (now != null && (if (c.up) now[0] != '\u0000' else now.last() != '\u0000')) { f.tall = true; climb(f, c.up, How.ARROW); handler.post(walk); return false }; How.ARROW -> f.deaf = Int.MIN_VALUE; How.ASIDE -> { f.deaf = Int.MIN_VALUE; f.shy = true }; else -> {} }
+            return true
+        }
+        val next = when (c.how) { How.ENDS -> { f.tall = true; How.ARROW }; How.ARROW -> How.ASIDE; How.ASIDE -> How.PLACE; How.PLACE -> { columnAt = place(); How.STEPS }; How.STEPS -> return true }
+        if (c.how == How.ARROW) f.deaf++; climb(f, c.up, next); handler.post(walk); return false
+    }
+    private fun onlyLeft(was: String, now: String): Boolean { val (a, b) = was.split('\u0000', limit = 2); val (c, d) = now.split('\u0000', limit = 2); val i = BreakIterator.getCharacterInstance().run { setText(a); preceding(a.length) }.coerceAtLeast(0); return c.endsWith(a.substring(0, i)) && d == (a.substring(i) + b).take(LOOK) }
+    private fun place() = ic?.getExtractedText(ExtractedTextRequest(), 0)?.takeIf { it.selectionStart >= 0 }?.let { it.startOffset + it.selectionStart } ?: cursor
+    /** How far it is to the same place in the line above or below, counted between line breaks. */
+    private fun beyond(up: Boolean): Int {
+        val b = ic?.getTextBeforeCursor(REACH, 0)?.toString() ?: ""; val a = ic?.getTextAfterCursor(REACH, 0)?.toString() ?: ""; val from = b.indexOfLast(::breaks) + 1; val at = place(); if (at < 0 || at != columnAt) column = b.length - from
+        val line: String; val start: Int
+        if (up) { if (from == 0) return -b.length; val s = b.substring(0, from - 1).indexOfLast(::breaks) + 1; line = b.substring(s, from - 1); start = s - b.length }
+        else { val n = a.indexOfFirst(::breaks); if (n < 0) return a.length; val e = a.substring(n + 1).indexOfFirst(::breaks); line = a.substring(n + 1, if (e < 0) a.length else n + 1 + e); start = n + 1 }
+        if (column >= line.length) return start + line.length; val i = BreakIterator.getCharacterInstance(); i.setText(line); return start + if (i.isBoundary(column)) column else i.preceding(column)
+    }
     private val walk: Runnable = object : Runnable {
         override fun run() {
-            val f = field; if (f == null || f.ic == null || tr != null) { synchronized(way) { way.fill(0); goal = null; walking = false }; roaming = false; askedAt = 0L; unsure = null; stepped = 0; return }
+            val f = field; if (f == null || f.ic == null || tr != null) { synchronized(way) { way.fill(0); goal = null; walking = false }; roaming = false; askedAt = 0L; unsure = null; climb = null; stepped = 0; return }
+            climb?.let { if (!climbed(f, it)) return }
             // An app gives an arrow key it has no use for to whatever is next to the text field, which then has the focus. So at either end of the text nothing may be sent, and that takes knowing
             // where the last key led. Web pages and terminals keep their keys, and do not always tell what is around the cursor.
             val free = f.raw || f.web; val wait = if (askedAt == 0L) 0L else askedAt + PATIENCE - SystemClock.uptimeMillis(); val x: Int; val y: Int; var to: Leap? = null; val slides: Boolean
@@ -436,12 +490,15 @@ class Controller(private val ctx: Context, private val out: Out) {
             handler.removeCallbacks(reveal)
             if (!roaming || shown.isNotEmpty() || engine.composing) { roaming = true; settle(); fix = null; autoSpace = false; if (engine.lang >= 0) { engine.other(); publish() } }
             to?.let { leaping(it); handler.post(this); return }
-            val back = x + y < 0; val n = abs(x + y); val lines = f.raw || f.web || f.lines
+            val back = x + y < 0; val n = abs(x + y); val lines = free || f.lines
             val room = if (free || selection > 0) n else (if (back) ic?.getTextBeforeCursor(n + 24, 0) else ic?.getTextAfterCursor(n + 24, 0))?.let { minOf(n, clusters(it.toString())) } ?: n
             val now = SystemClock.uptimeMillis(); if (now - steppedAt > 500 || slides || y != 0 || selection > 0) stepped = 0; steppedAt = now; if (!slides && y == 0 && selection == 0) stepped += if (back) -room else room; rising = back
-            if (room > 0) { val code = if (y == 0) (if (back) KeyEvent.KEYCODE_DPAD_LEFT else KeyEvent.KEYCODE_DPAD_RIGHT) else if (lines) (if (back) KeyEvent.KEYCODE_DPAD_UP else KeyEvent.KEYCODE_DPAD_DOWN) else if (back) KeyEvent.KEYCODE_MOVE_HOME else KeyEvent.KEYCODE_MOVE_END
+            if (room > 0 && y != 0 && !free && selection == 0 && !gecko(f)) { climb(f, back); out.roamed() }
+            else if (room > 0) { val code = if (y == 0) (if (back) KeyEvent.KEYCODE_DPAD_LEFT else KeyEvent.KEYCODE_DPAD_RIGHT) else if (lines) (if (back) KeyEvent.KEYCODE_DPAD_UP else KeyEvent.KEYCODE_DPAD_DOWN) else if (back) KeyEvent.KEYCODE_MOVE_HOME else KeyEvent.KEYCODE_MOVE_END
                 // With a selection the first key only goes to its end, and what comes after that is not known yet.
                 repeat(if (selection > 0 && !free) 1 else room) { key(code) }; selection = 0; cursor = -1; askedAt = SystemClock.uptimeMillis(); out.roamed() }
+            // Some editors are a field for every paragraph. A single step goes on to the next one, as with an arrow key, but a finger that slides stays.
+            else if (y != 0 && !slides && f.lines && f.info.imeOptions and (if (back) EditorInfo.IME_FLAG_NAVIGATE_PREVIOUS else EditorInfo.IME_FLAG_NAVIGATE_NEXT) != 0) { key(if (back) KeyEvent.KEYCODE_DPAD_UP else KeyEvent.KEYCODE_DPAD_DOWN); askedAt = SystemClock.uptimeMillis(); rising = false; out.roamed() }
             handler.post(this)
         }
     }
@@ -517,7 +574,7 @@ class Controller(private val ctx: Context, private val out: Out) {
 
     companion object {
         /** How long an app may take to tell where the cursor went, in ms, before the next key is sent anyway; and how far a sentence reaches. */
-        private const val PATIENCE = 90L; /** Until a page has come to rest: Android scrolls for 250 ms. */ private const val SCROLL = 450L; private const val REACH = 2000
+        private const val PATIENCE = 90L; /** The same until a key counts as one that does nothing. */ private const val SLOW = 200L; /** Until a page has come to rest: Android scrolls for 250 ms. */ private const val SCROLL = 450L; private const val REACH = 2000
         /** The sentence at [pos] without the space around it. Behind the last one on a line it is still that one. Null on an empty line. */
         internal fun sentenceAt(text: String, pos: Int): IntRange? {
             val from = text.lastIndexOf('\n', pos - 1) + 1; val to = text.indexOf('\n', pos).let { if (it < 0) text.length else it }; val line = text.substring(from, to); val end = line.trimEnd().length; if (end == 0) return null
