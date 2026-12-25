@@ -40,9 +40,14 @@ class Harness(type: Int = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_
     /** What the app does when asked to undo, and how it was asked: by its menu, or by Ctrl+Z, true with Shift. */
     enum class Answers { ALL, KEYS, NOTHING }
     var answers = Answers.ALL; val menus = java.util.concurrent.CopyOnWriteArrayList<Int>(); val chords = java.util.concurrent.CopyOnWriteArrayList<Boolean>()
+    /** Every way an app was asked to send: by an action, by "ctrl" or by "enter"; and what it does then, with nothing at all as long as this is null. */
+    val asked = java.util.concurrent.CopyOnWriteArrayList<String>(); var onSend: ((String) -> Unit)? = null
+    private fun ask(how: String) { asked += how; android.os.Handler(Looper.getMainLooper()).post { onSend?.invoke(how) } }
     private fun connect(e: EditText) = object : android.view.inputmethod.InputConnectionWrapper(e.onCreateInputConnection(info) ?: android.view.inputmethod.BaseInputConnection(e, true).also { info.inputType = e.inputType }, false) {
         override fun performContextMenuAction(id: Int): Boolean { if (id != android.R.id.undo && id != android.R.id.redo) return super.performContextMenuAction(id); menus += id; return answers != Answers.ALL || super.performContextMenuAction(id) }
-        override fun sendKeyEvent(event: KeyEvent): Boolean { if (event.keyCode == KeyEvent.KEYCODE_Z && event.isCtrlPressed) { if (event.action == KeyEvent.ACTION_DOWN) { chords += event.isShiftPressed; if (answers != Answers.NOTHING) android.os.Handler(Looper.getMainLooper()).post { e.onKeyShortcut(event.keyCode, event) } }; return true }
+        override fun performEditorAction(action: Int): Boolean { ask("action $action"); return true }
+        override fun sendKeyEvent(event: KeyEvent): Boolean { if (event.keyCode == KeyEvent.KEYCODE_ENTER && event.action == KeyEvent.ACTION_DOWN) ask(if (event.isCtrlPressed) "ctrl" else "enter")
+            if (event.keyCode == KeyEvent.KEYCODE_Z && event.isCtrlPressed) { if (event.action == KeyEvent.ACTION_DOWN) { chords += event.isShiftPressed; if (answers != Answers.NOTHING) android.os.Handler(Looper.getMainLooper()).post { e.onKeyShortcut(event.keyCode, event) } }; return true }
             if (event.action == KeyEvent.ACTION_DOWN) sent += event.keyCode; if (event.keyCode == KeyEvent.KEYCODE_DEL || moves && event.keyCode in MOVES) android.os.Handler(Looper.getMainLooper()).post { if (!e.dispatchKeyEvent(event) && event.action == KeyEvent.ACTION_DOWN) lost += event.keyCode; if (moves) tell(e) }; return true }
     }
     /** Whether the field also gets the arrow keys, and tells where they led as an app does; and those it had no use for, which would take the focus away from it. */

@@ -9,9 +9,9 @@ object K {
     const val EMOJI = -9; const val KANA = -10; const val LEFT = -11; const val RIGHT = -12; const val CLEAR = -13; const val SIDE = -14; const val NUM = -15; const val CLIP = -16
     const val TRANSLATE = -17; const val SEP = -18; const val HOLE = -19; const val UNDO = -20; const val REDO = -21; const val HOME = -22; const val END = -23; const val ALL = -24
     const val COPY = -25; const val CUT = -26; const val PASTE = -27; const val SETTINGS = -28; const val HIDE = -29; const val UP = -30; const val DOWN = -31; const val TAB = -32
-    const val ESC = -33; const val HAND = -34; const val FULL = -35
+    const val ESC = -33; const val HAND = -34; const val FULL = -35; const val SEND = -36
 
-    val names = linkedMapOf(TEXT to "输入文字", SHIFT to "Shift", DEL to "退格", ENTER to "回车", SPACE to "空格", SYM to "符号页", SYM2 to "更多符号", ABC to "返回字母", LANG to "切换语言", EMOJI to "表情", CLIP to "剪贴板",
+    val names = linkedMapOf(TEXT to "输入文字", SHIFT to "Shift", DEL to "退格", ENTER to "回车", SEND to "发送", SPACE to "空格", SYM to "符号页", SYM2 to "更多符号", ABC to "返回字母", LANG to "切换语言", EMOJI to "表情", CLIP to "剪贴板",
         TRANSLATE to "翻译", NUM to "数字键盘", KANA to "゛゜小", CLEAR to "重输", SEP to "分词", LEFT to "光标 ←", RIGHT to "光标 →", UP to "光标 ↑", DOWN to "光标 ↓", HOME to "行首", END to "行尾", ALL to "全选", COPY to "复制", CUT to "剪切", PASTE to "粘贴",
         UNDO to "撤销", REDO to "重做", TAB to "Tab", ESC to "Esc", HAND to "单手换边", FULL to "退出单手", SETTINGS to "设置", HIDE to "收起键盘", SIDE to "拼音选择栏", HOLE to "空位")
 }

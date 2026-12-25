@@ -150,7 +150,7 @@ class TypemoreService : InputMethodService(), KeyboardView.Host, StripView.Host,
         val s = stage ?: return; val p = picker ?: KeyPicker(this, theme) { c, k, r -> stage?.keyboard?.paint(c, k, r) }.also { picker = it }; fun f(vararg k: Int) = k.map { Key(it) }
         s.pauseAdjust(true); show(p); s.strip.prompt(StripView.Prompt(R.drawable.ic_add, "选一个键", null, emptyList()) { closePanel() })
         val own = layout().rows.flatMap { it.keys }.filter { it.code == K.TEXT }.map(::asExtra).distinctBy { it.text }; val clip = latestCopy?.takeIf { it.isNotBlank() }?.let { listOf(Key(text = it.take(200), label = it.trim().replace('\n', ' ').let { t -> if (t.length > 4) t.take(3) + "…" else t })) } ?: emptyList()
-        p.set(listOf("常用" to f(K.SPACE, K.DEL, K.ENTER, K.LANG) + Key(text = "，") + Key(text = "。") + Key(K.SYM, label = "?123") + Key(K.NUM, label = "123") + f(K.SHIFT, K.EMOJI, K.CLIP, K.TRANSLATE, K.HAND, K.HIDE), "光标和编辑" to f(K.LEFT, K.RIGHT, K.UP, K.DOWN, K.HOME, K.END, K.ALL, K.COPY, K.CUT, K.PASTE, K.UNDO, K.REDO, K.TAB, K.ESC)) + (if (clip.isEmpty()) emptyList() else listOf("刚复制的文字" to clip)) + ("这个键盘上的键" to own)) { k -> closePanel(); then(k) }
+        p.set(listOf("常用" to f(K.SPACE, K.DEL, K.ENTER, K.SEND, K.LANG) + Key(text = "，") + Key(text = "。") + Key(K.SYM, label = "?123") + Key(K.NUM, label = "123") + f(K.SHIFT, K.EMOJI, K.CLIP, K.TRANSLATE, K.HAND, K.HIDE), "光标和编辑" to f(K.LEFT, K.RIGHT, K.UP, K.DOWN, K.HOME, K.END, K.ALL, K.COPY, K.CUT, K.PASTE, K.UNDO, K.REDO, K.TAB, K.ESC)) + (if (clip.isEmpty()) emptyList() else listOf("刚复制的文字" to clip)) + ("这个键盘上的键" to own)) { k -> closePanel(); then(k) }
     }
 
     override fun onSharedPreferenceChanged(sp: SharedPreferences, k: String?) {
@@ -171,6 +171,7 @@ class TypemoreService : InputMethodService(), KeyboardView.Host, StripView.Host,
     override fun onGap(x: Float, y: Float) { stage?.openPad(x, y, this) }
     override fun onPad(dx: Int, dy: Int, on: Boolean) = ctl.roam(dx, dy, on)
     override fun onPadSentence() { ctl.sentence { ok -> if (ok) ui.post { stage?.pad?.selected() } } }
+    override fun unsent() { ui.post { Toast.makeText(this, "这个输入框没有响应发送", Toast.LENGTH_SHORT).show() } }
     override fun roamed() { ui.post { stage?.pad?.moved() } }
     override fun onLetters(xy: FloatArray?) { if (xy != null) ctl.letters(xy) }
     override fun onKey(key: Key, text: String, near: Long) {
@@ -178,7 +179,7 @@ class TypemoreService : InputMethodService(), KeyboardView.Host, StripView.Host,
         if (key.code != K.TEXT) heard = "" else heard = (heard + text.lowercase()).takeLast(CODE.length)
         when (key.code) {
             K.TEXT -> if (text.isNotEmpty()) { if (text.length > 1) ctl.insert(text) else ctl.type(text, near) }
-            K.DEL -> ctl.delete(); K.SPACE -> { ctl.space(); stage?.mascot?.jump(); if (page == Page.SYM1 || page == Page.SYM2) setPage(Page.MAIN) }; K.ENTER -> ctl.enter()
+            K.DEL -> ctl.delete(); K.SPACE -> { ctl.space(); stage?.mascot?.jump(); if (page == Page.SYM1 || page == Page.SYM2) setPage(Page.MAIN) }; K.ENTER -> ctl.enter(); K.SEND -> ctl.send()
             K.SYM -> setPage(Page.SYM1); K.SYM2 -> setPage(Page.SYM2); K.NUM -> setPage(Page.NUM); K.ABC -> setPage(Page.MAIN); K.LANG -> setLang(nextLang(shownLang)); K.EMOJI -> openEmoji(); K.CLIP -> openClips(); K.TRANSLATE -> translate(!translating)
             K.KANA -> ctl.modify(); K.CLEAR -> ctl.clearComposing(); K.SEP -> ctl.type("'", 0); K.HAND -> { val m = Prefs.mode(posture); setMode(if (m == Mode.RIGHT) Mode.LEFT else if (m == Mode.LEFT) Mode.RIGHT else Prefs.lastHand) }
             K.LEFT -> ctl.press(KeyEvent.KEYCODE_DPAD_LEFT); K.RIGHT -> ctl.press(KeyEvent.KEYCODE_DPAD_RIGHT); K.UP -> ctl.press(KeyEvent.KEYCODE_DPAD_UP); K.DOWN -> ctl.press(KeyEvent.KEYCODE_DPAD_DOWN); K.HOME -> ctl.press(KeyEvent.KEYCODE_MOVE_HOME); K.END -> ctl.press(KeyEvent.KEYCODE_MOVE_END)

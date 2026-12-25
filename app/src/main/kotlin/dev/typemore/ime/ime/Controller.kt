@@ -42,6 +42,9 @@ class Field(val ic: InputConnection?, val info: EditorInfo) {
     val learn = !password && info.imeOptions and EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING == 0
     val fixes = !latin && !raw && info.inputType and InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS == 0
     val action = if (info.imeOptions and EditorInfo.IME_FLAG_NO_ENTER_ACTION != 0) EditorInfo.IME_ACTION_NONE else info.imeOptions and EditorInfo.IME_MASK_ACTION
+    /** Enter does what the app has asked for, instead of starting a new line. */
+    val acts = action != EditorInfo.IME_ACTION_NONE && action != EditorInfo.IME_ACTION_UNSPECIFIED
+    val lines = info.inputType and (InputType.TYPE_TEXT_FLAG_MULTI_LINE or InputType.TYPE_TEXT_FLAG_IME_MULTI_LINE) != 0
 }
 
 /**
@@ -49,7 +52,7 @@ class Field(val ic: InputConnection?, val info: EditorInfo) {
  * slow app can never make the keyboard drop a frame. Requests are handled strictly in order.
  */
 class Controller(private val ctx: Context, private val out: Out) {
-    interface Out { fun publish(s: Snap); fun caps(on: Boolean); fun cursorMoved(); /** The touchpad moved the cursor. */ fun roamed(); fun outgoing(text: String, state: Outgoing.State, message: String) ; fun language(l: Int); fun dictionary(waiting: Boolean, ready: Boolean) }
+    interface Out { fun publish(s: Snap); fun caps(on: Boolean); fun cursorMoved(); /** The touchpad moved the cursor. */ fun roamed(); /** The app did not react to any way of sending. */ fun unsent(); fun outgoing(text: String, state: Outgoing.State, message: String) ; fun language(l: Int); fun dictionary(waiting: Boolean, ready: Boolean) }
 
     private val thread = HandlerThread("typemore-engine", Process.THREAD_PRIORITY_URGENT_DISPLAY).apply { start() }
     val handler: Handler = Handler.createAsync(thread.looper)
@@ -207,17 +210,21 @@ class Controller(private val ctx: Context, private val out: Out) {
     fun discard(letters: String) = handler.post { if (engine.composing && shown.filter { it.isLetter() }.equals(letters, true)) { engine.reset(); hl = -1; flush() } }
     fun clearComposing() = handler.post { if (engine.composing) { engine.reset(); hl = -1; flush() } }
 
-    fun enter() = handler.post {
-        val f = field ?: return@post
+    fun enter() = handler.post { val f = field ?: return@post; if (!finish()) enter(f) }
+    /** Ends what is being composed, or sends the translation. True when that was all the key is for this time. */
+    private fun finish(): Boolean {
         if (engine.lang >= 0 && engine.composing) {
-            if (engine.lang == Lang.JA && hl >= 0) { takeHighlighted(); flush(); if (engine.composing) hl = -1; return@post }
-            if (engine.lang == Lang.EN) finishWord(false) else { engine.raw(); flush(); return@post }
+            if (engine.lang == Lang.JA && hl >= 0) { takeHighlighted(); flush(); if (engine.composing) hl = -1; return true }
+            if (engine.lang == Lang.EN) finishWord(false) else { engine.raw(); flush(); return true }
         }
-        val t = tr; if (t != null && t.text.isNotEmpty()) { t.send(); return@post }
+        val t = tr; if (t != null && t.text.isNotEmpty()) { t.send(); return true }
+        return false
+    }
+    private fun enter(f: Field) {
         when {
             f.raw -> key(KeyEvent.KEYCODE_ENTER)
-            f.action != EditorInfo.IME_ACTION_NONE && f.action != EditorInfo.IME_ACTION_UNSPECIFIED -> { ic?.performEditorAction(f.action); dropEdits() }
-            f.info.inputType and InputType.TYPE_TEXT_FLAG_MULTI_LINE != 0 || f.info.inputType and InputType.TYPE_TEXT_FLAG_IME_MULTI_LINE != 0 -> commit("\n")
+            f.acts -> { ic?.performEditorAction(f.action); dropEdits() }
+            f.lines -> commit("\n")
             else -> key(KeyEvent.KEYCODE_ENTER)
         }
         engine.other(); publish(); caps()
@@ -288,12 +295,12 @@ class Controller(private val ctx: Context, private val out: Out) {
     private var check: Runnable? = null
     private fun place(f: Field?) = f?.info?.run { "$packageName/$fieldId/$inputType" }
     private fun dropEdits() { history.clear(); stopUndo() }
-    private fun stopUndo() { asks.clear(); check?.let(handler::removeCallbacks); check = null }
+    private fun stopUndo() { asks.clear(); check?.let(handler::removeCallbacks); check = null; stopSending() }
     private fun tracks() = tr == null && field.let { it != null && !it.password && !it.raw }
-    private fun note(removed: String, added: String, at: Int, ctx: String? = null) { if (asks.isNotEmpty()) stopUndo(); if (tracks()) history.add(Edit(removed, added, at, ctx)) }
+    private fun note(removed: String, added: String, at: Int, ctx: String? = null) { if (asks.isNotEmpty() || delivery != null) stopUndo(); if (tracks()) history.add(Edit(removed, added, at, ctx)) }
     private fun selected() = if (selection > 0 && tracks()) ic?.getSelectedText(0)?.toString() ?: "" else ""
 
-    fun undo(again: Boolean) = handler.post { if (field == null) return@post; settle(); publish(); asks.addLast(again); if (asks.size == 1) nextUndo() }
+    fun undo(again: Boolean) = handler.post { if (field == null) return@post; stopSending(); settle(); publish(); asks.addLast(again); if (asks.size == 1) nextUndo() }
     private fun nextUndo() {
         val f = field ?: return; val again = asks.firstOrNull() ?: return; val web = f.web || gecko(f); val k = known[place(f)]; val mine = history.peek(again)
         val seen = look(); val empty = seen?.length == 1
@@ -330,6 +337,56 @@ class Controller(private val ctx: Context, private val out: Out) {
         cursor = if (e.at >= 0) e.at - e.added.length + e.removed.length else -1; selection = 0; history.turned(again, Edit(e.added, e.removed, cursor, b.dropLast(e.added.length).takeLast(History.CTX))); return true
     }
 
+    // ---------------------------------------------------------------- sending
+
+    /**
+     * Where Enter starts a new line, no app says how else to send. Many chats take the action "send" all the same, others and
+     * web pages take Ctrl+Enter as from a real keyboard. That a message has gone shows in the field being empty. Another way
+     * is only tried after the last one is seen to have done nothing, or to have started a new line, which is taken back:
+     * nothing may be sent twice.
+     */
+    private enum class By { ACTION, CTRL, ENTER }
+    /** What has worked before, by field. Not for web pages, which all look like the same field. */
+    private val sends = HashMap<String, By>()
+    private var delivery: Runnable? = null
+    private fun stopSending() { delivery?.let(handler::removeCallbacks); delivery = null }
+
+    fun send() = handler.post {
+        val f = field ?: return@post; if (delivery != null || finish()) return@post
+        if (f.acts || !f.lines || f.password) { enter(f); return@post }
+        stopUndo(); if (selection > 0 && cursor >= 0) { ic?.setSelection(cursor, cursor); selection = 0 }
+        deliver(f, if (f.web || gecko(f)) listOf(By.CTRL, By.ENTER) else sends[place(f)]?.let { listOf(it) } ?: listOf(By.ACTION, By.CTRL), look())
+    }
+    private fun deliver(f: Field, ways: List<By>, seen: String?) {
+        val w = ways.firstOrNull(); val rest = ways.drop(1); val web = f.web || gecko(f)
+        when (w) {
+            null -> { out.unsent(); return }
+            // The app may have named an action and still want new lines from Enter.
+            By.ACTION -> ic?.performEditorAction((f.info.imeOptions and EditorInfo.IME_MASK_ACTION).takeIf { it == EditorInfo.IME_ACTION_GO || it == EditorInfo.IME_ACTION_SEARCH } ?: EditorInfo.IME_ACTION_SEND)
+            By.CTRL -> key(KeyEvent.KEYCODE_ENTER, KeyEvent.META_CTRL_ON or KeyEvent.META_CTRL_LEFT_ON)
+            By.ENTER -> key(KeyEvent.KEYCODE_ENTER)
+        }
+        // With no text there may still be a picture to send, but nothing to tell by whether it went.
+        if (seen == null || seen.length == 1) { cursor = -1; return }
+        // A page may send the text off first and empty the field when that is done, so there silence is no reason to try again.
+        watch(seen, if (web || rest.isEmpty()) 1500 else 800) { now -> when {
+            now == null -> if (web) out.unsent() else deliver(f, rest, seen)
+            now.length == 1 -> { if (!web) place(f)?.let { sends[it] = w }; cursor = -1; selection = 0; autoSpace = false; lastSpace = 0; fix = null; dropEdits(); if (engine.lang >= 0) { engine.other(); wordContext(); publish(); caps() } }
+            broke(seen, now) -> { key(KeyEvent.KEYCODE_DEL); cursor = -1; watch(now, 500) { if (it == seen) deliver(f, rest, seen) else out.unsent() } }
+            else -> cursor = -1
+        } }
+    }
+    /** Hands over the text around the cursor once it is no longer [seen], or null after [ms]. */
+    private fun watch(seen: String, ms: Long, then: (String?) -> Unit) {
+        val until = SystemClock.uptimeMillis() + ms
+        delivery = object : Runnable { override fun run() {
+            delivery = null; if (engine.lang >= 0 && engine.composing) return; val now = look() ?: return
+            if (now == seen && SystemClock.uptimeMillis() < until) { delivery = this; handler.postDelayed(this, 20) } else then(now.takeIf { it != seen })
+        } }.also { it.run() }
+    }
+    /** Whether all that happened to the text is a new line at the cursor. */
+    private fun broke(was: String, now: String): Boolean { val (a, b) = was.split('\u0000', limit = 2); val (c, d) = now.split('\u0000', limit = 2); return b.trim('\n') == d.trim('\n') && (1..2).any { c == (a + "\n".repeat(it)).takeLast(LOOK) } }
+
     // The touchpad: the cursor goes on for as long as the finger says so. What is still to go is one sum instead of a queue, so a slow app is not left with steps to do after the finger has stopped.
     private val way = IntArray(2); private var walking = false; private var more = false // guarded by way
     private var roaming = false; /** When the last key was sent, 0 once the app has told where the cursor is now. */ private var askedAt = 0L
@@ -348,7 +405,7 @@ class Controller(private val ctx: Context, private val out: Out) {
             }
             if (x == 0 && y == 0) { if (roaming) { roaming = false; askedAt = 0L; wordContext(); publish(); caps() }; return }
             if (!roaming || shown.isNotEmpty() || engine.composing) { roaming = true; settle(); fix = null; autoSpace = false; if (engine.lang >= 0) { engine.other(); publish() } }
-            val back = x + y < 0; val n = abs(x + y); val lines = f.raw || f.web || f.info.inputType and (InputType.TYPE_TEXT_FLAG_MULTI_LINE or InputType.TYPE_TEXT_FLAG_IME_MULTI_LINE) != 0
+            val back = x + y < 0; val n = abs(x + y); val lines = f.raw || f.web || f.lines
             val room = if (free || selection > 0) n else (if (back) ic?.getTextBeforeCursor(n + 24, 0) else ic?.getTextAfterCursor(n + 24, 0))?.let { minOf(n, clusters(it.toString())) } ?: n
             if (room > 0) { val code = if (y == 0) (if (back) KeyEvent.KEYCODE_DPAD_LEFT else KeyEvent.KEYCODE_DPAD_RIGHT) else if (lines) (if (back) KeyEvent.KEYCODE_DPAD_UP else KeyEvent.KEYCODE_DPAD_DOWN) else if (back) KeyEvent.KEYCODE_MOVE_HOME else KeyEvent.KEYCODE_MOVE_END
                 // With a selection the first key only goes to its end, and what comes after that is not known yet.
