@@ -18,7 +18,7 @@ import kotlin.math.pow
 
 /**
  * A touchpad for the cursor between the halves of a split keyboard. A tap near one of the four edges is one step to that side. A finger
- * that slides holds a stick: the cursor goes where it points, in any direction, faster the further it is pulled, until it is lifted. Two taps in the
+ * that slides pulls the cursor along: it goes that way, in any direction, the faster the further the finger is from where it began, until it is lifted. Two taps in the
  * middle select the sentence; at the edges two taps are two steps. Grows out of the point where it was called, and shrinks into its × again.
  */
 @SuppressLint("ViewConstructor")
@@ -29,11 +29,11 @@ class Pad(ctx: Context, var theme: Theme, private val host: Host, /** How far it
         fun onPadSentence()
     }
     val guest: PadGuest? = PadGuest.make(ctx, theme)
-    private val fill = Paint(Paint.ANTI_ALIAS_FLAG); private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND }; private val words = textPaint(dp(12.5f))
+    private val fill = Paint(Paint.ANTI_ALIAS_FLAG); private val words = textPaint(dp(12.5f))
 
     init { setWillNotDraw(false); clipChildren = false; contentDescription = "光标触摸板"; guest?.let { addView(it, LayoutParams(-1, -1)); it.alpha = 0f } }
     fun restyle(t: Theme) { theme = t; guest?.let { it.theme = t; it.invalidate() }; invalidate() }
-    override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) { guest?.stand(w / 2f, h - dp(24f), minOf(h * .55f, dp(90f))) }
+    override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) { guest?.stand(w / 2f, h - dp(10f), minOf(h * .55f, dp(90f))) }
 
     // ---- opening and closing
     /** Where it comes from, and where it goes. */
@@ -53,7 +53,7 @@ class Pad(ctx: Context, var theme: Theme, private val host: Host, /** How far it
     private enum class M { IDLE, TOUCH, SLIDE, HOLD }
     private var mode = M.IDLE; private var id = -1; private var x0 = 0f; private var y0 = 0f; private var x = 0f; private var y = 0f; private var since = 0L; private var cross = false
     private var midAt = 0L; private var lastBuzz = 0L
-    /** Where the stick points, how far, for how long already, and parts of steps not taken yet. */
+    /** Where the finger pulls, how far, for how long already, and parts of steps not taken yet. */
     private var ux = 0f; private var uy = 0f; private var force = 0f; private var held = 0f; private var restX = 0f; private var restY = 0f
     private var toldX = 0f; private var toldY = 0f; private var told = -1f
 
@@ -72,26 +72,27 @@ class Pad(ctx: Context, var theme: Theme, private val host: Host, /** How far it
         }
         return true
     }
-    private fun slide() { val was = mode; mode = M.SLIDE; cross = false; midAt = 0L; if (was != M.HOLD) { held = 0f; knobX = x0; knobY = y0 }; aim(); if (was != M.HOLD) begin() }
+    private fun slide() { val was = mode; mode = M.SLIDE; cross = false; midAt = 0L; if (was != M.HOLD) { held = 0f; tipX = x0; tipY = y0 }; aim(); if (was != M.HOLD) begin() }
     /** The first step does not wait. */
     private fun begin() { restX = 0f; restY = 0f; if (abs(ux) >= abs(uy)) restX = if (ux < 0) -1f else 1f else restY = if (uy < 0) -1f else 1f }
     private fun aim() {
         var dx = x - x0; var dy = y - y0; val d = hypot(dx, dy); val r = reach(); if (d < 1f) return
-        // The stick's foot comes along, so turning back takes effect at once.
+        // Beyond that the beginning comes along, so that turning back slows down at once.
         if (d > r) { x0 = x - dx / d * r; y0 = y - dy / d * r; dx = x - x0; dy = y - y0 }
-        val l = minOf(d, r); steer(dx, dy); force = ((l - dp(SLOP) * .6f) / (r - dp(SLOP) * .6f)).coerceIn(0f, 1f)
+        // Back at the beginning it stands still.
+        val l = minOf(d, r); val still = dp(SLOP) * .6f; force = ((l - still) / (r - still)).coerceIn(0f, 1f); if (force > 0f) steer(dx, dy)
     }
     /** Nearly straight is straight: nobody who goes up wants to drift sideways. */
     private fun steer(dx: Float, dy: Float) { val d = hypot(dx, dy); fun f(v: Float): Float { val a = abs(v / d); return if (a < STRAIGHT) 0f else if (v < 0) -(a - STRAIGHT) else a - STRAIGHT }
         val a = f(dx); val b = f(dy); val n = hypot(a, b); val wx = ux; val wy = uy; ux = a / n; uy = b / n; if (ux * wx <= 0f) restX = 0f; if (uy * wy <= 0f) restY = 0f }
-    private fun reach() = minOf(dp(56f), minOf(width, height) * .42f)
+    private fun reach() = dp(REACH)
 
     private fun lift() {
         val m = mode; val now = SystemClock.uptimeMillis(); mode = M.IDLE; id = -1
         if (m != M.TOUCH) { halt(); return }
         if (cross) { if (onCross(x, y)) { buzz(HapticFeedbackConstants.KEYBOARD_TAP); close() }; return }
         val s = side(x0, y0); ping(x, y)
-        if (s != null) { midAt = 0L; glow[s.ordinal] = 1f; push[s.ordinal] = 1f; host.onPad(s.x, s.y, false); guest?.tap(s) }
+        if (s != null) { midAt = 0L; host.onPad(s.x, s.y, false); guest?.tap(s) }
         else if (midAt != 0L && since - midAt < TWICE) { midAt = 0L; host.onPadSentence() } else midAt = now
     }
     private fun halt() { host.onPad(0, 0, false); told = -1f; force = 0f; guest?.rest() }
@@ -104,24 +105,23 @@ class Pad(ctx: Context, var theme: Theme, private val host: Host, /** How far it
     private fun buzz(kind: Int) { if (Prefs.haptic > 0) performHapticFeedback(kind) }
 
     // ---- time
-    private val glow = FloatArray(4); private val push = FloatArray(4); private var knobX = 0f; private var knobY = 0f; private var footX = 0f; private var footY = 0f; private var stick = 0f
+    private var tipX = 0f; private var tipY = 0f; private var footX = 0f; private var footY = 0f; private var pull = 0f
     private var pingX = 0f; private var pingY = 0f; private var ping = 0f; /** From the middle over the whole pad when a sentence is selected. */ private var wave = 0f; private var hint = 0f; private var hinting = true
     private fun ping(x: Float, y: Float) { pingX = x; pingY = y; ping = .01f; Ticker.start(this) }
 
     override fun tick(dt: Float): Boolean {
-        if (mode == M.TOUCH && !cross && SystemClock.uptimeMillis() - since > HOLD) side(x0, y0)?.let { mode = M.HOLD; held = 0f; ux = it.x.toFloat(); uy = it.y.toFloat(); force = .3f; begin() }
+        if (mode == M.TOUCH && !cross && SystemClock.uptimeMillis() - since > HOLD) side(x0, y0)?.let { mode = M.HOLD; held = 0f; ux = it.x.toFloat(); uy = it.y.toFloat(); force = .4f; begin() }
         val on = mode == M.SLIDE || mode == M.HOLD
         if (on) {
-            // Slow at first, so that a short pull is a few steps and not half a page; after a second it gets faster still.
-            held += dt; val rate = (7f + 41f * force.pow(1.7f)) * (.3f + .7f * (held / .6f).coerceIn(0f, 1f) + .8f * ((held - 1f) / 1.5f).coerceIn(0f, 1f))
+            // Only the distance decides: right beside the beginning a character at a time, at full reach half a page a second. It takes a moment to get there, so that a quick flick is a step and not a leap.
+            held += dt; val rate = if (force <= 0f) 0f else (SLOWEST + (FASTEST - SLOWEST) * force * force) * (.4f + .6f * (held / .25f).coerceIn(0f, 1f))
             // A line is about as high as one and a half characters are wide: this way the cursor goes where the finger points.
             restX += ux * rate * dt; restY += uy * rate / 1.6f * dt; val sx = restX.toInt(); val sy = restY.toInt(); restX -= sx; restY -= sy; if (sx != 0 || sy != 0) host.onPad(sx, sy, true)
             if (told < 0f || abs(told - force) > .02f || abs(toldX - ux) + abs(toldY - uy) > .02f) { told = force; toldX = ux; toldY = uy; guest?.swim(ux, uy, force) }
         }
-        var live = mode != M.IDLE; val soft = 1f - exp(-dt * 20f)
-        for (s in SIDES) { val i = s.ordinal; val to = if (on) maxOf(0f, s.x * ux + s.y * uy) * (.55f + .45f * force) else 0f; glow[i] += (to - glow[i]) * (if (on) soft else 1f - exp(-dt * 7f)); push[i] += (to - push[i]) * (if (on) soft else 1f - exp(-dt * 11f)); if (glow[i] > .01f) live = true else if (!on) { glow[i] = 0f; push[i] = 0f } }
-        val slid = mode == M.SLIDE; if (slid) { footX = x0; footY = y0 }; knobX += ((if (slid) x else footX) - knobX) * (1f - exp(-dt * 34f)); knobY += ((if (slid) y else footY) - knobY) * (1f - exp(-dt * 34f))
-        stick += ((if (slid) 1f else 0f) - stick) * (1f - exp(-dt * 16f)); if (!slid && stick < .01f) stick = 0f else live = true
+        var live = mode != M.IDLE
+        val slid = mode == M.SLIDE; if (slid) { footX = x0; footY = y0; val k = 1f - exp(-dt * 34f); tipX += (x - tipX) * k; tipY += (y - tipY) * k }
+        pull += ((if (slid) 1f else 0f) - pull) * (1f - exp(-dt * 14f)); if (!slid && pull < .01f) pull = 0f else live = true
         if (ping > 0f) { ping += dt / .32f; if (ping >= 1f) ping = 0f else live = true }; if (wave > 0f) { wave += dt / .45f; if (wave >= 1f) wave = 0f else live = true }
         if (!hinting && hint > 0f) { hint = maxOf(0f, hint - dt * 5f); live = true }
         invalidate(); return live
@@ -135,25 +135,26 @@ class Pad(ctx: Context, var theme: Theme, private val host: Host, /** How far it
         val l = (fromX - dot) * (1 - s); val t = (fromY - dot) * (1 - s); val r = w + (fromX + dot - w) * (1 - s); val b = h + (fromY + dot - h) * (1 - s); val round = minOf(dp(theme.radius * 2), (b - t) / 2, (r - l) / 2); val q = (1 - s).coerceIn(0f, 1f)
         ink(fill, theme.card, minOf(1f, s * 5)); val corner = round + (minOf(b - t, r - l) / 2 - round) * q; c.drawRoundRect(l, t, r, b, corner, corner, fill)
         val a = inner(); if (a <= 0f) return; val cx = w / 2; val cy = h / 2
-        if (ping > 0f) { val e = 1 - (1 - ping) * (1 - ping); ink(fill, theme.accent, .2f * (1 - ping) * a); c.drawCircle(pingX, pingY, dp(8f) + dp(20f) * e, fill) }
+        c.save(); c.clipRect(l, t, r, b)
+        if (ping > 0f) { val e = 1 - (1 - ping) * (1 - ping); ink(fill, theme.accent, .14f * (1 - ping) * a); c.drawCircle(pingX, pingY, dp(8f) + dp(20f) * e, fill) }
         if (wave > 0f) { val e = 1 - (1 - wave).pow(3); ink(fill, theme.accent, .22f * (1 - wave) * a); val rx = dp(16f) + (cx - dp(16f)) * e; val ry = dp(8f) + (cy - dp(8f)) * e; val k = minOf(round, ry); c.drawRoundRect(cx - rx, cy - ry, cx + rx, cy + ry, k, k, fill) }
-        // These keep to the edges while the edges move.
-        for (i in SIDES) arrow(c, i, (l + r) / 2 + i.x * ((r - l) / 2 - dp(17f)), (t + b) / 2 + i.y * ((b - t) / 2 - dp(14f)), a)
+        // It keeps to the corner while the corner moves.
         val k = corner() / 2 - dp(3f); Icons.get(context, R.drawable.ic_close, theme.textDim).let { val z = dp(8.5f); it.setBounds((r - k - z).toInt(), (t + k - z).toInt(), (r - k + z).toInt(), (t + k + z).toInt()); it.alpha = (a * 255).toInt(); it.draw(c); it.alpha = 255 }
-        if (hint > 0f && w > dp(150f)) { ink(words, theme.textDim, hint * a); c.drawText("双击选中这一句", cx, words.baseline(cy), words) }
-        if (stick > 0f) { val z = stick * a; val ring = reach() * (.75f + .25f * stick); ink(fill, theme.accent, .09f * z); c.drawCircle(footX, footY, ring, fill); ink(line, theme.accent, .28f * z); line.strokeWidth = dp(1.5f); c.drawCircle(footX, footY, ring, line)
-            ink(fill, theme.accent, .92f * z); c.drawCircle(knobX, knobY, dp(9f) + dp(4f) * stick, fill) }
+        if (hint > 0f && w > dp(150f)) { ink(words, theme.textDim, hint * a); val y = if (guest == null) cy else h * .2f; c.drawText("滑动移动光标", cx, words.baseline(y - dp(10f)), words); c.drawText("双击选中这一句", cx, words.baseline(y + dp(10f)), words) }
+        if (pull > 0f) trace(c, pull * a)
+        c.restore()
     }
-    private fun arrow(c: Canvas, s: Side, x0: Float, y0: Float, a: Float) {
-        val g = glow[s.ordinal]; val x = x0 + s.x * dp(4f) * push[s.ordinal]; val y = y0 + s.y * dp(4f) * push[s.ordinal]; val d = dp(5.5f) * (1 + .2f * g); ink(line, Theme.mix(theme.card, Theme.mix(theme.textDim, theme.link, g), (.6f + .4f * g) * a), 1f); line.strokeWidth = dp(2f) + dp(1f) * g
-        // Two strokes from the tip backwards.
-        val bx = x - s.x * d / 2; val by = y - s.y * d / 2; val tx = x + s.x * d / 2; val ty = y + s.y * d / 2; c.drawLine(bx + s.y * d, by + s.x * d, tx, ty, line); c.drawLine(tx, ty, bx - s.y * d, by - s.x * d, line)
+    /** From where the finger began to where it is: a row of dots, the more and the clearer the faster it goes, and a breath of colour around the finger. */
+    private fun trace(c: Canvas, a: Float) {
+        val dx = tipX - footX; val dy = tipY - footY; val d = hypot(dx, dy); val gap = dp(11f); val far = (d / reach()).coerceIn(0f, 1f)
+        ink(fill, theme.accent, (.05f + .07f * far) * a); c.drawCircle(tipX, tipY, dp(20f), fill); var at = 0f; var i = 0
+        while (at < d - dp(8f)) { val t = at / reach(); val near = ((d - dp(8f) - at) / gap).coerceIn(0f, 1f); ink(fill, theme.accent, (if (i == 0) .3f else .14f + .3f * t) * near * a); c.drawCircle(footX + dx / d * at, footY + dy / d * at, dp(if (i == 0) 2.2f else 1.4f + 1.4f * t), fill); at += gap; i++ }
     }
 
     companion object {
         /** The smallest it can be used at, in dp, and the corner that closes it. */
         const val LEAST = 72f; private const val CROSS = 40f
+        /** How far a finger pulls for full speed, in dp, and characters a second there and right at the beginning. */ private const val REACH = 100f; private const val FASTEST = 56f; private const val SLOWEST = 2.5f
         private const val SLOP = 10f; private const val STRAIGHT = .24f; /** ms until a finger that keeps still goes on, and between two taps. */ private const val HOLD = 380L; private const val TWICE = 320L
-        private val SIDES = Side.entries.toTypedArray()
     }
 }

@@ -59,9 +59,15 @@ class PadTest : Frames() {
     @Test fun slides() {
         val h = open { pad = true }; h.page(long, 150); h.call(); val l = h.line; val n = h.edit.layout.lineCount
         h.pull(0f, -50f, 250, lift = false); h.shot("pad_up", 0); val a = h.line; assertTrue("goes up: $l to $a", a < l); h.run(200); val b = h.line; assertTrue("and on while the finger rests: $b", b < a || b == 0); h.finger(MotionEvent.ACTION_UP, h.pad!!.width / 2f, 5f); h.run(100); val c = h.at; h.run(500); assertEquals("until it is lifted", c, h.at)
-        h.edit.setSelection(150); h.service.onUpdateSelection(c, c, 150, 150, -1, -1); h.settle(); h.pull(-50f, 0f, 500, lift = false); h.shot("pad_left", 0); assertTrue("${h.at}", h.at in 100..140); assertTrue("not a line too many", 150 - h.at < 60); h.finger(MotionEvent.ACTION_UP, 0f, 0f); h.run(200)
-        h.edit.setSelection(150); h.service.onUpdateSelection(c, c, 150, 150, -1, -1); h.settle(); h.sent.clear(); h.pull(40f, 40f, 400, lift = false); h.shot("pad_diagonal", 0); h.finger(MotionEvent.ACTION_UP, 0f, 0f); h.run(200)
+        h.edit.setSelection(150); h.service.onUpdateSelection(c, c, 150, 150, -1, -1); h.settle(); h.pull(-50f, 0f, 500, lift = false); h.shot("pad_left", 0); assertTrue("${h.at}", h.at in 135..147); h.finger(MotionEvent.ACTION_UP, 0f, 0f); h.run(200)
+        h.edit.setSelection(150); h.service.onUpdateSelection(c, c, 150, 150, -1, -1); h.settle(); h.sent.clear(); h.pull(40f, 40f, 700, lift = false); h.shot("pad_diagonal", 0); h.finger(MotionEvent.ACTION_UP, 0f, 0f); h.run(200)
         assertTrue("both ways at once ${h.sent}", h.sent.count { it == KeyEvent.KEYCODE_DPAD_RIGHT } > 3 && h.sent.count { it == KeyEvent.KEYCODE_DPAD_DOWN } > 2); assertTrue(h.sent.none { it == KeyEvent.KEYCODE_DPAD_LEFT || it == KeyEvent.KEYCODE_DPAD_UP }); assertTrue(n > 10); h.close() }
+
+    /** The further the finger is from where it began, the faster; and back there the cursor stands still. */
+    @Test fun distanceIsSpeed() {
+        val h = open { pad = true }; h.page(long.repeat(2), 900); h.call(); fun went(d: Float): Int { val a = h.at; h.pull(-d, 0f, 1000); return a - h.at }
+        val near = went(20f); val mid = went(50f); val far = went(110f); assertTrue("a few characters: $near", near in 2..6); assertTrue("$mid", mid in 8..18); assertTrue("$far", far in 40..70)
+        h.pull(-60f, 0f, 200, lift = false); h.finger(MotionEvent.ACTION_MOVE, h.pad!!.width / 2f - dp(3f), h.pad!!.height / 2f); h.run(100); val a = h.at; h.run(600); assertEquals(a, h.at); h.finger(MotionEvent.ACTION_CANCEL, 0f, 0f); h.close() }
 
     /** Resting near an edge is the same as holding an arrow key. */
     @Test fun holds() { val h = open { pad = true }; h.page(long, 100); h.call(); val p = h.pad!!; h.finger(MotionEvent.ACTION_DOWN, p.width * .93f, p.height / 2f); h.run(300); assertEquals(100, h.at); h.run(700); assertTrue("${h.at}", h.at > 103); h.finger(MotionEvent.ACTION_UP, p.width * .93f, p.height / 2f); h.run(100); val a = h.at; h.run(400); assertEquals(a, h.at); h.close() }
