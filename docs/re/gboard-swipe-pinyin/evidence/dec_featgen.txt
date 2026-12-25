@@ -1,0 +1,265 @@
+openjdk version "21.0.12.1" 2026-08-18 LTS
+OpenJDK Runtime Environment Temurin-21.0.12.1+1 (build 21.0.12.1+1-LTS)
+OpenJDK 64-Bit Server VM Temurin-21.0.12.1+1 (build 21.0.12.1+1-LTS, mixed mode)
+INFO  Using log config file: jar:file:/opt/data/tools/ghidra_12.1.4_PUBLIC/Ghidra/Framework/Generic/lib/Generic.jar!/generic.log4j.xml (LoggingInitialization)  
+INFO  Using log file: /opt/data/.config/ghidra/ghidra_12.1.4_PUBLIC/application.log (LoggingInitialization)  
+INFO  Loading user preferences: /opt/data/.config/ghidra/ghidra_12.1.4_PUBLIC/preferences (Preferences)  
+INFO  Searching for classes... (ClassSearcher)  
+INFO  Class search complete (750 ms) (ClassSearcher)  
+INFO  Initializing SSL Context (DefaultSSLContextInitializer)  
+INFO  Initializing Random Number Generator... (SecureRandomFactory)  
+INFO  Random Number Generator initialization complete: NativePRNGNonBlocking (SecureRandomFactory)  
+INFO  Trust manager disabled, cacerts have not been set (DefaultTrustManagerFactory)  
+INFO  Headless startup complete (1585 ms) (AnalyzeHeadless)  
+INFO  Class searcher loaded 59 extension points (20 false positives) (ClassSearcher)  
+INFO  HEADLESS Script Paths:
+    /opt/data/tools/ghidra_12.1.4_PUBLIC/Ghidra/Processors/PIC/ghidra_scripts
+    /opt/data/tools/ghidra_12.1.4_PUBLIC/Ghidra/Debug/Debugger/ghidra_scripts
+    /opt/data/tools/ghidra_12.1.4_PUBLIC/Ghidra/Processors/Atmel/ghidra_scripts
+    /opt/data/tools/ghidra_12.1.4_PUBLIC/Ghidra/Features/GnuDemangler/ghidra_scripts
+    /opt/data/tools/ghidra_12.1.4_PUBLIC/Ghidra/Debug/Debugger-rmi-trace/ghidra_scripts
+    /opt/data/tools/ghidra_12.1.4_PUBLIC/Ghidra/Features/MicrosoftCodeAnalyzer/ghidra_scripts
+    /opt/data/tools/ghidra_12.1.4_PUBLIC/Ghidra/Features/SwiftDemangler/ghidra_scripts
+    /opt/data/tools/ghidra_12.1.4_PUBLIC/Ghidra/Features/Base/ghidra_scripts
+    /opt/data/tools/ghidra_12.1.4_PUBLIC/Ghidra/Features/WildcardAssembler/ghidra_scripts
+    /opt/data/tools/ghidra_12.1.4_PUBLIC/Ghidra/Features/BytePatterns/ghidra_scripts
+    /opt/data/tools/ghidra_12.1.4_PUBLIC/Ghidra/Processors/DATA/ghidra_scripts
+    /opt/data/tools/ghidra_12.1.4_PUBLIC/Ghidra/Features/FileFormats/ghidra_scripts
+    /opt/data/tools/ghidra_12.1.4_PUBLIC/Ghidra/Features/BSim/ghidra_scripts
+    /opt/data/tools/ghidra_12.1.4_PUBLIC/Ghidra/Features/VersionTracking/ghidra_scripts
+    /opt/data/tools/ghidra_12.1.4_PUBLIC/Ghidra/Processors/8051/ghidra_scripts
+    /opt/data/tools/ghidra_12.1.4_PUBLIC/Ghidra/Features/DecompilerDependent/ghidra_scripts
+    /opt/data/tools/ghidra_12.1.4_PUBLIC/Ghidra/Features/FunctionID/ghidra_scripts
+    /opt/data/tools/ghidra_12.1.4_PUBLIC/Ghidra/Features/PyGhidra/ghidra_scripts
+    /opt/data/profiles/dev/workspace/gboard-re/ghidra_scripts
+    /opt/data/tools/ghidra_12.1.4_PUBLIC/Ghidra/Features/Decompiler/ghidra_scripts
+    /opt/data/tools/ghidra_12.1.4_PUBLIC/Ghidra/Features/PDB/ghidra_scripts
+    /opt/data/tools/ghidra_12.1.4_PUBLIC/Ghidra/Features/SystemEmulation/ghidra_scripts
+    /opt/data/tools/ghidra_12.1.4_PUBLIC/Ghidra/Processors/JVM/ghidra_scripts (HeadlessAnalyzer)  
+INFO  HEADLESS: execution starts (HeadlessAnalyzer)  
+INFO  Opening existing project: /opt/data/profiles/dev/workspace/gboard-re/ghidra_proj/Gboard (HeadlessAnalyzer)  
+INFO  Opening project: /opt/data/profiles/dev/workspace/gboard-re/ghidra_proj/Gboard (HeadlessProject)  
+INFO  REPORT: Processing project file: /libintegrated_shared_object.so (HeadlessAnalyzer)  
+INFO  REPORT: Execute script: DecompAny.java '00e3ae38' '00e3aeb8' '00e3a7d8' '00e3b004'  (HeadlessAnalyzer)  
+INFO  SCRIPT: /opt/data/profiles/dev/workspace/gboard-re/ghidra_scripts/DecompAny.java (HeadlessAnalyzer)  
+INFO  DecompAny.java> === FUNC 00e3ae38 FUN_00e3ae38 (GhidraScript)  
+INFO  DecompAny.java> 
+void FUN_00e3ae38(void)
+
+{
+                    /* WARNING: Subroutine does not return */
+  FUN_015e3f9c(8);
+}
+
+ (GhidraScript)  
+INFO  DecompAny.java> === FUNC 00e3aeb8 FUN_00e3aeb8 (GhidraScript)  
+INFO  DecompAny.java> 
+/* WARNING: Removing unreachable block (ram,0x00e3af1e) */
+
+void FUN_00e3aeb8(undefined4 *param_1,undefined4 param_2,undefined4 param_3,undefined4 param_4,
+                 undefined4 param_5,undefined4 param_6,undefined4 param_7,undefined4 param_8)
+
+{
+  uint uVar1;
+  int iVar2;
+  uint uVar3;
+  int *piVar4;
+  int *piVar5;
+  int *piVar6;
+  int *piVar7;
+  int *piVar8;
+  int *local_34;
+  int *piStack_30;
+  int **local_28;
+  
+  FUN_00e3b060(&local_34,param_3,param_4,param_5,param_6,param_7,param_8);
+  piVar5 = (int *)0x0;
+  *param_1 = 0;
+  param_1[1] = 0;
+  param_1[2] = 0;
+  if (local_34 == piStack_30) {
+    piVar8 = (int *)0x0;
+  }
+  else {
+    piVar8 = (int *)0x0;
+    piVar6 = piVar5;
+    piVar7 = local_34 + 3;
+    do {
+      uVar3 = piVar7[-2];
+      iVar2 = piVar7[-1];
+      if ((*(byte *)(piVar7 + -3) & 1) == 0) {
+        uVar3 = (uint)(*(byte *)(piVar7 + -3) >> 1);
+        iVar2 = (int)piVar7 + -0xb;
+      }
+      iVar2 = FUN_00e3b814(param_2,iVar2,uVar3);
+      piVar5 = piVar6;
+      if (iVar2 != -1) {
+        piVar4 = (int *)((int)piVar8 - (int)piVar6);
+        uVar3 = ((int)piVar4 >> 3) + 1;
+        if (0x1fffffff < uVar3) {
+          *param_1 = piVar6;
+          param_1[1] = piVar8;
+          param_1[2] = 0;
+                    /* WARNING: Subroutine does not return */
+          FUN_00d9da8c();
+        }
+        uVar1 = -(int)piVar6;
+        if (uVar3 < (uint)((int)uVar1 >> 2)) {
+          uVar3 = (int)uVar1 >> 2;
+        }
+        if (0x7ffffff7 < uVar1) {
+          uVar3 = 0x1fffffff;
+        }
+        if (uVar3 != 0) {
+          if (0x1fffffff < uVar3) {
+            *param_1 = piVar6;
+            param_1[1] = piVar8;
+            param_1[2] = 0;
+                    /* WARNING: Subroutine does not return */
+            FUN_00dcc508();
+          }
+                    /* WARNING: Subroutine does not return */
+          FUN_015e3f9c(uVar3 << 3);
+        }
+        *piVar4 = iVar2;
+        piVar4[1] = *piVar7;
+        piVar5 = piVar4 + ((int)piVar4 >> 3) * -2;
+        FUN_01508790(piVar5,piVar6,piVar4);
+        piVar8 = piVar4 + 2;
+        if (piVar6 != (int *)0x0) {
+          FUN_00c8bf6c(piVar6,uVar1);
+        }
+      }
+      piVar4 = piVar7 + 1;
+      piVar6 = piVar5;
+      piVar7 = piVar7 + 4;
+    } while (piVar4 != piStack_30);
+  }
+  local_28 = &local_34;
+  param_1[2] = 0;
+  *param_1 = piVar5;
+  param_1[1] = piVar8;
+  FUN_00d00730(&local_28);
+  return;
+}
+
+ (GhidraScript)  
+INFO  DecompAny.java> === FUNC 00e3a7d8 FUN_00e3a7d8 (GhidraScript)  
+INFO  DecompAny.java> 
+void FUN_00e3a7d8(int param_1)
+
+{
+  bool bVar1;
+  int *piVar2;
+  undefined4 uVar3;
+  int iVar4;
+  uint uVar5;
+  uint uVar6;
+  uint uVar7;
+  undefined1 auStack_18 [8];
+  
+  DataMemoryBarrier(0x1b);
+  if (*(char *)(param_1 + 8) != '\0') {
+    return;
+  }
+  FUN_00cca40c(param_1 + 4);
+  if (*(char *)(param_1 + 8) != '\0') goto LAB_00e3a87a;
+  piVar2 = (int *)FUN_00e3a8dc(param_1,*(undefined4 *)(param_1 + 0x1c),
+                               *(undefined4 *)(param_1 + 0x20));
+  if (((uint)piVar2 & 1) == 0) {
+    DataMemoryBarrier(0x1b);
+    if (*piVar2 != 1) {
+      DataMemoryBarrier(0x1b);
+      do {
+        ExclusiveAccess(piVar2);
+        iVar4 = *piVar2;
+        bVar1 = (bool)hasExclusiveAccess(piVar2);
+      } while (!bVar1);
+      *piVar2 = iVar4 + -1;
+      DataMemoryBarrier(0x1b);
+      if (iVar4 != 1) goto LAB_00e3a81c;
+    }
+    uVar3 = FUN_00ca4e60(piVar2);
+    FUN_00c8bf6c(uVar3,0x28);
+  }
+LAB_00e3a81c:
+  if (piVar2 == (int *)0x1) {
+    iVar4 = *(int *)(param_1 + 0xc);
+    *(undefined4 *)(param_1 + 0xc) = 0;
+    if (iVar4 != 0) {
+      uVar3 = FUN_00cb5b08();
+      FUN_00c8bf6c(uVar3,0x10);
+    }
+    if ((*(byte *)(param_1 + 0x10) & 1) == 0) {
+      uVar5 = *(uint *)(param_1 + 0x14);
+      uVar6 = 0;
+      *(undefined2 *)(param_1 + 0x10) = 0;
+    }
+    else {
+      uVar5 = 0;
+      **(undefined1 **)(param_1 + 0x18) = 0;
+      uVar6 = (uint)*(byte *)(param_1 + 0x10);
+      *(undefined4 *)(param_1 + 0x14) = 0;
+    }
+    uVar7 = 10;
+    if ((uVar6 & 1) == 0) {
+      uVar5 = uVar6 >> 1;
+    }
+    else {
+      uVar7 = (*(uint *)(param_1 + 0x10) & 0xfffffffe) - 1;
+    }
+    uVar6 = 10;
+    if (10 < uVar5) {
+      uVar6 = uVar5 | 7;
+    }
+    if (uVar6 != uVar7) {
+      FUN_00ccc5f4(param_1 + 0x10);
+    }
+    *(int *)(param_1 + 0x1c) = DAT_00e3a8d8 + 0xe3a870;
+    *(undefined4 *)(param_1 + 0x20) = 0;
+    DataMemoryBarrier(0x1b);
+    *(undefined1 *)(param_1 + 8) = 1;
+  }
+  else {
+    uVar3 = FUN_00ca6b80(auStack_18,DAT_00e3a8d0 + 0xe3a890,0xf9);
+    FUN_00cbe90c(uVar3,DAT_00e3a8d4 + 0xe3a89a,0x37);
+    FUN_00cbb978(auStack_18);
+    FUN_00c8fc2c(auStack_18);
+  }
+LAB_00e3a87a:
+  FUN_00c8fca4(param_1 + 4);
+  return;
+}
+
+ (GhidraScript)  
+INFO  DecompAny.java> === FUNC 00e3b004 FUN_00e3b004 (GhidraScript)  
+INFO  DecompAny.java> 
+void FUN_00e3b004(undefined4 param_1)
+
+{
+  int iVar1;
+  int local_30 [3];
+  undefined4 uStack_24;
+  undefined4 local_20;
+  uint local_1c;
+  int local_18;
+  
+  FUN_014f6864(&local_20);
+  local_30[0] = DAT_00e3b058 + 0xe3b024;
+  local_30[2] = DAT_00e3b05c + 0xe3b026;
+  uStack_24 = 0;
+  local_30[1] = 1;
+  iVar1 = local_18;
+  if ((local_20 & 1) == 0) {
+    iVar1 = (int)&local_20 + 1;
+    local_1c = local_20 >> 1 & 0x7f;
+  }
+  FUN_00ce7b20(param_1,iVar1,local_1c,local_30,1);
+  if ((local_20 & 1) != 0) {
+    FUN_00c8bf6c(local_18,local_20 & 0xfffffffe);
+  }
+  return;
+}
+
+ (GhidraScript)  
+INFO  REPORT: Save succeeded for processed file: /libintegrated_shared_object.so (HeadlessAnalyzer)  

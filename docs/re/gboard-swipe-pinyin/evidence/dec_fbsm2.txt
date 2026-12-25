@@ -1,0 +1,588 @@
+openjdk version "21.0.12.1" 2026-08-18 LTS
+OpenJDK Runtime Environment Temurin-21.0.12.1+1 (build 21.0.12.1+1-LTS)
+OpenJDK 64-Bit Server VM Temurin-21.0.12.1+1 (build 21.0.12.1+1-LTS, mixed mode)
+INFO  Using log config file: jar:file:/opt/data/tools/ghidra_12.1.4_PUBLIC/Ghidra/Framework/Generic/lib/Generic.jar!/generic.log4j.xml (LoggingInitialization)  
+INFO  Using log file: /opt/data/.config/ghidra/ghidra_12.1.4_PUBLIC/application.log (LoggingInitialization)  
+INFO  Loading user preferences: /opt/data/.config/ghidra/ghidra_12.1.4_PUBLIC/preferences (Preferences)  
+INFO  Searching for classes... (ClassSearcher)  
+INFO  Class search complete (493 ms) (ClassSearcher)  
+INFO  Initializing SSL Context (DefaultSSLContextInitializer)  
+INFO  Initializing Random Number Generator... (SecureRandomFactory)  
+INFO  Random Number Generator initialization complete: NativePRNGNonBlocking (SecureRandomFactory)  
+INFO  Trust manager disabled, cacerts have not been set (DefaultTrustManagerFactory)  
+INFO  Headless startup complete (1273 ms) (AnalyzeHeadless)  
+INFO  Class searcher loaded 59 extension points (20 false positives) (ClassSearcher)  
+INFO  HEADLESS Script Paths:
+    /opt/data/tools/ghidra_12.1.4_PUBLIC/Ghidra/Processors/PIC/ghidra_scripts
+    /opt/data/tools/ghidra_12.1.4_PUBLIC/Ghidra/Debug/Debugger/ghidra_scripts
+    /opt/data/tools/ghidra_12.1.4_PUBLIC/Ghidra/Processors/Atmel/ghidra_scripts
+    /opt/data/tools/ghidra_12.1.4_PUBLIC/Ghidra/Features/GnuDemangler/ghidra_scripts
+    /opt/data/tools/ghidra_12.1.4_PUBLIC/Ghidra/Debug/Debugger-rmi-trace/ghidra_scripts
+    /opt/data/tools/ghidra_12.1.4_PUBLIC/Ghidra/Features/MicrosoftCodeAnalyzer/ghidra_scripts
+    /opt/data/tools/ghidra_12.1.4_PUBLIC/Ghidra/Features/SwiftDemangler/ghidra_scripts
+    /opt/data/tools/ghidra_12.1.4_PUBLIC/Ghidra/Features/Base/ghidra_scripts
+    /opt/data/tools/ghidra_12.1.4_PUBLIC/Ghidra/Features/WildcardAssembler/ghidra_scripts
+    /opt/data/tools/ghidra_12.1.4_PUBLIC/Ghidra/Features/BytePatterns/ghidra_scripts
+    /opt/data/tools/ghidra_12.1.4_PUBLIC/Ghidra/Processors/DATA/ghidra_scripts
+    /opt/data/tools/ghidra_12.1.4_PUBLIC/Ghidra/Features/FileFormats/ghidra_scripts
+    /opt/data/tools/ghidra_12.1.4_PUBLIC/Ghidra/Features/BSim/ghidra_scripts
+    /opt/data/tools/ghidra_12.1.4_PUBLIC/Ghidra/Features/VersionTracking/ghidra_scripts
+    /opt/data/tools/ghidra_12.1.4_PUBLIC/Ghidra/Processors/8051/ghidra_scripts
+    /opt/data/tools/ghidra_12.1.4_PUBLIC/Ghidra/Features/DecompilerDependent/ghidra_scripts
+    /opt/data/tools/ghidra_12.1.4_PUBLIC/Ghidra/Features/FunctionID/ghidra_scripts
+    /opt/data/tools/ghidra_12.1.4_PUBLIC/Ghidra/Features/PyGhidra/ghidra_scripts
+    /opt/data/profiles/dev/workspace/gboard-re/ghidra_scripts
+    /opt/data/tools/ghidra_12.1.4_PUBLIC/Ghidra/Features/Decompiler/ghidra_scripts
+    /opt/data/tools/ghidra_12.1.4_PUBLIC/Ghidra/Features/PDB/ghidra_scripts
+    /opt/data/tools/ghidra_12.1.4_PUBLIC/Ghidra/Features/SystemEmulation/ghidra_scripts
+    /opt/data/tools/ghidra_12.1.4_PUBLIC/Ghidra/Processors/JVM/ghidra_scripts (HeadlessAnalyzer)  
+INFO  HEADLESS: execution starts (HeadlessAnalyzer)  
+INFO  Opening existing project: /opt/data/profiles/dev/workspace/gboard-re/ghidra_proj/Gboard (HeadlessAnalyzer)  
+INFO  Opening project: /opt/data/profiles/dev/workspace/gboard-re/ghidra_proj/Gboard (HeadlessProject)  
+INFO  REPORT: Processing project file: /libintegrated_shared_object.so (HeadlessAnalyzer)  
+INFO  REPORT: Execute script: DecompAny.java '00ec9a3c' '00ec9a4e' '00ec9792' '00ec9798' '00ec99bc' '00ec99fc' '00ca6c10' '00ca6bec' '00cf86cc' '00eca208' '00eca24c' '00eca3f0' '00d0ec60'  (HeadlessAnalyzer)  
+INFO  SCRIPT: /opt/data/profiles/dev/workspace/gboard-re/ghidra_scripts/DecompAny.java (HeadlessAnalyzer)  
+INFO  DecompAny.java> creating func at 00ec9a3c (GhidraScript)  
+INFO  DecompAny.java> === FUNC 00ec9a3c FUN_00ec9a3c (GhidraScript)  
+INFO  DecompAny.java> 
+byte FUN_00ec9a3c(int param_1)
+
+{
+  byte bVar1;
+  
+  if (*(byte **)(param_1 + 0x234) == (byte *)0x0) {
+    bVar1 = 1;
+  }
+  else {
+    bVar1 = **(byte **)(param_1 + 0x234) ^ 1;
+  }
+  return bVar1;
+}
+
+ (GhidraScript)  
+INFO  DecompAny.java> creating func at 00ec9a4e (GhidraScript)  
+INFO  DecompAny.java> === FUNC 00ec9a4e FUN_00ec9a4e (GhidraScript)  
+INFO  DecompAny.java> 
+int FUN_00ec9a4e(int param_1)
+
+{
+  return *(int *)(param_1 + 0xa4) - *(int *)(param_1 + 0xa0) >> 2;
+}
+
+ (GhidraScript)  
+INFO  DecompAny.java> creating func at 00ec9792 (GhidraScript)  
+INFO  DecompAny.java> === FUNC 00ec9792 FUN_00ec9792 (GhidraScript)  
+INFO  DecompAny.java> 
+undefined4 FUN_00ec9792(int param_1)
+
+{
+  return *(undefined4 *)(param_1 + 0x1dc);
+}
+
+ (GhidraScript)  
+INFO  DecompAny.java> === FUNC 00ec9798 FUN_00ec9798 (GhidraScript)  
+INFO  DecompAny.java> 
+uint FUN_00ec9798(int param_1,int param_2,uint param_3,int param_4)
+
+{
+  byte bVar1;
+  byte bVar2;
+  undefined2 uVar3;
+  undefined4 uVar4;
+  byte bVar5;
+  byte bVar6;
+  byte bVar7;
+  byte bVar8;
+  byte bVar9;
+  byte bVar10;
+  int iVar11;
+  uint uVar12;
+  uint uVar13;
+  uint uVar14;
+  uint uVar15;
+  uint *puVar16;
+  uint uVar17;
+  uint uVar18;
+  int iVar19;
+  uint uVar20;
+  int iVar21;
+  bool bVar22;
+  ulonglong uVar23;
+  undefined8 uVar24;
+  
+  uVar20 = param_2 - *(int *)(param_1 + 0x238);
+  uVar14 = DAT_00ec9970;
+  if ((-1 < (int)uVar20) &&
+     (uVar20 < (uint)(*(int *)(param_1 + 0x1f8) - *(int *)(param_1 + 500) >> 2))) {
+    if (param_4 != 0) {
+      uVar14 = *(uint *)(param_1 + 0x200);
+      if ((uVar14 & 0x3e) == 0) {
+        if ((int)(uVar14 << 7) < 0) {
+          puVar16 = *(uint **)(param_1 + 0x208);
+          uVar14 = *puVar16;
+          bVar22 = uVar14 == uVar20;
+          if (bVar22) {
+            uVar14 = puVar16[1];
+          }
+          if (bVar22 && uVar14 == param_3) {
+LAB_00ec98aa:
+            return puVar16[2];
+          }
+        }
+      }
+      else {
+        uVar18 = uVar14 & 0x1f00 ^ uVar20;
+        uVar15 = (uint)((ulonglong)uVar18 * 0xde1e8cf5 >> 0x20);
+        uVar12 = uVar18 * 0x79d5f9e0 + uVar15;
+        uVar17 = (uint)((ulonglong)uVar18 * 0x79d5f9e0 >> 0x20);
+        if (uVar12 < uVar15) {
+          uVar17 = uVar17 + 1;
+        }
+        uVar17 = uVar17 ^ (uint)((ulonglong)uVar18 * 0xde1e8cf5) ^ param_3;
+        iVar21 = *(int *)(param_1 + 0x208);
+        uVar15 = (uint)((ulonglong)uVar17 * 0xde1e8cf5 >> 0x20);
+        HintPreloadData(iVar21);
+        uVar12 = uVar12 * 0x79d5f9e0 + (int)((ulonglong)uVar12 * 0xde1e8cf5 >> 0x20) +
+                 (int)((ulonglong)uVar17 * 0x79d5f9e0 >> 0x20) +
+                 (uint)CARRY4(uVar15,uVar12 * -0x21e1730b) +
+                 (uint)CARRY4(uVar15 + uVar12 * -0x21e1730b,uVar17 * 0x79d5f9e0) ^
+                 (uint)((ulonglong)uVar17 * 0xde1e8cf5);
+        iVar19 = 8;
+        uVar14 = ~(-1 << (uVar14 & 0x3f));
+        iVar11 = iVar21 + uVar14 + 8;
+        bVar1 = (byte)(uVar12 >> 0x19);
+        uVar3 = CONCAT11(bVar1,bVar1);
+        uVar4 = CONCAT22(uVar3,uVar3);
+        while( true ) {
+          uVar12 = uVar12 & uVar14;
+          uVar24 = VectorCompareEqual(*(undefined8 *)(iVar21 + uVar12),CONCAT44(uVar4,uVar4),1);
+          HintPreloadData(iVar11 + uVar12 * 0xc);
+          uVar17 = (uint)((ulonglong)uVar24 >> 0x20);
+          for (uVar15 = (uint)uVar24; uVar15 != 0 || uVar17 != 0; uVar15 = uVar15 - 0x80 & uVar15) {
+            bVar5 = (byte)uVar17;
+            bVar6 = (byte)(uVar17 >> 8);
+            bVar7 = (byte)(uVar17 >> 0x10);
+            bVar1 = (byte)(uVar17 >> 0x18);
+            bVar8 = (byte)uVar15;
+            bVar9 = (byte)(uVar15 >> 8);
+            bVar10 = (byte)(uVar15 >> 0x10);
+            bVar2 = (byte)(uVar15 >> 0x18);
+            uVar18 = LZCOUNT((uint)(byte)((((((((bVar5 & 1) << 1 | bVar5 >> 1 & 1) << 1 |
+                                              bVar5 >> 2 & 1) << 1 | bVar5 >> 3 & 1) << 1 |
+                                            bVar5 >> 4 & 1) << 1 | bVar5 >> 5 & 1) << 1 |
+                                          bVar5 >> 6 & 1) << 1 | bVar5 >> 7) << 0x18 |
+                             (uint)(byte)((((((((bVar6 & 1) << 1 | bVar6 >> 1 & 1) << 1 |
+                                              bVar6 >> 2 & 1) << 1 | bVar6 >> 3 & 1) << 1 |
+                                            bVar6 >> 4 & 1) << 1 | bVar6 >> 5 & 1) << 1 |
+                                          bVar6 >> 6 & 1) << 1 | bVar6 >> 7) << 0x10 |
+                             (uint)(byte)((((((((bVar7 & 1) << 1 | bVar7 >> 1 & 1) << 1 |
+                                              bVar7 >> 2 & 1) << 1 | bVar7 >> 3 & 1) << 1 |
+                                            bVar7 >> 4 & 1) << 1 | bVar7 >> 5 & 1) << 1 |
+                                          bVar7 >> 6 & 1) << 1 | bVar7 >> 7) << 8 |
+                             (uint)(byte)((((((((bVar1 & 1) << 1 | bVar1 >> 1 & 1) << 1 |
+                                              bVar1 >> 2 & 1) << 1 | bVar1 >> 3 & 1) << 1 |
+                                            bVar1 >> 4 & 1) << 1 | bVar1 >> 5 & 1) << 1 |
+                                          bVar1 >> 6 & 1) << 1 | bVar1 >> 7)) + 0x20;
+            if (uVar15 != 0) {
+              uVar18 = LZCOUNT((uint)(byte)((((((((bVar8 & 1) << 1 | bVar8 >> 1 & 1) << 1 |
+                                                bVar8 >> 2 & 1) << 1 | bVar8 >> 3 & 1) << 1 |
+                                              bVar8 >> 4 & 1) << 1 | bVar8 >> 5 & 1) << 1 |
+                                            bVar8 >> 6 & 1) << 1 | bVar8 >> 7) << 0x18 |
+                               (uint)(byte)((((((((bVar9 & 1) << 1 | bVar9 >> 1 & 1) << 1 |
+                                                bVar9 >> 2 & 1) << 1 | bVar9 >> 3 & 1) << 1 |
+                                              bVar9 >> 4 & 1) << 1 | bVar9 >> 5 & 1) << 1 |
+                                            bVar9 >> 6 & 1) << 1 | bVar9 >> 7) << 0x10 |
+                               (uint)(byte)((((((((bVar10 & 1) << 1 | bVar10 >> 1 & 1) << 1 |
+                                                bVar10 >> 2 & 1) << 1 | bVar10 >> 3 & 1) << 1 |
+                                              bVar10 >> 4 & 1) << 1 | bVar10 >> 5 & 1) << 1 |
+                                            bVar10 >> 6 & 1) << 1 | bVar10 >> 7) << 8 |
+                               (uint)(byte)((((((((bVar2 & 1) << 1 | bVar2 >> 1 & 1) << 1 |
+                                                bVar2 >> 2 & 1) << 1 | bVar2 >> 3 & 1) << 1 |
+                                              bVar2 >> 4 & 1) << 1 | bVar2 >> 5 & 1) << 1 |
+                                            bVar2 >> 6 & 1) << 1 | bVar2 >> 7));
+            }
+            uVar13 = uVar12 + (uVar18 >> 3) & uVar14;
+            puVar16 = (uint *)(uVar13 * 3);
+            uVar18 = *(uint *)(iVar11 + uVar13 * 0xc);
+            bVar22 = uVar18 == uVar20;
+            if (bVar22) {
+              puVar16 = (uint *)(iVar11 + uVar13 * 0xc);
+              uVar18 = puVar16[1];
+            }
+            if (bVar22 && uVar18 == param_3) goto LAB_00ec98aa;
+            uVar15 = uVar15 & 0x80808080;
+            uVar17 = (uVar17 & 0x80808080) - (uint)(uVar15 < 0x80) & uVar17 & 0x80808080;
+          }
+          uVar23 = VectorCompareEqual(*(undefined8 *)(iVar21 + uVar12),0x80,1);
+          if ((((((((uVar23 & 1) != 0 || (uVar23 & 0x100) != 0) || (uVar23 & 0x10000) != 0) ||
+                 (uVar23 & 0x1000000) != 0) || (uVar23 & 0x100000000) != 0) ||
+               (uVar23 & 0x10000000000) != 0) || (uVar23 & 0x1000000000000) != 0) ||
+              (uVar23 & 0x100000000000000) != 0) break;
+          uVar12 = uVar12 + iVar19;
+          iVar19 = iVar19 + 8;
+        }
+      }
+    }
+    uVar14 = *(uint *)(*(int *)(*(int *)(param_1 + 500) + uVar20 * 4) + param_3 * 4);
+  }
+  return uVar14;
+}
+
+ (GhidraScript)  
+INFO  DecompAny.java> creating func at 00ec99bc (GhidraScript)  
+INFO  DecompAny.java> === FUNC 00ec99bc FUN_00ec99bc (GhidraScript)  
+INFO  DecompAny.java> 
+undefined4 FUN_00ec99bc(int param_1,uint param_2)
+
+{
+  int iVar1;
+  uint uVar2;
+  
+  uVar2 = param_2 - *(int *)(param_1 + 0x238);
+  if ((-1 < (int)uVar2) &&
+     (uVar2 < (uint)(*(int *)(param_1 + 0x1f8) - *(int *)(param_1 + 500) >> 2))) {
+    iVar1 = 0x1b8;
+    if ((1 << (param_2 & 0x1f) & *(uint *)(*(int *)(param_1 + 0x21c) + (param_2 >> 5) * 4)) == 0) {
+      iVar1 = 0x1ac;
+    }
+    return *(undefined4 *)(param_1 + iVar1);
+  }
+  return *(undefined4 *)(param_1 + 0x1ac);
+}
+
+ (GhidraScript)  
+INFO  DecompAny.java> creating func at 00ec99fc (GhidraScript)  
+INFO  DecompAny.java> === FUNC 00ec99fc FUN_00ec99fc (GhidraScript)  
+INFO  DecompAny.java> 
+undefined4 FUN_00ec99fc(int param_1,uint param_2)
+
+{
+  int iVar1;
+  uint uVar2;
+  
+  uVar2 = param_2 - *(int *)(param_1 + 0x238);
+  if ((-1 < (int)uVar2) &&
+     (uVar2 < (uint)(*(int *)(param_1 + 0x1f8) - *(int *)(param_1 + 500) >> 2))) {
+    iVar1 = 0x1b8;
+    if ((1 << (param_2 & 0x1f) & *(uint *)(*(int *)(param_1 + 0x21c) + (param_2 >> 5) * 4)) == 0) {
+      iVar1 = 0x1c4;
+    }
+    return *(undefined4 *)(param_1 + iVar1);
+  }
+  return *(undefined4 *)(param_1 + 0x1ac);
+}
+
+ (GhidraScript)  
+INFO  DecompAny.java> creating func at 00ca6c10 (GhidraScript)  
+INFO  DecompAny.java> === FUNC 00ca6c10 FUN_00ca6c10 (GhidraScript)  
+INFO  DecompAny.java> 
+uint FUN_00ca6c10(int param_1,uint param_2)
+
+{
+  return ~*(uint *)(*(int *)(param_1 + 0x21c) + (param_2 >> 5) * 4) >> (param_2 & 0x1f) & 1;
+}
+
+ (GhidraScript)  
+INFO  DecompAny.java> === FUNC 00ca6bec FUN_00ca6bec (GhidraScript)  
+INFO  DecompAny.java> 
+int FUN_00ca6bec(int *param_1)
+
+{
+  int iVar1;
+  int iVar2;
+  
+  iVar1 = (**(code **)(*param_1 + 0x40))(param_1);
+  iVar2 = DAT_00ca6c0c;
+  if (iVar1 == 1) {
+    iVar2 = param_1[0x1d];
+  }
+  return iVar2;
+}
+
+ (GhidraScript)  
+INFO  DecompAny.java> === FUNC 00cf86cc FUN_00cf86cc (GhidraScript)  
+INFO  DecompAny.java> 
+int FUN_00cf86cc(int param_1,uint param_2)
+
+{
+  byte bVar1;
+  byte bVar2;
+  longlong lVar3;
+  longlong lVar4;
+  undefined2 uVar5;
+  undefined4 uVar6;
+  byte bVar7;
+  byte bVar8;
+  byte bVar9;
+  byte bVar10;
+  byte bVar11;
+  byte bVar12;
+  uint *puVar13;
+  uint uVar14;
+  uint uVar15;
+  int iVar16;
+  uint uVar17;
+  uint uVar18;
+  uint uVar19;
+  int iVar20;
+  int iVar21;
+  ulonglong uVar22;
+  undefined8 uVar23;
+  
+  uVar14 = *(uint *)(param_1 + 0x168);
+  if ((uVar14 & 0x3e) == 0) {
+    if (((int)(uVar14 << 7) < 0) && (puVar13 = *(uint **)(param_1 + 0x170), *puVar13 == param_2)) {
+LAB_00cf8770:
+      return (int)(short)puVar13[1];
+    }
+  }
+  else {
+    uVar15 = uVar14 & 0x1f00 ^ param_2;
+    lVar3 = (ulonglong)uVar15 * 0x79d5f9e0;
+    uVar17 = (uint)((ulonglong)lVar3 >> 0x20);
+    iVar21 = *(int *)(param_1 + 0x170);
+    HintPreloadData(iVar21);
+    lVar4 = (ulonglong)uVar15 * 0xde1e8cf5;
+    iVar20 = 8;
+    if (CARRY4((uint)((ulonglong)lVar4 >> 0x20),(uint)lVar3)) {
+      uVar17 = uVar17 + 1;
+    }
+    uVar17 = uVar17 ^ (uint)lVar4;
+    uVar14 = ~(-1 << (uVar14 & 0x3f));
+    bVar1 = (byte)(uVar17 >> 0x19);
+    uVar5 = CONCAT11(bVar1,bVar1);
+    uVar6 = CONCAT22(uVar5,uVar5);
+    iVar16 = iVar21 + uVar14 + 8;
+    while( true ) {
+      uVar17 = uVar17 & uVar14;
+      HintPreloadData(iVar16 + uVar17 * 8);
+      uVar23 = VectorCompareEqual(*(undefined8 *)(iVar21 + uVar17),CONCAT44(uVar6,uVar6),1);
+      uVar18 = (uint)((ulonglong)uVar23 >> 0x20);
+      for (uVar15 = (uint)uVar23; uVar15 != 0 || uVar18 != 0; uVar15 = uVar15 & uVar15 - 0x80) {
+        bVar7 = (byte)uVar18;
+        bVar8 = (byte)(uVar18 >> 8);
+        bVar9 = (byte)(uVar18 >> 0x10);
+        bVar1 = (byte)(uVar18 >> 0x18);
+        bVar10 = (byte)uVar15;
+        bVar11 = (byte)(uVar15 >> 8);
+        bVar12 = (byte)(uVar15 >> 0x10);
+        bVar2 = (byte)(uVar15 >> 0x18);
+        uVar19 = LZCOUNT((uint)(byte)((((((((bVar7 & 1) << 1 | bVar7 >> 1 & 1) << 1 | bVar7 >> 2 & 1
+                                          ) << 1 | bVar7 >> 3 & 1) << 1 | bVar7 >> 4 & 1) << 1 |
+                                       bVar7 >> 5 & 1) << 1 | bVar7 >> 6 & 1) << 1 | bVar7 >> 7) <<
+                         0x18 | (uint)(byte)((((((((bVar8 & 1) << 1 | bVar8 >> 1 & 1) << 1 |
+                                                 bVar8 >> 2 & 1) << 1 | bVar8 >> 3 & 1) << 1 |
+                                               bVar8 >> 4 & 1) << 1 | bVar8 >> 5 & 1) << 1 |
+                                             bVar8 >> 6 & 1) << 1 | bVar8 >> 7) << 0x10 |
+                         (uint)(byte)((((((((bVar9 & 1) << 1 | bVar9 >> 1 & 1) << 1 | bVar9 >> 2 & 1
+                                          ) << 1 | bVar9 >> 3 & 1) << 1 | bVar9 >> 4 & 1) << 1 |
+                                       bVar9 >> 5 & 1) << 1 | bVar9 >> 6 & 1) << 1 | bVar9 >> 7) <<
+                         8 | (uint)(byte)((((((((bVar1 & 1) << 1 | bVar1 >> 1 & 1) << 1 |
+                                              bVar1 >> 2 & 1) << 1 | bVar1 >> 3 & 1) << 1 |
+                                            bVar1 >> 4 & 1) << 1 | bVar1 >> 5 & 1) << 1 |
+                                          bVar1 >> 6 & 1) << 1 | bVar1 >> 7)) + 0x20;
+        if (uVar15 != 0) {
+          uVar19 = LZCOUNT((uint)(byte)((((((((bVar10 & 1) << 1 | bVar10 >> 1 & 1) << 1 |
+                                            bVar10 >> 2 & 1) << 1 | bVar10 >> 3 & 1) << 1 |
+                                          bVar10 >> 4 & 1) << 1 | bVar10 >> 5 & 1) << 1 |
+                                        bVar10 >> 6 & 1) << 1 | bVar10 >> 7) << 0x18 |
+                           (uint)(byte)((((((((bVar11 & 1) << 1 | bVar11 >> 1 & 1) << 1 |
+                                            bVar11 >> 2 & 1) << 1 | bVar11 >> 3 & 1) << 1 |
+                                          bVar11 >> 4 & 1) << 1 | bVar11 >> 5 & 1) << 1 |
+                                        bVar11 >> 6 & 1) << 1 | bVar11 >> 7) << 0x10 |
+                           (uint)(byte)((((((((bVar12 & 1) << 1 | bVar12 >> 1 & 1) << 1 |
+                                            bVar12 >> 2 & 1) << 1 | bVar12 >> 3 & 1) << 1 |
+                                          bVar12 >> 4 & 1) << 1 | bVar12 >> 5 & 1) << 1 |
+                                        bVar12 >> 6 & 1) << 1 | bVar12 >> 7) << 8 |
+                           (uint)(byte)((((((((bVar2 & 1) << 1 | bVar2 >> 1 & 1) << 1 |
+                                            bVar2 >> 2 & 1) << 1 | bVar2 >> 3 & 1) << 1 |
+                                          bVar2 >> 4 & 1) << 1 | bVar2 >> 5 & 1) << 1 |
+                                        bVar2 >> 6 & 1) << 1 | bVar2 >> 7));
+        }
+        uVar19 = uVar17 + (uVar19 >> 3) & uVar14;
+        if (*(uint *)(iVar16 + uVar19 * 8) == param_2) {
+          puVar13 = (uint *)(iVar16 + uVar19 * 8);
+          goto LAB_00cf8770;
+        }
+        uVar15 = uVar15 & 0x80808080;
+        uVar18 = uVar18 & 0x80808080 & (uVar18 & 0x80808080) - (uint)(uVar15 < 0x80);
+      }
+      uVar22 = VectorCompareEqual(*(undefined8 *)(iVar21 + uVar17),0x80,1);
+      if ((((((((uVar22 & 1) != 0 || (uVar22 & 0x100) != 0) || (uVar22 & 0x10000) != 0) ||
+             (uVar22 & 0x1000000) != 0) || (uVar22 & 0x100000000) != 0) ||
+           (uVar22 & 0x10000000000) != 0) || (uVar22 & 0x1000000000000) != 0) ||
+          (uVar22 & 0x100000000000000) != 0) break;
+      uVar17 = uVar17 + iVar20;
+      iVar20 = iVar20 + 8;
+    }
+  }
+  return -1;
+}
+
+ (GhidraScript)  
+INFO  DecompAny.java> creating func at 00eca208 (GhidraScript)  
+INFO  DecompAny.java> === FUNC 00eca208 FUN_00eca208 (GhidraScript)  
+INFO  DecompAny.java> 
+float FUN_00eca208(int param_1,uint param_2)
+
+{
+  uint uVar1;
+  byte bVar2;
+  uint in_fpscr;
+  float fVar3;
+  float fVar4;
+  
+  fVar3 = *(float *)(param_1 + 0x3c);
+  uVar1 = in_fpscr & 0xfffffff | (uint)(fVar3 < 0.0) << 0x1f | (uint)(fVar3 == 0.0) << 0x1e;
+  bVar2 = (byte)(uVar1 >> 0x18);
+  if ((!(bool)(bVar2 >> 6 & 1) && (bool)(bVar2 >> 7) == NAN(fVar3)) &&
+     ((*(uint *)(*(int *)(param_1 + 0x21c) + (param_2 >> 5) * 4) >> (param_2 & 0x1f) & 1) == 0)) {
+    fVar4 = (float)VectorSignedToFloat(param_2,(byte)(uVar1 >> 0x16) & 3);
+    fVar3 = fVar3 - *(float *)(param_1 + 0x48) * fVar4;
+    if ((NAN(fVar3)) || ((int)((uint)(fVar3 < 0.0) << 0x1f) < 0)) {
+      fVar3 = 0.0;
+    }
+    return fVar3;
+  }
+  return 0.0;
+}
+
+ (GhidraScript)  
+INFO  DecompAny.java> creating func at 00eca24c (GhidraScript)  
+INFO  DecompAny.java> === FUNC 00eca24c FUN_00eca24c (GhidraScript)  
+INFO  DecompAny.java> 
+void FUN_00eca24c(uint *param_1,int param_2,uint param_3)
+
+{
+  int *piVar1;
+  uint uVar2;
+  uint *puVar3;
+  undefined4 uVar4;
+  uint uVar5;
+  int *piVar6;
+  int iVar7;
+  int iVar8;
+  uint uVar9;
+  uint uVar10;
+  uint uVar11;
+  int iVar12;
+  uint *puVar13;
+  undefined1 auStack_2c [8];
+  
+  if (((int)param_3 < 0) ||
+     (iVar8 = *(int *)(param_2 + 0x210), (uint)(*(int *)(param_2 + 0x214) - iVar8 >> 4) <= param_3))
+  {
+    uVar9 = *(uint *)(DAT_00eca3e0 + 0xeca2ca);
+    uVar5 = uVar9 + 1;
+    *(uint *)(DAT_00eca3e0 + 0xeca2ca) = uVar5;
+    if ((uVar5 & uVar9) == 0) {
+      uVar4 = FUN_00ca6b80(auStack_2c,DAT_00eca3e4 + 0xeca396,0x52c);
+      FUN_00cbe90c(uVar4,DAT_00eca3e8 + 0xeca3a8,0x15);
+      FUN_00c99664(auStack_2c,param_3);
+      FUN_00cbe90c(auStack_2c,DAT_00eca3ec + 0xeca3bc,0xe);
+      FUN_00dce2f4(auStack_2c,*(int *)(param_2 + 0x214) - *(int *)(param_2 + 0x210) >> 4);
+      FUN_00cbb978(auStack_2c);
+      FUN_00c8fc2c(auStack_2c);
+    }
+    iVar8 = *(int *)(*(int *)(param_2 + 4) + 0x1c) - *(int *)(*(int *)(param_2 + 4) + 0x18) >> 3;
+    uVar5 = iVar8 * -0x55555555;
+    if (uVar5 < 0x41) {
+      *param_1 = iVar8 * -0x55555500;
+      param_1[1] = 0;
+      param_1[2] = 0;
+      param_1[3] = 0;
+      return;
+    }
+    iVar7 = LZCOUNT(uVar5 + 0x1f >> 5 | 1);
+    uVar9 = 0x20 - iVar7;
+    iVar12 = 1 << (uVar9 & 0xff);
+    if (-1 < -iVar7) {
+      iVar12 = 0;
+    }
+    uVar11 = FUN_015e3fc4(iVar12 << 2);
+    *param_1 = uVar9 | iVar8 * -0x55555500;
+    param_1[1] = uVar5 >> 0x18;
+    uVar5 = uVar5 + 0x1f >> 5;
+    param_1[2] = uVar11;
+    if (uVar5 != 0) {
+      FUN_01508784(uVar11,uVar5 << 2);
+      return;
+    }
+  }
+  else {
+    iVar12 = iVar8 + param_3 * 0x10;
+    uVar11 = *(uint *)(iVar8 + param_3 * 0x10);
+    uVar9 = *(uint *)(iVar12 + 4);
+    *param_1 = 0;
+    param_1[1] = 0;
+    uVar5 = uVar11 >> 8 | uVar9 << 0x18;
+    if (uVar5 != 0) {
+      uVar5 = uVar5 + 0x1f;
+      puVar13 = param_1 + 2;
+      uVar10 = uVar5 >> 5;
+      if (uVar5 < 0x60) {
+        if (uVar10 != 0) {
+          FUN_01508784(puVar13,uVar10 << 2);
+        }
+        uVar5 = uVar11 & 0xffffff00;
+      }
+      else {
+        uVar5 = 0x20 - LZCOUNT(uVar10 | 1);
+        iVar8 = 1 << (uVar5 & 0xff);
+        if (-1 < -LZCOUNT(uVar10 | 1)) {
+          iVar8 = 0;
+        }
+        uVar2 = FUN_015e3fc4(iVar8 << 2);
+        FUN_01508784(uVar2,uVar10 << 2);
+        uVar5 = (uVar11 & 0xffffff00) + uVar5;
+        *puVar13 = uVar2;
+      }
+      *param_1 = uVar5;
+      param_1[1] = uVar9 & 0xff;
+      uVar9 = (uVar5 >> 8 | uVar9 << 0x18) + 0x1f >> 5;
+      if (uVar9 != 0) {
+        piVar1 = (int *)(iVar12 + 8);
+        puVar3 = (uint *)*puVar13;
+        if ((uVar5 & 0xff) == 0) {
+          puVar3 = puVar13;
+        }
+        piVar6 = (int *)*piVar1;
+        if ((uVar11 & 0xff) == 0) {
+          piVar6 = piVar1;
+        }
+        FUN_015087a8(puVar3,piVar6,uVar9 << 2);
+      }
+    }
+  }
+  return;
+}
+
+ (GhidraScript)  
+INFO  DecompAny.java> creating func at 00eca3f0 (GhidraScript)  
+INFO  DecompAny.java> === FUNC 00eca3f0 FUN_00eca3f0 (GhidraScript)  
+INFO  DecompAny.java> 
+void FUN_00eca3f0(int *param_1,int param_2)
+
+{
+  int iVar1;
+  int iVar2;
+  
+  iVar1 = *(int *)(*(int *)(param_2 + 4) + 0x18);
+  iVar2 = *(int *)(*(int *)(param_2 + 4) + 0x1c);
+  *(undefined1 *)(param_1 + 1) = 1;
+  *param_1 = (iVar2 - iVar1 >> 3) * -0x55555555;
+  return;
+}
+
+ (GhidraScript)  
+INFO  DecompAny.java> creating func at 00d0ec60 (GhidraScript)  
+INFO  DecompAny.java> === FUNC 00d0ec60 FUN_00d0ec60 (GhidraScript)  
+INFO  DecompAny.java> 
+int FUN_00d0ec60(int param_1)
+
+{
+  return *(int *)(param_1 + 0x238) + (*(int *)(param_1 + 0x1f8) - *(int *)(param_1 + 500) >> 2);
+}
+
+ (GhidraScript)  
+INFO  REPORT: Save succeeded for processed file: /libintegrated_shared_object.so (HeadlessAnalyzer)  

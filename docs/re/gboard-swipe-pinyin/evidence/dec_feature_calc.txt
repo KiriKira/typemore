@@ -1,0 +1,114 @@
+openjdk version "21.0.12.1" 2026-08-18 LTS
+OpenJDK Runtime Environment Temurin-21.0.12.1+1 (build 21.0.12.1+1-LTS)
+OpenJDK 64-Bit Server VM Temurin-21.0.12.1+1 (build 21.0.12.1+1-LTS, mixed mode)
+INFO  Using log config file: jar:file:/opt/data/tools/ghidra_12.1.4_PUBLIC/Ghidra/Framework/Generic/lib/Generic.jar!/generic.log4j.xml (LoggingInitialization)  
+INFO  Using log file: /opt/data/.config/ghidra/ghidra_12.1.4_PUBLIC/application.log (LoggingInitialization)  
+INFO  Loading user preferences: /opt/data/.config/ghidra/ghidra_12.1.4_PUBLIC/preferences (Preferences)  
+INFO  Searching for classes... (ClassSearcher)  
+INFO  Class search complete (482 ms) (ClassSearcher)  
+INFO  Initializing SSL Context (DefaultSSLContextInitializer)  
+INFO  Initializing Random Number Generator... (SecureRandomFactory)  
+INFO  Random Number Generator initialization complete: NativePRNGNonBlocking (SecureRandomFactory)  
+INFO  Trust manager disabled, cacerts have not been set (DefaultTrustManagerFactory)  
+INFO  Headless startup complete (1266 ms) (AnalyzeHeadless)  
+INFO  Class searcher loaded 59 extension points (20 false positives) (ClassSearcher)  
+INFO  HEADLESS Script Paths:
+    /opt/data/tools/ghidra_12.1.4_PUBLIC/Ghidra/Processors/PIC/ghidra_scripts
+    /opt/data/tools/ghidra_12.1.4_PUBLIC/Ghidra/Debug/Debugger/ghidra_scripts
+    /opt/data/tools/ghidra_12.1.4_PUBLIC/Ghidra/Processors/Atmel/ghidra_scripts
+    /opt/data/tools/ghidra_12.1.4_PUBLIC/Ghidra/Features/GnuDemangler/ghidra_scripts
+    /opt/data/tools/ghidra_12.1.4_PUBLIC/Ghidra/Debug/Debugger-rmi-trace/ghidra_scripts
+    /opt/data/tools/ghidra_12.1.4_PUBLIC/Ghidra/Features/MicrosoftCodeAnalyzer/ghidra_scripts
+    /opt/data/tools/ghidra_12.1.4_PUBLIC/Ghidra/Features/SwiftDemangler/ghidra_scripts
+    /opt/data/tools/ghidra_12.1.4_PUBLIC/Ghidra/Features/Base/ghidra_scripts
+    /opt/data/tools/ghidra_12.1.4_PUBLIC/Ghidra/Features/WildcardAssembler/ghidra_scripts
+    /opt/data/tools/ghidra_12.1.4_PUBLIC/Ghidra/Features/BytePatterns/ghidra_scripts
+    /opt/data/tools/ghidra_12.1.4_PUBLIC/Ghidra/Processors/DATA/ghidra_scripts
+    /opt/data/tools/ghidra_12.1.4_PUBLIC/Ghidra/Features/FileFormats/ghidra_scripts
+    /opt/data/tools/ghidra_12.1.4_PUBLIC/Ghidra/Features/BSim/ghidra_scripts
+    /opt/data/tools/ghidra_12.1.4_PUBLIC/Ghidra/Features/VersionTracking/ghidra_scripts
+    /opt/data/tools/ghidra_12.1.4_PUBLIC/Ghidra/Processors/8051/ghidra_scripts
+    /opt/data/tools/ghidra_12.1.4_PUBLIC/Ghidra/Features/DecompilerDependent/ghidra_scripts
+    /opt/data/tools/ghidra_12.1.4_PUBLIC/Ghidra/Features/FunctionID/ghidra_scripts
+    /opt/data/tools/ghidra_12.1.4_PUBLIC/Ghidra/Features/PyGhidra/ghidra_scripts
+    /opt/data/profiles/dev/workspace/gboard-re/ghidra_scripts
+    /opt/data/tools/ghidra_12.1.4_PUBLIC/Ghidra/Features/Decompiler/ghidra_scripts
+    /opt/data/tools/ghidra_12.1.4_PUBLIC/Ghidra/Features/PDB/ghidra_scripts
+    /opt/data/tools/ghidra_12.1.4_PUBLIC/Ghidra/Features/SystemEmulation/ghidra_scripts
+    /opt/data/tools/ghidra_12.1.4_PUBLIC/Ghidra/Processors/JVM/ghidra_scripts (HeadlessAnalyzer)  
+INFO  HEADLESS: execution starts (HeadlessAnalyzer)  
+INFO  Opening existing project: /opt/data/profiles/dev/workspace/gboard-re/ghidra_proj/Gboard (HeadlessAnalyzer)  
+INFO  Opening project: /opt/data/profiles/dev/workspace/gboard-re/ghidra_proj/Gboard (HeadlessProject)  
+INFO  REPORT: Processing project file: /libintegrated_shared_object.so (HeadlessAnalyzer)  
+INFO  REPORT: Execute script: DecompAny.java '00e3abfe'  (HeadlessAnalyzer)  
+INFO  SCRIPT: /opt/data/profiles/dev/workspace/gboard-re/ghidra_scripts/DecompAny.java (HeadlessAnalyzer)  
+INFO  DecompAny.java> === FUNC 00e3abfe FUN_00e3abfe (GhidraScript)  
+INFO  DecompAny.java> 
+void FUN_00e3abfe(undefined4 *param_1,undefined4 param_2,int param_3,undefined4 param_4,
+                 undefined4 param_5,undefined4 param_6)
+
+{
+  byte *pbVar1;
+  byte *pbVar2;
+  int iVar3;
+  uint uVar4;
+  int iVar5;
+  undefined4 local_54;
+  uint local_50;
+  int local_4c;
+  undefined4 local_48;
+  uint local_44;
+  int local_40;
+  int local_3c;
+  int iStack_38;
+  int local_34;
+  int local_30;
+  int iStack_2c;
+  int local_28;
+  
+  FUN_00e3a7d8(param_2);
+  *param_1 = 0;
+  param_1[1] = 0;
+  param_1[2] = 0;
+  FUN_00e3ae38(&local_30,param_3);
+  FUN_00e3be06(param_1,0,local_30,iStack_2c,iStack_2c - local_30 >> 3);
+  pbVar1 = (byte *)(*(uint *)(param_3 + 0x24) & 0xfffffffc);
+  uVar4 = *(uint *)(pbVar1 + 4);
+  pbVar2 = *(byte **)(pbVar1 + 8);
+  if ((*pbVar1 & 1) == 0) {
+    pbVar2 = pbVar1 + 1;
+    uVar4 = (uint)(*pbVar1 >> 1);
+  }
+  FUN_00e3b004(&local_48,pbVar2,uVar4);
+  iVar5 = local_40;
+  uVar4 = local_48;
+  FUN_00e3b004(&local_54,param_4,param_5);
+  iVar3 = local_4c;
+  if ((local_54 & 1) == 0) {
+    local_50 = local_54 >> 1 & 0x7f;
+    iVar3 = (int)&local_54 + 1;
+  }
+  if ((uVar4 & 1) == 0) {
+    iVar5 = (int)&local_48 + 1;
+    local_44 = uVar4 >> 1 & 0x7f;
+  }
+  FUN_00e3aeb8(&local_3c,param_2,iVar5,local_44,iVar3,local_50,*(undefined1 *)(param_3 + 0x4e),
+               param_6);
+  if ((local_54 & 1) != 0) {
+    FUN_00c8bf6c(local_4c,local_54 & 0xfffffffe);
+  }
+  if ((local_48 & 1) != 0) {
+    FUN_00c8bf6c(local_40,local_48 & 0xfffffffe);
+  }
+  FUN_00e3be06(param_1,param_1[1],local_3c,iStack_38,iStack_38 - local_3c >> 3);
+  if (local_3c != 0) {
+    FUN_00c8bf6c(local_3c,local_34 - local_3c);
+  }
+  if (local_30 != 0) {
+    FUN_00c8bf6c(local_30,local_28 - local_30);
+  }
+  return;
+}
+
+ (GhidraScript)  
+INFO  REPORT: Save succeeded for processed file: /libintegrated_shared_object.so (HeadlessAnalyzer)  

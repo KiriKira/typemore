@@ -1,0 +1,719 @@
+============================== gesture_data_scheme
+{
+ "1": [
+  {
+   "1": 28,
+   "2": "b'zh_t_i0_shuangpin_abc_android_token_id_table'",
+   "3": 2,
+   "4": "b'token_id_table_shuangpin_abc'"
+  },
+  {
+   "1": 28,
+   "2": "b'zh_t_i0_shuangpin_flypy_android_token_id_table'",
+   "3": 2,
+   "4": "b'token_id_table_shuangpin_flypy'"
+  },
+  {
+   "1": 28,
+   "2": "b'zh_t_i0_shuangpin_jiajia_android_token_id_table'",
+   "3": 2,
+   "4": "b'token_id_table_shuangpin_jiajia'"
+  },
+  {
+   "1": 28,
+   "2": "b'zh_t_i0_shuangpin_ms_android_token_id_table'",
+   "3": 2,
+   "4": "b'token_id_table_shuangpin_ms'"
+  },
+  {
+   "1": 28,
+   "2": "b'zh_t_i0_shuangpin_ziguang_android_token_id_table'",
+   "3": 2,
+   "4": "b'token_id_table_shuangpin_ziguang'"
+  },
+  {
+   "1": 28,
+   "2": "b'zh_t_i0_shuangpin_ziranma_android_token_id_table'",
+   "3": 2,
+   "4": "b'token_id_table_shuangpin_ziranma'"
+  }
+ ],
+ "2": "b'libpinyin_data_bundle.so'"
+}
+============================== qwerty_with_english_setting_scheme
+{
+ "1": "b'zh_pinyin_qwerty_with_english'",
+ "15": {
+  "1": [
+   {
+    "1": "b'zh_pinyin'",
+    "2": {
+     "2": 100,
+     "3": 0,
+     "4": 1000,
+     "5": 100,
+     "6": 3240099840,
+     "7": 3239051264,
+     "8": 1065353216,
+     "12": 100,
+     "20": {
+      "1": 1051931443,
+      "10": {
+       "1": 1056964608,
+       "2": 1054280253,
+       "6": 0,
+       "7": 0,
+       "13": 3238002688,
+       "16": 1
+      }
+     }
+    },
+    "3": 16,
+    "4": 4,
+    "5": 16,
+    "6": [
+     {
+      "1": 1,
+      "2": 1,
+      "3": "b'zh_t_i0_pinyin_android_token_bigram_model'"
+     },
+     {
+      "1": 0,
+      "2": 0,
+      "3": "b'zh_t_i0_pinyin_android_token_dictionary'"
+     }
+    ]
+   },
+   {
+    "1": "b'en_wordlist'",
+    "2": {
+     "2": 20,
+     "3": 0,
+     "4": 200,
+     "5": 7,
+     "6": 3239051264,
+     "13": 3262119936,
+     "20": {
+      "1": 1051931443,
+      "10": {
+       "1": 1056964608,
+       "2": 1054280253,
+       "6": 0,
+       "7": 0,
+       "13": 3238002688,
+       "16": 0
+      }
+     }
+    },
+    "3": 7,
+    "5": 0,
+    "6": {
+     "1": 0,
+     "2": 2,
+     "3": "b'zh_t_i0_pinyin_android_system_english_dictionary'"
+    }
+   }
+  ]
+ }
+}
+============================== qwerty_without_english_setting_scheme
+{
+ "1": "b'zh_pinyin_qwerty_without_english'",
+ "15": {
+  "1": {
+   "1": "b'zh_pinyin'",
+   "2": {
+    "2": 100,
+    "3": 0,
+    "4": 1000,
+    "5": 100,
+    "6": 3240099840,
+    "7": 3239051264,
+    "8": 1065353216,
+    "12": 100,
+    "20": {
+     "1": 1051931443,
+     "10": {
+      "1": 1056964608,
+      "2": 1054280253,
+      "6": 0,
+      "7": 0,
+      "13": 3238002688,
+      "16": 1
+     }
+    }
+   },
+   "3": 16,
+   "4": 4,
+   "5": 16,
+   "6": [
+    {
+     "1": 1,
+     "2": 1,
+     "3": "b'zh_t_i0_pinyin_android_token_bigram_model'"
+    },
+    {
+     "1": 0,
+     "2": 0,
+     "3": "b'zh_t_i0_pinyin_android_token_dictionary'"
+    }
+   ]
+  }
+ }
+}
+============================== pinyin_qwerty_setting_scheme
+{
+ "1": "b'zh-t-i0-pinyin-x-f0-delight'",
+ "2": {
+  "1": "b'zh_t_i0_pinyin_android_token_dictionary'"
+ },
+ "3": {
+  "1": "b'zh_t_i0_pinyin_android_default_fuzzy_expansion_dictionary'"
+ },
+ "4": {
+  "1": {
+   "1": 1,
+   "2": "b'zh_t_i0_pinyin_android_system_dictionary'",
+   "3": 1
+  }
+ },
+ "5": {
+  "1": {
+   "1": 1,
+   "2": "b'zh_t_i0_pinyin_android_system_dictionary'"
+  }
+ },
+ "6": {
+  "1": "b'zh_t_i0_pinyin_android_bigram_model'"
+ },
+ "10": {
+  "1": 0,
+  "3": [
+   {
+    "1": "b'zh_t_i0_pinyin_android_system_english_dictionary'",
+    "2": 2
+   },
+   {
+    "1": "b'zh_t_i0_pinyin_android_system_digits_dictionary'",
+    "2": 1
+   }
+  ],
+  "4": {
+   "1": 0,
+   "2": 0,
+   "3": "b' '"
+  },
+  "13": 1024,
+  "14": 32,
+  "15": 128,
+  "16": 400,
+  "17": 1,
+  "21": 3222483763,
+  "22": 1,
+  "27": 30,
+  "29": 1,
+  "30": 1,
+  "35": [
+   {
+    "1": 2,
+    "2": 1,
+    "3": 3,
+    "5": 3222483763,
+    "6": 0,
+    "7": 0,
+    "8": 0,
+    "22": 1
+   },
+   {
+    "1": 2,
+    "6": 0,
+    "21": 255,
+    "22": 1
+   }
+  ],
+  "36": 1036831949,
+  "37": 3207803699,
+  "38": 1,
+  "39": 50,
+  "40": 1075838976,
+  "41": 50,
+  "42": 16,
+  "43": 1,
+  "51": {
+   "1": "b'PinyinCorrectionModel'",
+   "2": 1,
+   "3": 0,
+   "4": {
+    "1": 3239051264,
+    "2": "b'abcdefghijklmnopqrstuvwxyz'",
+    "6": [
+     {
+      "1": "b'h'",
+      "2": "b'f'"
+     },
+     {
+      "1": "b'l'",
+      "2": "b'n'"
+     },
+     {
+      "1": "b'n'",
+      "2": "b'l'"
+     }
+    ],
+    "7": 3238526976,
+    "8": 3221225472
+   }
+  },
+  "53": {
+   "1": "b'BFSTokenDecoder'"
+  },
+  "71": {
+   "1": 2,
+   "2": 2
+  },
+  "74": 1,
+  "79": 1,
+  "83": 7,
+  "84": 15,
+  "85": 1
+ },
+ "12": {
+  "1": [
+   {
+    "1": "b'contacts_dict_3_3'",
+    "2": 2000
+   },
+   {
+    "1": "b'contacts_dict_3_3_english'",
+    "2": 100000
+   },
+   {
+    "1": "b'system_optional_dict_3_3'",
+    "2": 100000
+   },
+   {
+    "1": "b'user_dict_3_3_english'",
+    "4": 925353388
+   },
+   {
+    "1": "b'shortcuts_dict_3_3'",
+    "2": 510000,
+    "3": 1024
+   },
+   {
+    "1": "b'shortcuts_dict_3_3_english'",
+    "2": 25500000,
+    "3": 1024
+   },
+   {
+    "1": "b'zh_t_i0_pinyin_android_system_dictionary'",
+    "7": 50
+   }
+  ]
+ },
+ "14": {
+  "1": "b'zh_t_i0_pinyin_android_token_dictionary'"
+ },
+ "23": {
+  "1": "b'zh_t_i0_pinyin_android_postprocess_table'"
+ },
+ "25": {
+  "1": "b'zh_t_i0_pinyin_android_token_bigram_model'"
+ },
+ "28": {
+  "1": "b'zh_t_i0_pinyin_android_bigram_model'",
+  "2": 0
+ },
+ "29": {
+  "1": "b'zh_t_i0_pinyin_sentence_piece_model'",
+  "2": "b'zh_t_i0_pinyin_lstm_language_model'"
+ }
+}
+============================== data_scheme
+{
+ "1": [
+  {
+   "1": 4,
+   "2": "b'zh_t_i0_pinyin_android_english_token_dictionary'",
+   "3": 2,
+   "4": "b'pinyin_english_token_v_2'"
+  },
+  {
+   "1": 4,
+   "2": "b'zh_t_i0_pinyin_android_token_dictionary_v_2'",
+   "3": 2,
+   "4": "b'pinyin_token_v_2'"
+  },
+  {
+   "1": 4,
+   "2": "b'zh_t_i0_pinyin_android_token_dictionary'",
+   "3": 2,
+   "4": "b'pinyin_token_v_3'"
+  },
+  {
+   "1": 26,
+   "2": "b'zh_t_i0_pinyin_android_token_bigram_model'",
+   "3": 2,
+   "4": "b'pinyin_token_bigram'"
+  },
+  {
+   "1": 4,
+   "2": "b'zh_t_i0_pinyin_android_digits_token_dictionary'",
+   "3": 2,
+   "4": "b'pinyin_digits_token_v_2'"
+  },
+  {
+   "1": 5,
+   "2": "b'zh_t_i0_pinyin_android_initial_expansion_dictionary'",
+   "3": 2,
+   "4": "b'pinyin_initial_token_expansion'"
+  },
+  {
+   "1": 5,
+   "2": "b'zh_t_i0_pinyin_android_english_reconversion_expansion_dictionary'",
+   "3": 2,
+   "4": "b'english_reconversion_expansion'"
+  },
+  {
+   "1": 5,
+   "2": "b'zh_t_i0_pinyin_android_reconversion_expansion_dictionary_v_2'",
+   "3": 2,
+   "4": "b'pinyin_reconversion_expansion'"
+  },
+  {
+   "1": 5,
+   "2": "b'zh_t_i0_pinyin_android_reconversion_expansion_dictionary'",
+   "3": 2,
+   "4": "b'pinyin_reconversion_expansion_v_3'"
+  },
+  {
+   "1": 5,
+   "2": "b'zh_t_i0_pinyin_android_digits_reconversion_expansion_dictionary'",
+   "3": 2,
+   "4": "b'digits_reconversion_expansion'"
+  },
+  {
+   "1": 5,
+   "2": "b'zh_t_i0_pinyin_android_english_reverse_initial_expansion_dictionary'",
+   "3": 2,
+   "4": "b'english_reverse_initial_token_expansion'"
+  },
+  {
+   "1": 5,
+   "2": "b'zh_t_i0_pinyin_android_reverse_initial_expansion_dictionary'",
+   "3": 2,
+   "4": "b'pinyin_reverse_initial_token_expansion_v_3'"
+  },
+  {
+   "1": 5,
+   "2": "b'zh_t_i0_pinyin_android_reverse_initial_expansion_dictionary_v_2'",
+   "3": 2,
+   "4": "b'pinyin_reverse_initial_token_expansion'"
+  },
+  {
+   "1": 5,
+   "2": "b'zh_t_i0_pinyin_android_digits_reverse_initial_expansion_dictionary'",
+   "3": 2,
+   "4": "b'digits_reverse_initial_token_expansion'"
+  },
+  {
+   "1": 5,
+   "2": "b'zh_t_i0_pinyin_android_default_fuzzy_expansion_dictionary'",
+   "3": 2,
+   "4": "b'pinyin_fuzzy_expansion_default'"
+  },
+  {
+   "1": 5,
+   "2": "b'zh_t_i0_pinyin_android_z_zh_fuzzy_expansion_dictionary'",
+   "3": 2,
+   "4": "b'pinyin_fuzzy_expansion_z_zh'"
+  },
+  {
+   "1": 5,
+   "2": "b'zh_t_i0_pinyin_android_s_sh_fuzzy_expansion_dictionary'",
+   "3": 2,
+   "4": "b'pinyin_fuzzy_expansion_s_sh'"
+  },
+  {
+   "1": 5,
+   "2": "b'zh_t_i0_pinyin_android_c_ch_fuzzy_expansion_dictionary'",
+   "3": 2,
+   "4": "b'pinyin_fuzzy_expansion_c_ch'"
+  },
+  {
+   "1": 5,
+   "2": "b'zh_t_i0_pinyin_android_an_ang_fuzzy_expansion_dictionary'",
+   "3": 2,
+   "4": "b'pinyin_fuzzy_expansion_an_ang'"
+  },
+  {
+   "1": 5,
+   "2": "b'zh_t_i0_pinyin_android_en_eng_fuzzy_expansion_dictionary'",
+   "3": 2,
+   "4": "b'pinyin_fuzzy_expansion_en_eng'"
+  },
+  {
+   "1": 5,
+   "2": "b'zh_t_i0_pinyin_android_in_ing_fuzzy_expansion_dictionary'",
+   "3": 2,
+   "4": "b'pinyin_fuzzy_expansion_in_ing'"
+  },
+  {
+   "1": 5,
+   "2": "b'zh_t_i0_pinyin_android_l_n_fuzzy_expansion_dictionary'",
+   "3": 2,
+   "4": "b'pinyin_fuzzy_expansion_l_n'"
+  },
+  {
+   "1": 5,
+   "2": "b'zh_t_i0_pinyin_android_f_h_fuzzy_expansion_dictionary'",
+   "3": 2,
+   "4": "b'pinyin_fuzzy_expansion_f_h'"
+  },
+  {
+   "1": 5,
+   "2": "b'zh_t_i0_pinyin_android_r_l_fuzzy_expansion_dictionary'",
+   "3": 2,
+   "4": "b'pinyin_fuzzy_expansion_r_l'"
+  },
+  {
+   "1": 5,
+   "2": "b'zh_t_i0_pinyin_android_k_g_fuzzy_expansion_dictionary'",
+   "3": 2,
+   "4": "b'pinyin_fuzzy_expansion_k_g'"
+  },
+  {
+   "1": 5,
+   "2": "b'zh_t_i0_pinyin_android_ian_iang_fuzzy_expansion_dictionary'",
+   "3": 2,
+   "4": "b'pinyin_fuzzy_expansion_ian_iang'"
+  },
+  {
+   "1": 5,
+   "2": "b'zh_t_i0_pinyin_android_uan_uang_fuzzy_expansion_dictionary'",
+   "3": 2,
+   "4": "b'pinyin_fuzzy_expansion_uan_uang'"
+  },
+  {
+   "1": 34,
+   "2": "b'zh_t_i0_pinyin_android_postprocess_table'",
+   "3": 2,
+   "4": "b'pinyin_postprocess_table'"
+  },
+  {
+   "1": 22,
+   "2": "b'zh_t_i0_pinyin_android_system_dictionary'",
+   "3": 2,
+   "4": "b'pinyin_system_dictionary'"
+  },
+  {
+   "1": 22,
+   "2": "b'zh_t_i0_pinyin_android_system_english_dictionary'",
+   "3": 2,
+   "4": "b'pinyin_system_english_dictionary'"
+  },
+  {
+   "1": 22,
+   "2": "b'zh_t_i0_pinyin_android_system_digits_dictionary'",
+   "3": 2,
+   "4": "b'pinyin_system_digits_dictionary'"
+  },
+  {
+   "1": 22,
+   "2": "b'zh_t_i0_pinyin_android_system_emoji_dictionary'",
+   "3": 2,
+   "4": "b'pinyin_system_emoji_dictionary'"
+  },
+  {
+   "1": 4,
+   "2": "b'shortcuts_token_dictionary'",
+   "3": 2,
+   "4": "b'shortcuts_tokens'"
+  },
+  {
+   "1": 4,
+   "2": "b'zh_t_i0_shuangpin_abc_android_token_dictionary'",
+   "3": 2,
+   "4": "b'tokens_shuangpin_abc'"
+  },
+  {
+   "1": 4,
+   "2": "b'zh_t_i0_shuangpin_flypy_android_token_dictionary'",
+   "3": 2,
+   "4": "b'tokens_shuangpin_flypy'"
+  },
+  {
+   "1": 4,
+   "2": "b'zh_t_i0_shuangpin_jiajia_android_token_dictionary'",
+   "3": 2,
+   "4": "b'tokens_shuangpin_jiajia'"
+  },
+  {
+   "1": 4,
+   "2": "b'zh_t_i0_shuangpin_ms_android_token_dictionary'",
+   "3": 2,
+   "4": "b'tokens_shuangpin_ms'"
+  },
+  {
+   "1": 4,
+   "2": "b'zh_t_i0_shuangpin_ziguang_android_token_dictionary'",
+   "3": 2,
+   "4": "b'tokens_shuangpin_ziguang'"
+  },
+  {
+   "1": 4,
+   "2": "b'zh_t_i0_shuangpin_ziranma_android_token_dictionary'",
+   "3": 2,
+   "4": "b'tokens_shuangpin_ziranma'"
+  },
+  {
+   "1": 4,
+   "2": "b'zh_t_i0_stroke_android_token_dictionary'",
+   "3": 2,
+   "4": "b'stroke_token_dictionary'"
+  },
+  {
+   "1": 4,
+   "2": "b'zh_t_i0_wubi_1986_token_dictionary'",
+   "3": 5,
+   "4": "b'wubi_token'"
+  },
+  {
+   "1": 1,
+   "2": "b'zh_t_i0_wubi_1986_system_dictionary'",
+   "3": 5,
+   "4": "b'wubi_system_dictionary'"
+  },
+  {
+   "1": 9,
+   "2": "b'zh_t_i0_pinyin_android_bigram_model'",
+   "3": 2,
+   "4": "b'pinyin_bigram'"
+  },
+  {
+   "1": 44,
+   "2": "b'zh_t_i0_pinyin_sentence_piece_model'",
+   "3": 2,
+   "4": "b'pinyin_sentence_piece_model'"
+  },
+  {
+   "1": 42,
+   "2": "b'zh_t_i0_pinyin_lstm_language_model'",
+   "3": 2,
+   "4": "b'pinyin_lstm_tflite'"
+  }
+ ],
+ "2": "b'libpinyin_data_bundle.so'"
+}
+============================== pinyin_mutable_dictionary_accessor_setting_scheme
+{
+ "1": "b'zh-t-i0-pinyin-android-mutable-dictionary-accessor'",
+ "2": {
+  "1": [
+   "b'zh_t_i0_pinyin_android_token_dictionary'",
+   "b'zh_t_i0_pinyin_android_english_token_dictionary'",
+   "b'zh_t_i0_pinyin_android_digits_token_dictionary'"
+  ]
+ },
+ "3": {
+  "1": [
+   "b'zh_t_i0_pinyin_android_digits_reconversion_expansion_dictionary'",
+   "b'zh_t_i0_pinyin_android_digits_reverse_initial_expansion_dictionary'",
+   "b'zh_t_i0_pinyin_android_english_reconversion_expansion_dictionary'",
+   "b'zh_t_i0_pinyin_android_english_reverse_initial_expansion_dictionary'",
+   "b'zh_t_i0_pinyin_android_reconversion_expansion_dictionary'",
+   "b'zh_t_i0_pinyin_android_reverse_initial_expansion_dictionary'"
+  ]
+ },
+ "13": {
+  "1": 0,
+  "3": "b'SingleTrieUserDictionary'",
+  "4": 1,
+  "6": 1
+ },
+ "24": {
+  "1": "b'3.2'",
+  "2": 1
+ }
+}
+============================== 9key_with_english_setting_scheme
+{
+ "1": "b'zh_pinyin_9key_with_english'",
+ "15": {
+  "1": [
+   {
+    "1": "b'zh_pinyin'",
+    "2": {
+     "2": 300,
+     "3": 0,
+     "4": 10000,
+     "5": 100,
+     "6": 3235905536,
+     "7": 3232759808,
+     "8": 1065353216,
+     "12": 120,
+     "20": {
+      "1": 1042536202,
+      "10": {
+       "1": 1050253722,
+       "2": 1045220557,
+       "3": 3221225472,
+       "4": 3225419776,
+       "6": 0,
+       "7": 0,
+       "13": 3224455086,
+       "16": 1
+      }
+     }
+    },
+    "3": 27,
+    "4": 4,
+    "5": 16,
+    "6": [
+     {
+      "1": 1,
+      "2": 1,
+      "3": "b'zh_t_i0_pinyin_android_token_bigram_model'"
+     },
+     {
+      "1": 0,
+      "2": 0,
+      "3": "b'zh_t_i0_pinyin_android_token_dictionary'"
+     }
+    ]
+   },
+   {
+    "1": "b'en_wordlist'",
+    "2": {
+     "2": 60,
+     "3": 0,
+     "4": 2000,
+     "5": 13,
+     "6": 3235905536,
+     "13": 3262119936,
+     "20": {
+      "1": 1042536202,
+      "10": {
+       "1": 1050253722,
+       "2": 1045220557,
+       "3": 3221225472,
+       "4": 3225419776,
+       "6": 0,
+       "7": 0,
+       "13": 3224455086,
+       "16": 0
+      }
+     }
+    },
+    "3": 13,
+    "4": 0,
+    "5": 0,
+    "6": {
+     "1": 0,
+     "2": 2,
+     "3": "b'zh_t_i0_pinyin_android_system_english_dictionary'"
+    }
+   }
+  ]
+ }
+}
