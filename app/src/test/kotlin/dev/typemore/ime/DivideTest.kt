@@ -1,0 +1,31 @@
+package dev.typemore.ime
+
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+/** Holding a candidate takes it apart, so that what is right of it can stay. */
+@RunWith(RobolectricTestRunner::class) @Config(sdk = [34], qualifiers = OUTER)
+class DivideTest {
+    private lateinit var h: Harness
+    private fun open(p: Prefs.() -> Unit = {}): Harness { h = Harness { lang = Lang.ZH; p() }; return h }
+    @After fun close() { if (::h.isInitialized) h.close() }
+
+    @Test fun keepsTheFirstHalf() { open().run {
+        type("woyongpythonxiedaima"); val all = cands(); assertEquals("我用Python写代码", all[0]); shot("divide-0"); stripHold(stripAt(all[0])); assertTrue(stage.strip.dividing); shot("divide-1")
+        stripTap(stripAt("Python")); assertFalse(stage.strip.dividing); assertTrue(Prefs.divideKnown); assertEquals("我用Pythonxie'dai'ma", text); assertEquals("写代码", cands()[0]); shot("divide-2")
+        type(" "); assertEquals("我用 Python 写代码", text); type("jintianwanshang"); stripHold(stripAt("今天晚上")); shot("divide-3"); stripTap(stripAt("上")); assertEquals("the last piece is all of it", "我用 Python 写代码今天晚上", text) } }
+    @Test fun canBeLeft() { open().run {
+        type("jintianwanshang"); val all = cands(); val x = stripAt(all[0]); stripHold(x); stripTap(stage.strip.width - 20f); assertFalse(stage.strip.dividing); assertEquals(all, cands()); assertEquals(all[0], stripText(x)); assertEquals("jin'tian'wan'shang", text)
+        // The next key ends it as well, and a candidate that is one character has nothing to divide.
+        stripHold(x); type("c"); assertFalse(stage.strip.dividing); type(" "); type("wo"); stripHold(stripAt("我")); assertFalse(stage.strip.dividing); assertTrue(stage.strip.prompting) } }
+    @Test fun canStillBeForgotten() { open().run {
+        type("shishi"); val t = cands()[1]; assertEquals(2, t.length); stripHold(stripAt(t)); stripTap(30f); assertFalse(stage.strip.dividing); assertTrue(stage.strip.prompting); shot("divide-forget"); stripTap(stage.strip.width - 170f); assertFalse(cands().toString(), t in cands()) } }
+    @Test fun onASplitKeyboard() { open { setMode(Posture.OUTER_PORT, Mode.SPLIT) }.run {
+        type("jintianwanshangwomenyiqiquchifan"); val t = cands()[0]; stripHold(stripAt(t)); assertTrue(stage.strip.dividing); shot("divide-split"); stripTap(stripAt("天")); assertTrue(text, text.startsWith("今天wan")) } }
+}

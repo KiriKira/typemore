@@ -99,6 +99,13 @@ impl Taste {
         if self.m.len() > 4000 && !self.m.contains_key(w) { return; }
         let x = self.m.entry(w.into()).or_insert(("".into(), from)); if let Some(f) = form { x.0 = f.into(); x.1 = (x.1 + 1).clamp(1, 3); } else { x.1 = if x.1 > 2 { 1 } else { (x.1 - 1).clamp(-2, 0) }; } self.dirty = true;
     }
+    /// English is kept beside the Japanese, by the letters it was typed with, which no name begins like this.
+    fn latin(k: &[u8]) -> String { format!("@{}", String::from_utf8_lossy(k)) }
+    /// The English word last chosen for these letters, and how much it is wanted: 1 and more, early on.
+    pub fn english(&self, k: &[u8]) -> Option<(&str, i8)> { if self.m.is_empty() { None } else { self.get(&Self::latin(k)) } }
+    /// `t`: the English that was chosen, or None for something else although it was offered first.
+    pub fn choose_english(&mut self, k: &[u8], t: Option<&str>) { self.choose(&Self::latin(k), t, 0); }
+    pub fn drop_english(&mut self, t: &str) { let n = self.m.len(); self.m.retain(|k, x| !(k.starts_with('@') && &*x.0 == t)); self.dirty |= n != self.m.len(); }
     pub fn clear(&mut self) { self.dirty |= !self.m.is_empty(); self.m.clear(); }
     pub fn load(p: &Path) -> Self { let mut t = Self::default(); if let Ok(s) = std::fs::read_to_string(p) { for l in s.lines() { let mut f = l.split('\t'); if let (Some(w), Some(j), Some(Ok(n))) = (f.next(), f.next(), f.next().map(str::parse)) { t.m.insert(w.into(), (j.into(), n)); } } } t }
     pub fn is_dirty(&self) -> bool { self.dirty }

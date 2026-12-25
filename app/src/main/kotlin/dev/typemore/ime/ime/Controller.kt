@@ -202,6 +202,9 @@ class Controller(private val ctx: Context, private val out: Out) {
         if (field == null) return@post; hl = -1; val en = engine.lang == Lang.EN; val typing = engine.composing; engine.select(i)
         if (en) { batch { if (!typing && before(1).let { it.isNotEmpty() && !it[0].isWhitespace() }) commit(" "); flushCommitOnly(); commit(" ") }; autoSpace = true; publish(); caps() } else flush()
     }
+    fun pieces(i: Int, done: (List<String>) -> Unit) = handler.post { done(if (engine.lang == Lang.ZH && engine.composing) engine.pieces(i) else emptyList()) }
+    /** Of candidate [i] only the first [n] pieces are right. */
+    fun keep(i: Int, n: Int) = handler.post { if (field == null) return@post; engine.keep(i, n); flush() }
     fun forget(i: Int) = handler.post { engine.forget(i); publish(); engine.saveSoon() }
     fun syllable(i: Int) = handler.post { engine.syllable(i); flush() }
     /** All candidates are on screen, with what the first character may be read as, or no longer. */

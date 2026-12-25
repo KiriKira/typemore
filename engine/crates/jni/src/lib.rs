@@ -1,10 +1,10 @@
 //! Thin JNI layer. Every call happens on the host's single engine thread; results go through one
 //! shared direct buffer.
-use typemore_core::{bin::Container, book, pinyin::Scheme, session::{Lang, Session}};
+mod host;
+use host::{guarded, Config, Host};
+use typemore_core::{book, session::Lang};
 use jni::{objects::{JByteBuffer, JClass, JFloatArray, JString}, sys::{jboolean, jint, jlong}, JNIEnv};
 use std::{fs::File, io::Read, os::unix::fs::FileExt, path::{Path, PathBuf}};
-
-struct Host { s: Session, buf: *mut u16, cap: usize, near: Vec<(u8, f32)> }
 
 /// # Safety: `h` comes from `create` and is used by one thread only.
 unsafe fn host<'a>(h: jlong) -> &'a mut Host { &mut *(h as *mut Host) }
@@ -13,14 +13,14 @@ unsafe fn host<'a>(h: jlong) -> &'a mut Host { &mut *(h as *mut Host) }
 pub extern "system" fn Java_dev_typemore_ime_engine_Native_create(mut env: JNIEnv, _: JClass, dir: JString, buf: JByteBuffer) -> jlong {
     let Ok(d) = env.get_string(&dir) else { return 0 }; let d: String = d.into();
     let (Ok(p), Ok(n)) = (env.get_direct_buffer_address(&buf), env.get_direct_buffer_capacity(&buf)) else { return 0 };
-    Box::into_raw(Box::new(Host { s: Session::new(&PathBuf::from(d)), buf: p as *mut u16, cap: n / 2, near: Vec::new() })) as jlong
+    guarded(|| Box::into_raw(Box::new(Host::new(PathBuf::from(d), p as *mut u16, n / 2))) as jlong).unwrap_or(0)
 }
 #[no_mangle]
 pub extern "system" fn Java_dev_typemore_ime_engine_Native_unpack(mut env: JNIEnv, _: JClass, xz: JByteBuffer, path: JString, at: jlong) -> jlong {
     let (Ok(p), Ok(n)) = (env.get_direct_buffer_address(&xz), env.get_direct_buffer_capacity(&xz)) else { return -1 };
     let Ok(path) = env.get_string(&path) else { return -1 }; let path: String = path.into();
     // SAFETY: the caller holds on to the buffer, a mapping of an immutable asset, until this returns.
-    unpack(unsafe { std::slice::from_raw_parts(p, n) }, Path::new(&path), at as u64).map_or(-1, |n| n as jlong)
+    guarded(|| unpack(unsafe { std::slice::from_raw_parts(p, n) }, Path::new(&path), at as u64)).and_then(Result::ok).map_or(-1, |n| n as jlong)
 }
 fn unpack(xz: &[u8], path: &Path, at: u64) -> std::io::Result<u64> {
     let f = File::options().write(true).open(path)?; let mut r = lzma_rust2::XzReader::new(xz, false); let mut b = vec![0u8; 1 << 18]; let mut n = 0u64;
@@ -29,67 +29,70 @@ fn unpack(xz: &[u8], path: &Path, at: u64) -> std::io::Result<u64> {
 #[no_mangle]
 pub extern "system" fn Java_dev_typemore_ime_engine_Native_load(mut env: JNIEnv, _: JClass, h: jlong, lang: jint, path: JString) -> jboolean {
     let h = unsafe { host(h) }; let Ok(p) = env.get_string(&path) else { return 0 }; let p: String = p.into();
-    Container::open(Path::new(&p)).and_then(|c| if lang == 3 { h.s.add_pack(c); Ok(()) } else if lang == 4 { h.s.add_japan(c) } else { h.s.load(Lang::from_u8(lang as u8), c) }).is_ok() as jboolean
+    h.load(lang, PathBuf::from(p)) as jboolean
 }
 #[no_mangle]
 pub extern "system" fn Java_dev_typemore_ime_engine_Native_prefetch(_: JNIEnv, _: JClass, h: jlong, lang: jint) {
-    let s = unsafe { &host(h).s };
-    match Lang::from_u8(lang as u8) { Lang::Zh => if let Some(z) = &s.zh { z.dict().prefetch() }, Lang::En => if let Some(z) = &s.en { z.dict().prefetch() }, Lang::Ja => if let Some(z) = &s.ja { z.dict().prefetch() } }
+    unsafe { host(h) }.run((), |s| match Lang::from_u8(lang as u8) { Lang::Zh => if let Some(z) = &s.zh { z.dict().prefetch() }, Lang::En => if let Some(z) = &s.en { z.dict().prefetch() }, Lang::Ja => if let Some(z) = &s.ja { z.dict().prefetch() } });
 }
 #[no_mangle]
 pub extern "system" fn Java_dev_typemore_ime_engine_Native_config(_: JNIEnv, _: JClass, h: jlong, scheme: jint, fuzzy: jint, flags: jint, tz: jint) {
-    let s = unsafe { &mut host(h).s }; let on = |b: i32| flags & b != 0;
-    if let Some(z) = &mut s.zh { z.configure(Scheme::from_u8(scheme as u8), fuzzy as u32, on(1)); z.emoji = on(2); z.japanese = (flags >> 6 & 3) as u8; }
-    s.mix_english = on(4); s.set_learning(on(8)); s.set_predict(on(16)); if let Some(e) = &mut s.en { e.autocorrect = on(32); } s.tz_minutes = tz;
+    unsafe { host(h) }.configure(Config { scheme, fuzzy, flags, tz });
 }
 #[no_mangle]
-pub extern "system" fn Java_dev_typemore_ime_engine_Native_lang(_: JNIEnv, _: JClass, h: jlong, lang: jint) { unsafe { host(h) }.s.set_lang(Lang::from_u8(lang as u8)); }
+pub extern "system" fn Java_dev_typemore_ime_engine_Native_lang(_: JNIEnv, _: JClass, h: jlong, lang: jint) { unsafe { host(h) }.set_lang(Lang::from_u8(lang as u8)); }
 
 /// `near` packs up to four neighbouring keys: 8 bits letter + 8 bits cost (1/8 nat) each.
 #[no_mangle]
 pub extern "system" fn Java_dev_typemore_ime_engine_Native_key(_: JNIEnv, _: JClass, h: jlong, c: jint, near: jlong) -> jboolean {
     let h = unsafe { host(h) }; let Some(c) = char::from_u32(c as u32) else { return 0 };
     h.near.clear(); for i in 0..4 { let v = (near >> (i * 16)) as u16; if v != 0 { h.near.push((v as u8, (v >> 8) as f32 / 8.0)); } }
-    h.s.key(c, &h.near) as jboolean
+    // A key that broke something is among what goes into the text instead, and need not go there again.
+    let near = std::mem::take(&mut h.near); let r = h.run(true, |s| s.key(c, &near)); h.near = near; r as jboolean
 }
 /// Centres of a..z in key units.
 #[no_mangle]
 pub extern "system" fn Java_dev_typemore_ime_engine_Native_keys(env: JNIEnv, _: JClass, h: jlong, xy: JFloatArray) {
-    let mut b = [0f32; 52]; if env.get_float_array_region(&xy, 0, &mut b).is_ok() { let k = unsafe { &mut host(h).s.keys }; for i in 0..26 { k[i] = (b[i * 2], b[i * 2 + 1]); } }
+    let mut b = [0f32; 52]; if env.get_float_array_region(&xy, 0, &mut b).is_ok() { unsafe { host(h) }.run((), |s| for i in 0..26 { s.keys[i] = (b[i * 2], b[i * 2 + 1]); }); }
 }
 #[no_mangle]
 pub extern "system" fn Java_dev_typemore_ime_engine_Native_glide(env: JNIEnv, _: JClass, h: jlong, xy: JFloatArray, n: jint, caps: jboolean) -> jboolean {
     let mut b = vec![0f32; (n.max(0) as usize).min(4096) * 2]; if env.get_float_array_region(&xy, 0, &mut b).is_err() { return 0; }
-    let p: Vec<(f32, f32)> = b.chunks_exact(2).map(|c| (c[0], c[1])).collect(); unsafe { host(h) }.s.glide(&p, caps != 0) as jboolean
+    let p: Vec<(f32, f32)> = b.chunks_exact(2).map(|c| (c[0], c[1])).collect(); unsafe { host(h) }.run(true, |s| s.glide(&p, caps != 0)) as jboolean
 }
-/// 0 backspace, 1 select, 2 raw commit, 3 reset, 4 other text went in, 5 forget, 6 kana modifier, 7 clear learned, 8 save now, 9 the first syllable is this one, 10 stroke ended, 11 rest, 12 word lists were imported or deleted, 13 list what the first syllable may be: 1 on, 0 off, 14 characters deleted by hand, 15 save in the background
+/// 0 backspace, 1 select, 2 raw commit, 3 reset, 4 other text went in, 5 forget, 6 kana modifier, 7 clear learned, 8 save now, 9 the first syllable is this one, 10 stroke ended, 11 rest, 12 word lists were imported or deleted, 13 list what the first syllable may be: 1 on, 0 off, 14 characters deleted by hand, 15 save in the background, 16 of the candidate in the upper bits keep as many pieces as the lower eight say
 #[no_mangle]
 pub extern "system" fn Java_dev_typemore_ime_engine_Native_op(_: JNIEnv, _: JClass, h: jlong, op: jint, a: jint) -> jboolean {
-    let s = unsafe { &mut host(h).s }; let i = a.max(0) as usize;
-    (match op {
+    let i = a.max(0) as usize;
+    unsafe { host(h) }.run(false, |s| match op {
         0 => s.backspace(), 1 => s.select(i), 2 => s.commit_raw(), 3 => { s.reset(); true } 4 => { s.committed_other(); true } 5 => { s.forget(i); true }
         6 => s.modify(), 7 => { s.clear_learned(); s.save().is_ok() } 8 => s.save().is_ok(),
         9 => s.syllable(i),
-        10 => { s.end_glide(); true } 11 => { s.release(); true } 12 => { s.books_changed(); true } 13 => { s.firsts = a != 0; true } 14 => { s.erased(i); true } 15 => { s.save_soon(); true }
+        10 => { s.end_glide(); true } 11 => { s.release(); true } 12 => { s.books_changed(); true } 13 => { s.firsts = a != 0; true } 14 => { s.erased(i); true } 15 => { s.save_soon(); true } 16 => s.keep(i >> 8, i & 255),
         _ => false,
     }) as jboolean
+}
+/// What the candidate can be divided into, one a line; nothing if it cannot.
+#[no_mangle]
+pub extern "system" fn Java_dev_typemore_ime_engine_Native_pieces<'a>(env: JNIEnv<'a>, _: JClass, h: jlong, i: jint) -> JString<'a> {
+    env.new_string(unsafe { host(h) }.run(vec![], |s| s.pieces(i.max(0) as usize)).join("\n")).unwrap_or_default()
 }
 #[no_mangle]
 pub extern "system" fn Java_dev_typemore_ime_engine_Native_result(_: JNIEnv, _: JClass, h: jlong, from: jint, max: jint) -> jint {
     let h = unsafe { host(h) }; let out = unsafe { std::slice::from_raw_parts_mut(h.buf, h.cap) };
-    h.s.write(from.max(0) as usize, max.max(0) as usize, out) as jint
+    let (from, max) = (from.max(0) as usize, max.max(0) as usize); match h.run(0, |s| s.write(from, max, out)) { 0 => h.run(0, |s| s.write(from, max, out)) as jint, n => n as jint }
 }
 #[no_mangle]
 pub extern "system" fn Java_dev_typemore_ime_engine_Native_context(mut env: JNIEnv, _: JClass, h: jlong, word: JString) {
-    let s = unsafe { &mut host(h).s };
-    if word.is_null() { s.set_context(None); } else if let Ok(w) = env.get_string(&word) { let w: String = w.into(); s.set_context(Some(&w)); }
+    let h = unsafe { host(h) };
+    if word.is_null() { h.run((), |s| s.set_context(None)); } else if let Ok(w) = env.get_string(&word) { let w: String = w.into(); h.run((), |s| s.set_context(Some(&w))); }
 }
 #[no_mangle]
 pub extern "system" fn Java_dev_typemore_ime_engine_Native_reverted(mut env: JNIEnv, _: JClass, h: jlong, word: JString) {
-    if let (Some(e), Ok(w)) = (&mut unsafe { host(h) }.s.en, env.get_string(&word)) { let w: String = w.into(); e.unlearn_fix(&w); }
+    if let Ok(w) = env.get_string(&word) { let w: String = w.into(); unsafe { host(h) }.run((), |s| if let Some(e) = &mut s.en { e.unlearn_fix(&w); }); }
 }
 #[no_mangle]
-pub extern "system" fn Java_dev_typemore_ime_engine_Native_destroy(_: JNIEnv, _: JClass, h: jlong) { if h != 0 { drop(unsafe { Box::from_raw(h as *mut Host) }); } }
+pub extern "system" fn Java_dev_typemore_ime_engine_Native_destroy(_: JNIEnv, _: JClass, h: jlong) { if h != 0 { let h = unsafe { Box::from_raw(h as *mut Host) }; guarded(|| drop(h)); } }
 
 // Word lists: these touch only files and may run on any thread.
 
@@ -99,20 +102,20 @@ fn fields(r: &book::Report) -> String { format!("{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\
 #[no_mangle]
 pub extern "system" fn Java_dev_typemore_ime_engine_Native_importBook<'a>(mut env: JNIEnv<'a>, _: JClass, dir: JString, dicts: JString, file: JString, name: JString) -> JString<'a> {
     let mut get = |s: &JString| env.get_string(s).map(String::from).unwrap_or_default(); let (dir, dicts, file, name) = (get(&dir), get(&dicts), get(&file), get(&name)); use book::Refused::*;
-    let r = match std::fs::metadata(&file) { Err(_) => Err(Io), Ok(m) if m.len() > book::MAX_FILE as u64 => Err(TooBig), Ok(_) => std::fs::read(&file).map_err(|_| Io).and_then(|b| book::import(Path::new(&dir), &known(&dicts), &b, &name)) };
+    let r = match std::fs::metadata(&file) { Err(_) => Err(Io), Ok(m) if m.len() > book::MAX_FILE as u64 => Err(TooBig), Ok(_) => std::fs::read(&file).map_err(|_| Io).and_then(|b| guarded(|| book::import(Path::new(&dir), &known(&dicts), &b, &name)).unwrap_or(Err(Unknown))) };
     env.new_string(match r { Ok(r) => fields(&r), Err(TooBig) => "!big".into(), Err(Unknown) => "!unknown".into(), Err(Empty) => "!empty".into(), Err(Io) => "!io".into(), Err(Refers(v)) => format!("!refers\t{}", v.join("\t")) }).unwrap_or_default()
 }
 #[no_mangle]
 pub extern "system" fn Java_dev_typemore_ime_engine_Native_prepareBooks(mut env: JNIEnv, _: JClass, dir: JString, dicts: JString) {
-    if let (Ok(d), Ok(k)) = (env.get_string(&dir).map(String::from), env.get_string(&dicts).map(String::from)) { book::prepare(Path::new(&d), &known(&k)); }
+    if let (Ok(d), Ok(k)) = (env.get_string(&dir).map(String::from), env.get_string(&dicts).map(String::from)) { guarded(|| book::prepare(Path::new(&d), &known(&k))); }
 }
 #[no_mangle]
 pub extern "system" fn Java_dev_typemore_ime_engine_Native_books<'a>(mut env: JNIEnv<'a>, _: JClass, dir: JString) -> JString<'a> {
-    let d = env.get_string(&dir).map(String::from).unwrap_or_default(); env.new_string(book::shelf(Path::new(&d)).iter().map(fields).collect::<Vec<_>>().join("\n")).unwrap_or_default()
+    let d = env.get_string(&dir).map(String::from).unwrap_or_default(); env.new_string(guarded(|| book::shelf(Path::new(&d)).iter().map(fields).collect::<Vec<_>>().join("\n")).unwrap_or_default()).unwrap_or_default()
 }
 /// Returns the number of words written, or -1.
 #[no_mangle]
 pub extern "system" fn Java_dev_typemore_ime_engine_Native_exportBook(mut env: JNIEnv, _: JClass, dir: JString, from: JString, format: jint, file: JString) -> jint {
     let mut get = |s: &JString| env.get_string(s).map(String::from).unwrap_or_default(); let (dir, from, file) = (get(&dir), get(&from), get(&file)); let Some(&f) = book::Format::ALL.get(format as usize) else { return -1 };
-    book::export(Path::new(&dir), &from, f).and_then(|(b, n)| std::fs::write(file, b).map(|_| n as jint)).unwrap_or(-1)
+    guarded(|| book::export(Path::new(&dir), &from, f)).and_then(Result::ok).and_then(|(b, n)| std::fs::write(file, b).ok().map(|_| n as jint)).unwrap_or(-1)
 }

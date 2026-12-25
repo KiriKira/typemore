@@ -232,6 +232,8 @@ class SettingsScreen : Activity() {
     fun java.io.InputStream.readNBytesCompat(max: Int): ByteArray { val o = java.io.ByteArrayOutputStream(); val b = ByteArray(8192); while (o.size() <= max) { val n = read(b); if (n < 0) return o.toByteArray(); o.write(b, 0, n) }; throw java.io.IOException("文件太大") }
 
     private fun about(p: Page) { p.section(if (name == "Typemore") name else "$name · Typemore"); val v = packageManager.getPackageInfo(packageName, 0).versionName; p.row("版本", null, v) {}; p.row("源代码", "github.com/KiriKira/typemore") { try { startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://github.com/KiriKira/typemore"))) } catch (_: android.content.ActivityNotFoundException) { toast("未找到可打开网页的应用") } }
+        // Written by the engine, see engine/crates/jni/src/host.rs: places in the source, nothing of what was typed.
+        val broke = java.io.File(filesDir, "engine-errors.txt").takeIf { it.exists() }?.readLines().orEmpty(); if (broke.isNotEmpty()) p.row("引擎出错记录", "已自动恢复。点一下复制，反馈问题时请附上，里面没有输入的内容", "${broke.size} 次") { getSystemService(android.content.ClipboardManager::class.java).setPrimaryClip(android.content.ClipData.newPlainText("", "Typemore $v\n" + broke.groupingBy { it }.eachCount().entries.joinToString("\n") { (l, n) -> "$l ×$n" })); toast("已复制") }
         p.section("词库与数据"); p.note(assets.open("NOTICE.txt").bufferedReader().use { it.readText() }); p.row("许可证全文", "GPL-3.0 与各数据、组件的许可证") { go("licenses") } }
     private fun licenses(p: Page) { for (s in assets.open("LICENSES.txt").bufferedReader().use { it.readText() }.split("=".repeat(60) + "\n").filter { it.isNotBlank() }) p.note(s.trim()) }
 

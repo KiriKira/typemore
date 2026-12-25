@@ -85,7 +85,7 @@ jobs:
       - name: 引擎测试
         run: |
           scripts/dict.sh unpack "$RUNNER_TEMP/dict"
-          cd engine && TYPEMORE_DICT="$RUNNER_TEMP/dict" cargo test --release --locked -p typemore-core
+          cd engine && TYPEMORE_DICT="$RUNNER_TEMP/dict" cargo test --release --locked -p typemore-core -p typemore-jni
       - name: 应用测试
         run: |
           (cd engine && cargo build --release --locked -p typemore-jni)
@@ -93,6 +93,36 @@ jobs:
       - if: failure()
         uses: actions/upload-artifact@v7
         with: { name: test-report, path: app/build/reports/tests }
+
+  # The engine may not get worse or slower than the last release: data/scripts/check_quality.py says what counts.
+  quality:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: Swatinem/rust-cache@v2
+        with: { workspaces: engine }
+      # The sentences are not ours to publish, so they are made from the package they come from. Kept, because they never change.
+      - id: review
+        uses: actions/cache@v6
+        with: { path: ~/review.tsv, key: "review-${{ hashFiles('data/scripts/review_eval.py', 'data/quality.json') }}" }
+      - if: steps.review.outputs.cache-hit != 'true'
+        run: |
+          cd "$RUNNER_TEMP" && python3 -m venv py && py/bin/pip install --quiet --retries 10 pypinyin==0.56.0
+          py/bin/pip download --quiet --retries 10 --no-binary :all: --no-deps snownlp==0.12.3 && tar xf snownlp-0.12.3.tar.gz
+          py/bin/python "$GITHUB_WORKSPACE/data/scripts/review_eval.py" snownlp-0.12.3/snownlp/sentiment ~/review.tsv
+      - name: 上一版的引擎
+        run: |
+          V=$(git ls-remote --tags origin | scripts/version.sh last); echo "V=$V" >> "$GITHUB_ENV"
+          git fetch --quiet --depth 1 origin "refs/tags/v$V" && git worktree add --quiet "$RUNNER_TEMP/old" FETCH_HEAD
+          cargo build --release --locked -p typemore-tools --manifest-path "$RUNNER_TEMP/old/engine/Cargo.toml" --target-dir engine/target/old
+          "$RUNNER_TEMP/old/scripts/dict.sh" unpack "$RUNNER_TEMP/old-dict"
+      - name: 准确率和速度
+        shell: bash # with pipefail, or tee would hide the answer
+        run: |
+          scripts/dict.sh unpack "$RUNNER_TEMP/dict"
+          cargo build --release --locked -p typemore-tools --manifest-path engine/Cargo.toml
+          { echo "### 引擎，和 v$V 比"; echo; } >> "$GITHUB_STEP_SUMMARY"
+          python3 data/scripts/check_quality.py engine/target/release/typemore-tools "$RUNNER_TEMP/dict" ~/review.tsv --than engine/target/old/release/typemore-tools "$RUNNER_TEMP/old-dict" | tee -a "$GITHUB_STEP_SUMMARY"
 
   apk:
     needs: preflight
@@ -115,7 +145,7 @@ jobs:
         with: { name: apk, path: app/build/outputs/apk/release/app-release.apk, compression-level: 0 }
 
   release:
-    needs: [preflight, test, apk]
+    needs: [preflight, test, quality, apk]
     if: needs.preflight.outputs.publish == 'true'
     runs-on: ubuntu-latest
     permissions:

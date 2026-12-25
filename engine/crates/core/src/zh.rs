@@ -32,6 +32,8 @@ const LATIN: u32 = 1 << 28;
 /// its letters are good pinyin too, or if it comes after initials, which look like all kinds of things. `data/curated/mixed_eval.tsv`
 /// says what these are good for, any other sentences what they spoil.
 const C_LATIN: f32 = 2.0; const C_LATIN_LETTER: f32 = 0.5; const C_LATIN_PINYIN: f32 = 4.0; const C_LATIN_INITIALS: f32 = 8.0;
+/// How much less for a word that was chosen lately, for every time after the first; see `Taste`.
+const C_LATIN_LIKED: f32 = 2.0;
 /// Rare and very short words are not looked for, still less if they are nothing but initials.
 const LATIN_MOST: f32 = 16.0; const LATIN_MOST_INITIALS: f32 = 14.0; const LATIN_LEAST: usize = 3;
 /// Words that come from `Japan`: the entry, and in the last two bits which way of writing it.
@@ -117,6 +119,8 @@ impl Rivals {
     fn clear(&mut self) { self.path.clear(); self.ends.clear(); self.cost.clear(); self.node.clear(); self.heap.clear(); self.seen.clear(); self.known.clear(); self.ways.clear(); }
     fn get(&self, i: u32) -> &[u32] { let i = i as usize; &self.path[if i == 0 { 0 } else { self.ends[i - 1] as usize }..self.ends[i] as usize] }
 }
+/// A word in Latin letters, as opposed to a time, a face or an abbreviation for something else.
+fn english(t: &str) -> bool { t.starts_with(|c: char| c.is_ascii_alphabetic()) && t.chars().all(|c| c.is_ascii_alphabetic() || c == '\'' || c == '-') }
 /// Longest text that is looked at, in characters.
 const SAID: usize = 8;
 
@@ -261,7 +265,8 @@ impl Zh {
             let (i, n) = self.lat[k]; if j - (i as usize) < LATIN_LEAST { continue; } let Some((w, cost)) = d.word_at(n) else { continue };
             let t = &self.input[i as usize..j]; if cost > if t.iter().any(|c| b"aeiou".contains(c)) { LATIN_MOST } else { LATIN_MOST_INITIALS } { continue; }
             let from = self.cols[i as usize]; let before = self.hy[from.arg as usize]; let initials = before.word != NONE && self.st[before.state as usize].depth > 0 && self.st[before.state as usize].cost >= 3.4;
-            let score = from.base + cost + C_LATIN - C_LATIN_LETTER * (t.len().min(8) - LATIN_LEAST) as f32 + if Pinyin::spells(t) { C_LATIN_PINYIN } else { 0.0 } + if initials { C_LATIN_INITIALS } else { 0.0 };
+            // A word chosen before is likelier, but never at the expense of pinyin: whoever once wanted men still types 我们.
+            let score = from.base + cost + C_LATIN - C_LATIN_LETTER * (t.len().min(8) - LATIN_LEAST) as f32 + if Pinyin::spells(t) { C_LATIN_PINYIN } else { -C_LATIN_LIKED * self.taste.english(t).map_or(0, |x| (x.1 - 1).max(0)) as f32 } + if initials { C_LATIN_INITIALS } else { 0.0 };
             let h = Hyp { word: w | LATIN, uidx: NONE, lm: LM_NONE, state: self.st.len() as u32, prev: from.arg, score, row: RowAt::default() };
             let mut c = self.cols[j]; let mut at = self.hy.len() as u32;
             if (c.h1 - c.h0) as usize >= BEAM { let worst = (c.h0..c.h1).max_by(|&a, &b| self.hy[a as usize].score.total_cmp(&self.hy[b as usize].score)).unwrap(); if self.hy[worst as usize].score <= score { continue; } at = worst; self.hy[at as usize] = h; if at == c.arg { c.base = f32::MAX; } } else { self.hy.push(h); c.h1 += 1; }
@@ -852,7 +857,7 @@ impl Zh {
     pub fn select(&mut self, i: usize) -> Option<Commit> {
         let mut c = *self.cands.get(i)?;
         if let Ref::Alt(a) = c.r { let t = self.alts[a as usize].0.clone(); self.input.truncate(self.glide_at.unwrap_or(0)); self.input.extend(t); self.alts.clear(); self.any_first(); self.reset_lattice(); self.refresh(); c = *self.cands.first()?; }
-        self.glide_at = None; self.alts.clear(); self.note_taste(i, &c);
+        self.glide_at = None; self.alts.clear(); self.note_taste(i, &c); self.note_english(i, &c);
         // The place among the Chinese ones is what says how good the guess was.
         let i = { let at = match c.r { Ref::Ja(k) => self.cands.iter().position(|x| Some(x.r) == self.ja[k as usize].of).unwrap_or(i), _ => i }; self.cands[..at].iter().filter(|x| !matches!(x.r, Ref::Ja(_))).count() };
         let written = match c.r { Ref::Ja(k) => { let j = &self.ja[k as usize]; let t = j.text.clone(); match j.of { Some(r) => c.r = r, None => { self.extra.push(t.clone()); c.r = Ref::Text(self.extra.len() as u32 - 1); } } Some(t) } _ => None };
@@ -874,6 +879,39 @@ impl Zh {
         let sizes = self.fixed.iter().flat_map(sizes).collect(); let segs = std::mem::take(&mut self.fixed).into_iter().flat_map(|f| f.segs).collect();
         self.finish(segs, sizes, i);
         Some(Commit { text })
+    }
+
+    /// What candidate `i` is made of, as far as it can be kept in part: mostly characters, but English words and names stay whole.
+    /// Each comes with the number of keys up to its end. Empty when there is nothing to divide.
+    pub fn pieces(&self, i: usize) -> Vec<(String, usize)> {
+        let mut v = vec![]; let Some(c) = self.cands.get(i) else { return v }; let Some(path) = self.words_of(&c.r) else { return v };
+        for (w, si) in path {
+            let mut t = String::new(); self.word_text(w, &mut t); let y = self.state_syls(si);
+            // A word that is typed only in part has more characters than syllables: what is missing goes with the last.
+            if y.len() < 2 || abroad(w).is_some() || w & (USER_BIT | LATIN) == LATIN || t.chars().count() < y.len() { v.push((t, self.st[si as usize].end as usize)); continue; }
+            let mut ch = t.chars(); for (k, s) in y.iter().enumerate() { v.push((if k + 1 < y.len() { ch.next().unwrap().into() } else { ch.as_str().into() }, s.2 as usize)); }
+        }
+        if v.len() < 2 { v.clear(); } v
+    }
+    /// The words of a candidate and the states they end in, unless it is not made of any.
+    fn words_of(&self, r: &Ref) -> Option<Vec<(u32, u32)>> {
+        let of = |&h: &u32| { let h = &self.hy[h as usize]; (h.word, h.state) };
+        Some(match *r { Ref::Sentence(h) => self.chain(h).iter().map(of).collect(), Ref::Rival(i) => self.rivals.get(i).iter().map(of).collect(), Ref::Word { word, state } => vec![(word, state)], _ => return None })
+    }
+    /// The first `n` of the `pieces` of candidate `i` are right: they stay, and the keys behind them are open again.
+    pub fn keep(&mut self, i: usize, n: usize) -> bool {
+        let all = self.pieces(i); if n == 0 || n >= all.len() { return false; } let end = all[n - 1].1; let path = self.words_of(&self.cands[i].r).unwrap();
+        let (mut segs, mut left): (Vec<Seg>, usize) = (vec![], n);
+        for (w, si) in path {
+            if left == 0 { break; } let s = self.seg(w, si); let whole = self.st[si as usize].end as usize <= end;
+            if whole { left -= if abroad(w).is_some() || w & (USER_BIT | LATIN) == LATIN { 1 } else { self.state_syls(si).len().max(1) }; segs.push(s); continue; }
+            // Part of a word is a word itself, or as many as it has characters.
+            let text: String = s.text.chars().take(left).collect(); let mut part = |text: String, key: &[u16]| { let sid = self.d.find(key, &text); if sid.is_some() || key.len() == 1 { segs.push(Seg { text, key: key.to_vec(), sid: sid.unwrap_or(NONE), lm: sid.map_or(LM_NONE, |w| self.d.lm_of(w).0), ja: false }); true } else { false } };
+            if !part(text.clone(), &s.key[..left]) { for (k, c) in text.chars().enumerate() { part(c.into(), &s.key[k..k + 1]); } } left = 0;
+        }
+        self.glide_at = None; self.alts.clear(); self.manual = true; let used: Vec<u8> = self.input.drain(..end).collect(); self.near.clear(); self.any_first();
+        while self.input.first() == Some(&b'\'') { self.input.remove(0); }
+        self.fixed.push(Fixed { text: segs.iter().map(|s| s.text.as_str()).collect(), input: used, segs }); self.reset_lattice(); self.refresh(); true
     }
 
     /// The Japanese was wanted, or it stood in front of the Chinese and was not.
@@ -901,6 +939,26 @@ impl Zh {
         no.dedup_by(|a, b| a.key == b.key);
         for p in yes { self.taste.choose(&p.key, Some(&p.form), p.from); } for p in no { self.taste.choose(&p.key, None, p.from); }
     }
+
+    /// English was wanted for these letters, or it stood in front of what was.
+    fn note_english(&mut self, i: usize, c: &Cand) {
+        if !self.learn || self.py.scheme() == Scheme::T9 { return; }
+        let text = |r: &Ref| match *r { Ref::Text(t) => Some(&self.extra[t as usize]).filter(|t| english(t)), _ => None };
+        let path = match c.r { Ref::Sentence(h) => self.chain(h), Ref::Rival(i) => self.rivals.get(i).to_vec(), _ => vec![] };
+        let yes: Vec<(Vec<u8>, String)> = match text(&c.r) { Some(t) => vec![(self.input.clone(), t.clone())], None => path.into_iter().map(|h| self.hy[h as usize]).filter(|h| h.word & (USER_BIT | LATIN) == LATIN && h.word != NONE).map(|h| { let s = self.st[h.state as usize]; (self.input[s.start as usize..s.end as usize].to_vec(), self.english(h.word).to_string()) }).collect() };
+        // Only what stands in front because of that, or before everything else, was turned down.
+        let liked = self.taste.english(&self.input).filter(|x| x.1 > 0).map(|x| x.0);
+        let no = yes.is_empty() && self.cands[..i].iter().enumerate().any(|(k, a)| text(&a.r).is_some_and(|t| k == 0 || liked == Some(t)));
+        for (k, t) in yes { self.taste.choose_english(&k, Some(&t)); } if no { self.taste.choose_english(&self.input, None); }
+    }
+    /// The English word that was chosen for these letters before goes to place `at`, wherever it is now.
+    pub fn lead_english(&mut self, at: usize, t: String) {
+        let at = at.min(self.cands.len()); let old = (0..self.cands.len().min(LOOK)).find(|&i| self.text(i).as_deref() == Some(&t));
+        match old { Some(i) if i <= at => {} Some(i) => self.cands[at..=i].rotate_right(1), None => { self.extra.push(t); self.cands.insert(at, Cand::new(Ref::Text(self.extra.len() as u32 - 1), self.input.len() as u16, 0.0)); } }
+    }
+
+    /// The English word in front was turned down for these letters: it lets something else go first.
+    pub fn hold_english(&mut self) { if self.cands.len() > 1 && matches!(self.cands[0].r, Ref::Text(t) if english(&self.extra[t as usize])) { self.cands.swap(0, 1); } }
 
     fn finish(&mut self, segs: Vec<Seg>, sizes: Vec<usize>, picked: usize) {
         let pieces = segs.len();
@@ -949,7 +1007,7 @@ impl Zh {
         let s = self.predicted_seg(w); self.ctx = (s.lm, self.user_idx(&s)); self.said = from.map(|i| t[i..k].to_vec()).into_iter().chain([t[k..].to_vec()]).collect(); self.reset_lattice();
     }
     /// Remove a candidate for good.
-    pub fn forget(&mut self, i: usize) { if let Some(t) = self.text(i) { self.user.forget(&t); self.ctx.1 = NONE; self.last_seg = None; let inp = std::mem::take(&mut self.input); if self.fixed.is_empty() { self.clear(); self.input = inp; self.refresh(); } else { self.input = inp; self.reset_lattice(); self.refresh(); } } }
+    pub fn forget(&mut self, i: usize) { if let Some(t) = self.text(i) { self.user.forget(&t); self.taste.drop_english(&t); self.ctx.1 = NONE; self.last_seg = None; let inp = std::mem::take(&mut self.input); if self.fixed.is_empty() { self.clear(); self.input = inp; self.refresh(); } else { self.input = inp; self.reset_lattice(); self.refresh(); } } }
 
     fn predictions(&mut self) {
         let (lm, u) = self.ctx; let mut v: Vec<(f32, u32)> = vec![];
