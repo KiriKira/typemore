@@ -2,16 +2,12 @@ package dev.typemore.ime.ui
 
 import android.annotation.SuppressLint
 import android.content.Context
-import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.os.SystemClock
 import android.view.View
 import dev.typemore.ime.R
 import kotlin.math.abs
-import kotlin.math.ceil
-import kotlin.math.floor
 import kotlin.math.roundToInt
 import kotlin.math.sign
 import kotlin.math.sin
@@ -25,7 +21,7 @@ import kotlin.random.Random
  */
 @SuppressLint("ViewConstructor")
 class Mascot(ctx: Context, var theme: Theme, val girl: Girls = Girls.now) : View(ctx), Ticker.Anim, KeyboardView.Watcher {
-    private val puppet: Puppet? = BitmapFactory.decodeResource(resources, girl.sheet, BitmapFactory.Options().apply { inScaled = false })?.let { b -> val p = IntArray(b.width * b.height); b.getPixels(p, 0, b.width, 0, 0, b.width, b.height); b.recycle(); girl.puppet(p) }
+    private val puppet: Puppet? = girl.parts(resources)?.let(girl.puppet)
     private val paint = Paint().apply { isFilterBitmap = true }; private val dot = Paint()
     init { importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO }
 
@@ -55,7 +51,7 @@ class Mascot(ctx: Context, var theme: Theme, val girl: Girls = Girls.now) : View
     /** Stands at [cx] on [floor], [size] tall. The first time that is an entrance; later a changed floor means a fall. */
     fun stand(cx: Float, floor: Float, size: Float) {
         val p = puppet ?: return; var s = maxOf(1f, size / Puppet.TALL); if (abs(s - s.roundToInt()) < .06f) s = s.roundToInt().toFloat(); if (s == scale && floor == ground && cx == centre) return
-        val first = scale == 0f; if (!first) y = maxOf(0f, y + (floor - ground)); if (s != scale) { scale = s; fit() }; centre = cx; ground = floor; lookedAt = SystemClock.uptimeMillis()
+        val first = scale == 0f; if (!first) y = maxOf(0f, y + (floor - ground)); if (s != scale) { scale = s; large!!.fit(s, p.OX + p.MID) }; centre = cx; ground = floor; lookedAt = SystemClock.uptimeMillis()
         if (first) { y = -tall; v = sqrt(2 * PULL * tall * tall * 1.3f); airborne = true; entering = true; p.lift = y / scale; p.step(0f); burst(18, 1f) } else if (y > 0f && !airborne) { rise(); v = 0f; airborne = true }
         live(1.5f)
     }
@@ -111,28 +107,12 @@ class Mascot(ctx: Context, var theme: Theme, val girl: Girls = Girls.now) : View
 
     // ------------------------------------------------------------------------------------------ drawing
 
-    private var bmp: Bitmap? = null; private var out = IntArray(0); private var bw = 0; private var bh = 0; private var fresh = false; private var foot = 0
-    private var colAt = IntArray(0); private var colPart = IntArray(0)
-    private fun fit() { bw = ceil(puppet!!.W * scale).toInt() + 2; bh = ceil(Puppet.H * scale).toInt() + 2; out = IntArray(bw * bh); bmp = Bitmap.createBitmap(bw, bh, Bitmap.Config.ARGB_8888); colAt = IntArray(bw); colPart = IntArray(bw); for (i in 0 until bw) axis(i, (puppet.OX + puppet.MID) - bw / 2f / scale) { a, w -> colAt[i] = a; colPart[i] = w } }
-    /** Which pixels of the artwork lie under screen pixel [i], and how much of it, of 256, belongs to the first of the two. */
-    private inline fun axis(i: Int, from: Float, use: (Int, Int) -> Unit) { val a = from + i / scale; val k = floor(a); val w = ((k + 1 - a) * scale * 256).toInt(); use(k.toInt(), minOf(256, w)) }
-    /** Enlarges the picture by any factor, with sharp edges between its pixels instead of blurred ones. */
-    private fun enlarge(p: Puppet) {
-        val row = (if (sitting) Puppet.LEDGE else Puppet.FEET) + Puppet.OY; foot = ceil(row * scale).toInt(); val top = row - foot / scale; var lastA = Int.MIN_VALUE; val s = p.px; val wide = p.W
-        for (j in 0 until bh) { var a = 0; var w = 0; axis(j, top) { k, q -> a = k; w = q }; val o = j * bw; if (w == 256 && a == lastA) { System.arraycopy(out, o - bw, out, o, bw); continue }; lastA = if (w == 256) a else Int.MIN_VALUE
-            for (i in 0 until bw) { val x = colAt[i]; val u = colPart[i]; val c0 = at(s, wide, x, a); val c1 = if (u < 256) at(s, wide, x + 1, a) else c0; val c2 = if (w < 256) at(s, wide, x, a + 1) else c0; val c3 = if (w == 256) c1 else if (u < 256) at(s, wide, x + 1, a + 1) else c2
-                out[o + i] = if (c0 == c1 && c0 == c2 && c0 == c3) c0 else { val w0 = u * w shr 8; val w1 = (256 - u) * w shr 8; val w2 = u * (256 - w) shr 8; val w3 = 256 - w0 - w1 - w2; var al = 0; var r = 0; var g = 0; var b = 0
-                    if (c0 != 0) { al += w0; r += (c0 shr 16 and 255) * w0; g += (c0 shr 8 and 255) * w0; b += (c0 and 255) * w0 }; if (c1 != 0) { al += w1; r += (c1 shr 16 and 255) * w1; g += (c1 shr 8 and 255) * w1; b += (c1 and 255) * w1 }
-                    if (c2 != 0) { al += w2; r += (c2 shr 16 and 255) * w2; g += (c2 shr 8 and 255) * w2; b += (c2 and 255) * w2 }; if (c3 != 0) { al += w3; r += (c3 shr 16 and 255) * w3; g += (c3 shr 8 and 255) * w3; b += (c3 and 255) * w3 }
-                    if (al == 0) 0 else (minOf(255, al) shl 24) or (r / al shl 16) or (g / al shl 8) or (b / al) } } }
-        bmp!!.setPixels(out, 0, bw, 0, 0, bw, bh)
-    }
-    private fun at(s: IntArray, w: Int, x: Int, y: Int) = if (x in 0 until w && y in 0 until Puppet.H) s[y * w + x] else 0
+    private val large = puppet?.let { Enlarger(it.W, Puppet.H) }; private var fresh = false
 
     override fun onDraw(c: Canvas) {
-        val p = puppet ?: return; val b = bmp ?: return; if (!fresh) { p.compose(if (theme.dark) 0xFF7779A8.toInt() else 0); enlarge(p); fresh = true }
-        c.save(); if (entering) c.clipRect(0f, 0f, width.toFloat(), ground); c.translate((centre - bw / 2f).roundToInt().toFloat(), ground.roundToInt() - foot - y.roundToInt().toFloat())
-        if (abs(sq) > .004f) c.scale(1 - sq * .6f, 1 + sq, bw / 2f, foot.toFloat()); c.drawBitmap(b, 0f, 0f, paint); c.restore()
+        val p = puppet ?: return; val l = large ?: return; val b = l.bitmap ?: return; if (!fresh) { p.compose(theme.rim); l.draw(p.px, (if (sitting) Puppet.LEDGE else Puppet.FEET) + Puppet.OY); fresh = true }
+        c.save(); if (entering) c.clipRect(0f, 0f, width.toFloat(), ground); c.translate((centre - l.wide / 2f).roundToInt().toFloat(), ground.roundToInt() - l.foot - y.roundToInt().toFloat())
+        if (abs(sq) > .004f) c.scale(1 - sq * .6f, 1 + sq, l.wide / 2f, l.foot.toFloat()); c.drawBitmap(b, 0f, 0f, paint); c.restore()
         for (i in 0 until sparks.size / 7) { val k = i * 7; if (sparks[k + 4] <= 0f || sparks[k + 1] <= 0f) continue; val n = sparks[k + 5].toInt(); dot.color = p.glitter[n]; val x = (centre + sparks[k] * scale).roundToInt().toFloat(); val h = (ground - sparks[k + 1] * scale).roundToInt().toFloat()
             if (!p.stars) { c.drawRect(x, h - scale * 1.7f, x + scale * 1.7f, h, dot); continue }
             // Four rays that grow and shrink around a bright middle.

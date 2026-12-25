@@ -67,7 +67,7 @@ class PadTest : Frames() {
     @Test fun distanceIsSpeed() {
         val h = open { pad = true }; h.page(long.repeat(2), 900); h.call(); fun went(d: Float): Int { val a = h.at; h.pull(-d, 0f, 1000); return a - h.at }
         val near = went(20f); val mid = went(50f); val far = went(110f); assertTrue("a few characters: $near", near in 2..6); assertTrue("$mid", mid in 8..18); assertTrue("$far", far in 40..70)
-        h.pull(-60f, 0f, 200, lift = false); h.finger(MotionEvent.ACTION_MOVE, h.pad!!.width / 2f - dp(3f), h.pad!!.height / 2f); h.run(100); val a = h.at; h.run(600); assertEquals(a, h.at); h.finger(MotionEvent.ACTION_CANCEL, 0f, 0f); h.close() }
+        h.pull(-60f, 0f, 200, lift = false); for (d in listOf(3f, 0f)) { h.finger(MotionEvent.ACTION_MOVE, h.pad!!.width / 2f - dp(60f), h.pad!!.height / 2f); h.run(100); h.finger(MotionEvent.ACTION_MOVE, h.pad!!.width / 2f - dp(d), h.pad!!.height / 2f); h.run(100); val a = h.at; h.run(600); assertEquals("$d", a, h.at) }; h.finger(MotionEvent.ACTION_CANCEL, 0f, 0f); h.close() }
 
     /** Resting near an edge is the same as holding an arrow key. */
     @Test fun holds() { val h = open { pad = true }; h.page(long, 100); h.call(); val p = h.pad!!; h.finger(MotionEvent.ACTION_DOWN, p.width * .93f, p.height / 2f); h.run(300); assertEquals(100, h.at); h.run(700); assertTrue("${h.at}", h.at > 103); h.finger(MotionEvent.ACTION_UP, p.width * .93f, p.height / 2f); h.run(100); val a = h.at; h.run(400); assertEquals(a, h.at); h.close() }

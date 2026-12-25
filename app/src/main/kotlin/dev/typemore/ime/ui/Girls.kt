@@ -3,6 +3,8 @@ package dev.typemore.ime.ui
 import android.content.ComponentName
 import android.content.Context
 import android.content.pm.PackageManager
+import android.content.res.Resources
+import android.graphics.BitmapFactory
 import android.os.Build
 import dev.typemore.ime.Prefs
 import dev.typemore.ime.R
@@ -11,6 +13,9 @@ import dev.typemore.ime.R
 enum class Girls(val title: String, val note: String, val icon: Int, val sheet: Int, private val entry: String, val puppet: (IntArray) -> Puppet) {
     GOLD("金发文乃", "尖塔帽，蝴蝶结", R.mipmap.ic_launcher, R.drawable.ayano, "dev.typemore.ime.settings.SettingsActivity", ::Gold),
     SILVER("银发文乃", "流苏帽，双环辫", R.mipmap.ic_launcher_silver, R.drawable.ayano_silver, "dev.typemore.ime.settings.Silver", ::Silver);
+
+    /** Her sheet, pixel by pixel. */
+    fun parts(res: Resources): IntArray? = BitmapFactory.decodeResource(res, sheet, BitmapFactory.Options().apply { inScaled = false })?.let { b -> val p = IntArray(b.width * b.height); b.getPixels(p, 0, b.width, 0, 0, b.width, b.height); b.recycle(); p }
 
     companion object {
         val now get() = entries.getOrElse(Prefs.girl) { GOLD }

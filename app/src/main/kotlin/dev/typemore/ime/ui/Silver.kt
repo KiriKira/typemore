@@ -77,11 +77,11 @@ class Silver(sheet: IntArray) : Puppet(sheet, 79, 24, RAMPS, 0xFF1F1E42.toInt())
         if (leaping) stamp(UP, 0, 0); if (leaping || waving) { val w = if (waving) r(sin(time * 15f) * 1.1f) else 0; if (waving) stamp(QUILL, w, 0); stamp(UP + 1, w, 0) }
     }
 
-    private companion object {
-        val EYE = intArrayOf(32, 46)
+    companion object {
+        private val EYE = intArrayOf(32, 46)
         /** The column of every drop and the row it hangs from: [FRONT] along the front of the brim, the others behind it. */
         val HANGS = intArrayOf(6, 12, 18, 23, 29, 35, 40, 44, 50, 56, 62, 67, 72, 9, 14); val ROWS = intArrayOf(28, 26, 25, 25, 26, 27, 29, 30, 32, 34, 35, 35, 34, 33, 37); const val FRONT = 13
-        const val UNDER = 0; const val BACK_HAIR = 1; const val RING = 2; const val CAPE = 4; const val LEG = 5; const val DRESS = 7; const val LAP = 8; const val FLAPS = 9; const val NECK = 10; const val CORSET = 11; const val COLLAR = 12; const val ARM = 13; const val UP = 15; const val QUILL = 17
-        const val FACE = 18; const val BLUSH = 19; const val FRINGE = 20; const val CROWN = 21; const val BRIM = 22; const val BEADS = 23; const val DROP = 24; const val SHIN = 25; const val BOOT = 26; const val RAMPS = 29
+        private const val UNDER = 0; private const val BACK_HAIR = 1; private const val RING = 2; private const val CAPE = 4; private const val LEG = 5; private const val DRESS = 7; private const val LAP = 8; private const val FLAPS = 9; private const val NECK = 10; private const val CORSET = 11; private const val COLLAR = 12; private const val ARM = 13; private const val UP = 15; private const val QUILL = 17
+        private const val FACE = 18; private const val BLUSH = 19; private const val FRINGE = 20; private const val CROWN = 21; private const val BRIM = 22; private const val BEADS = 23; private const val DROP = 24; private const val SHIN = 25; private const val BOOT = 26; private const val RAMPS = 29
     }
 }

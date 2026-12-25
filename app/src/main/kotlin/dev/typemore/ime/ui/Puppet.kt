@@ -18,16 +18,8 @@ import kotlin.math.sin
 @Suppress("PropertyName") abstract class Puppet(sheet: IntArray, val SW: Int, val OX: Int, private val ramps: Int, protected val edge: Int) {
     /** The picture is [W] x [H]; column [OX] and row [OY] are 0, 0 of the parts. */
     val W = SW + 2 * OX; val MID = SW / 2f
-    protected class Part(val x: Int, val y: Int, val w: Int, val h: Int, val p: IntArray)
-    private val row = sheet.size / SH
-    private fun cut(i: Int): Part { var l = SW; var t = SH; var r = -1; var b = -1; for (y in 0 until SH) for (x in 0 until SW) if (sheet(i, x, y) != 0) { l = minOf(l, x); r = maxOf(r, x); t = minOf(t, y); b = maxOf(b, y) }
-        return if (r < 0) Part(0, 0, 0, 0, IntArray(0)) else Part(l, t, r - l + 1, b - t + 1, IntArray((r - l + 1) * (b - t + 1)) { sheet(i, l + it % (r - l + 1), t + it / (r - l + 1)) }) }
-    private var src: IntArray? = sheet
-    private fun sheet(i: Int, x: Int, y: Int): Int { val c = src!![y * row + i * SW + x]; return if (c ushr 24 > 127) c or (0xFF shl 24) else 0 }
-    protected val parts = Array(row / SW) { cut(it) }
-    private val colours = Array(6) { y -> IntArray(8) { sheet(ramps, it, y) } }
-    protected fun ramp(y: Int) = colours[y]
-    init { src = null }
+    protected val parts = cuts(sheet, SW)
+    protected fun ramp(y: Int) = parts[ramps].row(y)
 
     /** The picture: opaque pixels, or 0. */
     val px = IntArray(W * H)
@@ -133,7 +125,14 @@ import kotlin.math.sin
     protected abstract fun draw()
     private fun solid(c: Int, rim: Int) = c != 0 && c != rim
 
+    /** What is drawn in one field of the sheet: [w] x [h] pixels, from column [x] and row [y] of the field on. */
+    class Part(val x: Int, val y: Int, val w: Int, val h: Int, val p: IntArray) { /** The first pixels of row [v] of the field, which are colours. */ fun row(v: Int) = IntArray(8) { val a = it - x; val b = v - y; if (a in 0 until w && b in 0 until h) p[b * w + a] else 0 } }
+
     companion object {
+        /** The fields of a sheet, each [wide] and [SH] high. */
+        fun cuts(sheet: IntArray, wide: Int): Array<Part> { val row = sheet.size / SH; fun at(i: Int, x: Int, y: Int): Int { val c = sheet[y * row + i * wide + x]; return if (c ushr 24 > 127) c or (0xFF shl 24) else 0 }
+            return Array(row / wide) { i -> var l = wide; var t = SH; var r = -1; var b = -1; for (y in 0 until SH) for (x in 0 until wide) if (at(i, x, y) != 0) { l = minOf(l, x); r = maxOf(r, x); t = minOf(t, y); b = maxOf(b, y) }
+                if (r < 0) Part(0, 0, 0, 0, IntArray(0)) else Part(l, t, r - l + 1, b - t + 1, IntArray((r - l + 1) * (b - t + 1)) { at(i, l + it % (r - l + 1), t + it / (r - l + 1)) }) } }
         /** Height of a part and of the picture, and where in it the parts begin. */
         const val SH = 90; const val H = 104; const val OY = 8
         /** Her height; the row below her feet, and the one she sits on. */
