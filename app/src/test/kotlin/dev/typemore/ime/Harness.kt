@@ -48,8 +48,10 @@ class Harness(type: Int = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_
         override fun performEditorAction(action: Int): Boolean { ask("action $action"); return true }
         override fun sendKeyEvent(event: KeyEvent): Boolean { if (event.keyCode == KeyEvent.KEYCODE_ENTER && event.action == KeyEvent.ACTION_DOWN) ask(if (event.isCtrlPressed) "ctrl" else "enter")
             if (event.keyCode == KeyEvent.KEYCODE_Z && event.isCtrlPressed) { if (event.action == KeyEvent.ACTION_DOWN) { chords += event.isShiftPressed; if (answers != Answers.NOTHING) android.os.Handler(Looper.getMainLooper()).post { e.onKeyShortcut(event.keyCode, event) } }; return true }
-            if (event.action == KeyEvent.ACTION_DOWN) sent += event.keyCode; if (event.keyCode == KeyEvent.KEYCODE_DEL || moves && event.keyCode in MOVES) android.os.Handler(Looper.getMainLooper()).post { if (!e.dispatchKeyEvent(event) && event.action == KeyEvent.ACTION_DOWN) lost += event.keyCode; if (moves) tell(e) }; return true }
+            if (event.action == KeyEvent.ACTION_DOWN) sent += event.keyCode; if (event.keyCode == KeyEvent.KEYCODE_DEL || moves && event.keyCode in MOVES) android.os.Handler(Looper.getMainLooper()).post { if (!(page ?: e).dispatchKeyEvent(event) && event.action == KeyEvent.ACTION_DOWN) lost += event.keyCode; if (moves) tell(e) }; return true }
     }
+    /** What the field scrolls in, which gets the keys that the field has no use for. */
+    var page: android.view.View? = null
     /** Whether the field also gets the arrow keys, and tells where they led as an app does; and those it had no use for, which would take the focus away from it. */
     var moves = false; val lost = ArrayList<Int>(); private var toldS = -1; private var toldE = -1
     /** Gives the field a width, and with it lines to go up and down in. */

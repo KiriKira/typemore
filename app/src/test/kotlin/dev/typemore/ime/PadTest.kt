@@ -3,6 +3,10 @@ package dev.typemore.ime
 import android.text.InputType
 import android.view.KeyEvent
 import android.view.MotionEvent
+import android.view.inputmethod.EditorInfo
+import android.widget.EditText
+import android.widget.LinearLayout
+import android.widget.ScrollView
 import dev.typemore.ime.ime.Controller
 import dev.typemore.ime.layout.Area
 import dev.typemore.ime.layout.Arranges
@@ -54,7 +58,9 @@ class PadTest : Frames() {
     @Test fun steps() {
         val h = open { pad = true }; h.page(long, 100); h.call(); h.shot("pad_open", 0); val l = h.line
         h.poke(.93f, .5f); assertEquals(101, h.at); h.poke(.07f, .5f); h.poke(.07f, .5f); assertEquals(99, h.at); h.poke(.5f, .08f); assertEquals(l - 1, h.line); h.poke(.5f, .92f); h.poke(.5f, .92f); assertEquals(l + 1, h.line)
-        val was = h.at; repeat(4) { h.poke(.93f, .5f, 260) }; h.run(200); assertEquals("quick ones all count", was + 4, h.at); val m = h.line; repeat(3) { h.poke(.5f, .08f, 60) }; h.run(200); assertEquals("up and down even the quickest", m - 3, h.line); repeat(3) { h.poke(.5f, .92f, 60) }; h.run(200); assertEquals(was + 4, h.at); assertEquals(h.at, h.edit.selectionStart); h.poke(.5f, .5f); assertEquals("one in the middle does nothing", was + 4, h.at); h.close() }
+        val was = h.at; repeat(4) { h.poke(.93f, .5f, 260) }; h.run(200); assertEquals("quick ones all count", was + 4, h.at)
+        for (gap in listOf(30L, 90L, 150L, 250L)) for (n in 3..6) { val a = h.at; repeat(n) { h.poke(.05f, .5f, gap) }; h.run(700); assertEquals("$n with $gap ms between them", a - n, h.at); repeat(n) { h.poke(.95f, .5f, gap) }; h.run(700); assertEquals(a, h.at) }
+        repeat(2) { h.poke(.8f, .5f, 60) }; h.run(700); assertEquals("two, but not at the very edge", was + 6, h.at); repeat(2) { h.poke(.2f, .5f, 60) }; h.run(700); repeat(2) { h.poke(.95f, .5f, 200) }; h.run(700); assertEquals("two, but not quick", was + 6, h.at); repeat(2) { h.poke(.05f, .5f, 200) }; h.run(700); val m = h.line; repeat(3) { h.poke(.5f, .08f, 60) }; h.run(200); assertEquals("up and down even the quickest", m - 3, h.line); repeat(3) { h.poke(.5f, .92f, 60) }; h.run(200); assertEquals(was + 4, h.at); assertEquals(h.at, h.edit.selectionStart); h.poke(.5f, .5f); assertEquals("one in the middle does nothing", was + 4, h.at); h.close() }
 
     @Test fun slides() {
         val h = open { pad = true }; h.page(long, 150); h.call(); val l = h.line; val n = h.edit.layout.lineCount
@@ -74,7 +80,7 @@ class PadTest : Frames() {
 
     /** At either end of the text an arrow key would go on to whatever is beside the field. */
     @Test fun staysInTheField() {
-        val h = open { pad = true }; h.page("第一行👨‍👩‍👧\n第二行\n第三行", 14); h.call()
+        val h = open { pad = true }; h.page("第一行👨‍👩‍👧\n第二行\n第三行", 14); h.info.imeOptions = h.info.imeOptions or EditorInfo.IME_FLAG_NAVIGATE_PREVIOUS; h.start(); h.call()
         h.pull(0f, -50f, 900); assertEquals(0, h.at); h.pull(-50f, 0f, 400); h.poke(.07f, .5f); h.poke(.5f, .08f); assertEquals(0, h.at); h.pull(0f, 50f, 900); assertEquals(h.text.length, h.at); h.pull(50f, 0f, 400); h.pull(40f, 40f, 400); assertEquals(h.text.length, h.at); h.pull(-50f, 0f, 2500); assertEquals(0, h.at); h.pull(-40f, -40f, 400); assertEquals("nothing left the field", emptyList<Int>(), h.lost); h.close()
         val s = open(InputType.TYPE_CLASS_TEXT) { pad = true }; s.page("只有一行", 2, 2000); s.call(); s.poke(.5f, .08f); assertEquals("up is the start of a single line", 0, s.at); s.poke(.5f, .92f); assertEquals(4, s.at); s.pull(0f, 50f, 300); assertEquals(emptyList<Int>(), s.lost); s.close() }
 
@@ -85,13 +91,27 @@ class PadTest : Frames() {
 
     private fun Harness.double(x: Float, y: Float) { poke(x, y, 60); poke(x, y, 500) }
     @Test fun leaps() {
-        val t = "第一行\n第二行有几个字\n\n第四行"; val h = open { pad = true }; h.page(t, 7); h.call(); val from = t.indexOf("第二"); val to = t.indexOf("\n\n")
+        val t = "第一行\n第二行有几个字\n\n第四行"; val h = open { pad = true }; h.page(t, 7); h.info.imeOptions = h.info.imeOptions or EditorInfo.IME_FLAG_NAVIGATE_PREVIOUS; h.start(); h.call(); val from = t.indexOf("第二"); val to = t.indexOf("\n\n")
         fun put(at: Int) { val s = h.edit.selectionStart; val e = h.edit.selectionEnd; h.edit.setSelection(at); h.service.onUpdateSelection(s, e, at, at, -1, -1); h.run(300) }
         for (at in listOf(from, from + 1, from + 3, to)) { put(at); h.double(.07f, .5f); assertEquals("start of the line from $at", from, h.at); put(at); h.double(.93f, .5f); assertEquals("its end from $at", to, h.at); assertEquals(h.at, h.edit.selectionStart) }
         put(to + 1); h.double(.07f, .5f); assertEquals("an empty line", to + 1, h.at); h.double(.93f, .5f); assertEquals(to + 1, h.at)
         for (at in listOf(0, 7, t.length)) { put(at); h.double(.07f, .08f); assertEquals("start of the text from $at", 0, h.at); put(at); h.double(.93f, .92f); assertEquals("its end from $at", t.length, h.at) }
+        put(7); h.poke(.05f, .12f, 60); h.poke(.12f, .05f, 500); assertEquals("two sides of one corner", 0, h.at); h.poke(.95f, .88f, 60); h.poke(.88f, .95f, 500); assertEquals(t.length, h.at)
         h.double(.07f, .5f); h.double(.93f, .5f); assertEquals(t.length, h.at); h.type("a"); assertEquals("typing goes on there", emptyList<Int>(), h.lost); h.close()
         val l = open { pad = true }; l.page(long, 200); l.call(); val n = l.line; l.double(.07f, .5f); assertEquals("a wrapped line", l.edit.layout.getLineStart(n), l.at); l.close() }
+    /** A page with some space at its top believes the first line to be in sight when half of it is behind that. */
+    private fun Harness.scrolls(above: Boolean): Pair<ScrollView, EditText> {
+        val a = org.robolectric.Robolectric.buildActivity(android.app.Activity::class.java).setup().get(); val e = EditText(a).apply { inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE; background = null; setPadding(0, 0, 0, 0); includeFontPadding = false; setText(long) }
+        val s = ScrollView(a).apply { setPadding(0, 40, 0, 0); addView(LinearLayout(a).apply { orientation = LinearLayout.VERTICAL; if (above) addView(EditText(a), LinearLayout.LayoutParams(-1, -2)); addView(e, LinearLayout.LayoutParams(-1, -2)) }) }
+        a.setContentView(s, android.view.ViewGroup.LayoutParams(600, 400)); run(100); e.requestFocus(); e.setSelection(long.length); run(600); moves = true; focus(e); page = s; run(100); return s to e }
+    /** Nothing draws this window, so its frames are made here: the field looks for its cursor before each, and the page scrolls with them. */
+    private fun Harness.frames(s: ScrollView, ms: Long) = repeat((ms / 16).toInt()) { settle(16); s.viewTreeObserver.dispatchOnPreDraw(); s.computeScroll() }
+    private fun Harness.corner(s: ScrollView, x: Float, y: Float, ms: Long) { poke(x, y, 60); poke(x, y, 0); frames(s, ms) }
+    @Test fun showsTheWholeFirstLine() {
+        val h = open { pad = true }; val (s, e) = h.scrolls(false); h.call(); e.setSelection(long.length - 1); h.frames(s, 600); assertTrue("${s.scrollY}", s.scrollY > 400)
+        h.corner(s, .07f, .08f, 400); assertEquals(0, h.at); assertEquals("where Android leaves it", 40, s.scrollY); h.frames(s, 600); assertEquals(0, s.scrollY); assertTrue(e.isFocused)
+        h.corner(s, .93f, .92f, 1000); assertEquals(long.length, h.at); assertTrue(s.scrollY > 400); h.close()
+        val t = open { pad = true }; val (p, f) = t.scrolls(true); t.call(); f.setSelection(long.length - 1); t.frames(p, 600); t.corner(p, .07f, .08f, 1200); assertEquals(0, t.at); assertTrue("never into the field above", f.isFocused); assertTrue(t.sent.none { it == KeyEvent.KEYCODE_DPAD_UP }); t.close() }
     /** Some fields do not know the keys for it. */
     @Test fun leapsWithoutKeys() { val h = open { pad = true }; h.page(long, 200); h.moves = false; h.call(); h.double(.07f, .08f); assertEquals(0, h.at); h.double(.93f, .92f); assertEquals(long.length, h.at); h.close() }
 
