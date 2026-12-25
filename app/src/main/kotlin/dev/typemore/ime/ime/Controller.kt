@@ -395,15 +395,15 @@ class Controller(private val ctx: Context, private val out: Out) {
     private var roaming = false; /** When the last key was sent, 0 once the app has told where the cursor is now. */ private var askedAt = 0L
     /** [dx] characters and [dy] lines further, and [on] when that is not all yet. Nothing more to go and not on: stop at once. */
     fun roam(dx: Int, dy: Int, on: Boolean) { val go = synchronized(way) { if (dx == 0 && dy == 0 && !on) way.fill(0); way[0] = (way[0] + dx).coerceIn(-12, 12); way[1] = (way[1] + dy).coerceIn(-3, 3); more = on; !walking.also { walking = true } }; if (go) handler.post(walk) }
-    /** Where to go once all steps are done, and where the last one led: 1 right, -1 left, 0 nowhere else. */
-    private var goal: Leap? = null /* guarded by way */; private var stepped = 0; private var unsure: Leap? = null
+    /** Where to go once all steps are done, and how far the last ones led along the line, to the left if below 0. */
+    private var goal: Leap? = null /* guarded by way */; private var stepped = 0; private var steppedAt = 0L; private var unsure: Leap? = null
     fun leap(to: Leap) { val go = synchronized(way) { goal = to; more = false; !walking.also { walking = true } }; if (go) handler.post(walk) }
-    /** The step that the first of two taps was may have led to another line, so it is taken back before the key for either end of this one. */
+    /** The steps that the two taps were may have led to another line, so they are taken back before the key for either end of this one. */
     private fun leaping(to: Leap) {
         val f = field ?: return; val back = to == Leap.LINE_START || to == Leap.START; val whole = (to == Leap.START || to == Leap.END) && !f.raw
-        if (!whole && stepped != 0) key(if (stepped > 0) KeyEvent.KEYCODE_DPAD_LEFT else KeyEvent.KEYCODE_DPAD_RIGHT)
+        if (!whole) repeat(abs(stepped)) { key(if (stepped > 0) KeyEvent.KEYCODE_DPAD_LEFT else KeyEvent.KEYCODE_DPAD_RIGHT) }
         key(if (back) KeyEvent.KEYCODE_MOVE_HOME else KeyEvent.KEYCODE_MOVE_END, if (whole) KeyEvent.META_CTRL_ON or KeyEvent.META_CTRL_LEFT_ON else 0)
-        if (whole && !f.web) unsure = to; stepped = 0; selection = 0; cursor = -1; askedAt = SystemClock.uptimeMillis()
+        if (whole && !f.web) unsure = to; stepped = 0; rising = to == Leap.START; selection = 0; cursor = -1; askedAt = SystemClock.uptimeMillis()
     }
     /** Not every text field knows Ctrl with Home and End. Where they did nothing the cursor is put there. */
     private fun missed(to: Leap) {
@@ -411,24 +411,34 @@ class Controller(private val ctx: Context, private val out: Out) {
         val at = if (to == Leap.START) 0 else c.getExtractedText(ExtractedTextRequest(), 0)?.takeIf { it.text != null }?.let { it.startOffset + it.text.length } ?: return
         c.setSelection(at, at); cursor = -1; askedAt = SystemClock.uptimeMillis()
     }
+    /** Whether the cursor was last sent towards the beginning. */ private var rising = false
+    /**
+     * A page that scrolls as a whole stops as soon as it believes the cursor to be in sight, and may leave half of the first line behind its upper edge. At the very beginning one more arrow
+     * up is of no use to a text field, and goes to the page, which then scrolls all the way. If there is another field above it would go there instead: a text field tells when there is.
+     */
+    private val reveal = Runnable {
+        val f = field ?: return@Runnable; if (roaming || tr != null || selection > 0 || shown.isNotEmpty() || engine.composing || f.raw || f.web || !f.lines || f.info.imeOptions and EditorInfo.IME_FLAG_NAVIGATE_PREVIOUS != 0 || gecko(f)) return@Runnable
+        val c = ic ?: return@Runnable; if (c.getTextBeforeCursor(1, 0)?.length == 0 && !c.getTextAfterCursor(1, 0).isNullOrEmpty()) key(KeyEvent.KEYCODE_DPAD_UP)
+    }
     private val walk: Runnable = object : Runnable {
         override fun run() {
             val f = field; if (f == null || f.ic == null || tr != null) { synchronized(way) { way.fill(0); goal = null; walking = false }; roaming = false; askedAt = 0L; unsure = null; stepped = 0; return }
             // An app gives an arrow key it has no use for to whatever is next to the text field, which then has the focus. So at either end of the text nothing may be sent, and that takes knowing
             // where the last key led. Web pages and terminals keep their keys, and do not always tell what is around the cursor.
-            val free = f.raw || f.web; val wait = if (askedAt == 0L) 0L else askedAt + PATIENCE - SystemClock.uptimeMillis(); val x: Int; val y: Int; var to: Leap? = null
+            val free = f.raw || f.web; val wait = if (askedAt == 0L) 0L else askedAt + PATIENCE - SystemClock.uptimeMillis(); val x: Int; val y: Int; var to: Leap? = null; val slides: Boolean
             if (wait <= 0) unsure?.let { unsure = null; missed(it); handler.post(this); return }
             synchronized(way) {
                 val none = way[0] == 0 && way[1] == 0; if (wait > 0 && (none || !free)) { if (none && more && goal == null) walking = false else handler.postDelayed(this, wait); return }
                 if (none) { to = goal; goal = null; if (to == null) { walking = false; if (more) return } }
-                y = way[1].coerceIn(-1, 1); x = if (y != 0) 0 else way[0]; way[1] -= y; if (y == 0) way[0] = 0
+                slides = more; y = way[1].coerceIn(-1, 1); x = if (y != 0) 0 else way[0]; way[1] -= y; if (y == 0) way[0] = 0
             }
-            if (x == 0 && y == 0 && to == null) { if (roaming) { roaming = false; askedAt = 0L; wordContext(); publish(); caps() }; return }
+            if (x == 0 && y == 0 && to == null) { if (roaming) { roaming = false; askedAt = 0L; wordContext(); publish(); caps(); if (rising) handler.postDelayed(reveal, SCROLL) }; return }
+            handler.removeCallbacks(reveal)
             if (!roaming || shown.isNotEmpty() || engine.composing) { roaming = true; settle(); fix = null; autoSpace = false; if (engine.lang >= 0) { engine.other(); publish() } }
             to?.let { leaping(it); handler.post(this); return }
             val back = x + y < 0; val n = abs(x + y); val lines = f.raw || f.web || f.lines
             val room = if (free || selection > 0) n else (if (back) ic?.getTextBeforeCursor(n + 24, 0) else ic?.getTextAfterCursor(n + 24, 0))?.let { minOf(n, clusters(it.toString())) } ?: n
-            stepped = if (y != 0 || room == 0 || selection > 0) 0 else if (back) -1 else 1
+            val now = SystemClock.uptimeMillis(); if (now - steppedAt > 500 || slides || y != 0 || selection > 0) stepped = 0; steppedAt = now; if (!slides && y == 0 && selection == 0) stepped += if (back) -room else room; rising = back
             if (room > 0) { val code = if (y == 0) (if (back) KeyEvent.KEYCODE_DPAD_LEFT else KeyEvent.KEYCODE_DPAD_RIGHT) else if (lines) (if (back) KeyEvent.KEYCODE_DPAD_UP else KeyEvent.KEYCODE_DPAD_DOWN) else if (back) KeyEvent.KEYCODE_MOVE_HOME else KeyEvent.KEYCODE_MOVE_END
                 // With a selection the first key only goes to its end, and what comes after that is not known yet.
                 repeat(if (selection > 0 && !free) 1 else room) { key(code) }; selection = 0; cursor = -1; askedAt = SystemClock.uptimeMillis(); out.roamed() }
@@ -507,7 +517,7 @@ class Controller(private val ctx: Context, private val out: Out) {
 
     companion object {
         /** How long an app may take to tell where the cursor went, in ms, before the next key is sent anyway; and how far a sentence reaches. */
-        private const val PATIENCE = 90L; private const val REACH = 2000
+        private const val PATIENCE = 90L; /** Until a page has come to rest: Android scrolls for 250 ms. */ private const val SCROLL = 450L; private const val REACH = 2000
         /** The sentence at [pos] without the space around it. Behind the last one on a line it is still that one. Null on an empty line. */
         internal fun sentenceAt(text: String, pos: Int): IntRange? {
             val from = text.lastIndexOf('\n', pos - 1) + 1; val to = text.indexOf('\n', pos).let { if (it < 0) text.length else it }; val line = text.substring(from, to); val end = line.trimEnd().length; if (end == 0) return null

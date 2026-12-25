@@ -110,7 +110,7 @@ class SettingsScreen : Activity() {
         p.choice("上面一行", "工具栏、粘贴提示和密码条目放在哪里。候选词总是分在两侧", listOf("全部分在两侧", "只有候选词分在两侧"), if (Prefs.splitBar) 0 else 1) { Prefs.splitBar = it == 0; show() }
         if (Prefs.splitBar) { p.toggle("刚复制的内容两侧都显示", "左右各一份，哪只手都能点", Prefs.twinClip) { Prefs.twinClip = it }; p.toggle("密码条目两侧都能选", "系统只允许每个条目显示一份，所以另一侧会有“移到这边”按钮", Prefs.twinFills) { Prefs.twinFills = it } }
         p.row("调整键盘", "中缝、两侧留空、键距，都能直接拖") { go("adjust") }
-        p.toggle("光标触摸板（实验性）", "双击左右两半之间的空白处，唤出一块移动光标的触摸板。点四边走一步，滑动后按住会一直走，滑得越远越快，双击中间选中这一句，双击左右两边到这一行的开头和结尾，双击左上角和右下角到全文的开头和结尾。点右上角的 × 或收起键盘就会消失", Prefs.pad) { Prefs.pad = it }
+        p.toggle("光标触摸板（实验性）", "双击左右两半之间的空白处，唤出一块移动光标的触摸板。点四边走一步，滑动后按住会一直走，滑得越远越快，双击中间选中这一句，贴着左右边缘快速双击到这一行的开头和结尾，双击左上角和右下角到全文的开头和结尾。点右上角的 × 或收起键盘就会消失", Prefs.pad) { Prefs.pad = it }
         p.section("单手键盘"); p.row("调整键盘", "宽度、离屏幕边缘的距离，空出来的一侧还能放键") { go("adjust") }
         p.toggle("甩动换边", "向左或向右甩一下，键盘移到对应一侧。甩小臂、只转手腕、整个手平着甩都可以。与手机角度无关，躺着也能用", Prefs.flickHand) { Prefs.flickHand = it; listen() }
         val (bar, line) = p.gauge("甩动力度", "轻轻一甩", "用力甩", Prefs.flickLevel, "拿着手机甩一下试试，条上会标出刚才的力度。") { Prefs.flickLevel = it }
