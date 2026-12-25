@@ -54,6 +54,8 @@ object Prefs {
     /** Which of ui/Girls. */ var girl by I("girl", 0)
     // hands
     var dupKeys by B("dup_keys", true); var splitSpace by B("split_space", false)
+    /** Experimental: tapping twice between the halves opens a touchpad for the cursor. See ui/Pad. */ var pad by B("pad", false)
+    /** Whether a sentence was ever selected with it: until then it says how. */ var padKnown by B("pad_known", false)
     /** Above a split keyboard: whether more than the candidates keeps to the two halves, and then what is there for either thumb. */
     var splitBar by B("split_bar", true); var twinClip by B("twin_clip", false); var twinFills by B("twin_fills", false)
     /** The half that has the entries of a password manager while the other one can call them over. */

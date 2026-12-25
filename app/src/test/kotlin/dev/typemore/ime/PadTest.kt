@@ -1,0 +1,92 @@
+package dev.typemore.ime
+
+import android.text.InputType
+import android.view.KeyEvent
+import android.view.MotionEvent
+import dev.typemore.ime.ime.Controller
+import dev.typemore.ime.layout.Area
+import dev.typemore.ime.layout.Arranges
+import dev.typemore.ime.layout.K
+import dev.typemore.ime.layout.Key
+import dev.typemore.ime.ui.Pad
+import dev.typemore.ime.ui.dp
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+/** The touchpad between the halves, on the real views and a real text field. */
+@RunWith(RobolectricTestRunner::class) @Config(sdk = [34], qualifiers = INNER)
+class PadTest : Frames() {
+    private val Harness.pad get() = stage.pad
+    private fun Harness.twice(x: Float, y: Float) { repeat(2) { touch(MotionEvent.ACTION_DOWN, x, y); touch(MotionEvent.ACTION_UP, x, y); settle(60) } }
+    private fun Harness.call(): Pad { twice(keys.width / 2f, keys.geometry!!.rowH * 1.4f); val p = pad!!; run(700); return p }
+    private fun Harness.finger(what: Int, x: Float, y: Float) { val t = android.os.SystemClock.uptimeMillis(); val e = MotionEvent.obtain(t, t, what, x, y, 0); pad!!.dispatchTouchEvent(e); e.recycle(); settle() }
+    private fun Harness.poke(x: Float, y: Float, then: Long = 500) { val w = pad!!.width; val h = pad!!.height; finger(MotionEvent.ACTION_DOWN, w * x, h * y); settle(16); finger(MotionEvent.ACTION_UP, w * x, h * y); run(then) }
+    /** From the middle by [dx], [dy] dp, there for [ms], and up. */
+    private fun Harness.pull(dx: Float, dy: Float, ms: Long, lift: Boolean = true) { val x = pad!!.width / 2f; val y = pad!!.height / 2f; finger(MotionEvent.ACTION_DOWN, x, y); for (k in 1..6) { settle(8); finger(MotionEvent.ACTION_MOVE, x + dp(dx) * k / 6, y + dp(dy) * k / 6) }; run(ms); if (lift) { finger(MotionEvent.ACTION_UP, x + dp(dx), y + dp(dy)); run(300) } }
+    private val Harness.at get() = edit.selectionEnd
+    private val Harness.line get() = edit.layout.getLineForOffset(at)
+    private val long = "春天的风从河面上吹过来，带着一点潮湿的泥土气味。我们沿着堤岸慢慢走，谁也没有说话。".repeat(12)
+
+    @Test fun onlyWhenAskedFor() {
+        val h = open(); h.twice(h.keys.width / 2f, h.keys.geometry!!.rowH * 1.4f); assertNull("off by default", h.pad); Prefs.pad = true
+        h.touch(MotionEvent.ACTION_DOWN, h.keys.width / 2f, 60f); h.touch(MotionEvent.ACTION_UP, h.keys.width / 2f, 60f); h.settle(600); h.touch(MotionEvent.ACTION_DOWN, h.keys.width / 2f, 60f); h.touch(MotionEvent.ACTION_UP, h.keys.width / 2f, 60f); h.settle(); assertNull("too slow", h.pad)
+        h.settle(600); h.touch(MotionEvent.ACTION_DOWN, h.keys.width / 2f, 60f); h.touch(MotionEvent.ACTION_UP, h.keys.width / 2f, 60f); h.type("n"); h.touch(MotionEvent.ACTION_DOWN, h.keys.width / 2f, 60f); h.settle(); assertNull("a key in between", h.pad); h.touch(MotionEvent.ACTION_UP, 0f, 0f); h.settle(600)
+        val p = h.call(); val g = h.keys.gap()!!; assertTrue("inside the gap", p.left > g.left && p.right < g.right && p.bottom <= h.keys.top + g.bottom); assertTrue("above the space bar", p.bottom <= h.keys.top + h.code(K.SPACE).t)
+        h.type("ihao "); assertEquals("typing goes on beside it", "你好", h.text); assertTrue(h.pad === p); h.tap(h.code(K.SYM)); h.settle(); assertTrue("on every page", h.pad === p); h.close() }
+
+    @Test fun leaves() {
+        val h = open { pad = true }; h.page("你好", 1); h.call(); h.finger(MotionEvent.ACTION_DOWN, h.pad!!.width - dp(15f), dp(15f)); h.finger(MotionEvent.ACTION_UP, h.pad!!.width - dp(15f), dp(15f)); assertTrue(h.pad!!.closing); h.run(400); assertNull("by its cross", h.pad); assertEquals("which is no arrow", 1, h.at)
+        h.call(); h.service.onFinishInputView(false); h.settle(); assertNull("with the keyboard", h.pad); h.start(); assertNull(h.pad)
+        h.call(); h.service.adjust(); h.run(50); assertNull(h.pad); h.service.adjusted(); h.run(50); h.call(); Prefs.setMode(Posture.INNER_LAND, Mode.FULL); h.service.onStartInputView(h.info, true); h.settle(); assertNull("with the gap", h.pad); h.close() }
+
+    /** A key that lies there is covered for a while, and as it was afterwards. */
+    @Test fun coversKeys() {
+        val h = open { pad = true }; val a = h.stage.arrange!!; val z = a.zones(h.stage.screen)[2]; Arranges.put(Posture.INNER_LAND, Mode.SPLIT, a.copy(extras = listOf(a.extra(Key(text = "。"), Area(z.l, z.b - 54, z.l + 90, z.b), h.stage.screen)))); h.service.onStartInputView(h.info, false); h.settle()
+        val e = h.keys.geometry!!.cells.single { it.extra }; h.shot("pad_before", 0); h.tap(e); h.settle(); assertEquals("。", h.text); h.call(); h.shot("pad_covers", 0); h.touch(MotionEvent.ACTION_DOWN, e.l + 3, e.cy); h.touch(MotionEvent.ACTION_UP, e.l + 3, e.cy); h.settle(); assertTrue("not even at its rim: ${h.text}", h.text.count { it == '。' } == 1)
+        h.pad!!.close(); h.run(400); h.tap(e); h.settle(); assertEquals("。。", h.text); h.close() }
+
+    @Test fun steps() {
+        val h = open { pad = true }; h.page(long, 100); h.call(); h.shot("pad_open", 0); val l = h.line
+        h.poke(.93f, .5f); assertEquals(101, h.at); h.poke(.07f, .5f); h.poke(.07f, .5f); assertEquals(99, h.at); h.poke(.5f, .08f); assertEquals(l - 1, h.line); h.poke(.5f, .92f); h.poke(.5f, .92f); assertEquals(l + 1, h.line)
+        val was = h.at; repeat(4) { h.poke(.93f, .5f, 60) }; h.run(200); assertEquals("quick ones all count", was + 4, h.at); assertEquals(h.at, h.edit.selectionStart); h.poke(.5f, .5f); assertEquals("one in the middle does nothing", was + 4, h.at); h.close() }
+
+    @Test fun slides() {
+        val h = open { pad = true }; h.page(long, 150); h.call(); val l = h.line; val n = h.edit.layout.lineCount
+        h.pull(0f, -50f, 250, lift = false); h.shot("pad_up", 0); val a = h.line; assertTrue("goes up: $l to $a", a < l); h.run(200); val b = h.line; assertTrue("and on while the finger rests: $b", b < a || b == 0); h.finger(MotionEvent.ACTION_UP, h.pad!!.width / 2f, 5f); h.run(100); val c = h.at; h.run(500); assertEquals("until it is lifted", c, h.at)
+        h.edit.setSelection(150); h.service.onUpdateSelection(c, c, 150, 150, -1, -1); h.settle(); h.pull(-50f, 0f, 500, lift = false); h.shot("pad_left", 0); assertTrue("${h.at}", h.at in 100..140); assertTrue("not a line too many", 150 - h.at < 60); h.finger(MotionEvent.ACTION_UP, 0f, 0f); h.run(200)
+        h.edit.setSelection(150); h.service.onUpdateSelection(c, c, 150, 150, -1, -1); h.settle(); h.sent.clear(); h.pull(40f, 40f, 400, lift = false); h.shot("pad_diagonal", 0); h.finger(MotionEvent.ACTION_UP, 0f, 0f); h.run(200)
+        assertTrue("both ways at once ${h.sent}", h.sent.count { it == KeyEvent.KEYCODE_DPAD_RIGHT } > 3 && h.sent.count { it == KeyEvent.KEYCODE_DPAD_DOWN } > 2); assertTrue(h.sent.none { it == KeyEvent.KEYCODE_DPAD_LEFT || it == KeyEvent.KEYCODE_DPAD_UP }); assertTrue(n > 10); h.close() }
+
+    /** Resting near an edge is the same as holding an arrow key. */
+    @Test fun holds() { val h = open { pad = true }; h.page(long, 100); h.call(); val p = h.pad!!; h.finger(MotionEvent.ACTION_DOWN, p.width * .93f, p.height / 2f); h.run(300); assertEquals(100, h.at); h.run(700); assertTrue("${h.at}", h.at > 103); h.finger(MotionEvent.ACTION_UP, p.width * .93f, p.height / 2f); h.run(100); val a = h.at; h.run(400); assertEquals(a, h.at); h.close() }
+
+    /** At either end of the text an arrow key would go on to whatever is beside the field. */
+    @Test fun staysInTheField() {
+        val h = open { pad = true }; h.page("第一行👨‍👩‍👧\n第二行\n第三行", 14); h.call()
+        h.pull(0f, -50f, 900); assertEquals(0, h.at); h.pull(-50f, 0f, 400); h.poke(.07f, .5f); h.poke(.5f, .08f); assertEquals(0, h.at); h.pull(0f, 50f, 900); assertEquals(h.text.length, h.at); h.pull(50f, 0f, 400); h.pull(40f, 40f, 400); assertEquals(h.text.length, h.at); h.pull(-50f, 0f, 2500); assertEquals(0, h.at); h.pull(-40f, -40f, 400); assertEquals("nothing left the field", emptyList<Int>(), h.lost); h.close()
+        val s = open(InputType.TYPE_CLASS_TEXT) { pad = true }; s.page("只有一行", 2, 2000); s.call(); s.poke(.5f, .08f); assertEquals("up is the start of a single line", 0, s.at); s.poke(.5f, .92f); assertEquals(4, s.at); s.pull(0f, 50f, 300); assertEquals(emptyList<Int>(), s.lost); s.close() }
+
+    @Test fun selectsTheSentence() {
+        val h = open { pad = true }; val t = "今天天气真好。我们去公园吧！你说呢？"; h.page(t, 10); h.call(); h.poke(.5f, .5f, 60); h.poke(.5f, .5f, 100); h.shot("pad_sentence", 0); h.run(300); assertEquals("我们去公园吧！", t.substring(h.edit.selectionStart, h.edit.selectionEnd)); assertTrue(Prefs.padKnown)
+        h.poke(.07f, .5f); assertEquals("an arrow leaves the selection", 7, h.at); assertEquals(7, h.edit.selectionStart); h.poke(.5f, .5f, 500); h.poke(.5f, .5f, 500); assertEquals("two slow taps do nothing", h.edit.selectionStart, h.at)
+        h.poke(.5f, .5f, 60); h.poke(.5f, .5f, 300); h.tap(h.code(K.DEL)); h.settle(100); assertEquals("今天天气真好。你说呢？", h.text); h.close() }
+
+    @Test fun sentences() {
+        fun at(s: String): String? { val p = s.indexOf('|'); val t = s.replace("|", ""); return Controller.sentenceAt(t, p)?.let { t.substring(it) } }
+        assertEquals("二。", at("一。|二。三。")); assertEquals("behind the last one", "三。", at("一。二。三。|")); assertEquals("他说：“走吧！”", at("好。他说|：“走吧！”然后走了。")); assertEquals("第二行没有句号", at("第一行\n第二行|没有句号\n第三行")); assertNull(at("上\n|\n下")); assertNull(at("|")); assertEquals("上", at("上|\n下")); assertEquals("下", at("上\n|下"))
+        assertEquals("Pi is 3.14 today.", at("Hello there. Pi is 3.|14 today. Bye.")); assertEquals("Bye", at("Hello. Bye  |")); assertEquals("段首空两格。", at("　　|段首空两格。第二句。")) }
+
+    /** What is being typed stays, as with the arrow keys. */
+    @Test fun whileComposing() { val h = open { pad = true }; h.page("", 0); h.call(); h.type("nihao"); h.poke(.07f, .5f); h.type("x"); assertTrue(h.text, h.text.length > 5); assertNotNull(h.pad); h.close() }
+    @Test fun behindPanels() { val h = open { pad = true }; val p = h.call(); h.service.onTool(dev.typemore.ime.ui.StripView.Tool.EMOJI); h.run(300); assertEquals(android.view.View.INVISIBLE, p.visibility); h.service.closePanel(); h.run(300); assertEquals(android.view.View.VISIBLE, p.visibility); h.close() }
+    @Test fun dark() { val h = open { pad = true; theme = 2; padKnown = true }; h.page(long, 150); h.call(); h.pull(35f, -35f, 200, lift = false); h.shot("pad_dark", 0); h.finger(MotionEvent.ACTION_CANCEL, 0f, 0f); h.close() }
+    @Test @Config(sdk = [34], qualifiers = OUTER) fun narrow() { val h = open { pad = true; setMode(Posture.OUTER_PORT, Mode.SPLIT) }; h.page(long, 100); val p = h.call(); h.shot("pad_narrow", 0); assertTrue(p.width >= dp(72f)); h.poke(.9f, .5f); assertEquals(101, h.at); h.close() }
+    /** How it opens and closes, picture by picture. */
+    @Test fun film() { val h = open { pad = true }; h.page(long, 150); h.twice(h.keys.width / 2f + dp(50f), h.keys.geometry!!.rowH * 1.9f); for (i in 0..9) { h.shot("pad_film_a$i", 0); h.run(20) }; h.run(500); h.pad!!.close(); for (i in 0..5) { h.shot("pad_film_b$i", 0); h.run(20) }; h.close() }
+}

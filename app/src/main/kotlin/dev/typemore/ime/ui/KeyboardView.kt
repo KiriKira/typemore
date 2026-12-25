@@ -46,6 +46,8 @@ class KeyboardView(ctx: Context, var theme: Theme, private val overlay: Overlay,
         fun onLetters(xy: FloatArray?)
         fun onSide(index: Int)
         fun onTouch(down: Boolean)
+        /** Two taps on the empty space between the halves. */
+        fun onGap(x: Float, y: Float) {}
     }
 
     // ---- content
@@ -178,7 +180,7 @@ class KeyboardView(ctx: Context, var theme: Theme, private val overlay: Overlay,
     override fun onDraw(c: Canvas) {
         val g = geo ?: return
         val dx = slideX; val apart = 1f - minOf(1f, abs(dx) / dp(50f)) // extra keys do not travel: they fade in on their new side
-        if (!c.isHardwareAccelerated) { for (k in g.cells) { if (k.extra && apart <= 0f) continue; c.save(); c.translate(k.l + if (k.extra) 0f else dx, k.t); drawCell(c, k); c.restore() }; return }
+        if (!c.isHardwareAccelerated) { for (k in g.cells) { if (k.extra && (apart <= 0f || covered > .5f && under(k))) continue; c.save(); c.translate(k.l + if (k.extra) 0f else dx, k.t); drawCell(c, k); c.restore() }; return }
         // Hiding the window frees its drawing resources, and what was recorded in these nodes goes with them.
         for (k in g.cells) if (!k.node.hasDisplayList()) record(k)
         val o = old
@@ -187,7 +189,7 @@ class KeyboardView(ctx: Context, var theme: Theme, private val overlay: Overlay,
         if (dx != 0f) { c.save(); c.translate(dx, 0f) }
         for (k in g.cells) { if (k.extra) break; if (o != null) k.node.alpha = fade else if (k.node.alpha != 1f) k.node.alpha = 1f; c.drawRenderNode(k.node) }
         if (dx != 0f) c.restore()
-        for (i in g.cells.indices.reversed()) { val k = g.cells[i]; if (!k.extra) break; val a = (if (o != null) fade else 1f) * apart; if (k.node.alpha != a) k.node.alpha = a; c.drawRenderNode(k.node) }
+        for (i in g.cells.indices.reversed()) { val k = g.cells[i]; if (!k.extra) break; val a = (if (o != null) fade else 1f) * apart * if (under(k)) 1f - covered else 1f; if (k.node.alpha != a) k.node.alpha = a; c.drawRenderNode(k.node) }
         for (p in presses) if (p.a > 0f) { p.node.alpha = p.a; c.drawRenderNode(p.node) }
     }
 
@@ -245,7 +247,7 @@ class KeyboardView(ctx: Context, var theme: Theme, private val overlay: Overlay,
         if (glider != null) return
         // Two-thumb typing: the next finger landing completes the previous key.
         for (t in pool) if (t.mode == M.TAP) up(t) else if (t.mode == M.SHIFT) t.used = true
-        val c = geo?.hit(x, y) ?: return; val t = pool.first { it.mode == M.IDLE }; val k = c.key
+        val c = geo?.hit(x, y)?.takeIf { !gap(it, x, y) } ?: run { between(x, y); return }; gapAt = 0L; val t = pool.first { it.mode == M.IDLE }; val k = c.key
         t.id = id; t.cell = c; t.x0 = x; t.y0 = y; t.x = x; t.y = y; t.mode = M.TAP; t.steps = 0; t.flick = -1; t.used = false; t.bubble = 0; t.press = press(c); tap(HapticFeedbackConstants.KEYBOARD_TAP); if (Prefs.sound) playSoundEffect(0)
         when (k.code) {
             K.SHIFT -> { t.mode = M.SHIFT; val now = SystemClock.uptimeMillis(); t.steps = shift; shift = if (shift == 0) 1 else if (shift == 1 && now - lastShift < 320) 2 else 0; lastShift = now }
@@ -253,6 +255,20 @@ class KeyboardView(ctx: Context, var theme: Theme, private val overlay: Overlay,
             K.DEL -> { host.onKey(k, "", 0); ui.postDelayed(t, 340) }
             else -> { if (k.code == K.TEXT && Prefs.preview) t.bubble = overlay.show(ox + c.cx, oy + c.t, c.w, c.h, shown(k)); ui.postDelayed(t, Prefs.longPressMs.toLong()) }
         }
+    }
+    // The touchpad between the halves, see Pad. While it is there, the keys somebody put into that space are gone.
+    private var cover: RectF? = null; private var covered = 0f
+    /** Keys in the empty space under [r] fade away as [a] goes to 1. */
+    fun cover(r: RectF?, a: Float) { cover = r; covered = a; invalidate() }
+    private fun under(c: Cell): Boolean { val r = cover ?: return false; return c.extra && covered > 0f && c.l < r.right && c.r > r.left && c.t < r.bottom && c.b > r.top }
+    /** What is between the halves, in px of this view, without the space bar when that bridges them. */
+    fun gap(): RectF? { val a = arr ?: return null; val s = screen ?: return null; if (!s.split) return null; val z = a.zones(s)[2]; return RectF(dp(z.l), dp(z.t), dp(z.r), dp(z.b)) }
+    private var gapAt = 0L; private var gapX = 0f; private var gapY = 0f
+    /** Keys also take what lands beside them. In a narrow gap that would be all of it, so there they leave the middle to the touchpad. */
+    private fun gap(c: Cell, x: Float, y: Float): Boolean { if (under(c)) return true; if (!Prefs.pad || c.extra) return false; val g = gap() ?: return false; val d = g.width() * .3f; return g.contains(x, y) && c.dist(x, y) > d * d }
+    private fun between(x: Float, y: Float) {
+        if (!Prefs.pad || gap()?.contains(x, y) != true) return; val now = SystemClock.uptimeMillis()
+        if (gapAt != 0L && now - gapAt < 380 && hypot(x - gapX, y - gapY) < dp(48f)) { gapAt = 0L; host.onGap(x, y) } else { gapAt = now; gapX = x; gapY = y }
     }
     private fun shown(k: Key) = if (shift != 0 && k.letter != 0) k.text.uppercase() else k.text.takeIf { layout?.kind != Layout.Kind.T9 } ?: k.label
 

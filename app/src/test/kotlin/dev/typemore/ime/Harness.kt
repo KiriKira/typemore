@@ -43,8 +43,13 @@ class Harness(type: Int = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_
     private fun connect(e: EditText) = object : android.view.inputmethod.InputConnectionWrapper(e.onCreateInputConnection(info) ?: android.view.inputmethod.BaseInputConnection(e, true).also { info.inputType = e.inputType }, false) {
         override fun performContextMenuAction(id: Int): Boolean { if (id != android.R.id.undo && id != android.R.id.redo) return super.performContextMenuAction(id); menus += id; return answers != Answers.ALL || super.performContextMenuAction(id) }
         override fun sendKeyEvent(event: KeyEvent): Boolean { if (event.keyCode == KeyEvent.KEYCODE_Z && event.isCtrlPressed) { if (event.action == KeyEvent.ACTION_DOWN) { chords += event.isShiftPressed; if (answers != Answers.NOTHING) android.os.Handler(Looper.getMainLooper()).post { e.onKeyShortcut(event.keyCode, event) } }; return true }
-            if (event.action == KeyEvent.ACTION_DOWN) sent += event.keyCode; if (event.keyCode == KeyEvent.KEYCODE_DEL) android.os.Handler(Looper.getMainLooper()).post { e.dispatchKeyEvent(event) }; return true }
+            if (event.action == KeyEvent.ACTION_DOWN) sent += event.keyCode; if (event.keyCode == KeyEvent.KEYCODE_DEL || moves && event.keyCode in MOVES) android.os.Handler(Looper.getMainLooper()).post { if (!e.dispatchKeyEvent(event) && event.action == KeyEvent.ACTION_DOWN) lost += event.keyCode; if (moves) tell(e) }; return true }
     }
+    /** Whether the field also gets the arrow keys, and tells where they led as an app does; and those it had no use for, which would take the focus away from it. */
+    var moves = false; val lost = ArrayList<Int>(); private var toldS = -1; private var toldE = -1
+    /** Gives the field a width, and with it lines to go up and down in. */
+    fun page(text: String, at: Int, width: Int = 600) { moves = true; edit.layoutParams = android.view.ViewGroup.LayoutParams(width, -2); edit.setText(text); edit.setSelection(at); edit.measure(android.view.View.MeasureSpec.makeMeasureSpec(width, android.view.View.MeasureSpec.EXACTLY), 0); edit.layout(0, 0, width, edit.measuredHeight); start(); toldS = at; toldE = at }
+    private fun tell(e: EditText) { val s = e.selectionStart; val n = e.selectionEnd; if (s == toldS && n == toldE) return; service.onUpdateSelection(toldS, toldE, s, n, -1, -1); toldS = s; toldE = n }
     fun start() { info.initialSelStart = edit.selectionStart; info.initialSelEnd = edit.selectionEnd; val f = android.inputmethodservice.InputMethodService::class.java.getDeclaredField("mStartedInputConnection").apply { isAccessible = true }; f.set(service, ic); service.onStartInputView(info, false); settle() }
     /** Moves on to another field. */
     fun focus(e: EditText) { service.onFinishInputView(false); settle(); edit = e; ic = connect(e); start() }
@@ -75,4 +80,5 @@ class Harness(type: Int = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_
         val p = android.graphics.Paint().apply { color = if (stage.theme.dark) -1 else 0xFF222222.toInt(); textSize = 40f; isAntiAlias = true }; c.drawText(text.ifEmpty { "（空）" }.replace("\n", "⏎"), 30f, 60f, p); stage.draw(c); File(dir).mkdirs(); File(dir, "$name.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
     fun close() { service.onFinishInputView(true); settle(); service.onDestroy() }
+    private companion object { val MOVES = setOf(KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_MOVE_HOME, KeyEvent.KEYCODE_MOVE_END) }
 }

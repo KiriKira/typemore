@@ -12,6 +12,7 @@ import android.text.InputType
 import android.view.KeyCharacterMap
 import android.view.KeyEvent
 import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.ExtractedTextRequest
 import android.view.inputmethod.InputConnection
 import android.view.inputmethod.InputContentInfo
 import dev.typemore.ime.Lang
@@ -48,7 +49,7 @@ class Field(val ic: InputConnection?, val info: EditorInfo) {
  * slow app can never make the keyboard drop a frame. Requests are handled strictly in order.
  */
 class Controller(private val ctx: Context, private val out: Out) {
-    interface Out { fun publish(s: Snap); fun caps(on: Boolean); fun cursorMoved(); fun outgoing(text: String, state: Outgoing.State, message: String) ; fun language(l: Int); fun dictionary(waiting: Boolean, ready: Boolean) }
+    interface Out { fun publish(s: Snap); fun caps(on: Boolean); fun cursorMoved(); /** The touchpad moved the cursor. */ fun roamed(); fun outgoing(text: String, state: Outgoing.State, message: String) ; fun language(l: Int); fun dictionary(waiting: Boolean, ready: Boolean) }
 
     private val thread = HandlerThread("typemore-engine", Process.THREAD_PRIORITY_URGENT_DISPLAY).apply { start() }
     val handler: Handler = Handler.createAsync(thread.looper)
@@ -79,7 +80,7 @@ class Controller(private val ctx: Context, private val out: Out) {
     /** [again]: the app only started the same field over. */
     fun begin(f: Field, lang: Int, again: Boolean = false) = handler.post {
         if (!again || place(field) != place(f)) { dropEdits(); own = false } else stopUndo()
-        field = f; shown = ""; base = ""; start = -1; hl = -1; fix = null; autoSpace = false; stroke = false; cursor = f.info.initialSelEnd; selection = abs(f.info.initialSelEnd - f.info.initialSelStart)
+        field = f; shown = ""; base = ""; start = -1; hl = -1; fix = null; autoSpace = false; stroke = false; roaming = false; askedAt = 0L; synchronized(way) { way.fill(0); more = false }; cursor = f.info.initialSelEnd; selection = abs(f.info.initialSelEnd - f.info.initialSelStart)
         use(lang); engine.configure(mayLearn()); engine.reset(); wordContext(); publish(); caps()
     }
     /** Keys typed while a dictionary is being unpacked, right after installing, queue up behind this. */
@@ -329,8 +330,45 @@ class Controller(private val ctx: Context, private val out: Out) {
         cursor = if (e.at >= 0) e.at - e.added.length + e.removed.length else -1; selection = 0; history.turned(again, Edit(e.added, e.removed, cursor, b.dropLast(e.added.length).takeLast(History.CTX))); return true
     }
 
+    // The touchpad: the cursor goes on for as long as the finger says so. What is still to go is one sum instead of a queue, so a slow app is not left with steps to do after the finger has stopped.
+    private val way = IntArray(2); private var walking = false; private var more = false // guarded by way
+    private var roaming = false; /** When the last key was sent, 0 once the app has told where the cursor is now. */ private var askedAt = 0L
+    /** [dx] characters and [dy] lines further, and [on] when that is not all yet. Nothing more to go and not on: stop at once. */
+    fun roam(dx: Int, dy: Int, on: Boolean) { val go = synchronized(way) { if (dx == 0 && dy == 0 && !on) way.fill(0); way[0] = (way[0] + dx).coerceIn(-12, 12); way[1] = (way[1] + dy).coerceIn(-3, 3); more = on; !walking.also { walking = true } }; if (go) handler.post(walk) }
+    private val walk: Runnable = object : Runnable {
+        override fun run() {
+            val f = field; if (f == null || f.ic == null || tr != null) { synchronized(way) { way.fill(0); walking = false }; roaming = false; askedAt = 0L; return }
+            // An app gives an arrow key it has no use for to whatever is next to the text field, which then has the focus. So at either end of the text nothing may be sent, and that takes knowing
+            // where the last key led. Web pages and terminals keep their keys, and do not always tell what is around the cursor.
+            val free = f.raw || f.web; val wait = if (askedAt == 0L) 0L else askedAt + PATIENCE - SystemClock.uptimeMillis(); val x: Int; val y: Int
+            synchronized(way) {
+                val none = way[0] == 0 && way[1] == 0; if (wait > 0 && (none || !free)) { if (none && more) walking = false else handler.postDelayed(this, wait); return }
+                if (none) { walking = false; if (more) return }
+                y = way[1].coerceIn(-1, 1); x = if (y != 0) 0 else way[0]; way[1] -= y; if (y == 0) way[0] = 0
+            }
+            if (x == 0 && y == 0) { if (roaming) { roaming = false; askedAt = 0L; wordContext(); publish(); caps() }; return }
+            if (!roaming || shown.isNotEmpty() || engine.composing) { roaming = true; settle(); fix = null; autoSpace = false; if (engine.lang >= 0) { engine.other(); publish() } }
+            val back = x + y < 0; val n = abs(x + y); val lines = f.raw || f.web || f.info.inputType and (InputType.TYPE_TEXT_FLAG_MULTI_LINE or InputType.TYPE_TEXT_FLAG_IME_MULTI_LINE) != 0
+            val room = if (free || selection > 0) n else (if (back) ic?.getTextBeforeCursor(n + 24, 0) else ic?.getTextAfterCursor(n + 24, 0))?.let { minOf(n, clusters(it.toString())) } ?: n
+            if (room > 0) { val code = if (y == 0) (if (back) KeyEvent.KEYCODE_DPAD_LEFT else KeyEvent.KEYCODE_DPAD_RIGHT) else if (lines) (if (back) KeyEvent.KEYCODE_DPAD_UP else KeyEvent.KEYCODE_DPAD_DOWN) else if (back) KeyEvent.KEYCODE_MOVE_HOME else KeyEvent.KEYCODE_MOVE_END
+                // With a selection the first key only goes to its end, and what comes after that is not known yet.
+                repeat(if (selection > 0 && !free) 1 else room) { key(code) }; selection = 0; cursor = -1; askedAt = SystemClock.uptimeMillis(); out.roamed() }
+            handler.post(this)
+        }
+    }
+    private fun clusters(s: String): Int { val b = BreakIterator.getCharacterInstance(); b.setText(s); var n = 0; while (b.next() != BreakIterator.DONE) n++; return n }
+    /** Selects the sentence the cursor is in. */
+    fun sentence(done: (Boolean) -> Unit) = handler.post {
+        val c = ic; if (c == null || tr != null) { done(false); return@post }; settle(); if (engine.lang >= 0) publish()
+        val b = c.getTextBeforeCursor(REACH, 0)?.toString() ?: ""; val s = c.getSelectedText(0)?.toString() ?: ""; val a = c.getTextAfterCursor(REACH, 0)?.toString() ?: ""
+        val r = sentenceAt(b + s + a, b.length); val at = c.getExtractedText(ExtractedTextRequest(), 0)?.takeIf { it.selectionStart >= 0 }?.let { it.startOffset + minOf(it.selectionStart, it.selectionEnd) } ?: if (cursor >= 0) cursor - selection else -1
+        if (r == null || at < 0) { done(false); return@post }
+        val from = at - b.length + r.first; val to = at - b.length + r.last + 1; done(c.setSelection(from, to)); cursor = -1; selection = to - from
+    }
+
     fun selectionChanged(os: Int, oe: Int, ns: Int, ne: Int, cs: Int, ce: Int) = handler.post {
         if (field == null || dragFrom >= 0) return@post
+        if (roaming) { cursor = ne; selection = abs(ne - ns); if (askedAt != 0L) { askedAt = 0L; handler.removeCallbacks(walk); walk.run() }; return@post }
         val was = cursor; val ours = ns == ne && (ne == was || shown.isNotEmpty() && ce >= 0 && ne == ce)
         // Reports about our own earlier edits arrive late; they lie between the old position and ours.
         val late = was >= 0 && ns == ne && os == oe && (ne - oe).toLong() * (was - ne) > 0
@@ -389,6 +427,14 @@ class Controller(private val ctx: Context, private val out: Out) {
     fun textNearCursor(n: Int, done: (String) -> Unit) = handler.post { done(ic?.getSelectedText(0)?.toString()?.takeIf { it.isNotEmpty() } ?: "") }
 
     companion object {
+        /** How long an app may take to tell where the cursor went, in ms, before the next key is sent anyway; and how far a sentence reaches. */
+        private const val PATIENCE = 90L; private const val REACH = 2000
+        /** The sentence at [pos] without the space around it. Behind the last one on a line it is still that one. Null on an empty line. */
+        internal fun sentenceAt(text: String, pos: Int): IntRange? {
+            val from = text.lastIndexOf('\n', pos - 1) + 1; val to = text.indexOf('\n', pos).let { if (it < 0) text.length else it }; val line = text.substring(from, to); val end = line.trimEnd().length; if (end == 0) return null
+            val p = minOf(pos - from, end - 1); val b = BreakIterator.getSentenceInstance(); b.setText(line); val s = if (b.isBoundary(p)) p else b.preceding(p); val e = b.following(p).let { if (it == BreakIterator.DONE) line.length else it }
+            var l = maxOf(0, s); var r = e; while (l < r && line[l].isWhitespace()) l++; while (r > l && line[r - 1].isWhitespace()) r--; return if (l == r) null else from + l until from + r
+        }
         private val MIXED = Regex("[A-Za-z][A-Za-z']{2,}"); private val NARROW = mapOf('。' to ".", '：' to ":")
         private fun han(cp: Int) = Character.isIdeographic(cp)
         private fun latin(c: Char) = c in '0'..'9' || c in 'a'..'z' || c in 'A'..'Z' || c in '\u00C0'..'\u024F' && c != '×' && c != '÷' || c in '\u0370'..'\u04FF'
