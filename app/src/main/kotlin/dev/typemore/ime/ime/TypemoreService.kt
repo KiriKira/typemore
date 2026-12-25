@@ -204,7 +204,7 @@ class TypemoreService : InputMethodService(), KeyboardView.Host, StripView.Host,
     @Volatile private var latest: Snap? = null
     private val showLatest = Runnable { val s = latest ?: return@Runnable; val st = stage ?: return@Runnable; st.strip.show(s); st.keyboard.side = if (page == Page.MAIN && st.keyboard.current?.kind == Layout.Kind.T9) s.side else emptyArray()
         if (st.panel === cands && cands != null) { if (s.total == 0 || !s.composing && s.cands.isEmpty()) closePanel() else cands!!.run { firsts(s.side, s.picked); set(s.total) } } else if (listing) { listing = false; ctl.firsts(false) } }
-    /** The engine was told to say what the first character may be read as. */
+    /** The engine was told to say what the characters may be read as. */
     private var listing = false
     override fun publish(s: Snap) { latest = s; ui.removeCallbacks(showLatest); ui.post(showLatest) }
     override fun caps(on: Boolean) { ui.post { stage?.keyboard?.let { if (it.shift != 2) it.shift = if (on) 1 else 0 } } }
