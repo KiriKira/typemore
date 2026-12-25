@@ -37,7 +37,7 @@ An Android keyboard for Chinese, English and Japanese, made for foldables and on
 | Customise it right on the keyboard | The result |
 |:---:|:---:|
 | <img src="docs/images/customize.png" width="400" alt="Adjusting the keyboard: borders change its size, dots change spacing and lettering, and nine keys were added in the middle"> | <img src="docs/images/customized.png" width="400" alt="The finished split keyboard with undo, cursor, copy, paste and send keys in the middle"> |
-| Drag borders to resize, dots for spacing and lettering, tap ＋ to add a key | Undo, cursor, copy, paste and send in the middle |
+| Drag borders and dots, tap ＋ to add keys | Editing keys now sit in the middle |
 
 | English inside pinyin | One-handed |
 |:---:|:---:|
