@@ -33,6 +33,20 @@ class Clip(@JvmField val id: Long, @JvmField val text: String, @JvmField val htm
     /** Of a picture [text] says what it is, unless that is not known. */
     val name get() = text.ifEmpty { "图片" }
     fun uri(): Uri = Uri.parse("content://${ClipStore.AUTHORITY}/$file")
+    /**
+     * What to paste. One line that was copied out of a list or a paragraph often brings all of that along: pasted as it is, a single word has bullets in front and empty lines behind.
+     * So one line keeps only how its characters look, and is plain text if that is nothing special. Code stays code. A changed copy is no entry of the history and has no id.
+     */
+    fun piece(): Clip {
+        val h = html ?: return this; if ('\n' in text.trim()) return this; var list = false; var any = false; var rest = false
+        val s = TAG.replace(h) { m -> val n = m.groupValues[1].lowercase(); if (n.isEmpty() || n in BLOCKS) { any = true; if (n == "li") list = true; "" } else { rest = true; m.value } }
+        return if (!any) this else Clip(0, if (list) text.trim('\n', '\r') else text, if (rest) s.trim() else null, null, null, time, pinned, 0, 0, false, raw)
+    }
+    private companion object {
+        /** A tag with its name, or a comment without one. */
+        val TAG = Regex("<!--[\\s\\S]*?-->|</?([a-zA-Z!][a-zA-Z0-9-]*+)(?:[^>\"']++|\"[^\"]*+\"|'[^']*+')*+>")
+        val BLOCKS = setOf("ul", "ol", "li", "dl", "dt", "dd", "p", "div", "blockquote", "h1", "h2", "h3", "h4", "h5", "h6", "br", "html", "head", "body", "meta", "!doctype")
+    }
 }
 
 /**
