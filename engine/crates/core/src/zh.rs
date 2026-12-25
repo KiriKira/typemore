@@ -850,11 +850,12 @@ impl Zh {
 
     /// Choose candidate `i`. Returns the text to commit once all input is used up.
     pub fn select(&mut self, i: usize) -> Option<Commit> {
-        let mut c = *self.cands.get(i)?;
-        if let Ref::Alt(a) = c.r { let t = self.alts[a as usize].0.clone(); self.input.truncate(self.glide_at.unwrap_or(0)); self.input.extend(t); self.alts.clear(); self.any_first(); self.reset_lattice(); self.refresh(); c = *self.cands.first()?; }
-        self.glide_at = None; self.alts.clear(); self.note_taste(i, &c);
+        let mut c = *self.cands.get(i)?; let place = |z: &Self, at: usize| z.cands[..at].iter().filter(|x| !matches!(x.r, Ref::Ja(_))).count(); let mut guess = None;
+        // Another guess for a stroke is looked at anew, just as it was tried. The place among the old candidates means nothing among those that come of that.
+        if let Ref::Alt(a) = c.r { guess = Some(place(self, i)); let (t, shown) = self.alts[a as usize].clone(); self.input.truncate(self.glide_at.unwrap_or(0)); if self.input.last().is_some_and(|c| *c != b'\'') { self.input.push(b'\''); } self.input.extend(t); self.alts.clear(); self.any_first(); self.reset_lattice(); self.refresh(); c = *self.cands.get((0..self.cands.len()).find(|&i| self.text(i).as_ref() == Some(&shown)).unwrap_or(0))?; }
+        self.glide_at = None; self.alts.clear(); self.note_taste(if guess.is_some() { 0 } else { i }, &c);
         // The place among the Chinese ones is what says how good the guess was.
-        let i = { let at = match c.r { Ref::Ja(k) => self.cands.iter().position(|x| Some(x.r) == self.ja[k as usize].of).unwrap_or(i), _ => i }; self.cands[..at].iter().filter(|x| !matches!(x.r, Ref::Ja(_))).count() };
+        let i = guess.unwrap_or_else(|| place(self, match c.r { Ref::Ja(k) => self.cands.iter().position(|x| Some(x.r) == self.ja[k as usize].of).unwrap_or(i), _ => i }));
         let written = match c.r { Ref::Ja(k) => { let j = &self.ja[k as usize]; let t = j.text.clone(); match j.of { Some(r) => c.r = r, None => { self.extra.push(t.clone()); c.r = Ref::Text(self.extra.len() as u32 - 1); } } Some(t) } _ => None };
         if let Ref::Predict(w) = c.r { let mut s = self.predicted_seg(w); s.ja = written.is_some(); let t = written.unwrap_or_else(|| s.text.clone()); let n = t.chars().count(); self.finish(vec![s], vec![n], i); return Some(Commit { text: t }); }
         let mut segs: Vec<Seg> = match c.r {
