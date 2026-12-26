@@ -132,7 +132,7 @@ class SettingsScreen : Activity() {
     private fun feel(p: Page) {
         p.section("外观"); p.choice("深浅", null, listOf("跟随系统", "浅色", "深色", "纯黑"), Prefs.theme) { Prefs.theme = it; retheme(); show() }; p.row("配色", "换一套，或者自己配", colours.name) { go("looks") }
         p.toggle("按键边框", null, Prefs.keyBorders) { Prefs.keyBorders = it }; p.toggle("显示按键角标", "长按按键可输入的字符", Prefs.hints) { Prefs.hints = it }; p.toggle("数字行", null, Prefs.numberRow) { Prefs.numberRow = it }
-        p.section("大小与位置"); p.row("调整键盘", "直接在键盘上拖动：高度、留空、键距、字号，空白处还能多放几个键") { go("adjust") }
+        p.section("大小与位置"); p.row("调整键盘", "直接在键盘上拖动：高度、留空、键距、字号，分体键盘还能弯成拇指的弧度，空白处还能多放几个键") { go("adjust") }
         p.section("手感"); p.toggle("滑行输入", "手指滑过字母即可输入，支持中文和英文", Prefs.glide) { Prefs.glide = it }; p.toggle("显示滑行轨迹", null, Prefs.trail) { Prefs.trail = it }; p.toggle("按键气泡", null, Prefs.preview) { Prefs.preview = it }
         p.choice("震动", null, listOf("关闭", "轻", "强"), Prefs.haptic) { Prefs.haptic = it; show() }; p.toggle("按键声音", null, Prefs.sound) { Prefs.sound = it }; p.slider("长按时间", 150, 600, 25, Prefs.longPressMs, { "$it 毫秒" }) { Prefs.longPressMs = it }
     }
@@ -173,7 +173,7 @@ class SettingsScreen : Activity() {
         p.section("试一试"); val e = p.field("在这里打字", "点一下就会弹出键盘", "", lines = 2)
         p.button("开始调整") { val m = getSystemService(InputMethodManager::class.java); val on = Settings.Secure.getString(contentResolver, Settings.Secure.DEFAULT_INPUT_METHOD)?.startsWith("$packageName/") == true
             if (!on) toast("请先切换到$name") else { TypemoreService.adjustNext = true; e.requestFocus(); m.hideSoftInputFromWindow(e.windowToken, 0); e.postDelayed({ m.showSoftInput(e, 0) }, 250) } }
-        p.section("怎么调"); p.note("拖边框：改键的高度、底部和两侧留空、分体时的中缝、单手时的宽度。\n拖带圆点的键角：改键与键之间的距离。\n拖字母旁的圆点：改键上字符的大小，角标和图标跟着变。\n把任意键拖到空白处：多放一个。点空白处：放空格、退格、光标、复制粘贴等功能键。\n放好的键可以再拖动、拉大，拖回键盘上就去掉。\n\n每块屏幕、每种键盘形态各记各的；单手靠左和靠右是镜像的同一套。键盘上也能随时进入：工具栏 → 键盘模式 → 调整键盘。")
+        p.section("怎么调"); p.note("标准、分体、单手：换当前屏幕、当前方向用的键盘。在单手上再点一下换到另一只手。\n拖边框：改键的高度、底部和两侧留空、分体时的中缝、单手时的宽度。\n拖带圆点的键角：改键与键之间的距离。\n拖字母旁的圆点：改键上字符的大小，角标和图标跟着变。\n拇指弧度（分体键盘）：两手握好，用拇指在左右各划一道平时够键的弧，每排键就照着弯，左右可以不一样。也可以往下拖每半边内侧的上角，两边一起弯。弯起来以后空格键分成左右两个。\n把任意键拖到空白处：多放一个。点空白处：放空格、退格、光标、复制粘贴等功能键。\n放好的键可以再拖动、拉大，拖回键盘上就去掉。\n\n每块屏幕、每种键盘形态各记各的；单手靠左和靠右是镜像的同一套。键盘上也能随时进入：工具栏 → 键盘模式 → 调整键盘。")
         p.section("恢复"); p.row("全部恢复默认", "所有屏幕和形态的大小、留空、字号和多放的键") { p.confirm("全部恢复默认？", "调整过的大小、留空、字号和多放的键都会清除，且无法恢复。", "恢复") { dev.typemore.ime.layout.Arranges.clear(); toast("已恢复") } }
     }
 

@@ -2,20 +2,32 @@ package dev.typemore.ime.layout
 
 import android.graphics.RenderNode
 
-/** [half]: 0 left, 1 right, [EXTRA] for a key someone put into empty space. */
+/**
+ * A key and its place. l, t, r, b and everything that comes from them are its place on a keyboard with straight rows. On the screen its middle is at [x], [y],
+ * it is [dw] by [dh] large and turned by [rot] degrees; without a bend that is the same.
+ *
+ * [half]: 0 left, 1 right, [EXTRA] for a key someone put into empty space.
+ */
 class Cell(val key: Key, @JvmField val l: Float, @JvmField val t: Float, @JvmField val r: Float, @JvmField val b: Float, val half: Int) {
     @JvmField val cx = (l + r) / 2; @JvmField val cy = (t + b) / 2
+    @JvmField var x = cx; @JvmField var y = cy; @JvmField var rot = 0f; @JvmField var dw = r - l; @JvmField var dh = b - t; private var sin = 0f; private var cos = 1f
+    /** Its upper left corner on the screen, which it turns around. */ @JvmField var nx = l; @JvmField var ny = t
+    fun put(x: Float, y: Float, rot: Float, dw: Float, dh: Float) { this.x = x; this.y = y; this.rot = rot; this.dw = dw; this.dh = dh; val a = Math.toRadians(rot.toDouble()); sin = kotlin.math.sin(a).toFloat(); cos = kotlin.math.cos(a).toFloat(); nx = x - (dw * cos - dh * sin) / 2; ny = y - (dw * sin + dh * cos) / 2 }
+    /** A distance on the screen as seen from the key: to its right, and down. */
+    fun across(dx: Float, dy: Float) = dx * cos + dy * sin; fun down(dx: Float, dy: Float) = dy * cos - dx * sin
     val w get() = r - l; val h get() = b - t; val extra get() = half == EXTRA
     /** Drawn as a bare symbol. */
     val ghost get() = half == EXTRA && (key.code == K.HAND || key.code == K.FULL)
     // Drawing state lives here so that a frame touches one array only.
-    @JvmField val node = RenderNode("key"); @JvmField var fx = 0f; @JvmField var fy = 0f; @JvmField var fsx = 1f; @JvmField var fsy = 1f
-    /** Squared distance from a point to the rectangle. */
-    fun dist(x: Float, y: Float): Float { val dx = maxOf(l - x, 0f, x - r); val dy = maxOf(t - y, 0f, y - b); return dx * dx + dy * dy }
+    @JvmField val node = RenderNode("key"); @JvmField var fx = 0f; @JvmField var fy = 0f; @JvmField var fsx = 1f; @JvmField var fsy = 1f; @JvmField var frot = 0f
+    /** Squared distance from a point on the screen to the key. */
+    fun dist(x: Float, y: Float): Float { val ex = x - this.x; val ey = y - this.y; val dx = maxOf(kotlin.math.abs(ex * cos + ey * sin) - dw / 2, 0f); val dy = maxOf(kotlin.math.abs(ey * cos - ex * sin) - dh / 2, 0f); return dx * dx + dy * dy }
     companion object { const val EXTRA = 2 }
 }
 
-class Geometry(val layout: Layout, val cells: Array<Cell>, val w: Float, val h: Float, val unit: Float, val rowH: Float, private val l: Float, private val r: Float, private val gapL: Float, private val gap: Float) {
+class Geometry(val layout: Layout, val cells: Array<Cell>, val w: Float, val h: Float, val unit: Float, val rowH: Float, private val l: Float, private val r: Float, private val gapL: Float, private val gap: Float, private val arches: List<Arch>? = null) {
+    init { if (arches != null) for (c in cells) if (!c.extra) arches[c.half].set(c) }
+    val bent get() = arches != null
     val split get() = gap > 0f
     /** Fingers are not precise: a touch beside a key still counts, but one in the middle of nowhere does not. */
     fun hit(x: Float, y: Float): Cell? {
@@ -31,17 +43,17 @@ class Geometry(val layout: Layout, val cells: Array<Cell>, val w: Float, val h: 
     /** Letter centres in key units for the glide decoder; a letter present on both halves sits in the middle. */
     fun letterCentres(): FloatArray? {
         val s = FloatArray(52); val n = IntArray(26)
-        for (c in cells) { val i = c.key.letter - 'a'.code; if (i in 0..25 && !c.extra) { s[i * 2] += flatX(c.cx) / unit; s[i * 2 + 1] += c.cy / rowH; n[i]++ } }
+        for (c in cells) { val i = c.key.letter - 'a'.code; if (i in 0..25 && !c.extra) { s[i * 2] += flatX(c.x) / unit; s[i * 2 + 1] += c.y / rowH; n[i]++ } }
         for (i in 0..25) { if (n[i] == 0) return null; s[i * 2] /= n[i].toFloat(); s[i * 2 + 1] /= n[i].toFloat() }
         return s
     }
 
     companion object {
         private const val SLIM = 15f / 16; /** Shift and its like: 1.5 keys become 1.25. */ private const val WIDE = 5f / 6
-        /** Keys between [l] and [r], in two halves when there is a [gap] between them. [extras] keep their places. */
-        fun build(layout: Layout, w: Float, h: Float, l: Float, r: Float, gap: Float, dup: Boolean, splitSpace: Boolean, extras: List<Cell> = emptyList()): Geometry {
+        /** Keys between [l] and [r], in two halves when there is a [gap] between them. [extras] keep their places. [h] and everything else is without the bend, which [arches] adds at the end. */
+        fun build(layout: Layout, w: Float, h: Float, l: Float, r: Float, gap: Float, dup: Boolean, splitSpace: Boolean, extras: List<Cell> = emptyList(), arches: List<Arch>? = null): Geometry {
             val out = ArrayList<Cell>(48); val rh = h / layout.heightUnits; val half = (r - l - gap) / 2; val lEnd = l + half; val rStart = r - half
-            fun done(u: Float): Geometry { out += extras; return Geometry(layout, out.toTypedArray(), w, h, u, rh, l, r, lEnd, gap) }
+            fun done(u: Float): Geometry { out += extras; return Geometry(layout, out.toTypedArray(), w, h, u, rh, l, r, lEnd, gap, arches) }
             if (gap <= 0f) { place(layout.rows, layout.units, l, r - l, rh, 0, out); return done((r - l) / layout.units) }
             if (layout.kind != Layout.Kind.QWERTY && layout.kind != Layout.Kind.SYMBOL) {
                 val u = half / 5; val b = layout.halves
@@ -63,7 +75,7 @@ class Geometry(val layout: Layout, val cells: Array<Cell>, val w: Float, val h: 
                     fun fit(v: Float) = minOf(1f, (hu - .8f) / maxOf(v, .01f))
                     val rs = fit(sum(right)); val e = r - sum(right) * rs * u
                     val x = put(left, l, fit(sum(left)), 0)
-                    if (splitSpace) { out += Cell(ks[st], x, y, lEnd, b, 0); out += Cell(ks[st], rStart, y, e, b, 1) } else out += Cell(ks[st], x, y, e, b, 0)
+                    if (splitSpace || arches != null) { out += Cell(ks[st], x, y, lEnd, b, 0); out += Cell(ks[st], rStart, y, e, b, 1) } else out += Cell(ks[st], x, y, e, b, 0)
                     put(right, e, rs, 1)
                 } else {
                     var sp = row.split; if (sp < 0) { val total = ks.sumOf { it.w.toDouble() }.toFloat(); var s = 0f; sp = 0; while (sp < ks.size && s + ks[sp].w / 2 < total / 2) s += ks[sp++].w }

@@ -34,16 +34,24 @@ enum class Edge { TOP, BOTTOM, OUTER, INNER }
  */
 data class Arrange(val row: Float, /** Empty space below the keys. */ val chin: Float, val side: Float, /** Between the halves. */ val gap: Float,
     /** One-handed: how far the keys reach in. Floating: width of the window. */ val wide: Float, val padX: Float, val padY: Float, val extras: List<Extra>? = null,
-    /** Size of the characters on the keys, 1 for the usual. */ val font: Float = 1f) {
+    /** Size of the characters on the keys, 1 for the usual. */ val font: Float = 1f,
+    /** How the two halves of a split keyboard are bent. Bent, neither has the space bar of the other: each thumb gets its own. */ val left: Bend = Bend.NONE, val right: Bend = Bend.NONE) {
     fun width(s: Screen) = if (s.float) wide else s.width
-    fun keysH(s: Screen) = row * s.rows
+    /** Height of the keys, [flatH] before they are bent. */
+    fun keysH(s: Screen) = arches(s)?.let { it[0].h } ?: flatH(s)
+    fun flatH(s: Screen) = row * s.rows
+    private var archesOn: Screen? = null; private var archesAre: List<Arch>? = null
+    /** The two bent halves, equally high; null when the rows are straight. */
+    fun arches(s: Screen): List<Arch>? { if (!s.split || left.flat && right.flat) return null; if (archesOn == s) return archesAre
+        val h = flatH(s); val half = (s.width - side * 2 - gap) / 2; val at = listOf(side, s.width - side - half); val a = listOf(left, right).mapIndexed { i, b -> Arch.of(b, at[i], half, h, row, i == 1, s.maxH - chin) }
+        archesAre = if (a.all { it == null }) null else { val all = a.mapIndexed { i, x -> x ?: Arch.level(at[i], half, h, i == 1) }; val top = all.maxOf { it.h }; all.map { it.lowered((top - it.h) / 2, top) } }; archesOn = s; return archesAre }
     fun height(s: Screen) = keysH(s) + chin
     private fun right(s: Screen) = if (s.hand) wide else width(s) - side
     /** The key area; two of them when split. */
     fun frames(s: Screen): List<Area> { val r = right(s); val h = keysH(s); if (!s.split) return listOf(Area(side, 0f, r, h)); val half = (r - side - gap) / 2; return listOf(Area(side, 0f, side + half, h), Area(r - half, 0f, r, h)) }
     /** Where there is room for more keys: left, right, between the halves, below. Always these four, some of them empty. */
     fun zones(s: Screen): List<Area> { val f = frames(s); val w = width(s); val h = height(s); val k = keysH(s)
-        return listOf(Area(0f, 0f, side, h), Area(right(s), 0f, w, h), if (s.split) Area(f[0].r, 0f, f[1].l, if (s.bridge) k - row else k) else Area(0f, 0f, 0f, 0f), Area(0f, k, w, h)) }
+        return listOf(Area(0f, 0f, side, h), Area(right(s), 0f, w, h), if (s.split) Area(f[0].r, 0f, f[1].l, if (s.bridge && arches(s) == null) k - row else k) else Area(0f, 0f, 0f, 0f), Area(0f, k, w, h)) }
     fun rect(e: Extra, s: Screen): Area { val b = keysH(s) - e.y; return Area(e.x, b - e.h, e.x + e.w, b) }
     fun extra(k: Key, a: Area, s: Screen) = Extra(k, a.l, keysH(s) - a.b, a.w, a.h)
     /** One-handed, the empty side starts out with a key to change hands and one to leave. */
@@ -60,6 +68,12 @@ data class Arrange(val row: Float, /** Empty space below the keys. */ val chin: 
             Edge.BOTTOM -> copy(chin = (chin - d).within(0f, minOf(140f, s.maxH - keysH(s))))
             Edge.OUTER -> if (s.float) copy(wide = (wide + d).within(KEYS + side * 2, s.width)) else copy(side = (side - d).within(0f, if (s.hand) wide - KEYS else (w - KEYS - if (s.split) gap else 0f) / 2))
             Edge.INNER -> if (s.split) copy(gap = (gap - d * 2).within(28f, w - side * 2 - KEYS)) else if (s.hand) copy(wide = (wide + d).within(side + KEYS, s.width - RAIL)) else this }
+        return refit(n, s)
+    }
+    /** Bends the halves, as far as there is room. Null when something in the empty space is in the way. */
+    fun bent(l: Bend, r: Bend, s: Screen): Arrange? { val n = copy(left = l, right = r); val a = n.arches(s); return refit(copy(left = a?.get(0)?.bend ?: Bend.NONE, right = a?.get(1)?.bend ?: Bend.NONE), s) }
+    /** [n] with the extra keys moved to where they fit. */
+    private fun refit(n: Arrange, s: Screen): Arrange? {
         if (extras == null) return n
         val old = zones(s); val new = n.zones(s); val at = ArrayList<Area>(); val out = ArrayList<Extra>()
         for ((i, e) in extras.withIndex()) { val z = zone(rect(e, s), old); if (z < 0) { out += e; continue }; if (new[z].w < MIN || new[z].h < MIN) return null; val a = n.rect(n.extras!![i], s).into(new[z]); if (at.any { it.hits(a) }) return null; at += a; out += n.extra(e.key, a, s) }
@@ -96,6 +110,7 @@ data class Arrange(val row: Float, /** Empty space below the keys. */ val chin: 
         return if (w == wide && g == gap && sd == side && r == row) this else copy(row = r, side = sd, gap = g, wide = w) }
 
     fun toJson(): JSONObject = JSONObject().put("row", row.toDouble()).put("chin", chin.toDouble()).put("side", side.toDouble()).put("gap", gap.toDouble()).put("wide", wide.toDouble()).put("px", padX.toDouble()).put("py", padY.toDouble()).put("font", font.toDouble()).also { j ->
+        if (!left.flat || !right.flat) j.put("bend", JSONArray().also { b -> for (v in listOf(left.from, left.to, right.from, right.to)) b.put(v.toDouble()) })
         if (extras != null) j.put("keys", JSONArray().also { a -> for (e in extras) a.put(JSONObject().put("x", e.x.toDouble()).put("y", e.y.toDouble()).put("w", e.w.toDouble()).put("h", e.h.toDouble()).put("key", e.key.toJson())) }) }
 
     companion object {
@@ -105,7 +120,7 @@ data class Arrange(val row: Float, /** Empty space below the keys. */ val chin: 
             fun JSONObject.f(k: String, lo: Double, hi: Double): Float { val v = getDouble(k); require(v in lo..hi) { k }; return v.toFloat() }
             return Arrange(j.f("row", 20.0, 200.0), j.f("chin", 0.0, 400.0), j.f("side", 0.0, 2000.0), j.f("gap", 0.0, 3000.0), j.f("wide", 0.0, 4000.0), j.f("px", 0.0, 20.0), j.f("py", 0.0, 30.0),
                 j.optJSONArray("keys")?.let { a -> List(minOf(a.length(), 60)) { i -> val e = a.getJSONObject(i); Extra(keyFromJson(e.getJSONObject("key")), e.f("x", -100.0, 4000.0), e.f("y", -400.0, 2000.0), e.f("w", 1.0, 2000.0), e.f("h", 1.0, 2000.0)) } },
-                if (j.has("font")) j.f("font", .1, 5.0).coerceIn(SMALLEST, LARGEST) else 1f)
+                if (j.has("font")) j.f("font", .1, 5.0).coerceIn(SMALLEST, LARGEST) else 1f).let { a -> val b = j.optJSONArray("bend"); if (b == null) a else { fun v(i: Int): Float { val x = b.getDouble(i); require(x in -90.0..90.0) { "bend" }; return x.toFloat() }; a.copy(left = Bend.of(v(0), v(1)), right = Bend.of(v(2), v(3))) } }
         }
     }
 }
