@@ -85,7 +85,7 @@ class StripView(ctx: Context, var theme: Theme, private val host: Host) : View(c
     val prompting get() = prompt != null; val offering get() = prompt is Offer; val asking get() = prompt?.onClose != null
     /** Where the parts of an offer are: the pill, and the round button next to it. */
     private class Pill(val l: Float, val r: Float, val text: String)
-    private fun pills(o: Offer) = (if (Prefs.twinClip) areas else areas.take(1)).map { (from, b) ->
+    private fun pills(o: Offer) = (if (Prefs.twin) areas else areas.take(1)).map { (from, b) ->
         val a = maxOf(from, margin, head + side); val extra = if (o.more != null) dp(44f) else 0f; val pad = dp(54f); text.textSize = dp(15.5f)
         val t = text.ellipsize(o.text, minOf(b - a - extra - pad, dp(300f))); val w = text.measureText(t) + pad; val l = a + (b - a - extra - w) / 2; text.textSize = dp(20f); Pill(l, l + w, t) }
     private val round = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)

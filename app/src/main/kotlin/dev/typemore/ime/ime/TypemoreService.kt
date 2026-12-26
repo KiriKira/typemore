@@ -164,7 +164,7 @@ class TypemoreService : InputMethodService(), KeyboardView.Host, StripView.Host,
         // Only what is listed here may touch a running keyboard: other settings change while someone is typing into them.
         when { k == null -> return
             k in setOf("theme", "dynamic", "borders", "hints", "look", "looks") -> { theme = Theme(this); Icons.clear(); stage?.restyle(theme); floats?.restyle(theme); navIcons() }
-            k in setOf("split_bar", "twin_clip", "twin_fills") -> { stage?.strip?.invalidate(); stage?.fills?.refresh(); stage?.fitPad() }
+            k in setOf("split_bar", "twin") -> { stage?.strip?.invalidate(); stage?.fills?.refresh(); stage?.fitPad() }
             k in setOf("dup_keys", "split_space") -> { setInputView(onCreateInputView()) }
             k in setOf("clip", "clip_images", "clip_shots", "clip_days", "clip_brief") -> store.watch()
             k == "debug" -> { debug(); ctl.debug() }

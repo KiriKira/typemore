@@ -31,8 +31,11 @@ object Prefs {
     fun init(ctx: Context) {
         if (::sp.isInitialized) return
         sp = ctx.applicationContext.getSharedPreferences("typemore", Context.MODE_PRIVATE)
+        upgrade()
         foldable = ctx.packageManager.hasSystemFeature(PackageManager.FEATURE_SENSOR_HINGE_ANGLE)
     }
+    /** Up to version 0.1.9 there was one switch for what was copied and one for passwords. Whoever had either on keeps it on. */
+    internal fun upgrade() { val old = listOf("twin_clip", "twin_fills"); if (old.none { it in sp }) return; val on = old.any { sp.getBoolean(it, false) }; sp.edit().apply { old.forEach { remove(it) }; putBoolean("twin", on) }.apply() }
 
     class B(private val k: String, private val d: Boolean) { operator fun getValue(o: Any?, p: KProperty<*>) = sp.getBoolean(k, d); operator fun setValue(o: Any?, p: KProperty<*>, v: Boolean) = sp.edit().putBoolean(k, v).apply() }
     class I(private val k: String, private val d: Int) { operator fun getValue(o: Any?, p: KProperty<*>) = sp.getInt(k, d); operator fun setValue(o: Any?, p: KProperty<*>, v: Int) = sp.edit().putInt(k, v).apply() }
@@ -57,7 +60,7 @@ object Prefs {
     /** Experimental: tapping twice between the halves opens a touchpad for the cursor. See ui/Pad. */ var pad by B("pad", false)
     /** Whether a sentence was ever selected with it: until then it says how. */ var padKnown by B("pad_known", false)
     /** Above a split keyboard: whether more than the candidates keeps to the two halves, and then what is there for either thumb. */
-    var splitBar by B("split_bar", true); var twinClip by B("twin_clip", false); var twinFills by B("twin_fills", false)
+    var splitBar by B("split_bar", true); var twin by B("twin", false)
     /** The half that has the entries of a password manager while the other one can call them over. */
     var fillsRight by B("fills_right", false)
     var flickHand by B("flick_hand", true); /** 0 to 100: how hard a flick has to be. */ var flickLevel by I("flick_level", 17); var walkAssist by B("walk_assist", true)

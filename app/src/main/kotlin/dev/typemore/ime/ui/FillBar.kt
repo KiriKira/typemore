@@ -41,12 +41,12 @@ class FillBar(ctx: Context, private val strip: StripView) : ViewGroup(ctx) {
     init { refresh() }
 
     private fun half() = strip.room().let { (l, _, hl, hr) -> if (hr > hl) (hl - l).toInt() else 0 }
-    private fun stale() = half() != half || twin != (half > 0 && Prefs.twinFills)
+    private fun stale() = half() != half || twin != (half > 0 && Prefs.twin)
     /** Gives every entry its place. Those that keep theirs are left alone, because moving one makes the system draw it again. */
     private fun deal() {
-        half = half(); twin = half > 0 && Prefs.twinFills; val h = dp(Stage.STRIP); val near = leads.take(1); val far = if (half > 0 && Prefs.twinClip) leads.drop(1) else emptyList(); val v = near + all; v.forEach { size(it, h) }
+        half = half(); twin = half > 0 && Prefs.twin; val h = dp(Stage.STRIP); val near = leads.take(1); val far = if (twin) leads.drop(1) else emptyList(); val v = near + all; v.forEach { size(it, h) }
         left = if (twin) far + (if (all.isEmpty()) emptyList() else listOf(call)) else v.take(if (half > 0) (v.size downTo 1).firstOrNull { long(v.take(it)) <= half } ?: 0 else 0)
-        fill(this, listOf(scroll) + left + pins); fill(row, if (twin) v else far + v.drop(left.size)); requestLayout()
+        fill(this, listOf(scroll) + left + pins); fill(row, if (twin) v else v.drop(left.size)); requestLayout()
     }
     private fun fill(g: ViewGroup, want: List<View>) { for (i in g.childCount - 1 downTo 0) if (g.getChildAt(i) !in want) g.removeViewAt(i); for ((i, v) in want.withIndex()) if (v.parent !== g) { (v.parent as? ViewGroup)?.removeView(v); g.addView(v, minOf(i, g.childCount)) } }
     private fun long(v: List<View>) = v.sumOf { it.measuredWidth } + gap * maxOf(0, v.size - 1)
