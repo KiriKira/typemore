@@ -301,9 +301,10 @@
     <string name="tr_live">輸入即時翻譯</string>
     <string name="tr_live_sub">邊打邊譯，輸入框裡直接是譯文</string>
     <string name="tr_target">目標語言</string>
+    <string name="tr_from_own">%1$s譯成</string>
+    <string name="tr_from_other">其他語言譯成</string>
     <string name="tr_delay">停止輸入後開始翻譯</string>
     <string name="tr_clip">剪貼簿翻譯</string>
-    <string name="tr_clip_sub">已經是這種語言的，譯成上面的目標語言</string>
     <string name="tr_auto">複製後自動翻譯</string>
     <string name="tr_prefs">翻譯偏好</string>
     <string name="tr_style">附加要求</string>

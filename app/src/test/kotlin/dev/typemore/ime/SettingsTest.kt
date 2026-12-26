@@ -109,6 +109,15 @@ class SettingsTest {
         card("金发文乃").performClick(); assertEquals(listOf("SettingsActivity" to R.mipmap.ic_launcher), icons()); c.pause().stop().destroy()
         // Data cleared, but the system still has the other icon on.
         dev.typemore.ime.ui.Girls.pick(app, dev.typemore.ime.ui.Girls.SILVER); Prefs.sp.edit().clear().commit(); Robolectric.buildActivity(SettingsScreen::class.java, Intent()).setup(); assertEquals(1, icons().size); assertEquals("SettingsActivity", icons()[0].first) }
+    /** What was set to translate into before it followed the default language still counts, but only for that default language. */
+    @Test fun whatToTranslateInto() {
+        fun page() = Robolectric.buildActivity(SettingsScreen::class.java, Intent().putExtra("section", "translate")).setup().get().let { a -> texts(a.window.decorView).map { it.text.toString() } }
+        fun into(t: List<String>, s: String) = t[t.indexOf(s).also { assertTrue("$s in $t", it >= 0) } + 1]
+        Prefs.sp.edit().clear().commit(); page().let { assertEquals("日本語", into(it, "简体中文译成")); assertEquals("简体中文", into(it, "其他语言译成")) }
+        Prefs.order = listOf(2, 0, 1, 3); page().let { assertEquals("English", into(it, "日本語译成")); assertEquals("日本語", into(it, "其他语言译成")) }
+        Prefs.sp.edit().clear().putString("tr_mine", "한국어").putString("tr_target", "Français").commit(); Prefs.upgrade(); assertTrue("tr_mine" !in Prefs.sp); page().let { assertEquals("Français", into(it, "简体中文译成")); assertEquals("한국어", into(it, "其他语言译成")) }
+        Prefs.order = listOf(2, 0, 1, 3); page().let { assertEquals("Français", into(it, "日本語译成")); assertEquals("日本語", into(it, "其他语言译成")) }
+    }
     /** The page tells how hard the phone was just flicked, and what the setting makes of it. */
     /** One switch for what was copied and for passwords; the size of the keyboard is under 外观与手感 only. */
     @Test fun oneSwitchForEitherThumb() {
