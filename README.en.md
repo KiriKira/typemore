@@ -48,7 +48,7 @@ The settings are in Chinese for now.
 
 ## Privacy
 
-Your clipboard and what the keyboard learns are stored only on your phone. The app goes online only when:
+Your clipboard, what the keyboard learns and the debug log (off by default) are stored only on your phone. The app goes online only when:
 
 - you translate, or fetch the model list in the translation settings. It connects only to the API you set up.
 - you copy a short link. It asks the link's own site where the link leads. You can turn this off.

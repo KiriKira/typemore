@@ -47,6 +47,8 @@ scripts/dict.sh unpack /tmp/dict && cd engine && TYPEMORE_DICT=/tmp/dict cargo t
 cd engine && cargo build --release -p typemore-jni && cd .. && scripts/ut.sh 'dev.typemore.ime.*Test'
 ```
 
+手机上认错的字，可以打开调试记录再导出来查，格式见 [debug-log.md](debug-log.md)。
+
 `tests/chaos.rs` 用随机操作压引擎，`ROUNDS=2000000` 可以跑久一点。
 
 第二条在电脑上跑真的输入法服务和真的引擎（Robolectric），往真的输入框里打字。加一个目录参数会把各种布局的截图存进去。

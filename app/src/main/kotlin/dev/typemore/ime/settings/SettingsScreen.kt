@@ -21,9 +21,11 @@ import dev.typemore.ime.settings.Page.Companion.watch
 import dev.typemore.ime.clip.ClipStore
 import dev.typemore.ime.clip.Shots
 import dev.typemore.ime.engine.Books
+import dev.typemore.ime.ime.Diary
 import dev.typemore.ime.ime.TypemoreService
 import dev.typemore.ime.layout.Layout
 import dev.typemore.ime.layout.Layouts
+import dev.typemore.ime.llm.Langs
 import dev.typemore.ime.llm.Llm
 import dev.typemore.ime.llm.Profile
 import dev.typemore.ime.llm.Profiles
@@ -80,7 +82,7 @@ class SettingsScreen : Activity() {
     private fun build(n: String): Page {
         val title = if (n.startsWith("look:")) dev.typemore.ime.ui.Looks.byId(n.substring(5))?.name ?: "配色" else titles[n] ?: name
         val p = Page(this, theme, title, if (n != "home" && stack.size > base) ({ back() }) else null)
-        when (n) { "home" -> home(p); "input" -> input(p); "feel" -> feel(p); "girl" -> girl(p); "hands" -> hands(p); "adjust" -> adjust(p); "clip" -> clip(p); "words" -> words(p); "translate" -> translate(p); "profile" -> profile(p); "layouts" -> layouts(p); "about" -> about(p); "licenses" -> licenses(p); "looks" -> colours.list(p); "links" -> links.main(p); "rules" -> links.rules(p); "rule" -> links.edit(p); else -> if (n.startsWith("look:")) colours.edit(p, n.substring(5)) else home(p) }
+        when (n) { "home" -> home(p); "input" -> input(p); "feel" -> feel(p); "girl" -> girl(p); "hands" -> hands(p); "adjust" -> adjust(p); "clip" -> clip(p); "words" -> words(p); "translate" -> translate(p); "profile" -> profile(p); "layouts" -> layouts(p); "debug" -> debug(p); "about" -> about(p); "licenses" -> licenses(p); "looks" -> colours.list(p); "links" -> links.main(p); "rules" -> links.rules(p); "rule" -> links.edit(p); else -> if (n.startsWith("look:")) colours.edit(p, n.substring(5)) else home(p) }
         pages[n]?.let { p.resume(it) }; p.scroll = scroll[n] ?: 0; return p
     }
     /** With [menu] false, a menu that is there already stays as it is. */
@@ -110,7 +112,7 @@ class SettingsScreen : Activity() {
         else if (!picked) { p.note("最后一步：切换到“$name”。"); p.button("切换输入法") { m.showInputMethodPicker() } }
         else { p.section("试一试"); p.field("在这里打字", "中文 / English / 日本語", "", lines = 2) }
         p.section("设置"); p.row("语言与输入", "输入方案、模糊音、联想、纠错") { go("input") }; p.row("词库", "导入、导出，兼容搜狗、百度、Rime、Gboard 等格式") { go("words") }; p.row("外观与手感", "配色、深浅、滑行输入、震动、高度") { go("feel") }; p.row("折叠屏与单手", "分体、单手、甩动换边、走路防抖") { go("hands") }; p.row("剪贴板", "链接净化、截图、密码、保留时间") { go("clip") }; p.row("翻译", "服务商、优先级、目标语言、语气") { go("translate") }; p.row("看板娘", "桌面图标一起更换", Girls.now.title) { go("girl") }
-        p.section("高级"); p.row("自定义布局", "可视化编辑、导入导出") { go("layouts") }; p.row("关于与许可") { go("about") }
+        p.section("高级"); p.row("自定义布局", "可视化编辑、导入导出") { go("layouts") }; p.row("调试记录", "记下打字和滑动的过程，用来改进识别", if (Prefs.debug) "记录中" else null) { go("debug") }; p.row("关于与许可") { go("about") }
     }
 
     private fun input(p: Page) {
@@ -145,7 +147,7 @@ class SettingsScreen : Activity() {
     private fun hands(p: Page) {
         p.section("默认键盘形态"); for (x in Posture.entries) if (!x.inner || hasInner()) p.choice(x.title, null, Mode.names.toList(), Prefs.mode(x)) { Prefs.setMode(x, it); show() }
         p.section("分体键盘"); p.toggle("两侧重复中间按键", "G、V 等按键在左右两侧各显示一个", Prefs.dupKeys) { Prefs.dupKeys = it }; p.toggle("拆分空格键", "关闭时空格键横跨中缝", Prefs.splitSpace) { Prefs.splitSpace = it }
-        p.choice("上面一行", "工具栏、粘贴提示和密码条目放在哪里。候选词总是分在两侧", listOf("全部分在两侧", "只有候选词分在两侧"), if (Prefs.splitBar) 0 else 1) { Prefs.splitBar = it == 0; show() }
+        p.choice("工具栏", "粘贴提示、密码条目，还有剪贴板和翻译底部的按钮都跟着它。候选词总是分在两侧", listOf("全部分在两侧", "只有候选词分在两侧"), if (Prefs.splitBar) 0 else 1) { Prefs.splitBar = it == 0; show() }
         if (Prefs.splitBar) { p.toggle("刚复制的内容两侧都显示", "左右各一份，哪只手都能点", Prefs.twinClip) { Prefs.twinClip = it }; p.toggle("密码条目两侧都能选", "系统只允许每个条目显示一份，所以另一侧会有“移到这边”按钮", Prefs.twinFills) { Prefs.twinFills = it } }
         p.row("调整键盘", "中缝、两侧留空、键距，都能直接拖") { go("adjust") }
         p.toggle("光标触摸板（实验性）", "双击左右两半之间的空白处，唤出一块移动光标的触摸板。点四边走一步，滑动后按住会一直走，滑得越远越快，双击中间选中这一句，贴着左右边缘快速双击到这一行的开头和结尾，双击左上角和右下角到全文的开头和结尾。点右上角的 × 或收起键盘就会消失", Prefs.pad) { Prefs.pad = it }
@@ -210,12 +212,12 @@ class SettingsScreen : Activity() {
         p.row("目标语言", "键盘上方显示原文，输入框内为译文，随输入自动更新", Prefs.trTarget) { pick("目标语言", Prefs.trTarget) { Prefs.trTarget = it; show() } }
         p.slider("停止输入后开始翻译", 150, 1500, 50, Prefs.trDelay, { "$it 毫秒" }) { Prefs.trDelay = it }
         p.section("剪贴板翻译")
-        p.row("目标语言", "在键盘的剪贴板中长按条目，选择“翻译”", Prefs.trMine) { pick("目标语言", Prefs.trMine) { Prefs.trMine = it; show() } }
+        p.row("目标语言", "在键盘的剪贴板中长按条目，选择“翻译”。已经是这种语言的，译成上面的目标语言", Prefs.trMine) { pick("目标语言", Prefs.trMine) { Prefs.trMine = it; show() } }
         p.toggle("复制后自动翻译", "键盘显示时，复制文字后直接显示译文", Prefs.trAutoClip) { Prefs.trAutoClip = it }
         p.section("翻译偏好"); val e = p.field("附加要求", "例如：使用口语，保留英文术语", Prefs.trStyle, lines = 3); e.watch { Prefs.trStyle = it.trim() }
         p.note("在其他应用中选中文字后，也可以从菜单中选择“${getString(R.string.translate_action)}”。")
     }
-    private fun pick(title: String, now: String, set: (String) -> Unit) { val l = TypemoreService.TARGETS; AlertDialog.Builder(this).setTitle(title).setSingleChoiceItems(l.toTypedArray(), l.indexOf(now)) { d, i -> d.dismiss(); set(l[i]) }.setNeutralButton("其他语言…") { _, _ -> val e = EditText(this).apply { setText(now) }; AlertDialog.Builder(this).setTitle("输入语言名称").setView(e).setPositiveButton("确定") { _, _ -> e.text.toString().trim().take(40).takeIf { it.isNotEmpty() }?.let(set) }.show() }.show() }
+    private fun pick(title: String, now: String, set: (String) -> Unit) { val l = Langs.ALL; AlertDialog.Builder(this).setTitle(title).setSingleChoiceItems(l.toTypedArray(), l.indexOf(now)) { d, i -> d.dismiss(); set(l[i]) }.setNeutralButton("其他语言…") { _, _ -> val e = EditText(this).apply { setText(now) }; AlertDialog.Builder(this).setTitle("输入语言名称").setView(e).setPositiveButton("确定") { _, _ -> e.text.toString().trim().take(40).takeIf { it.isNotEmpty() }?.let(set) }.show() }.show() }
 
     private fun profile(p: Page) {
         val x = editing ?: run { back(); return }
@@ -266,9 +268,18 @@ class SettingsScreen : Activity() {
     @Suppress("OVERRIDE_DEPRECATION", "DEPRECATION") override fun startActivityForResult(i: Intent, req: Int, o: Bundle?) { try { super.startActivityForResult(i, req, o) } catch (_: android.content.ActivityNotFoundException) { toast(if (i.action == Settings.ACTION_INPUT_METHOD_SETTINGS) "请在系统设置中启用“$name”" else "未找到可执行此操作的应用") } }
     @Suppress("OVERRIDE_DEPRECATION") override fun onActivityResult(req: Int, res: Int, d: Intent?) { @Suppress("DEPRECATION") super.onActivityResult(req, res, d); if (res != RESULT_OK) return
         if (req == 3) { val many = d?.clipData; val l = if (many != null) List(many.itemCount) { many.getItemAt(it).uri }.filterNotNull() else listOfNotNull(d?.data); if (l.isNotEmpty()) Books.import(this, l); return }
-        val u = d?.data ?: return; if (req == 5 || req == 6) { colours.file(req, u); return }; if (req == 4) { val (from, f) = saving ?: return; Books.export(this, from, f, u); return }
+        val u = d?.data ?: return; if (req == 5 || req == 6) { colours.file(req, u); return }; if (req == 7) { Diary.export(this, u) { e -> runOnUiThread { toast(if (e == null) "已导出" else "失败：$e") } }; return }; if (req == 4) { val (from, f) = saving ?: return; Books.export(this, from, f, u); return }
         try { if (req == 1) { val t = contentResolver.openInputStream(u)!!.use { val b = it.readNBytesCompat(1 shl 20); String(b) }; val l = Layouts.import(this, t); toast("已导入「${l.name}」"); show() } else if (req == 2) { val x = exporting ?: return; contentResolver.openOutputStream(u, "wt")!!.use { it.write(x.toJson().toString(2).toByteArray()) }; toast("已导出") } } catch (e: Exception) { toast("失败：${e.message ?: "文件无法读取"}") } }
     fun java.io.InputStream.readNBytesCompat(max: Int): ByteArray { val o = java.io.ByteArrayOutputStream(); val b = ByteArray(8192); while (o.size() <= max) { val n = read(b); if (n < 0) return o.toByteArray(); o.write(b, 0, n) }; throw java.io.IOException("文件太大") }
+
+    private fun debug(p: Page) {
+        Diary.init(this); p.section("记录"); p.toggle("保存输入记录", "关闭后，已经记下的会留着，直到清空", Prefs.debug) { Prefs.debug = it; menu() }
+        p.section("文件"); val size = p.row("导出", "正在读取…") { @Suppress("DEPRECATION") startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("application/octet-stream").putExtra(Intent.EXTRA_TITLE, "typemore-${java.text.SimpleDateFormat("yyyyMMdd-HHmm", java.util.Locale.ROOT).format(java.util.Date())}.jsonl"), 7) }
+        Diary.look { n, since -> runOnUiThread { size.isEnabled = n > 0; size.findViewWithTag<android.widget.TextView>("sub").text = if (n == 0L) "还没有记录" else "${android.text.format.Formatter.formatShortFileSize(this, n)}，从 ${java.text.SimpleDateFormat("M 月 d 日 HH:mm", java.util.Locale.ROOT).format(java.util.Date(since))} 起" } }
+        p.row("清空") { p.confirm("清空调试记录？", "已经记下的内容将被删除，且无法恢复。", "清空") { Diary.clear { runOnUiThread { toast("已清空"); if (stack.last() == "debug") show() } } } }
+        p.note("会记下：打的字母和触摸的位置，滑动的轨迹，前 10 个候选词，最后输入了什么，光标前的几个汉字和正在改的英文单词，以及是哪个应用。\n\n不会记下：密码框、数字框、终端、无痕模式，以及应用要求不学习的输入框。粘贴的内容只记字数；从剪贴板粘贴密码后，那个输入框不再记录。\n\n记录只存在本机，不会上传，最多约 8 MB，满了就丢掉最早的。")
+        p.note("导出的文件里有你打过的字。只发给信得过的人，不要贴到公开的 Issue 里。")
+    }
 
     private fun about(p: Page) { p.section(if (name == "Typemore") name else "$name · Typemore"); val v = packageManager.getPackageInfo(packageName, 0).versionName; p.row("版本", null, v) {}; p.row("源代码", "github.com/KiriKira/typemore") { try { startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://github.com/KiriKira/typemore"))) } catch (_: android.content.ActivityNotFoundException) { toast("未找到可打开网页的应用") } }
         p.section("词库与数据"); p.note(assets.open("NOTICE.txt").bufferedReader().use { it.readText() }); p.row("许可证全文", "GPL-3.0 与各数据、组件的许可证") { go("licenses") } }
@@ -276,7 +287,7 @@ class SettingsScreen : Activity() {
 
     companion object {
         private const val FIRST = "input"
-        private val titles = mapOf("input" to "语言与输入", "feel" to "外观与手感", "girl" to "看板娘", "hands" to "折叠屏与单手", "adjust" to "调整键盘", "clip" to "剪贴板", "words" to "词库", "translate" to "翻译", "profile" to "翻译服务商", "layouts" to "自定义布局", "about" to "关于与许可", "licenses" to "许可证全文", "looks" to "配色", "links" to "链接净化", "rules" to "管理规则", "rule" to "链接规则")
+        private val titles = mapOf("input" to "语言与输入", "feel" to "外观与手感", "girl" to "看板娘", "hands" to "折叠屏与单手", "adjust" to "调整键盘", "clip" to "剪贴板", "words" to "词库", "translate" to "翻译", "profile" to "翻译服务商", "layouts" to "自定义布局", "debug" to "调试记录", "about" to "关于与许可", "licenses" to "许可证全文", "looks" to "配色", "links" to "链接净化", "rules" to "管理规则", "rule" to "链接规则")
         private val SCHEMES = listOf("全拼", "小鹤双拼", "自然码双拼", "微软双拼", "搜狗双拼", "九宫格"); private val FUZZY = listOf("zh = z", "ch = c", "sh = s", "n = l", "f = h", "r = l", "ang = an", "eng = en", "ing = in")
     }
 }

@@ -12,6 +12,7 @@ import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.ImageDecoder
 import android.net.Uri
 import android.os.Handler
 import android.os.HandlerThread
@@ -56,12 +57,15 @@ class Clip(@JvmField val id: Long, @JvmField val text: String, @JvmField val htm
      */
     fun styled(): Spanned? {
         val h = html ?: return null; if (PRE.containsMatchIn(h)) return null
-        val s = SpannableStringBuilder(Html.fromHtml(h, Html.FROM_HTML_SEPARATOR_LINE_BREAK_LIST_ITEM or Html.FROM_HTML_SEPARATOR_LINE_BREAK_LIST))
-        var b = s.length; while (b > 0 && s[b - 1] == '\n') b--; s.delete(b, s.length); var a = 0; while (a < s.length && s[a] == '\n') a++; s.delete(0, a)
-        val at = HashSet<Int>(); for (x in s.getSpans(0, s.length, BulletSpan::class.java).sortedBy { s.getSpanEnd(it) }) if (!at.add(s.getSpanStart(x))) s.removeSpan(x)
-        return s
+        val s = SpannableStringBuilder(Html.fromHtml(h, SEPARATORS)); trim(s); return s
     }
-    private companion object {
+    internal companion object {
+        const val SEPARATORS = Html.FROM_HTML_SEPARATOR_LINE_BREAK_LIST_ITEM or Html.FROM_HTML_SEPARATOR_LINE_BREAK_LIST
+        /** Without empty lines around it, and with one bullet for each entry of a list. */
+        fun trim(s: SpannableStringBuilder) {
+            var b = s.length; while (b > 0 && s[b - 1] == '\n') b--; s.delete(b, s.length); var a = 0; while (a < s.length && s[a] == '\n') a++; s.delete(0, a)
+            val at = HashSet<Int>(); for (x in s.getSpans(0, s.length, BulletSpan::class.java).sortedBy { s.getSpanEnd(it) }) if (!at.add(s.getSpanStart(x))) s.removeSpan(x)
+        }
         /** A tag with its name, or a comment without one. */
         val TAG = Regex("<!--[\\s\\S]*?-->|</?([a-zA-Z!][a-zA-Z0-9-]*+)(?:[^>\"']++|\"[^\"]*+\"|'[^']*+')*+>")
         val BLOCKS = setOf("ul", "ol", "li", "dl", "dt", "dd", "p", "div", "blockquote", "h1", "h2", "h3", "h4", "h5", "h6", "br", "html", "head", "body", "meta", "!doctype")
@@ -89,6 +93,8 @@ class ClipStore private constructor(private val ctx: Context) {
     var onChanged: (() -> Unit)? = null
     /** UI thread. An entry says something else now: somebody answered where its short links lead. */
     var onEdited: ((Clip) -> Unit)? = null
+    /** UI thread. An entry was rewritten by hand, most likely to be pasted next. */
+    var onWritten: ((Clip) -> Unit)? = null
 
     private val listener = ClipboardManager.OnPrimaryClipChangedListener { if (Prefs.clip || Prefs.links) capture() }
     private val shots = Shots(ctx, io) { u, m -> new { listOfNotNull(image(u, m, SHOT)) } }; private var listening = false
@@ -186,12 +192,20 @@ class ClipStore private constructor(private val ctx: Context) {
         // Without what they say: nothing that only shows the history has any use for it.
         if (query.isEmpty()) for (s in secrets) { val i = out.indexOfFirst { !it.pinned && it.time < s.time }; out.add(if (i < 0) out.size else i, Clip(s.id, "", null, null, null, s.time, false, 0, 0, true)) }
         ui.post { done(out) } } }
-    fun full(id: Long, done: (Clip) -> Unit) { io.post { if (id < 0) { val s = secrets.find { it.id == id }; if (s != null) ui.post { done(s) }; return@post }; db.readableDatabase.query("clip", COLS, "id=?", arrayOf(id.toString()), null, null, null).use { if (it.moveToFirst()) { val c = read(it); ui.post { done(c) } } } } }
+    fun full(id: Long, done: (Clip) -> Unit) = full(id, { it }, done)
+    /** With [work] done on it first, away from the screen. */
+    fun <T> full(id: Long, work: (Clip) -> T, done: (T) -> Unit) { io.post { if (id < 0) { val s = secrets.find { it.id == id }; if (s != null) { val r = work(s); ui.post { done(r) } }; return@post }; db.readableDatabase.query("clip", COLS, "id=?", arrayOf(id.toString()), null, null, null).use { if (it.moveToFirst()) { val r = work(read(it)); ui.post { done(r) } } } } }
     fun has(id: Long, done: (Boolean) -> Unit) { io.post { val r = if (id < 0) secrets.any { it.id == id } else db.readableDatabase.query("clip", arrayOf("id"), "id=?", arrayOf(id.toString()), null, null, null).use { it.moveToFirst() }; ui.post { done(r) } } }
     /** Not for secrets: they are not to be kept. An unpinned picture starts its few minutes anew. */
     fun pin(id: Long, on: Boolean) = change { db.writableDatabase.update("clip", ContentValues().apply { put("pinned", if (on) 1 else 0); if (!on) put("time", now()) }, "id=?", arrayOf(id.toString())); expire() }
     fun delete(id: Long) = change { secrets.removeAll { it.id == id }; remove("id=?", arrayOf(id.toString())) }
     fun clearUnpinned() = change { secrets.clear(); remove("pinned=0", emptyArray()) }
+    /** Other words for an entry, which keeps its place in the history. If it is gone by now it becomes a new one. What the system's clipboard has of it changes along. */
+    fun edit(id: Long, text: String, html: () -> String? = { null }) { val t = text.take(MAX_TEXT); if (t.isBlank() || id < 0) return; io.post { runCatching { val f = runCatching(html).getOrNull()?.takeIf { it.length < MAX_TEXT * 2 };
+        val old = db.readableDatabase.query("clip", COLS, "id=?", arrayOf(id.toString()), null, null, null).use { if (it.moveToFirst()) read(it) else null }; if (old != null && (old.image || old.text == t && old.html == f)) return@post
+        val c = (if (old == null) put(t, f, null, null, 0, 0, hash(t, f)) else replace(old, t, f, null)) ?: return@post; if (held?.first == id) held = null
+        if (old != null && manager.primaryClip?.let { it.itemCount == 1 && it.getItemAt(0).text?.toString() == old.text } == true) manager.setPrimaryClip(if (f != null) ClipData.newHtmlText(OWN, t, f) else ClipData.newPlainText(OWN, t))
+        ui.post { onWritten?.invoke(c); onChanged?.invoke() } } } }
     private fun change(f: () -> Unit) { io.post { f(); ui.post { onChanged?.invoke() } } }
 
     /** The entry that the system clipboard has as its app copied it, and since when. */
@@ -211,6 +225,9 @@ class ClipStore private constructor(private val ctx: Context) {
     /** Exactly this, for other apps only: neither recorded nor cleaned. */
     fun hand(s: String) = manager.setPrimaryClip(ClipData.newPlainText(OWN, s))
     fun thumb(c: Clip, px: Int, done: (Bitmap?) -> Unit) { io.post { val f = File(dir, c.file!!).path; var s = 1; while (c.w / (s * 2) >= px && c.h / (s * 2) >= px / 2) s *= 2; val b = runCatching { BitmapFactory.decodeFile(f, BitmapFactory.Options().apply { inSampleSize = s; inPreferredConfig = Bitmap.Config.RGB_565 }) }.getOrNull(); ui.post { done(b) } } }
+
+    /** To look at: up to about four million pixels of it, the right way up. */
+    fun picture(c: Clip, done: (Bitmap?) -> Unit) { io.post { val b = runCatching { ImageDecoder.decodeBitmap(ImageDecoder.createSource(File(dir, c.file!!))) { d, i, _ -> d.allocator = ImageDecoder.ALLOCATOR_SOFTWARE; var s = 1; while (i.size.width.toLong() / s * (i.size.height / s) > 4_000_000) s++; d.setTargetSampleSize(s) } }.getOrNull(); ui.post { done(b) } } }
 
     companion object {
         /** Tests move it. */

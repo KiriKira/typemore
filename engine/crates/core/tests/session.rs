@@ -146,17 +146,35 @@ macro_rules! need { ($n:expr) => { match open($n) { Some(x) => x, None => { epri
         for _ in 0..2500 { match rnd(20) { 0..=13 => { let c = if l == Lang::Zh && t9 { b'2' + rnd(8) as u8 } else { b"aaeeiioouunnghhzcsxjqtkmwylrdbpfgv'"[rnd(35) as usize] }; s.key(c as char, &[(b's', 2.0)]); } 14..=16 => { s.backspace(); } 17 | 18 => { let n = s.count() as u64; if n > 0 { s.select(rnd(n) as usize); committed(&mut s); } } _ => { if rnd(4) == 0 { s.commit_raw(); committed(&mut s); } } } s.preedit(); }
     }
 }
-/// Straight strokes through the key centres: words chain, alternatives work, one backspace removes one stroke.
+/// Straight strokes through the key centres: words chain, alternatives work, backspace takes one syllable after the other.
 #[test] fn glide() {
     use typemore_core::glide::qwerty; let (mut s, _u) = need!("glide");
     let path = |w: &str| { let k = qwerty(); let c: Vec<(f32, f32)> = w.bytes().map(|b| k[(b - b'a') as usize]).collect(); let mut p = vec![]; for x in c.windows(2) { for t in 0..10 { let t = t as f32 / 10.0; p.push((x[0].0 + (x[1].0 - x[0].0) * t, x[0].1 + (x[1].1 - x[0].1) * t)); } } p.push(*c.last().unwrap()); p };
     // The same stroke is sent repeatedly while the finger moves; only the last state counts.
     let p = path("mingtian"); s.glide(&p[..p.len() / 2], false); s.glide(&p, false); s.end_glide(); assert_eq!(s.text(0).unwrap(), "明天");
-    s.glide(&path("tianqi"), false); s.end_glide(); assert_eq!(s.text(0).unwrap(), "明天天气"); s.backspace(); assert_eq!(s.text(0).unwrap(), "明天");
+    s.glide(&path("tianqi"), false); s.end_glide(); assert_eq!(s.text(0).unwrap(), "明天天气"); s.backspace(); assert_eq!(s.preedit(), "ming'tian'tian"); s.backspace(); assert_eq!(s.text(0).unwrap(), "明天");
     ty(&mut s, "jian"); assert_eq!(s.text(0).unwrap(), "明天见"); s.select(0); assert_eq!(committed(&mut s), "明天见");
     s.reset(); s.glide(&path("women"), false); s.end_glide(); for i in 0..s.count().min(12) { let t = s.text(i).unwrap(); let mut b = vec![0u16; 4096]; s.write(0, 4, &mut b); assert!(!t.is_empty()); }
     let alt = s.text(1).unwrap(); s.select(1); let c = committed(&mut s); assert!(c == alt || s.is_composing(), "{c} {alt}");
     s.set_lang(Lang::En); s.glide(&path("keyboard"), true); assert_eq!(s.text(0).unwrap(), "Keyboard"); s.backspace(); assert!(!s.is_composing());
+}
+/// What came of strokes is deleted by the syllable, what was typed by the letter, whatever happened in between.
+#[test] fn backspace_after_strokes() {
+    let (mut s, _u) = need!("strokes"); let k = typemore_core::glide::qwerty(); let path = |w: &str| w.bytes().map(|b| k[(b - b'a') as usize]).collect::<Vec<_>>();
+    fn slide(s: &mut Session, p: &[(f32, f32)]) { assert!(s.glide(p, false)); s.end_glide(); }
+    fn back(s: &mut Session, want: &[&str]) { for w in want { assert!(s.backspace()); assert_eq!(s.preedit(), *w); } }
+    // One stroke, and the same candidates as if only that much had been typed.
+    slide(&mut s, &path("diyige")); back(&mut s, &["di'yi"]); let left = top(&s, 12); assert_eq!(left[0], "第一"); fresh(&mut s, "di'yi'"); assert_eq!(top(&s, 12), left);
+    s.reset(); slide(&mut s, &path("diyige")); back(&mut s, &["di'yi", "di", ""]); assert!(!s.is_composing());
+    // Several strokes, with letters before, between and behind them.
+    fresh(&mut s, "wo"); slide(&mut s, &path("mingtian")); ty(&mut s, "qu"); slide(&mut s, &path("beijing")); ty(&mut s, "wa"); assert_eq!(s.preedit(), "wo'ming'tian'qu'bei'jing'wa");
+    back(&mut s, &["wo'ming'tian'qu'bei'jing'w", "wo'ming'tian'qu'bei'jing", "wo'ming'tian'qu'bei", "wo'ming'tian'qu", "wo'ming'tian'q", "wo'ming'tian", "wo'ming", "wo", "w", ""]);
+    // Deleting and going on.
+    slide(&mut s, &path("mingtian")); back(&mut s, &["ming"]); slide(&mut s, &path("nian")); assert_eq!(s.text(0).unwrap(), "明年"); back(&mut s, &["ming"]); ty(&mut s, "nian"); assert_eq!(s.text(0).unwrap(), "明年"); back(&mut s, &["ming'nia"]);
+    // Words that were chosen come back when nothing is left behind them, still in syllables.
+    s.reset(); slide(&mut s, &path("womenmingtianqu")); pick(&mut s, "我们"); back(&mut s, &["我们ming'tian", "我们ming", "wo'men", "wo", ""]); assert!(!s.is_composing());
+    // A stroke that is still being drawn goes as a whole, and is drawn on.
+    slide(&mut s, &path("mingtian")); assert!(s.glide(&path("tianqi"), false)); back(&mut s, &["ming'tian"]); slide(&mut s, &path("tianqi")); assert_eq!(s.text(0).unwrap(), "明天天气");
 }
 /// Nobody goes all the way to a key before turning around: the corners of these strokes are cut by a third of a key.
 #[test] fn glide_in_a_hurry() {

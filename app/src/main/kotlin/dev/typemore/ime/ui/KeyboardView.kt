@@ -33,6 +33,11 @@ class KeyboardView(ctx: Context, var theme: Theme, private val overlay: Overlay,
     /** Told where the fingers are. */
     interface Watcher { fun look(x: Float, y: Float, down: Boolean) }
     var watcher: Watcher? = null
+    /** Where the letter was touched that is being handed over, in key widths and heights like a stroke, and only then. */
+    var tapX = Float.NaN; private set
+    var tapY = Float.NaN; private set
+    /** Give this an array and it says of each point of a stroke when it was reached, in ms from the first. */
+    var times: IntArray? = null
     interface Host {
         /** [near] packs up to four neighbouring letters: 8 bits letter + 8 bits cost (1/8 nat) each. */
         fun onKey(key: Key, text: String, near: Long)
@@ -62,7 +67,7 @@ class KeyboardView(ctx: Context, var theme: Theme, private val overlay: Overlay,
     private var sideScroll = 0f
     var walking = false
     /** Assumed scatter of touches in key widths, tuned with `typemore-tools eval-tap`. */
-    private companion object { const val SPREAD = .38f }
+    companion object { private const val SPREAD = .38f; /** As many as a stroke may have. */ const val POINTS = 1024 }
     val touches = TouchModel()
 
     private val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG); private val text = textPaint(dp(23f)); private val small = textPaint(dp(10.5f)); private val fn = textPaint(dp(14.5f), medium)
@@ -206,7 +211,7 @@ class KeyboardView(ctx: Context, var theme: Theme, private val overlay: Overlay,
     private val ui = Handler(Looper.getMainLooper())
     private enum class M { IDLE, TAP, GLIDE, MENU, CURSOR, DELETE, REPEAT, SHIFT, SIDE, DEAD }
     private inner class Touch : Runnable {
-        var id = -1; var cell: Cell? = null; var x0 = 0f; var y0 = 0f; var x = 0f; var y = 0f; var mode = M.IDLE; var press: Press? = null; var bubble = 0; var reps = 0; var steps = 0; var flick = -1; var used = false; var scroll0 = 0f
+        var id = -1; var cell: Cell? = null; var x0 = 0f; var y0 = 0f; var x = 0f; var y = 0f; var mode = M.IDLE; var press: Press? = null; var bubble = 0; var reps = 0; var steps = 0; var flick = -1; var used = false; var scroll0 = 0f; var t0 = 0L
         override fun run() {
             val c = cell ?: return
             when (mode) {
@@ -221,7 +226,7 @@ class KeyboardView(ctx: Context, var theme: Theme, private val overlay: Overlay,
     }
     private val pool = Array(10) { Touch() }
     private val ox get() = left.toFloat(); private val oy get() = top.toFloat()
-    private val path = FloatArray(2 * 1024); private var points = 0; private var lastSent = 0L; private var glider: Touch? = null
+    private val path = FloatArray(2 * POINTS); private var points = 0; private var at = 0L; private var from = 0L; private var lastSent = 0L; private var glider: Touch? = null
     private var lastShift = 0L
     val isTouched: Boolean get() = pool.any { it.mode != M.IDLE }
 
@@ -230,10 +235,11 @@ class KeyboardView(ctx: Context, var theme: Theme, private val overlay: Overlay,
 
     @SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(e: MotionEvent): Boolean {
+        at = e.eventTime
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> { val i = e.actionIndex; down(e.getPointerId(i), e.getX(i), e.getY(i)); host.onTouch(true); watcher?.look(left + e.getX(i), top + e.getY(i), true) }
             MotionEvent.ACTION_MOVE -> { watcher?.look(left + e.x, top + e.y, false); for (i in 0 until e.pointerCount) { val t = find(e.getPointerId(i)) ?: continue
-                if (t.mode == M.GLIDE) for (h in 0 until e.historySize) add(e.getHistoricalX(i, h), e.getHistoricalY(i, h))
+                if (t.mode == M.GLIDE) { for (h in 0 until e.historySize) { if (times != null) at = e.getHistoricalEventTime(h); add(e.getHistoricalX(i, h), e.getHistoricalY(i, h)) }; at = e.eventTime }
                 move(t, e.getX(i), e.getY(i)) } }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_POINTER_UP -> { val i = e.actionIndex; find(e.getPointerId(i))?.let { it.x = e.getX(i); it.y = e.getY(i); up(it) }; if (e.actionMasked == MotionEvent.ACTION_UP) { cancelTouches(); host.onTouch(false) } }
             MotionEvent.ACTION_CANCEL -> { cancelTouches(); host.onTouch(false) }
@@ -248,7 +254,7 @@ class KeyboardView(ctx: Context, var theme: Theme, private val overlay: Overlay,
         // Two-thumb typing: the next finger landing completes the previous key.
         for (t in pool) if (t.mode == M.TAP) up(t) else if (t.mode == M.SHIFT) t.used = true
         val c = geo?.hit(x, y)?.takeIf { !gap(it, x, y) } ?: run { between(x, y); return }; gapAt = 0L; val t = pool.first { it.mode == M.IDLE }; val k = c.key
-        t.id = id; t.cell = c; t.x0 = x; t.y0 = y; t.x = x; t.y = y; t.mode = M.TAP; t.steps = 0; t.flick = -1; t.used = false; t.bubble = 0; t.press = press(c); tap(HapticFeedbackConstants.KEYBOARD_TAP); if (Prefs.sound) playSoundEffect(0)
+        t.id = id; t.t0 = at; t.cell = c; t.x0 = x; t.y0 = y; t.x = x; t.y = y; t.mode = M.TAP; t.steps = 0; t.flick = -1; t.used = false; t.bubble = 0; t.press = press(c); tap(HapticFeedbackConstants.KEYBOARD_TAP); if (Prefs.sound) playSoundEffect(0)
         when (k.code) {
             K.SHIFT -> { t.mode = M.SHIFT; val now = SystemClock.uptimeMillis(); t.steps = shift; shift = if (shift == 0) 1 else if (shift == 1 && now - lastShift < 320) 2 else 0; lastShift = now }
             K.SIDE -> { t.mode = M.SIDE; t.scroll0 = sideScroll }
@@ -282,7 +288,7 @@ class KeyboardView(ctx: Context, var theme: Theme, private val overlay: Overlay,
                 if (k.flick.isNotEmpty()) { val f = if (far < minOf(c.w, c.h) * .28f) -1 else if (abs(dx) > abs(dy)) (if (dx < 0) 0 else 2) else if (dy < 0) 1 else 3; if (f != t.flick) { t.flick = f; if (f >= 0) ui.removeCallbacks(t); overlay.retext(t.bubble, if (f < 0) shown(k) else k.flick.getOrElse(f) { "" }.ifEmpty { k.text }) }; return }
                 val g = geo ?: return
                 if (Prefs.glide && g.layout.kind == Layout.Kind.QWERTY && k.letter != 0 && !c.extra && glider == null && canGlide) {
-                    if (far > g.unit * .62f && g.hit(x, y).let { it !== c && it?.key?.letter != 0 }) { ui.removeCallbacks(t); overlay.hide(t.bubble); release(t.press); t.mode = M.GLIDE; glider = t; points = 0; lastSent = SystemClock.uptimeMillis(); overlay.trailStart(); add(t.x0, t.y0); add(x, y) }
+                    if (far > g.unit * .62f && g.hit(x, y).let { it !== c && it?.key?.letter != 0 }) { ui.removeCallbacks(t); overlay.hide(t.bubble); release(t.press); t.mode = M.GLIDE; glider = t; points = 0; lastSent = SystemClock.uptimeMillis(); overlay.trailStart(); val now = at; at = t.t0; from = at; add(t.x0, t.y0); at = now; add(x, y) }
                 } else if (k.code == K.TEXT) {
                     if (!Prefs.glide && dy < -c.h * .45f && abs(dx) < c.w * .8f && k.hint.isNotEmpty()) { if (t.flick != 9) { t.flick = 9; overlay.retext(t.bubble, k.hint) }; return } else if (t.flick == 9) { t.flick = -1; overlay.retext(t.bubble, shown(k)) }
                     // Slid onto the neighbour before letting go: follow the finger.
@@ -304,7 +310,7 @@ class KeyboardView(ctx: Context, var theme: Theme, private val overlay: Overlay,
         if (c != null && k != null) when (mode) {
             M.TAP -> if (k.code != K.DEL) { val s = when { t.flick == 9 -> k.hint; t.flick >= 0 -> k.flick.getOrElse(t.flick) { "" }.ifEmpty { k.text }; shift != 0 && k.letter != 0 -> k.text.uppercase(); else -> k.text }
                 val near = if (k.letter != 0 && t.flick < 0 && !c.extra) { touches.saw(k.letter, (t.x - c.cx) / c.w, (t.y - c.cy) / c.h); near(c, t.x, t.y) } else 0L
-                host.onKey(k, s, near); if (shift == 1 && k.code == K.TEXT) shift = 0 }
+                geo?.let { tapX = it.flatX(t.x) / it.unit; tapY = t.y / it.rowH }; host.onKey(k, s, near); tapX = Float.NaN; tapY = Float.NaN; if (shift == 1 && k.code == K.TEXT) shift = 0 }
             M.SHIFT -> if (t.used && shift == 1) shift = 0
             M.MENU -> overlay.closeMenu()?.let { host.onPick(it); if (shift == 1) shift = 0 }
             M.GLIDE -> { add(t.x, t.y); overlay.trailEnd(); glider = null; host.onGlide(path, points, true) }
@@ -319,7 +325,7 @@ class KeyboardView(ctx: Context, var theme: Theme, private val overlay: Overlay,
     private fun add(x: Float, y: Float) {
         val g = geo ?: return; if (points >= path.size / 2) return
         val fx = g.flatX(x) / g.unit; val fy = y / g.rowH; if (points > 0 && hypot(fx - path[points * 2 - 2], fy - path[points * 2 - 1]) < .04f) return
-        path[points * 2] = fx; path[points * 2 + 1] = fy; points++; if (Prefs.trail) overlay.trailAdd(ox + x, oy + y)
+        path[points * 2] = fx; path[points * 2 + 1] = fy; times?.set(points, (at - from).toInt()); points++; if (Prefs.trail) overlay.trailAdd(ox + x, oy + y)
     }
 
     /** How plausible it is that a neighbouring key was meant, given where the finger landed. */
