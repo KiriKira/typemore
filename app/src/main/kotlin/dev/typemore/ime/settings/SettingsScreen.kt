@@ -148,11 +148,9 @@ class SettingsScreen : Activity() {
         p.section("默认键盘形态"); for (x in Posture.entries) if (!x.inner || hasInner()) p.choice(x.title, null, Mode.names.toList(), Prefs.mode(x)) { Prefs.setMode(x, it); show() }
         p.section("分体键盘"); p.toggle("两侧重复中间按键", "G、V 等按键在左右两侧各显示一个", Prefs.dupKeys) { Prefs.dupKeys = it }; p.toggle("拆分空格键", "关闭时空格键横跨中缝", Prefs.splitSpace) { Prefs.splitSpace = it }
         p.choice("工具栏", "粘贴提示、密码条目，还有剪贴板和翻译底部的按钮都跟着它。候选词总是分在两侧", listOf("全部分在两侧", "只有候选词分在两侧"), if (Prefs.splitBar) 0 else 1) { Prefs.splitBar = it == 0; show() }
-        if (Prefs.splitBar) { p.toggle("刚复制的内容两侧都显示", "左右各一份，哪只手都能点", Prefs.twinClip) { Prefs.twinClip = it }; p.toggle("密码条目两侧都能选", "系统只允许每个条目显示一份，所以另一侧会有“移到这边”按钮", Prefs.twinFills) { Prefs.twinFills = it } }
-        p.row("调整键盘", "中缝、两侧留空、键距，都能直接拖") { go("adjust") }
+        if (Prefs.splitBar) p.toggle("粘贴提示和密码两侧都能点", "刚复制的内容左右各显示一份。密码条目受系统限制只能显示一份，点另一侧的“移到这边”就换过来", Prefs.twin) { Prefs.twin = it }
         p.toggle("光标触摸板（实验性）", "双击左右两半之间的空白处，唤出一块移动光标的触摸板。点四边走一步，滑动后按住会一直走，滑得越远越快，双击中间选中这一句，贴着左右边缘快速双击到这一行的开头和结尾，双击左上角和右下角到全文的开头和结尾。点右上角的 × 或收起键盘就会消失", Prefs.pad) { Prefs.pad = it }; p.row("试用触摸板", "在几段名著里移动光标试试") { go("pad") }
-        p.section("单手键盘"); p.row("调整键盘", "宽度、离屏幕边缘的距离，空出来的一侧还能放键") { go("adjust") }
-        p.toggle("甩动换边", "向左或向右甩一下，键盘移到对应一侧。甩小臂、只转手腕、整个手平着甩都可以。与手机角度无关，躺着也能用", Prefs.flickHand) { Prefs.flickHand = it; listen() }
+        p.section("单手键盘"); p.toggle("甩动换边", "向左或向右甩一下，键盘移到对应一侧。甩小臂、只转手腕、整个手平着甩都可以。与手机角度无关，躺着也能用", Prefs.flickHand) { Prefs.flickHand = it; listen() }
         val (bar, line) = p.gauge("甩动力度", "轻轻一甩", "用力甩", Prefs.flickLevel, "拿着手机甩一下试试，条上会标出刚才的力度。") { Prefs.flickLevel = it }
         flicked = { side, force -> val f = (force * 100).toInt().coerceIn(0, 100); bar.mark = f; line.text = "刚才${if (side == HandLogic.Side.LEFT) "向左" else "向右"}甩，" + if (f >= Prefs.flickLevel) "够力度，会换边。" else "力度不够。把滑块拖到标记左边就会换边。" }
         p.section("走路打字"); p.toggle("走路防抖", "检测到走动时放宽触摸判定，减少误触。仅在键盘显示时使用传感器", Prefs.walkAssist) { Prefs.walkAssist = it }
