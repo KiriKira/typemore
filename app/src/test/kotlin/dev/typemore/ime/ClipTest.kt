@@ -148,7 +148,7 @@ class ClipTest {
     }
     /** Above both halves, or in the middle of one row. */
     @Test fun offerForEitherThumb() {
-        RuntimeEnvironment.setQualifiers(INNER); val h = Harness { setMode(Posture.INNER_PORT, Mode.SPLIT); setMode(Posture.INNER_LAND, Mode.SPLIT); twinClip = true }; val w = h.stage.strip.width
+        RuntimeEnvironment.setQualifiers(INNER); val h = Harness { setMode(Posture.INNER_PORT, Mode.SPLIT); setMode(Posture.INNER_LAND, Mode.SPLIT); twin = true }; val w = h.stage.strip.width
         cm.setPrimaryClip(ClipData.newPlainText("a", "两边都能点")); h.sync(); h.shot("clip_twin"); h.stripTap(w / 2f); h.sync(); assertEquals("nothing in the middle", "", h.text); h.stripTap(w * .8f); h.sync(); h.sync(); assertEquals("两边都能点", h.text); assertEquals(null, h.offer())
         later(1); cm.setPrimaryClip(ClipData.newPlainText("a", "左边")); h.sync(); h.stripTap(w * .2f); h.sync(); h.sync(); assertEquals("两边都能点左边", h.text)
         Prefs.splitBar = false; later(1); cm.setPrimaryClip(ClipData.newPlainText("a", "中间")); h.sync(); h.shot("clip_whole"); h.stripTap(w / 2f); h.sync(); h.sync(); assertEquals("两边都能点左边中间", h.text); h.close()

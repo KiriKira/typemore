@@ -99,6 +99,14 @@ class SettingsTest {
         // Data cleared, but the system still has the other icon on.
         dev.typemore.ime.ui.Girls.pick(app, dev.typemore.ime.ui.Girls.SILVER); Prefs.sp.edit().clear().commit(); Robolectric.buildActivity(SettingsScreen::class.java, Intent()).setup(); assertEquals(1, icons().size); assertEquals("SettingsActivity", icons()[0].first) }
     /** The page tells how hard the phone was just flicked, and what the setting makes of it. */
+    /** One switch for what was copied and for passwords; the size of the keyboard is under 外观与手感 only. */
+    @Test fun oneSwitchForEitherThumb() {
+        val page = { s: String -> Robolectric.buildActivity(SettingsScreen::class.java, Intent().putExtra("section", s)).setup().get().let { a -> texts(a.window.decorView).map { it.text.toString() } } }
+        val t = page("hands"); assertEquals(1, t.count { "两侧都能点" in it }); assertTrue("调整键盘" !in t); assertTrue("调整键盘" in page("feel"))
+        Prefs.splitBar = false; assertTrue(page("hands").none { "两侧都能点" in it })
+        for ((clip, fills) in listOf(true to false, false to true, false to false)) { Prefs.sp.edit().clear().putBoolean("twin_clip", clip).putBoolean("twin_fills", fills).commit(); Prefs.upgrade(); assertEquals(clip || fills, Prefs.twin); assertTrue("twin_clip" !in Prefs.sp && "twin_fills" !in Prefs.sp) }
+        Prefs.twin = true; Prefs.upgrade(); assertTrue(Prefs.twin)
+    }
     @Test fun flickGauge() { val c = Robolectric.buildActivity(SettingsScreen::class.java, Intent().putExtra("section", "hands")).setup(); val a = c.get(); val v = a.window.decorView
         fun bars(v: View): List<android.widget.SeekBar> = if (v is android.widget.SeekBar) listOf(v) else if (v is ViewGroup) (0 until v.childCount).flatMap { bars(v.getChildAt(it)) } else emptyList()
         val bar = bars(v).first { it.contentDescription == "甩动力度" }; assertEquals(100, bar.max); assertEquals(17, bar.progress)
