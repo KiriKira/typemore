@@ -69,6 +69,7 @@
     <string name="page_licenses">ライセンス全文</string>
     <string name="page_looks">配色</string>
     <string name="page_links">リンクのクリーンアップ</string>
+    <string name="page_codes">認証コードの提案</string>
     <string name="page_rules">ルールの管理</string>
     <string name="page_rule">リンクのルール</string>
 
@@ -105,14 +106,16 @@
     <string name="inline_preedit">入力欄に読みを表示</string>
     <string name="autofill">自動入力</string>
     <string name="fills">パスワード管理アプリの項目を表示</string>
-    <string name="codes">SMSとメールの認証コードを提案</string>
+    <string name="codes">認証コードを提案</string>
+    <string name="codes_apps">通知を読み取るアプリ</string>
+    <string name="codes_loading">アプリを読み込み中</string>
     <string name="codes_sub_access">通知から読み取り、保存も送信もしません。ユーザー補助の許可が必要です</string>
     <string name="codes_sub_listen">通知から読み取り、保存も送信もしません。通知へのアクセスが必要です</string>
-    <string name="codes_ask_access">ユーザー補助の設定で%1$sを探してオンにしてください。\n\nAndroid 15以降、通知の認証コードはシステムに隠され、読み取れるのはユーザー補助サービスだけです。確認するのはSMSとメールアプリの通知だけで、画面の内容は読み取れません。\n\nユーザー補助サービスがオンだと、警告を出したり起動しなくなったりする銀行アプリがあります。画面ロック中に届いたコードは読み取れないことがあります。</string>
-    <string name="codes_ask_listen">%1$sに通知へのアクセスを許可してください。確認するのはSMSとメールアプリの通知だけです。</string>
+    <string name="codes_ask_access">ユーザー補助の設定で%1$sを探してオンにしてください。\n\nAndroid 15以降、通知の認証コードはシステムに隠され、読み取れるのはユーザー補助サービスだけです。確認するのは選んだアプリの通知だけで、画面の内容は読み取れません。\n\nユーザー補助サービスがオンだと、警告を出したり起動しなくなったりする銀行アプリがあります。画面ロック中に届いたコードは読み取れないことがあります。</string>
+    <string name="codes_ask_listen">%1$sに通知へのアクセスを許可してください。確認するのは選んだアプリの通知だけです。</string>
     <string name="codes_grey">スイッチをオンにできないときは、一度タップしてから「アプリ情報」を開き、右上のメニューで「制限付き設定を許可」を選んで、もう一度お試しください。</string>
     <string name="app_info">アプリ情報</string>
-    <string name="codes_about">SMSとメールの通知から認証コードを見つけて、キーボードの上に表示します。タップすると入力されます。受け取るのは通知だけで、画面の内容は読み取りません。コードは保存も送信もしません。</string>
+    <string name="codes_about">選んだアプリの通知から認証コードを見つけて、キーボードの上に表示します。タップすると入力されます。受け取るのは通知だけで、画面の内容は読み取りません。コードは保存も送信もしません。</string>
     <string name="personal">学習</string>
     <string name="learn">入力の癖を学習</string>
     <string name="forget">学習データを消去</string>

@@ -8,10 +8,9 @@
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32"/>
     <!-- Only for entries of the clipboard that are to float above other apps, and only once the user has turned it on in the system's settings. -->
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW"/>
-    <!-- To tell the apps for text messages and mail from all others: codes are only looked for in their notifications. -->
+    <!-- The apps to choose from in the settings, as in a launcher: codes are only looked for in the notifications of those that are chosen. -->
     <queries>
-        <intent><action android:name="android.intent.action.SENDTO"/><data android:scheme="smsto"/></intent>
-        <intent><action android:name="android.intent.action.SENDTO"/><data android:scheme="mailto"/></intent>
+        <intent><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent>
     </queries>
     <uses-feature android:name="android.hardware.sensor.accelerometer" android:required="false"/>
     <uses-feature android:name="android.hardware.sensor.gyroscope" android:required="false"/>

@@ -6,6 +6,7 @@ import android.accessibilityservice.AccessibilityServiceInfo
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -24,7 +25,7 @@ import java.util.concurrent.TimeUnit
 class Code(@JvmField val text: String, @JvmField val time: Long)
 
 /**
- * The code that a text message or a mail has just brought, taken from its notification. Only in memory, and only for a few minutes.
+ * The code that a text message, a mail or whatever else was chosen has just brought, taken from its notification. Only in memory, and only for a few minutes.
  *
  * There are two ways to notifications, see Readers. Since Android 15 the system hides codes from the one made for this, a notification
  * listener, unless the app comes with the system or belongs to a watch. An accessibility service is still handed the notification as it is.
@@ -43,7 +44,7 @@ object Codes {
     private val ui = Handler(Looper.getMainLooper())
     /** The keyboard draws on the main thread, where notifications arrive. This one goes away when there is nothing to read. */
     internal val worker = ThreadPoolExecutor(1, 1, 10, TimeUnit.SECONDS, LinkedBlockingQueue()) { r -> Thread({ Process.setThreadPriority(Process.THREAD_PRIORITY_BACKGROUND); r.run() }, "codes") }.apply { allowCoreThreadTimeOut(true) }
-    fun read(c: Context, from: String, n: Notification) { if (Prefs.codes) worker.execute { runCatching { if (wanted(c, from, n)) texts(n).firstNotNullOfOrNull(CodeFinder::find)?.let(::found) } } }
+    fun read(c: Context, from: String, n: Notification) { if (Prefs.codes) worker.execute { runCatching { if (wanted(c, from)) texts(n).firstNotNullOfOrNull(CodeFinder::find)?.let(::found) } } }
 
     /** Mail apps post a notification again with every new mail, and one for all of them as well. A code is news only once. */
     private val seen = ArrayList<Code>()
@@ -57,14 +58,22 @@ object Codes {
         val title = e.getCharSequence(Notification.EXTRA_TITLE); return if (title == null || all.isEmpty()) all else all + "$title\n${all[0]}"
     }
 
-    private var sources = emptySet<String>(); private var asked = 0L
-    /** Text messages and mail only: nothing is read of what other apps have to say. */
-    private fun wanted(c: Context, from: String, n: Notification): Boolean {
-        val t = ClipStore.now(); if (asked == 0L || t - asked !in 0..10 * 60_000L) { asked = t; sources = apps(c) }
-        return from in sources || n.category == Notification.CATEGORY_EMAIL
-    }
-    @Suppress("DEPRECATION") private fun apps(c: Context): Set<String> { val s = HashSet<String>(); runCatching { Telephony.Sms.getDefaultSmsPackage(c) }.getOrNull()?.let { s += it }
-        runCatching { c.packageManager.queryIntentActivities(Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:")), 0).mapTo(s) { it.activityInfo.packageName } }; s -= c.packageName; return s }
+    private var sources = emptySet<String>(); @Volatile private var asked = 0L
+    /** Nothing is read of what other apps have to say. */
+    private fun wanted(c: Context, from: String): Boolean { val t = ClipStore.now(); if (asked == 0L || t - asked !in 0..10 * 60_000L) { asked = t; sources = chosen(usual(c)) }; return from in sources }
+
+    // ---- which apps
+
+    /** The app for text messages, and those for mail: the well-known ones, and whatever else writes mails and is no browser. Read anew each time, so a new one counts at once. */
+    @Suppress("DEPRECATION") fun usual(c: Context): Set<String> { val pm = c.packageManager; val s = HashSet<String>()
+        fun able(i: Intent) = runCatching { pm.queryIntentActivities(i, PackageManager.MATCH_ALL).map { it.activityInfo.packageName } }.getOrDefault(emptyList())
+        s += able(Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:"))); s -= able(Intent(Intent.ACTION_VIEW, Uri.parse("http://example.org")).addCategory(Intent.CATEGORY_BROWSABLE)).toSet()
+        MAIL.filterTo(s) { runCatching { pm.getApplicationInfo(it, 0).enabled }.getOrDefault(false) }; runCatching { Telephony.Sms.getDefaultSmsPackage(c) }.getOrNull()?.let { s += it }; s -= c.packageName; return s }
+    private val MAIL = listOf("com.google.android.gm", "com.microsoft.office.outlook", "com.samsung.android.email.provider", "com.tencent.androidqqmail", "com.netease.mail", "com.netease.mobimail", "com.yahoo.mobile.client.android.mail", "ch.protonmail.android", "com.fsck.k9", "net.thunderbird.android", "com.readdle.spark", "com.android.email")
+    /** Only what the user changed is kept, so another app for text messages is chosen by itself. */
+    fun chosen(usual: Set<String>) = usual - names(Prefs.codesNot) + names(Prefs.codesAlso)
+    fun choose(app: String, on: Boolean, usual: Set<String>) { val also = names(Prefs.codesAlso) - app; val not = names(Prefs.codesNot) - app; Prefs.codesAlso = (if (on && app !in usual) also + app else also).joinToString(" "); Prefs.codesNot = (if (!on && app in usual) not + app else not).joinToString(" "); asked = 0L }
+    private fun names(s: String) = s.split(' ').filterTo(LinkedHashSet()) { it.isNotEmpty() }
     internal fun forget() { latest = null; seen.clear(); asked = 0L }
 
     // ---- permission
