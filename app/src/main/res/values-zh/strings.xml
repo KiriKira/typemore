@@ -94,6 +94,7 @@
     <string name="japanese_sub">打中文说法或罗马字都行：tangjihede → ドンキ，qianye → 千葉，kawaii → 可愛い</string>
     <string name="japanese_alone">单独打时日文在前</string>
     <string name="japanese_always">整句里也优先用日文</string>
+    <string name="zhuyin">注音键盘</string>
     <string name="ja_input">输入方式</string>
     <string name="ja_romaji">罗马字</string>
     <string name="ja_kana">五十音滑键</string>

@@ -37,7 +37,7 @@ class Engine(private val ctx: Context) {
     private var learning = true
     fun configure(learn: Boolean) {
         learning = learn; val f = (if (Prefs.typos) 1 else 0) or (if (Prefs.emojiCands) 2 else 0) or (if (Prefs.mixEnglish) 4 else 0) or (if (learn && Prefs.learn) 8 else 0) or (if (Prefs.predict) 16 else 0) or (if (Prefs.autocorrect) 32 else 0) or (Prefs.japanese shl 6)
-        Native.config(h, Prefs.scheme, Prefs.fuzzy, f, TimeZone.getDefault().getOffset(System.currentTimeMillis()) / 60000)
+        Native.config(h, Prefs.scheme(Lang.ZH), Prefs.scheme(Lang.HANT), Prefs.fuzzy, f, TimeZone.getDefault().getOffset(System.currentTimeMillis()) / 60000)
     }
     fun use(l: Int) { ensure(l); if (Lang.han(l) && Prefs.mixEnglish) ensure(Lang.EN); if (Lang.han(l) && Prefs.japanese > 0 && !waits(Lang.JA)) ensure(Lang.JA, false); if (l != lang) { lang = l; Native.lang(h, l) } }
 

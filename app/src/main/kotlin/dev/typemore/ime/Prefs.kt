@@ -60,6 +60,8 @@ object Prefs {
     /** What the language key goes through. The keyboard starts with the first one. */
     val languages get() = order.filter(::enabled).ifEmpty { listOf(Lang.ZH) }
     var scheme by I("scheme", 0); var fuzzy by I("fuzzy", 0); var typos by B("typos", true)
+    /** Whether traditional Chinese is typed in zhuyin instead of [scheme]. */ var zhuyin by B("zhuyin", false); fun zhuyin(l: Int) = l == Lang.HANT && zhuyin
+    fun scheme(l: Int) = if (zhuyin(l)) 6 else scheme
     var mixEnglish by B("mix_en", true); var pangu by B("pangu", true); var emojiCands by B("emoji_cands", true); var predict by B("predict", true)
     var learn by B("learn", true); var autocorrect by B("autocorrect", true); var autocap by B("autocap", true); var doubleSpace by B("double_space", true)
     var jaRomaji by B("ja_romaji", true); var inlinePreedit by B("inline_preedit", true)

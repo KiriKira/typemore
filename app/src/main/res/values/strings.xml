@@ -95,6 +95,7 @@
     <string name="japanese_sub">Type the Chinese name or romaji: tangjihede → ドンキ, qianye → 千葉, kawaii → 可愛い</string>
     <string name="japanese_alone">First when typed alone</string>
     <string name="japanese_always">Preferred in sentences too</string>
+    <string name="zhuyin">Zhuyin keyboard</string>
     <string name="ja_input">Input method</string>
     <string name="ja_romaji">Romaji</string>
     <string name="ja_kana">Kana flick</string>

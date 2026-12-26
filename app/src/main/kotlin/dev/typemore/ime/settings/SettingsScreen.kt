@@ -125,10 +125,11 @@ class SettingsScreen : Activity() {
     }
 
     private fun input(p: Page) {
-        p.section(str(S.languages)); p.languages(::toast)
+        p.section(str(S.languages)); lateinit var hant: (Boolean) -> Unit; p.languages(::toast) { hant(Prefs.enabled(Lang.HANT)) }
         p.section(Lang.names[Lang.ZH]); p.choice(str(S.scheme), null, SCHEMES.map { str(it) }, Prefs.scheme) { Prefs.scheme = it; show() }; p.multi(str(S.fuzzy), null, FUZZY, Prefs.fuzzy, false) { Prefs.fuzzy = it; show() }
         p.toggle(str(S.typos), null, Prefs.typos) { Prefs.typos = it }; p.toggle(str(S.mix_english), null, Prefs.mixEnglish) { Prefs.mixEnglish = it }; p.toggle(str(S.pangu), null, Prefs.pangu) { Prefs.pangu = it }
         p.choice(str(S.japanese), str(S.japanese_sub), listOf(str(S.off), str(S.japanese_alone), str(S.japanese_always)), Prefs.japanese) { Prefs.japanese = it; show() }
+        hant = p.part(Prefs.enabled(Lang.HANT)) { p.section(Lang.names[Lang.HANT]); p.toggle(str(S.zhuyin), null, Prefs.zhuyin) { Prefs.zhuyin = it } }
         p.section(Lang.names[Lang.JA]); p.choice(str(S.ja_input), null, listOf(str(S.ja_romaji), str(S.ja_kana)), if (Prefs.jaRomaji) 0 else 1) { Prefs.jaRomaji = it == 0; show() }
         p.section(Lang.names[Lang.EN]); p.toggle(str(S.autocorrect), null, Prefs.autocorrect) { Prefs.autocorrect = it }; p.toggle(str(S.autocap), null, Prefs.autocap) { Prefs.autocap = it }
         p.section(str(S.general)); p.toggle(str(S.predict), null, Prefs.predict) { Prefs.predict = it }; p.toggle(str(S.emoji_cands), null, Prefs.emojiCands) { Prefs.emojiCands = it }; p.toggle(str(S.double_space), null, Prefs.doubleSpace) { Prefs.doubleSpace = it }; p.toggle(str(S.inline_preedit), null, Prefs.inlinePreedit) { Prefs.inlinePreedit = it }

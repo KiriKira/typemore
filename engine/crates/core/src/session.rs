@@ -1,6 +1,6 @@
 //! One object the host talks to: routes keys to the active language, mixes English and dates into
 //! Chinese candidates, and serialises results into a flat UTF-16 buffer (no per-candidate objects).
-use crate::{bin::Container, book::{self, index::{self, Letters}, Kind}, en::{En, EnDict}, ja::Ja, jadict::JaDict, japan::{Japan, Taste}, pinyin::Scheme, store::{self, Store}, user::{User, NONE}, zh::Zh, zhdict::ZhDict};
+use crate::{bin::Container, book::{self, index::{self, Letters}, Kind}, en::{En, EnDict}, ja::Ja, jadict::JaDict, japan::{Japan, Taste}, pinyin::Scheme, store::{self, Store}, user::{User, NONE}, zh::Zh, zhuyin, zhdict::ZhDict};
 use std::{io, path::{Path, PathBuf}, sync::Arc, time::{SystemTime, UNIX_EPOCH}};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -31,6 +31,8 @@ impl Session {
     pub fn add_japan(&mut self, c: Container) -> io::Result<()> { let j = Arc::new(Japan::new(c)?); for z in self.chinese() { z.clear(); z.japan = Some(j.clone()); } self.japan = Some(j); Ok(()) }
     /// Every Chinese there is.
     pub fn chinese(&mut self) -> impl Iterator<Item = &mut Zh> { self.zh.iter_mut().chain(self.spare.iter_mut()) }
+    /// How the simplified and the traditional one are typed. Those who write the latter may do so in zhuyin.
+    pub fn configure(&mut self, scheme: Scheme, hant: Scheme, fuzzy: u32, typos: bool) { for (z, s) in self.both().into_iter().zip([scheme, hant]) { if let Some(z) = z { z.configure(s, fuzzy, typos); } } }
     pub fn chinese_of(&self, l: Lang) -> Option<&Zh> { if self.hant == (l == Lang::Hant) { self.zh.as_ref() } else { self.spare.as_ref() } }
     /// The simplified and the traditional one.
     fn both(&mut self) -> [&mut Option<Zh>; 2] { if self.hant { [&mut self.spare, &mut self.zh] } else { [&mut self.zh, &mut self.spare] } }
@@ -89,6 +91,12 @@ impl Session {
     pub fn key(&mut self, c: char, near: &[(u8, f32)]) -> bool {
         match self.lang {
             Lang::Zh | Lang::Hant => { let Some(z) = &mut self.zh else { return false };
+                if z.scheme() == Scheme::Zhuyin && c != '\'' {
+                    let Some(b) = zhuyin::byte(c) else { return false };
+                    // A tone belongs to a syllable; a second one takes the place of the first.
+                    if zhuyin::is_tone(b) { match z.input().last() { None => return true, Some(&l) if zhuyin::is_tone(l) => { z.backspace(); } _ => {} } }
+                    z.push(b, near); return true;
+                }
                 let ok = c.is_ascii_lowercase() || (c == '\'' && z.is_composing()) || (c == ';' && z.is_composing() && matches!(z.scheme(), Scheme::Mspy | Scheme::Sogou)) || (z.scheme() == Scheme::T9 && ('2'..='9').contains(&c));
                 if !ok { return false; } z.set_english(self.en.as_ref().filter(|_| self.mix_english).map(|e| e.dict())); z.push(c as u8, near); self.mix(); true }
             Lang::En => { let Some(e) = &mut self.en else { return false }; if !(c.is_alphabetic() || (c == '\'' && e.is_composing())) { return false; } e.push(c, near) }
@@ -103,7 +111,7 @@ impl Session {
         // Whoever says how a character is read means pinyin.
         if self.zh.as_ref().is_some_and(|z| !z.told().is_empty()) { return; }
         let english = self.mix_words(); let Some(z) = &mut self.zh else { return };
-        if z.japanese == 0 || z.scheme() == Scheme::T9 || z.count() == 0 { return; } let (strain, cost, named) = (z.strain(), z.best_cost(), z.leads_with_name()); let forced = strain >= 3.4;
+        if z.japanese == 0 || !z.scheme().is_latin() || z.count() == 0 { return; } let (strain, cost, named) = (z.strain(), z.best_cost(), z.leads_with_name()); let forced = strain >= 3.4;
         if self.japan.is_some() && !named && (forced || cost >= 20.0) { z.guess_names(1); }
         // Anything else in romaji, 食べたい for tabetai: when pinyin makes little sense of it, the Japanese engine is asked.
         let s = String::from_utf8_lossy(z.input()).into_owned(); if s.len() < 4 + z.scheme().is_double() as usize || s.contains('\'') || !forced && cost < 13.0 { return; }
@@ -117,7 +125,7 @@ impl Session {
     }
     /// @return the common English word that this is, if any
     fn mix_words(&mut self) -> Option<String> {
-        let z = self.zh.as_mut()?; if z.scheme() == Scheme::T9 { return None; }
+        let z = self.zh.as_mut()?; if !z.scheme().is_latin() { return None; }
         let s: String = z.input().iter().map(|&c| c as char).collect();
         if let Some(v) = Self::date_words(&s, self.now.unwrap_or_else(|| SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs() as i64)) + self.tz_minutes as i64 * 60, false) { for (i, t) in v.into_iter().enumerate() { z.insert_extra(3 + i, if self.hant { t.replace('点', "點") } else { t }); } }
         let mut own = 0;
@@ -190,7 +198,7 @@ impl Session {
         w.u(self.is_composing() as u16 | (self.will_fix() as u16) << 1); w.u(total.min(65535) as u16);
         let c = std::mem::take(&mut self.commit); w.s(&c); w.s(&self.preedit());
         // Each syllable comes with a 1 if it was picked. Those are in front, and behind them is what the next one may be.
-        let (side, picked): (Vec<&str>, usize) = match &self.zh { Some(z) if self.lang == Lang::Zh => if z.scheme() == Scheme::T9 { (z.head_syllables().into_iter().map(|x| x.0).collect(), 0) } else if self.firsts { (z.told().iter().copied().chain(z.next_syllables()).map(|x| crate::zh::syllable(x.0)).collect(), z.told().len()) } else { (vec![], 0) }, _ => (vec![], 0) };
+        let (side, picked): (Vec<&str>, usize) = match &self.zh { Some(z) if self.lang == Lang::Zh => if z.scheme() == Scheme::T9 { (z.head_syllables().into_iter().map(|x| x.0).collect(), 0) } else if self.firsts { (z.told().iter().copied().chain(z.next_syllables()).map(|x| z.spelled(x.0)).collect(), z.told().len()) } else { (vec![], 0) }, _ => (vec![], 0) };
         w.u(side.len() as u16); for (i, t) in side.iter().enumerate() { w.u((i < picked) as u16); w.s(t); }
         let at = w.p; w.u(0); let mut k = 0u16;
         for i in from..from + n { let Some(t) = self.text(i) else { break }; if !w.s(&t) { break; } k += 1; }

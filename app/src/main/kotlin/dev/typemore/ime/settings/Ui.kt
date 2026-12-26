@@ -73,6 +73,8 @@ class Page(val act: Activity, val theme: Theme, title: String, onBack: (() -> Un
     fun mark(row: String?) { for ((s, v) in rows) { val on = s == row; if (v.isSelected != on) { v.isSelected = on; v.background = rippled(if (on) theme.chip else null) } } }
     private fun rippled(fill: Int? = null) = RippleDrawable(ColorStateList.valueOf(theme.press), fill?.let { GradientDrawable().apply { setColor(it); cornerRadius = dp(13f) } }, GradientDrawable().apply { setColor(-1) }).apply { if (fill != null) setLayerInset(0, dp(5), dp(5), dp(5), dp(5)) }
     fun section(s: String) { list.addView(label(s, 13.5f, theme.link).apply { typeface = medium; setPadding(dp(8), dp(20), dp(8), dp(8)) }); group = null }
+    /** Sections that are only there as long as what this returns was last told so. */
+    fun part(on: Boolean, make: () -> Unit): (Boolean) -> Unit { val from = list.childCount; make(); group = null; val all = (from until list.childCount).map(list::getChildAt); return { v: Boolean -> all.forEach { it.visibility = if (v) View.VISIBLE else View.GONE } }.also { it(on) } }
     fun note(s: CharSequence) { list.addView(label(s, 13f, theme.textDim).apply { setPadding(dp(8), dp(8), dp(8), dp(4)); setLineSpacing(0f, 1.2f) }); group = null }
     fun add(v: View) { val g = group ?: LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL; background = GradientDrawable().apply { setColor(theme.card); cornerRadius = dp(18f) }; clipToOutline = true }.also { group = it; list.addView(it, LinearLayout.LayoutParams(-1, -2)) }
         if (g.childCount > 0) g.addView(View(ctx).apply { setBackgroundColor(theme.divider) }, LinearLayout.LayoutParams(-1, maxOf(1, dp(.6f).toInt())).apply { marginStart = dp(16) }); g.addView(v, LinearLayout.LayoutParams(-1, -2)) }
@@ -87,7 +89,7 @@ class Page(val act: Activity, val theme: Theme, title: String, onBack: (() -> Un
         val v = line(if (rank > 0) "$rank. $title" else title, sub, end); if (warn) v.findViewWithTag<TextView>("sub").setTextColor(theme.danger); v.background = rippled(); v.setOnClickListener { f() }; add(v)
     }
     /** Every language with a switch, in an order to be changed by dragging. The first that is on is marked as the one to start with. */
-    fun languages(tell: (String) -> Unit) {
+    fun languages(tell: (String) -> Unit, changed: () -> Unit) {
         val first = HashMap<Int, TextView>(); lateinit var all: Sorter; fun mark() { val f = all.order.firstOrNull { Prefs.enabled(it as Int) } ?: Lang.ZH; for ((l, v) in first) v.visibility = if (l == f) View.VISIBLE else View.GONE }
         all = Sorter(ctx, theme, ::mark) { @Suppress("UNCHECKED_CAST") (all.order as List<Int>).let { if (it != Prefs.order) Prefs.order = it } }
         for (l in Prefs.order) {
@@ -95,7 +97,7 @@ class Page(val act: Activity, val theme: Theme, title: String, onBack: (() -> Un
             val grip = icon(dev.typemore.ime.R.drawable.ic_drag_indicator, str(S.reorder, name)) {}.apply { isClickable = false }
             first[l] = label(str(S.standard), 14f, theme.link).apply { setPadding(dp(10), 0, dp(10), 0) }
             val v = line(name, null, LinearLayout(ctx).apply { gravity = Gravity.CENTER_VERTICAL; addView(first[l]); addView(s); addView(grip) }).apply { setPadding(dp(16), dp(6), dp(4), dp(6)) }
-            v.setOnClickListener { val f = Prefs.langs xor (1 shl l); if (f == 0) return@setOnClickListener tell(str(S.one_language)); Prefs.langs = f; s.isChecked = !s.isChecked; mark(); dev.typemore.ime.engine.Dicts.prepare(ctx) }
+            v.setOnClickListener { val f = Prefs.langs xor (1 shl l); if (f == 0) return@setOnClickListener tell(str(S.one_language)); Prefs.langs = f; s.isChecked = !s.isChecked; mark(); changed(); dev.typemore.ime.engine.Dicts.prepare(ctx) }
             all.row(l, v, grip)
         }
         mark(); add(all)

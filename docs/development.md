@@ -65,7 +65,7 @@ cd engine && cargo build --release -p typemore-jni && cd .. && scripts/ut.sh 'de
 
 | 目录 | 内容 |
 |---|---|
-| `engine/crates/core` | 引擎：拼音切分、整句解码、日语变换、英语更正、滑动解码、用户学习 |
+| `engine/crates/core` | 引擎：拼音和注音切分、整句解码、日语变换、英语更正、滑动解码、用户学习 |
 | `engine/crates/jni` | 给 Android 用的接口 |
 | `engine/crates/tools` | 生成词典、评测 |
 | `app/src/main/kotlin/…/ime` | 输入法服务。引擎和输入框操作都在一条单独的线程上 |
