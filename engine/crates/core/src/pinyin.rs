@@ -1,13 +1,16 @@
-//! Turns raw key input into syllable edges. Full pinyin, double pinyin and nine-key all emit the
-//! same `Edge`s, so the decoder does not know which keyboard is in use.
+//! Turns raw key input into syllable edges. Full pinyin, double pinyin, nine-key and zhuyin all emit
+//! the same `Edge`s, so the decoder does not know which keyboard is in use.
+use crate::zhuyin;
 include!("syllables.rs");
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
 #[repr(u8)]
-pub enum Scheme { #[default] Full = 0, Flypy = 1, Zrm = 2, Mspy = 3, Sogou = 4, T9 = 5 }
+pub enum Scheme { #[default] Full = 0, Flypy = 1, Zrm = 2, Mspy = 3, Sogou = 4, T9 = 5, Zhuyin = 6 }
 impl Scheme {
-    pub fn from_u8(v: u8) -> Self { [Self::Full, Self::Flypy, Self::Zrm, Self::Mspy, Self::Sogou, Self::T9][(v as usize).min(5)] }
+    pub fn from_u8(v: u8) -> Self { [Self::Full, Self::Flypy, Self::Zrm, Self::Mspy, Self::Sogou, Self::T9, Self::Zhuyin][(v as usize).min(6)] }
     pub fn is_double(self) -> bool { matches!(self, Self::Flypy | Self::Zrm | Self::Mspy | Self::Sogou) }
+    /// What is typed are letters, which may be English or romaji as well.
+    pub fn is_latin(self) -> bool { !matches!(self, Self::T9 | Self::Zhuyin) }
 }
 
 pub mod fuzzy {
@@ -58,6 +61,7 @@ pub struct Pinyin {
     slips: Vec<([u8; 2], u16, f32)>,
     t9: Vec<(u32, u16)>,
     t9_prefix: Vec<(u32, u16, u16)>,
+    zhuyin: zhuyin::Table,
     pub correct_typos: bool,
     /// What was typed makes little sense so far: consider missing keys too, which costs too much time to do always.
     pub lost: bool,
@@ -67,9 +71,9 @@ impl Default for Pinyin { fn default() -> Self { Self::new(Scheme::Full, 0) } }
 
 impl Pinyin {
     pub fn new(scheme: Scheme, fuzzy_flags: u32) -> Self {
-        let mut p = Self { keys: SYL.iter().map(|s| pack(s.as_bytes())).collect(), scheme, fuzzy: vec![], typo: vec![], double: vec![], slips: vec![], t9: vec![], t9_prefix: vec![], correct_typos: true, lost: false };
+        let mut p = Self { keys: SYL.iter().map(|s| pack(s.as_bytes())).collect(), scheme, fuzzy: vec![], typo: vec![], double: vec![], slips: vec![], t9: vec![], t9_prefix: vec![], zhuyin: Default::default(), correct_typos: true, lost: false };
         if fuzzy_flags != 0 { p.build_fuzzy(fuzzy_flags); }
-        match scheme { Scheme::Full => p.build_typos(), Scheme::T9 => p.build_t9(), _ => p.build_double(scheme) }
+        match scheme { Scheme::Full => p.build_typos(), Scheme::T9 => p.build_t9(), Scheme::Zhuyin => p.zhuyin = zhuyin::Table::new(), _ => p.build_double(scheme) }
         p
     }
     /// Whether these letters are full pinyin from beginning to end.
@@ -189,6 +193,13 @@ impl Pinyin {
     pub fn edges(&self, input: &[u8], j: usize, out: &mut Vec<Edge>) {
         out.clear();
         let end = Self::trim(input, j);
+        if self.scheme == Scheme::Zhuyin {
+            for (i, k) in zhuyin::keys(input, end) {
+                for id in self.zhuyin.exact(k) { self.push(i, id, out); }
+                if self.correct_typos { for (id, cost) in self.zhuyin.slips(k) { out.push(Edge { start: i as u16, lo: id, hi: id + 1, cost, kind: Kind::Typo }); } }
+            }
+            return;
+        }
         for i in (0..end).rev().take(MAX_LEN) {
             let s = &input[i..end];
             if s[0] == b'\'' { break; }
@@ -224,6 +235,13 @@ impl Pinyin {
         // Every syllable has two keys here, so a single one means that the other got lost.
         if self.scheme.is_double() { if self.lost && input[j - 1] != b'\'' { let (lo, hi) = self.initial(input[j - 1]); if lo < hi { out.push(Edge { start: j as u16 - 1, lo, hi, cost: C_LESS2, kind: Kind::Abbr }); } } return; }
         let end = Self::trim(input, j);
+        if self.scheme == Scheme::Zhuyin {
+            let Some((i, k)) = zhuyin::keys(input, end).next().filter(|x| zhuyin::initial(input[x.0])) else { return };
+            // What follows may belong to it. With a tone behind it, it is an initial only if it is no syllable, as ㄓ to ㄙ are.
+            let taken = if end < j { self.zhuyin.exact(k).next().is_some() } else { self.zhuyin.goes_on(k, input[j]) }; if taken { return; }
+            for (lo, hi) in self.zhuyin.longer(k) { out.push(Edge { start: i as u16, lo, hi, cost: C_ABBR, kind: Kind::Abbr }); }
+            return;
+        }
         for i in (0..end).rev().take(2) {
             let s = &input[i..end];
             if s[0].is_ascii_digit() { if s.len() == 1 { self.t9_ranges(s, i, C_ABBR, Kind::Abbr, out); } continue; }
@@ -241,6 +259,14 @@ impl Pinyin {
             let mut put = |k: [u8; 2], cost: f32| for e in self.pair(k) { out.push(Edge { start: j as u16 - 2, lo: e.1, hi: e.1 + 1, cost, kind: Kind::Typo }); };
             for &(c, x) in near[j - 2].iter().take_while(|n| n.0 != 0) { put([c, b], x); for &(d, y) in near[j - 1].iter().take_while(|n| n.0 != 0) { if x + y <= NEAR_PAIR { put([c, d], x + y); } } }
             for &(d, y) in near[j - 1].iter().take_while(|n| n.0 != 0) { put([a, d], y); }
+            return;
+        }
+        if self.scheme == Scheme::Zhuyin {
+            let end = Self::trim(input, j);
+            for (i, _) in zhuyin::keys(input, end) {
+                let l = end - i; let mut b = [0u8; zhuyin::MAX]; b[..l].copy_from_slice(&input[i..end]);
+                for k in 0..l { for &(c, cost) in near[i + k].iter().take_while(|n| n.0 != 0) { b[k] = c; for id in self.zhuyin.exact(zhuyin::key(&b[..l])) { out.push(Edge { start: i as u16, lo: id, hi: id + 1, cost, kind: Kind::Typo }); } } b[k] = input[i + k]; }
+            }
             return;
         }
         if self.scheme != Scheme::Full { return; }
@@ -276,12 +302,21 @@ impl Pinyin {
         out.push(Edge { start: i as u16, lo: id, hi: id + 1, cost: 0.0, kind: Kind::Exact });
         if let Some(f) = self.fuzzy.get(id as usize) { for &v in f { out.push(Edge { start: i as u16, lo: v, hi: v + 1, cost: C_FUZZY, kind: Kind::Fuzzy }); } }
     }
-    pub fn trim(input: &[u8], j: usize) -> usize { let mut e = j; while e > 0 && input[e - 1] == b'\'' { e -= 1; } e }
+    pub fn trim(input: &[u8], j: usize) -> usize { let mut e = j; while e > 0 && zhuyin::closes(input[e - 1]) { e -= 1; } e }
 
     /// Extra edges for the unfinished syllable at the very end of the input.
     pub fn tail_edges(&self, input: &[u8], out: &mut Vec<Edge>) {
         out.clear();
         let n = input.len();
+        if self.scheme == Scheme::Zhuyin {
+            let e = Self::trim(input, n); let closed = e < n;
+            for (i, k) in zhuyin::keys(input, e) {
+                // A tone ends a syllable, unless there is none yet: then the rest was left out.
+                let whole = self.zhuyin.exact(k).next().is_some(); if whole && closed { continue; }
+                for (lo, hi) in self.zhuyin.longer(k) { out.push(Edge { start: i as u16, lo, hi, cost: if whole { C_TAIL_MORE } else { C_TAIL }, kind: Kind::Tail }); }
+            }
+            return;
+        }
         if n == 0 || input[n - 1] == b'\'' {
             // "n'h'" : the last initial is closed explicitly.
             let e = Self::trim(input, n);

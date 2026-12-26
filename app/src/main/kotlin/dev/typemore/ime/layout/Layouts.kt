@@ -16,8 +16,8 @@ object Layouts {
     /** What an extra key becomes in another language or on another page: null where it would make no sense. */
     fun extra(k: Key, l: Layout, lang: Int): Key? = when {
         k.code == K.TEXT && k.text == "，" -> commas[lang]; k.code == K.TEXT && k.text == "。" -> (if (l.kind == Layout.Kind.SYMBOL) dots else stops)[lang]
-        k.letter != 0 || k.code == K.SHIFT -> k.takeIf { l.kind == Layout.Kind.QWERTY }; k.flick.size >= 4 || k.code == K.KANA -> k.takeIf { l.kind == Layout.Kind.KANA }
-        k.code == K.TEXT && k.label != k.text && k.text.length == 1 && k.text[0] in '1'..'9' || k.code == K.CLEAR || k.code == K.SEP -> k.takeIf { l.kind == Layout.Kind.T9 || it.code == K.SEP && l.kind == Layout.Kind.QWERTY && Lang.han(lang) }
+        k.letter != 0 || k.code == K.SHIFT -> k.takeIf { l.kind == Layout.Kind.QWERTY }; k.near != 0 || k.tone -> k.takeIf { l.kind == Layout.Kind.ZHUYIN }; k.flick.size >= 4 || k.code == K.KANA -> k.takeIf { l.kind == Layout.Kind.KANA }
+        k.code == K.TEXT && k.label != k.text && k.text.length == 1 && k.text[0] in '1'..'9' || k.code == K.CLEAR || k.code == K.SEP -> k.takeIf { l.kind == Layout.Kind.T9 || it.code == K.SEP && (l.kind == Layout.Kind.QWERTY || l.kind == Layout.Kind.ZHUYIN) && Lang.han(lang) }
         else -> k }
     /** [k] from the keyboard of [lang], as an extra key. Comma and full stop follow the language. */
     fun asExtra(k: Key, lang: Int): Key = if (k.code == K.TEXT && k.text == commas[lang].text) Key(text = "，") else if (k.code == K.TEXT && k.text == stops[lang].text) Key(text = "。") else k.copy(w = 1f, dup = false, stretch = false, rows = 1)
@@ -40,6 +40,14 @@ object Layouts {
         val r2 = if (lang == Lang.JA) row2 + Key(text = "ー", label = "ー") else row2
         return Layout(when (lang) { Lang.EN -> "en_qwerty"; Lang.JA -> "ja_romaji"; else -> "zh_qwerty" }, when (lang) { Lang.EN -> "英语全键盘"; Lang.JA -> "日语罗马字全键盘"; else -> "中文全键盘" }, Layout.Kind.QWERTY, listOf(
             Row(letters("qwertyuiop", "1 2 3 4 5 6 7 8 9 0", en), 5), Row(r2, 5, tuck = true), Row(listOf(shift) + letters("zxcvbnm", h3, en, 'v') + del, 5), bottom(lang, Key(K.SYM, label = "?123", w = 1.5f), Key(K.LANG, label = ""))))
+    }
+
+    /** The standard arrangement (大千), as on computers: every symbol keeps its row and its column, and the digits are where they are there. Split, the two halves share a column. */
+    private fun zhuyin(): Layout {
+        fun row(s: String, hints: String, last: Key) = Row(letters(s, hints, false, s[5]) + last, 5, .85f)
+        fun mark(s: String) = Key(text = s, more = pairs[s] ?: emptyList())
+        return Layout("zh_zhuyin", "注音", Layout.Kind.ZHUYIN, listOf(row("ㄅㄉˇˋㄓˊ˙ㄚㄞㄢ", "1 2 3 4 5 6 7 8 9 0", Key(text = "ㄦ")), row("ㄆㄊㄍㄐㄔㄗㄧㄛㄟㄣ", "", mark("？")), row("ㄇㄋㄎㄑㄕㄘㄨㄜㄠㄤ", local("@ # ￥ _ & - ～ （ ） /", Lang.HANT), mark("！")),
+            row("ㄈㄌㄏㄒㄖㄙㄩㄝㄡㄥ", local("* “ ” ： ；", Lang.HANT), Key(K.DEL)), bottom(Lang.HANT, Key(K.SYM, label = "?123", w = 1.5f), Key(K.LANG, label = ""))), 11f)
     }
 
     /** [sep] and [clear] are what two of its keys say. */
@@ -73,8 +81,8 @@ object Layouts {
         "～" to listOf("~"), "＆" to listOf("&"), "ー" to listOf("-", "—"), "・" to listOf("·"), "【" to listOf("["), "】" to listOf("]"), "《" to listOf("<"), "》" to listOf(">"), "〈" to listOf("<"), "〉" to listOf(">"), "「" to listOf("｢"), "」" to listOf("｣"), "……" to listOf("…", "..."), "——" to listOf("—", "-"))
     /** Quotation marks hold the other kinds of them, the plain ones first. */
     private val quotes = mapOf("「" to listOf("\"", "'", "『", "“", "‘"), "」" to listOf("\"", "'", "』", "”", "’"))
-    private fun symbols(lang: Int, page: Int): Layout {
-        val del = Key(K.DEL, w = 1.5f); val sw = Key(if (page == 1) K.SYM2 else K.SYM, label = if (page == 1) "=\\<" else "?123", w = 1.5f); val abc = Key(K.ABC, label = if (lang == Lang.EN) "ABC" else if (Lang.han(lang)) "拼音" else "あいう", w = 1.5f)
+    private fun symbols(lang: Int, page: Int, back: String = if (lang == Lang.EN) "ABC" else if (Lang.han(lang)) "拼音" else "あいう"): Layout {
+        val del = Key(K.DEL, w = 1.5f); val sw = Key(if (page == 1) K.SYM2 else K.SYM, label = if (page == 1) "=\\<" else "?123", w = 1.5f); val abc = Key(K.ABC, label = back, w = 1.5f)
         val rows = if (page == 1) when (lang) {
             Lang.EN -> listOf("1 2 3 4 5 6 7 8 9 0", "@ # $ _ & - + ( ) /", "* \" ' : ; ! ?")
             Lang.JA -> listOf("1 2 3 4 5 6 7 8 9 0", "@ # ￥ _ ＆ - ー （ ） /", "* 「 」 ： ・ ！ ？")
@@ -106,14 +114,15 @@ object Layouts {
     fun import(ctx: Context, text: String): Layout { val l = Layout.fromJson(JSONObject(text)); val n = Layout("c" + System.currentTimeMillis(), l.name, l.kind, l.rows, l.units, true); save(ctx, n); return n }
 
     fun byId(ctx: Context, id: String?): Layout? = if (id == null) null else builtin.find { it.id == id } ?: custom(ctx).find { it.id == id }
-    fun main(ctx: Context, lang: Int, inner: Boolean): Layout = chosen(ctx, lang, inner).let { if (lang == Lang.HANT) hant[it] ?: it else it }
+    fun main(ctx: Context, lang: Int, inner: Boolean): Layout = if (Prefs.zhuyin(lang)) zhuyin else chosen(ctx, lang, inner).let { if (lang == Lang.HANT) hant[it] ?: it else it }
     private fun chosen(ctx: Context, lang: Int, inner: Boolean): Layout = byId(ctx, Prefs.layoutId(lang, inner)) ?: when (lang) { Lang.EN -> builtin[2]; Lang.JA -> if (Prefs.jaRomaji) builtin[3] else builtin[4]; else -> if (Prefs.scheme == 5) builtin[1] else if (Prefs.scheme in 3..4) semicolon else builtin[0] }
     /** Microsoft and Sogou double pinyin type "ing" with the key right of L. */
     private val semicolon by lazy { semicolon(builtin[0]) }
     private fun semicolon(b: Layout) = Layout(b.id + "+s", b.name, b.kind, b.rows.mapIndexed { i, r -> if (i == 1) Row(r.keys + Key(text = ";", label = "；", more = listOf("；", "：")), 5, tuck = true) else r }, b.units)
     /** What traditional Chinese has in place of a layout of the simplified. */
     private val hant by lazy { val q = qwerty(Lang.HANT); mapOf(builtin[0] to q, builtin[1] to t9("分詞", "重輸"), semicolon to semicolon(q)) }
-    fun symbol(lang: Int, page: Int) = sym[lang][page - 1]
+    private val zhuyin by lazy { zhuyin() }; private val zhuyinSym by lazy { Array(2) { symbols(Lang.HANT, it + 1, "注音") } }
+    fun symbol(lang: Int, page: Int) = if (Prefs.zhuyin(lang)) zhuyinSym[page - 1] else sym[lang][page - 1]
     fun numbers() = num
     fun withNumberRow(l: Layout): Layout = if (l.kind != Layout.Kind.QWERTY || l.custom) l else Layout(l.id + "+n", l.name, l.kind, listOf(Row("1234567890".map { Key(text = it.toString(), more = digit(it - '0')) }, 5, .8f)) + l.rows, l.units)
 }

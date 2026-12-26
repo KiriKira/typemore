@@ -1,6 +1,6 @@
 //! Chinese decoder. A column per typed key holds the partial words (trie states) and the best
 //! sentences (hypotheses) ending there; typing one key computes one column, deleting one pops it.
-use crate::{en::EnDict, glide::Glider, japan::{self, Japan, Taste}, pinyin::{NEAR, NEAR_MAX, Edge, Kind, Pinyin, Scheme, SYL}, user::{Fx, FxMap, User, NONE}, zhdict::{ZhDict, LM_BOS, LM_NONE, RowAt, MAX_SYL, EXTRA}};
+use crate::{en::EnDict, glide::Glider, japan::{self, Japan, Taste}, pinyin::{NEAR, NEAR_MAX, Edge, Kind, Pinyin, Scheme, SYL}, user::{Fx, FxMap, User, NONE}, zhuyin, zhdict::{ZhDict, LM_BOS, LM_NONE, RowAt, MAX_SYL, EXTRA}};
 use std::{cmp::Reverse, collections::BinaryHeap, hash::Hasher, sync::Arc};
 
 const BEAM: usize = 10;
@@ -157,6 +157,8 @@ impl Zh {
     }
     pub fn configure(&mut self, scheme: Scheme, fuzzy: u32, typos: bool) { self.py = Pinyin::new(scheme, fuzzy); self.py.correct_typos = typos; self.clear(); }
     pub fn scheme(&self) -> Scheme { self.py.scheme() }
+    /// A syllable the way it is typed.
+    pub fn spelled(&self, id: u16) -> &'static str { if self.scheme() == Scheme::Zhuyin { &zhuyin::NAMES[id as usize] } else { SYL[id as usize] } }
     /// Where English words within a sentence come from, if they are wanted. Between compositions only.
     pub fn set_english(&mut self, d: Option<&Arc<EnDict>>) { if self.is_composing() || match (d, &self.english) { (Some(a), Some(b)) => Arc::ptr_eq(a, b), (None, None) => true, _ => false } { return; } self.english = d.cloned(); }
     pub fn dict(&self) -> &Arc<ZhDict> { &self.d }
@@ -224,17 +226,17 @@ impl Zh {
     /// How many keys the syllables take that were picked by hand.
     fn told_to(&self) -> usize { self.told.last().map_or(0, |t| t.1 as usize) }
     /// Where the next syllable begins if one ends at `j`.
-    fn past(&self, j: usize) -> usize { j + self.input[j..].iter().take_while(|c| **c == b'\'').count() }
+    fn past(&self, j: usize) -> usize { j + self.input[j..].iter().take_while(|c| zhuyin::closes(**c)).count() }
     /// Leaves the first syllables no other reading than the ones that were picked.
     fn settled(&self, j: usize, e: &mut Vec<Edge>) {
         if self.told.is_empty() { return; } let to = self.told_to(); e.retain(|x| x.start as usize >= to); let mut a = 0;
-        for &(syl, n) in &self.told { let n = n as usize; if j < n { break; } if self.input[n..j].iter().all(|&c| c == b'\'') { e.push(Edge { start: a as u16, lo: syl, hi: syl + 1, cost: 0.0, kind: Kind::Exact }); } a = self.past(n); }
+        for &(syl, n) in &self.told { let n = n as usize; if j < n { break; } if self.input[n..j].iter().all(|&c| zhuyin::closes(c)) { e.push(Edge { start: a as u16, lo: syl, hi: syl + 1, cost: 0.0, kind: Kind::Exact }); } a = self.past(n); }
     }
     fn japan(&self) -> Option<Arc<Japan>> { if self.japanese > 0 { self.japan.clone() } else { None } }
     /// Romaji and brand names are words like any other: 我在shibuya吃饭.
     fn names(&mut self, j: usize, c: &mut Col) {
-        let t9 = self.py.scheme() == Scheme::T9; let double = self.py.scheme().is_double(); let min = if double { 5 } else { 3 };
-        let Some(jp) = self.japan().filter(|_| !t9 && j >= min) else { return };
+        let latin = self.py.scheme().is_latin(); let double = self.py.scheme().is_double(); let min = if double { 5 } else { 3 };
+        let Some(jp) = self.japan().filter(|_| latin && j >= min) else { return };
         for i in j.saturating_sub(20)..=j - min {
             let p = self.cols[i]; if p.h0 >= p.h1 || i < self.told_to() || self.input[i..j].contains(&b'\'') { continue; }
             let typed = std::str::from_utf8(&self.input[i..j]).unwrap(); let key = japan::canon(typed); let mut best = f32::MAX;
@@ -478,7 +480,7 @@ impl Zh {
     pub fn clear(&mut self) { self.input.clear(); self.slid.clear(); self.told.clear(); self.offers.clear(); self.near.clear(); self.glide_at = None; self.alts.clear(); self.fixed.clear(); self.manual = false; self.cands.clear(); self.extra.clear(); self.ja.clear(); self.reset_lattice(); }
     /// The cursor moved or the field changed: what we committed last is no longer the context.
     pub fn forget_context(&mut self) { self.ctx = (LM_BOS, NONE); self.last_seg = None; self.said.clear(); if !self.is_composing() { self.clear(); } }
-    pub fn raw(&self) -> String { let mut s: String = self.fixed.iter().map(|f| f.text.as_str()).collect(); s.extend(self.input.iter().filter(|c| **c != b'\'').map(|&c| c as char)); s }
+    pub fn raw(&self) -> String { let mut s: String = self.fixed.iter().map(|f| f.text.as_str()).collect(); s.extend(self.input.iter().filter(|c| **c != b'\'').map(|&c| zhuyin::show(c))); s }
 
     fn refresh(&mut self) {
         if self.input.is_empty() { self.cands.clear(); self.extra.clear(); self.ja.clear(); self.reset_lattice(); return; }
@@ -793,15 +795,16 @@ impl Zh {
     /// What to show inline: settled text, then the reading split into syllables.
     pub fn preedit(&self) -> String {
         let mut s: String = self.fixed.iter().map(|f| f.text.as_str()).collect();
-        let Some(b) = self.best_final() else { s.extend(self.input.iter().map(|&c| c as char)); return s };
-        let t9 = self.py.scheme() == Scheme::T9; let mut first = true; let mut at = 0;
+        let Some(b) = self.best_final() else { s.extend(self.input.iter().map(|&c| zhuyin::show(c))); return s };
+        let t9 = self.py.scheme() == Scheme::T9; let zhuyin = self.py.scheme() == Scheme::Zhuyin; let mut first = true; let mut at = 0;
         for h in self.chain(b) { for (syl, a, e) in self.state_syls(self.hy[h as usize].state) {
-            if !first { s.push('\''); } first = false;
+            // A tone separates two syllables by itself.
+            if first { first = false; } else if !zhuyin { s.push('\''); } else if !zhuyin::is_tone(self.input[at - 1]) { s.push(' '); }
             // Keys that were passed over stay visible, in front of what comes next.
             let raw = &self.input[at.min(a as usize)..e as usize]; at = e as usize; let len = raw.iter().filter(|c| **c != b'\'').count();
-            if t9 { s.push_str(self.py.shown(syl, len)); } else { s.extend(raw.iter().filter(|c| **c != b'\'').map(|&c| c as char)); }
+            if t9 { s.push_str(self.py.shown(syl, len)); } else { s.extend(raw.iter().filter(|c| **c != b'\'').map(|&c| zhuyin::show(c))); }
         } }
-        s.extend(self.input[at..].iter().filter(|c| **c != b'\'').map(|&c| c as char));
+        s.extend(self.input[at..].iter().filter(|c| **c != b'\'').map(|&c| zhuyin::show(c)));
         if self.input.last() == Some(&b'\'') && !self.ends_slid() { s.push('\''); }
         s
     }
@@ -892,7 +895,7 @@ impl Zh {
         if written.is_some() { for s in &mut segs { s.ja = true; } }
         if i > 0 { self.manual = true; }
         let mut used: Vec<u8> = self.input.drain(..c.consumed as usize).collect(); self.near.clear();
-        let gone = used.len() + self.past(0); self.input.drain(..gone - used.len());
+        let gone = used.len() + self.past(0); used.extend(self.input.drain(..gone - used.len()).filter(|&c| zhuyin::is_tone(c)));
         let mut slid = std::mem::take(&mut self.slid); self.slid = slid.iter().filter(|&&e| e as usize > gone).map(|e| e - gone as u16).collect(); slid.retain(|&e| e as usize <= gone); if slid.last().is_some_and(|&e| e as usize == used.len() + 1) { used.push(b'\''); }
         // What was picked for the rest still holds.
         self.told.retain(|t| t.1 as usize > gone); for t in &mut self.told { t.1 -= gone as u16; } self.was_lost = false;

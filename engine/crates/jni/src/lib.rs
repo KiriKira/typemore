@@ -37,15 +37,15 @@ pub extern "system" fn Java_dev_typemore_ime_engine_Native_prefetch(_: JNIEnv, _
     match Lang::from_u8(lang as u8) { l @ (Lang::Zh | Lang::Hant) => if let Some(z) = s.chinese_of(l) { z.dict().prefetch() }, Lang::En => if let Some(z) = &s.en { z.dict().prefetch() }, Lang::Ja => if let Some(z) = &s.ja { z.dict().prefetch() } }
 }
 #[no_mangle]
-pub extern "system" fn Java_dev_typemore_ime_engine_Native_config(_: JNIEnv, _: JClass, h: jlong, scheme: jint, fuzzy: jint, flags: jint, tz: jint) {
+pub extern "system" fn Java_dev_typemore_ime_engine_Native_config(_: JNIEnv, _: JClass, h: jlong, scheme: jint, hant: jint, fuzzy: jint, flags: jint, tz: jint) {
     let s = unsafe { &mut host(h).s }; let on = |b: i32| flags & b != 0;
-    for z in s.chinese() { z.configure(Scheme::from_u8(scheme as u8), fuzzy as u32, on(1)); z.emoji = on(2); z.japanese = (flags >> 6 & 3) as u8; }
+    s.configure(Scheme::from_u8(scheme as u8), Scheme::from_u8(hant as u8), fuzzy as u32, on(1)); for z in s.chinese() { z.emoji = on(2); z.japanese = (flags >> 6 & 3) as u8; }
     s.mix_english = on(4); s.set_learning(on(8)); s.set_predict(on(16)); if let Some(e) = &mut s.en { e.autocorrect = on(32); } s.tz_minutes = tz;
 }
 #[no_mangle]
 pub extern "system" fn Java_dev_typemore_ime_engine_Native_lang(_: JNIEnv, _: JClass, h: jlong, lang: jint) { unsafe { host(h) }.s.set_lang(Lang::from_u8(lang as u8)); }
 
-/// `near` packs up to four neighbouring keys: 8 bits letter + 8 bits cost (1/8 nat) each.
+/// `near` packs up to four neighbouring keys: 8 bits letter + 8 bits cost (1/8 nat) each. Zhuyin has 0x80 for ㄅ and so on.
 #[no_mangle]
 pub extern "system" fn Java_dev_typemore_ime_engine_Native_key(_: JNIEnv, _: JClass, h: jlong, c: jint, near: jlong) -> jboolean {
     let h = unsafe { host(h) }; let Some(c) = char::from_u32(c as u32) else { return 0 };

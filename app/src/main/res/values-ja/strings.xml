@@ -93,6 +93,7 @@
     <string name="japanese_sub">中国語の読みでもローマ字でも：tangjihede → ドンキ、qianye → 千葉、kawaii → 可愛い</string>
     <string name="japanese_alone">単独なら日本語を先に</string>
     <string name="japanese_always">文中でも日本語を優先</string>
+    <string name="zhuyin">注音キーボード</string>
     <string name="ja_input">入力方式</string>
     <string name="ja_romaji">ローマ字</string>
     <string name="ja_kana">フリック</string>

@@ -1,8 +1,8 @@
 //! Accuracy and latency on held-out text: `text \t pin yin` per line.
-use typemore_core::{bin::Container, pinyin::Scheme, user::User, zh::Zh, zhdict::ZhDict};
+use typemore_core::{bin::Container, pinyin::Scheme, user::User, zh::Zh, zhdict::ZhDict, zhuyin};
 use std::{fs, hash::{Hash, Hasher}, path::Path, sync::Arc, time::Instant};
 
-fn scheme(s: &str) -> Scheme { match s { "t9" => Scheme::T9, "flypy" => Scheme::Flypy, "zrm" => Scheme::Zrm, "mspy" => Scheme::Mspy, "sogou" => Scheme::Sogou, _ => Scheme::Full } }
+fn scheme(s: &str) -> Scheme { match s { "t9" => Scheme::T9, "flypy" => Scheme::Flypy, "zrm" => Scheme::Zrm, "mspy" => Scheme::Mspy, "sogou" => Scheme::Sogou, "zhuyin" | "tones" => Scheme::Zhuyin, _ => Scheme::Full } }
 pub fn zh(bin: &str, test: &str, scheme: &str) {
     let mut d = ZhDict::open(Path::new(bin)).unwrap();
     // A folder that `import` filled.
@@ -21,7 +21,7 @@ pub fn zh(bin: &str, test: &str, scheme: &str) {
     if let Ok(f) = std::env::var("USED") { z.configure(Scheme::Full, 0, true); z.learn = true; for l in fs::read_to_string(f).unwrap().lines() { let (text, py) = l.split_once('\t').unwrap(); z.committed_other(); for k in py.bytes().filter(|c| *c != b' ') { z.push(k, &[]); } self::effort(&mut z, text); } z.learn = false; z.configure(sc, 0, true); println!("  words known: {}", z.user.len()); }
     for l in fs::read_to_string(test).unwrap().lines() {
         let (text, py) = l.split_once('\t').unwrap();
-        let keys: Vec<u8> = if scheme == "abbr" { py.split(' ').map(|s| s.as_bytes()[0]).collect() } else if sc.is_double() { py.split(' ').flat_map(|y| pin.double_keys(y).unwrap_or_else(|| { unspelled.insert(y.to_string()); [b'a', b'a'] })).collect() } else { py.bytes().filter(|c| *c != b' ').map(|c| if sc == Scheme::T9 { t9(c) } else { c }).collect() };
+        let keys: Vec<u8> = if sc == Scheme::Zhuyin { py.split(' ').flat_map(|y| typemore_core::pinyin::id(y).map_or(vec![], |i| zhuyin::NAMES[i as usize].chars().chain((scheme == "tones").then_some('ˋ')).filter_map(zhuyin::byte).collect())).collect() } else if scheme == "abbr" { py.split(' ').map(|s| s.as_bytes()[0]).collect() } else if sc.is_double() { py.split(' ').flat_map(|y| pin.double_keys(y).unwrap_or_else(|| { unspelled.insert(y.to_string()); [b'a', b'a'] })).collect() } else { py.bytes().filter(|c| *c != b' ').map(|c| if sc == Scheme::T9 { t9(c) } else { c }).collect() };
         z.committed_other(); let keys = if slip.is_empty() { keys } else { slipped(keys, &slip, &mut rnd) };
         for k in keys { let t = Instant::now(); z.push(k, &[]); lat.push(t.elapsed().as_nanos() as u32); if let Some(h) = &mut sum { (0..z.count()).for_each(|i| z.text(i).hash(h)); } }
         let got = z.text(0).unwrap_or_default(); n += 1;

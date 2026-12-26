@@ -49,3 +49,39 @@ fn pick(s: &mut Session, w: &str) { let i = at(&top(s), w); s.select(i); s.reset
     let mut s = load(&u.0, &d); let v = ty(&mut s, Lang::Hant, "helanmeilu"); assert!(v.contains(&"荷蘭梅鹿".into()) && !v.contains(&"荷兰梅鹿".into()), "{v:?}"); assert_eq!(ty(&mut s, Lang::Hant, "wutanqilu")[0], "霧灘琪露");
     let v = ty(&mut s, Lang::Hant, "shijian"); assert!(v[0] == "事件" && !v.contains(&"实践".into()), "{v:?}"); assert!(at(&ty(&mut s, Lang::Zh, "shijian"), "实践") < 2); assert!(ty(&mut s, Lang::Zh, "helanmeilu").contains(&"荷兰梅鹿".into()));
 }
+
+/// The syllables on offer, and what was committed.
+fn shown(s: &mut Session) -> (Vec<String>, String) { let mut b = vec![0u16; 8192]; s.firsts = true; s.write(0, 0, &mut b); let mut at = 2; let mut text = |b: &[u16]| { let n = b[at] as usize; at += n + 1; String::from_utf16_lossy(&b[at - n..at]) }; let commit = text(&b); let _ = text(&b); let n = b[at]; at += 1; let side = (0..n).map(|_| { let l = b[at + 1] as usize; at += l + 2; String::from_utf16_lossy(&b[at - l..at]) }).collect(); (side, commit) }
+/// Zhuyin is only another way to spell the same syllables.
+#[test] fn in_zhuyin() {
+    let (d, u) = need!("zhuyin"); let mut s = load(&u.0, &d); s.configure(Scheme::Full, Scheme::Zhuyin, 0, true); for z in s.chinese() { z.japanese = 2; }
+    for (t, w) in [("ㄖㄨㄢㄊㄧ", "軟體"), ("ㄐㄧㄔㄥㄔㄜ", "計程車"), ("ㄨㄤˇㄌㄨˋ", "網路"), ("ㄕㄣˊㄇㄜ˙", "什麼"), ("ㄊㄞㄨㄢ", "台灣"), ("ㄌㄜㄙㄜ", "垃圾"), ("ㄋㄩˇㄦˊ", "女兒"), ("ㄌㄩㄧㄡ", "旅遊"), ("ㄒㄩㄝㄒㄧ", "學習"), ("ㄕˋ", "是"), ("ㄉㄜ", "的"), ("ㄉ", "的"), 
+        ("ㄨㄛˇㄇㄣ˙ㄇㄧㄥˊㄊㄧㄢㄧˋㄑㄧˇㄑㄩˋㄔㄈㄢˋ", "我們明天一起去吃飯"), ("ㄐㄧㄣㄊㄧㄢㄊㄧㄢㄑㄧㄏㄣㄏㄠ", "今天天氣很好"), ("ㄓㄜㄍㄜㄖㄨㄢㄊㄧㄗㄣㄇㄜㄩㄥ", "這個軟體怎麼用")] {
+        let v = ty(&mut s, Lang::Hant, t); assert_eq!(v[0], w, "{t}: {v:?}");
+    }
+    assert!(ty(&mut s, Lang::Hant, "ㄋㄏ").contains(&"你好".into()));
+    // The simplified one goes on in pinyin, and neither knows the keys of the other.
+    assert_eq!(ty(&mut s, Lang::Zh, "women")[0], "我们"); assert!(!s.key('ㄅ', &[])); s.set_lang(Lang::Hant); assert!(!s.key('a', &[]) && !s.key('2', &[]) && !s.key('ˉ', &[]));
+}
+/// A tone ends a syllable and stays in sight, but does not choose between characters.
+#[test] fn tones() {
+    let (d, u) = need!("tones"); let mut s = load(&u.0, &d); s.configure(Scheme::Full, Scheme::Zhuyin, 0, true);
+    assert_eq!(ty(&mut s, Lang::Hant, "ㄇㄚˇ"), ty(&mut s, Lang::Hant, "ㄇㄚˋ")); assert_eq!(ty(&mut s, Lang::Hant, "ㄒㄧㄢ")[0].chars().count(), 1);
+    let v = ty(&mut s, Lang::Hant, "ㄒㄧˊㄢˋ"); assert_eq!(v[0].chars().count(), 2, "{v:?}");
+    ty(&mut s, Lang::Hant, "ㄋㄧˇㄏㄠˇ"); assert_eq!(s.preedit(), "ㄋㄧˇㄏㄠˇ"); ty(&mut s, Lang::Hant, "ㄋㄧㄏㄠˇ"); assert_eq!(s.preedit(), "ㄋㄧ ㄏㄠˇ");
+    // On its own it does nothing, a second one replaces the first, and it can be deleted.
+    s.reset(); assert!(s.key('ˇ', &[]) && !s.is_composing()); ty(&mut s, Lang::Hant, "ㄋㄧˋˇ"); assert_eq!(s.preedit(), "ㄋㄧˇ"); s.backspace(); assert_eq!(s.preedit(), "ㄋㄧ");
+    // The tone goes with the character that is chosen, and comes back with it.
+    ty(&mut s, Lang::Hant, "ㄋㄧˇㄏㄠˇ"); let i = at(&top(&s), "你"); s.select(i); assert_eq!(s.preedit(), "你ㄏㄠˇ"); for _ in "ㄏㄠˇ".chars() { s.backspace(); } assert_eq!(s.preedit(), "ㄋㄧˇ");
+    ty(&mut s, Lang::Hant, "ㄅㄧㄤˋ"); s.commit_raw(); assert_eq!(shown(&mut s).1, "ㄅㄧㄤˋ");
+}
+/// What a character may be read as is offered in zhuyin too, also when only its beginning was typed.
+#[test] fn syllables_in_zhuyin() {
+    let (d, u) = need!("spelled"); let mut s = load(&u.0, &d); s.configure(Scheme::Full, Scheme::Zhuyin, 0, true); ty(&mut s, Lang::Hant, "ㄋㄏㄠˇ"); let v = shown(&mut s).0; let i = at(&v, "ㄋㄧ"); assert!(v.iter().all(|x| x.starts_with('ㄋ')), "{v:?}");
+    s.syllable(i); assert_eq!(top(&s)[0], "你好"); let v = shown(&mut s).0; assert!(v[0] == "ㄋㄧ" && v.contains(&"ㄏㄠ".into()), "{v:?}");
+}
+/// A finger that landed next to the key.
+#[test] fn slips_in_zhuyin() {
+    let (d, u) = need!("near"); let mut s = load(&u.0, &d); s.configure(Scheme::Full, Scheme::Zhuyin, 0, true); s.set_lang(Lang::Hant); let b = |c| typemore_core::zhuyin::byte(c).unwrap();
+    for (c, near) in [('ㄖ', None), ('ㄨ', None), ('ㄢ', None), ('ㄊ', None), ('ㄛ', Some('ㄧ'))] { s.key(c, &near.map(|n| (b(n), 1.0)).into_iter().collect::<Vec<_>>()); } assert_eq!(top(&s)[0], "軟體", "{:?}", top(&s)); s.key('ˇ', &[]); assert_eq!(top(&s)[0], "軟體", "{:?}", top(&s));
+}

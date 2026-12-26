@@ -106,7 +106,7 @@ engine/target/release/examples/misfire 词典目录 评测.tsv   # 开和关各�
 `exact` 是首选整句全对的比例，`top3`、`top5` 是整句出现在前几个候选里的比例，`effort` 是选出整句的平均代价：选一次算 1，每个排在前面的候选算 0.1。
 
 ```bash
-$T eval-zh zh.bin $W/eval/chat.tsv full        # full t9 flypy zrm mspy sogou abbr
+$T eval-zh zh.bin $W/eval/chat.tsv full        # full t9 flypy zrm mspy sogou abbr，繁体还有 zhuyin 和 tones（每个音节后面带声调）
 SLIP=wrong $T eval-zh zh.bin $W/eval/review.tsv full   # 每句随机错一个键；还有 swap drop extra
 $T eval-tap zh.bin $W/eval/chat.tsv 0.3 0.38   # 落点散布 0.3 个键宽；加 WALK=1 用走路时的容错
 $T eval-glide DICTDIR words.tsv normal         # 模拟的滑动轨迹，词表用 glide_eval.py 生成，见 docs/glide.md

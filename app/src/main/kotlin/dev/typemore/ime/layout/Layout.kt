@@ -29,6 +29,9 @@ class Key(
     val stretch: Boolean = false, val rows: Int = 1,
 ) {
     val letter: Int = if (code == K.TEXT && text.length == 1 && text[0] in 'a'..'z') text[0].code else 0
+    /** A tone of zhuyin. */ val tone = code == K.TEXT && text.length == 1 && text[0] in "ˊˇˋ˙"
+    /** What the engine calls it when it may have been meant in place of the key beside it: the letter, 0x80 for ㄅ and so on in the order of Unicode, 0 if it cannot be. */
+    val near: Int = if (letter == 0 && code == K.TEXT && text.length == 1 && text[0] in 'ㄅ'..'ㄩ') 0x80 + (text[0] - 'ㄅ') else letter
     fun copy(code: Int = this.code, text: String = this.text, label: String = this.label, w: Float = this.w, hint: String = this.hint, more: List<String> = this.more, flick: List<String> = this.flick, dup: Boolean = this.dup, stretch: Boolean = this.stretch, rows: Int = this.rows) =
         Key(code, text, label, w, hint, more, flick, dup, stretch, rows)
 }
@@ -51,9 +54,9 @@ class Layout(val id: String, val name: String, val kind: Kind, val rows: List<Ro
     val halves: Pair<List<Block>, List<Block>>? = null) {
     /** What to call it: those that came with the app go by the language of the system. */
     val title get() = when (id) { "zh_qwerty" -> str(S.layout_zh_qwerty); "zh_t9" -> str(S.layout_zh_t9); "en_qwerty" -> str(S.layout_en_qwerty); "ja_romaji" -> str(S.layout_ja_romaji); "ja_kana" -> str(S.layout_ja_kana); else -> name }
-    enum class Kind { QWERTY, T9, KANA, SYMBOL, NUMBER }
+    enum class Kind { QWERTY, T9, KANA, SYMBOL, NUMBER, ZHUYIN }
     /** The comma or the full stop beside the space bar. The same character among the symbols is one of many. */
-    fun mark(k: Key) = k.code == K.TEXT && k.text.length == 1 && k.text[0] in "，。、,." && (kind == Kind.QWERTY || kind == Kind.SYMBOL && rows.last().keys.any { it.text == k.text })
+    fun mark(k: Key) = k.code == K.TEXT && k.text.length == 1 && k.text[0] in "，。、,." && (kind == Kind.QWERTY || kind == Kind.ZHUYIN || kind == Kind.SYMBOL && rows.last().keys.any { it.text == k.text })
     val heightUnits: Float get() { var s = 0f; for (r in rows) s += r.h; return s }
 
     fun toJson(): JSONObject = JSONObject().put("id", id).put("name", name).put("kind", kind.name).put("units", units.toDouble()).put("rows", JSONArray().also { a ->
