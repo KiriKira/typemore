@@ -17,6 +17,8 @@ import android.view.ViewOutlineProvider
 import android.widget.ScrollView
 import android.widget.TextView
 import dev.typemore.ime.R
+import dev.typemore.ime.R.string as S
+import dev.typemore.ime.str
 
 /** What a [Sheet] shows: either words or a picture. [id] is the entry of the clipboard that it came from. */
 class Shown(val id: Long, val text: String?, val picture: Bitmap?)
@@ -30,11 +32,11 @@ class Sheet(ctx: Context, theme: Theme, val what: Shown, private val host: Host)
     var mover: Mover? = null
     var theme = theme; set(v) { field = v; words?.setTextColor(v.text); invalidate() }
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG); private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND }
-    private val words = what.text?.let { TextView(ctx).apply { text = if (it.length > MOST) it.take(MOST) + "…\n（太长了，后面没有显示）" else it; setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14.5f); setLineSpacing(0f, 1.12f); setPadding(dp(12), 0, dp(12), dp(12)) } }
+    private val words = what.text?.let { TextView(ctx).apply { text = if (it.length > MOST) it.take(MOST) + "…\n" + str(S.sheet_cut) else it; setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14.5f); setLineSpacing(0f, 1.12f); setPadding(dp(12), 0, dp(12), dp(12)) } }
     private val body: View = words?.let { w -> ScrollView(ctx).apply { isVerticalScrollBarEnabled = true; addView(w) } } ?: Picture(ctx, what.picture!!) { x, y -> mover?.move(x, y) }
 
     init {
-        setWillNotDraw(false); addView(body); this.theme = theme; clipToOutline = true; contentDescription = "展示的内容"
+        setWillNotDraw(false); addView(body); this.theme = theme; clipToOutline = true; contentDescription = str(S.sheet_what)
         outlineProvider = object : ViewOutlineProvider() { override fun getOutline(v: View, o: Outline) = o.setRoundRect(0, 0, v.width, v.height, dp(14f)) }
     }
     /** What the line on top takes away from the content. */

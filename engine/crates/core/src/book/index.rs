@@ -18,9 +18,9 @@ fn number(dir: &Path, base: u32) -> Option<u32> {
     add(&VERSION.to_le_bytes()); add(&base.to_le_bytes()); for p in l { add(p.file_name()?.as_encoded_bytes()); add(&fs::metadata(&p).map_or(0, |m| m.len()).to_le_bytes()); }
     Some((h ^ h >> 32) as u32 | 1)
 }
-/// The index of `kind`, from its file if that is current. `make` writes a new one from all entries, or nothing if there are none.
-fn current(dir: &Path, kind: Kind, base: u32, make: impl FnOnce(Vec<(Entry, f32)>, u32) -> Option<Writer>) -> Option<Container> {
-    let path = books(dir).join(format!("{}.index", kind.tag())); let Some(id) = number(dir, base) else { let _ = fs::remove_file(path); return None };
+/// The index of `kind`, from the file `name` if that is current. `make` writes a new one from all entries, or nothing if there are none.
+fn current(dir: &Path, kind: Kind, name: &str, base: u32, make: impl FnOnce(Vec<(Entry, f32)>, u32) -> Option<Writer>) -> Option<Container> {
+    let path = books(dir).join(format!("{name}.index")); let Some(id) = number(dir, base) else { let _ = fs::remove_file(path); return None };
     let good = |p: &Path| -> io::Result<Container> { let c = Container::open(p)?; if c.sec::<u32>(b"BKID")?.first() != Some(&id) { return Err(io::ErrorKind::InvalidData.into()); } Ok(c) };
     if let Ok(c) = good(&path) { return (c.sec::<u32>(b"BKID").ok()?.len() == 1).then_some(c); }
     let w = make(entries(dir, kind), id); let empty = w.is_none(); let mut w = w.unwrap_or_default(); w.add(b"BKID", &[id, 0][..1 + empty as usize]);
@@ -45,10 +45,10 @@ fn entries(dir: &Path, kind: Kind) -> Vec<(Entry, f32)> {
 
 /// Imported Chinese words that `d` does not have itself.
 pub fn chinese(dir: &Path, d: &ZhDict) -> Option<ZhDict> {
-    ZhDict::new(current(dir, Kind::Zh, d.build_id(), |es, id| {
-        let mut astral: Vec<u32> = vec![];
+    ZhDict::new(current(dir, Kind::Zh, if d.is_hant() { "hant" } else { "zh" }, d.build_id(), |es, id| {
+        let mut astral: Vec<u32> = vec![]; let writes = d.writes();
         let v: Vec<zh::E> = es.into_iter().filter_map(|(e, cost)| {
-            let key = units(Kind::Zh, &e.key)?; if key.is_empty() || key.len() > crate::zhdict::MAX_SYL || d.find(&key, &e.text).is_some() { return None; }
+            let key = units(Kind::Zh, &e.key)?; if key.is_empty() || key.len() > crate::zhdict::MAX_SYL || d.find(&key, &e.text).is_some() || !writes(&e.text) { return None; }
             let text: Vec<u16> = e.text.chars().filter_map(|c| { let c = c as u32; if c < 0x10000 { return Some(c as u16); } let i = astral.iter().position(|&x| x == c).unwrap_or_else(|| { astral.push(c); astral.len() - 1 }); (i < 6400).then_some(0xE000 + i as u16) }).collect();
             if text.is_empty() || text.len() > 64 { return None; } Some(zh::E { key, text, cost, lm: u32::MAX, share: 0.0 })
         }).collect();
@@ -57,7 +57,7 @@ pub fn chinese(dir: &Path, d: &ZhDict) -> Option<ZhDict> {
 }
 /// Imported Japanese words. They are nouns to the grammar: hardly any list says otherwise in a way that could be trusted.
 pub fn japanese(dir: &Path, d: &JaDict) -> Option<JaDict> {
-    JaDict::new(current(dir, Kind::Ja, d.build_id(), |es, id| {
+    JaDict::new(current(dir, Kind::Ja, "ja", d.build_id(), |es, id| {
         let v: Vec<jadict::build::Row> = es.into_iter().filter_map(|(e, c)| {
             let key: Vec<char> = e.key.chars().collect(); if key.is_empty() || key.len() > 40 || e.text.encode_utf16().count() > 64 || d.find(&key, &e.text).is_some() { return None; }
             // Rather too late than in the middle of every sentence: short readings are particles more often than names.
@@ -74,7 +74,7 @@ pub struct Letters { key: Sec<u8>, kat: Mono, text: Sec<u8>, tat: Mono, cost: Se
 pub fn letters(s: &str) -> String { s.chars().filter(char::is_ascii_alphabetic).map(|c| c.to_ascii_lowercase()).collect() }
 impl Letters {
     pub fn load(dir: &Path) -> Option<Self> {
-        let c = current(dir, Kind::Raw, 0, |es, _| {
+        let c = current(dir, Kind::Raw, "abc", 0, |es, _| {
             if es.is_empty() { return None; } let (mut key, mut kat, mut text, mut tat, mut cost) = (vec![], vec![0u32], vec![], vec![0u32], vec![]);
             for (e, c) in &es { if e.key.len() > 48 || e.text.len() > 1200 { continue; } key.extend(e.key.bytes()); kat.push(key.len() as u32); text.extend(e.text.bytes()); tat.push(text.len() as u32); cost.push((c * 10.0) as u8); }
             let mut w = Writer::default(); w.add(b"RKEY", &key); let (a, b) = Mono::encode(&kat); w.add(b"RKAB", &a); w.add(b"RKAD", &b); w.add(b"RTXT", &text); let (a, b) = Mono::encode(&tat); w.add(b"RTAB", &a); w.add(b"RTAD", &b); w.add(b"RCST", &cost); Some(w)

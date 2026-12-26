@@ -10,6 +10,8 @@ import java.net.URL
 import java.util.concurrent.SynchronousQueue
 import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
+import dev.typemore.ime.R.string as S
+import dev.typemore.ime.str
 
 /**
  * Streaming client for the two wire formats nearly every provider speaks. Deliberately plain
@@ -33,11 +35,11 @@ object Llm {
     private fun id(p: Profile) = "${p.url}|${p.model}|${p.key.hashCode()}"
     fun trouble(p: Profile): String? = trouble[id(p)]?.takeIf { it.until > SystemClock.elapsedRealtime() }?.why
     private fun mark(p: Profile, e: Exception) { val f = e as? Failure; if (f != null && f.code == 0 && !f.retry) return
-        val (min, why) = when { f == null -> 1 to if (e is IOException) "无法连接" else "返回内容无法识别"; f.gone -> 24 * 60 to "模型 ${p.model} 可能已下架"; f.code == 401 || f.code == 403 -> 30 to "密钥无效或没有权限"; f.code == 402 -> 30 to "余额不足"; f.code == 429 -> 1 to "请求太频繁或额度用完"; f.code == 0 || f.code >= 500 -> 1 to "服务器出错"; else -> 1 to "翻译失败（${f.code}）" }
+        val (min, why) = when { f == null -> 1 to if (e is IOException) str(S.llm_offline) else str(S.llm_garbled); f.gone -> 24 * 60 to str(S.llm_gone, p.model); f.code == 401 || f.code == 403 -> 30 to str(S.llm_denied); f.code == 402 -> 30 to str(S.llm_broke); f.code == 429 -> 1 to str(S.llm_busy); f.code == 0 || f.code >= 500 -> 1 to str(S.llm_down); else -> 1 to str(S.llm_failed, f.code) }
         trouble[id(p)] = Trouble(SystemClock.elapsedRealtime() + min * 60_000L, why) }
     /** Why [p] had to answer instead of those before it, unless the user has just been told. The request that ran into the trouble may itself have been cancelled by more typing. */
     private fun stoodIn(p: Profile, all: List<Profile>): String? { val now = SystemClock.elapsedRealtime()
-        return all.takeWhile { it !== p }.mapNotNull { q -> trouble(q)?.takeIf { why -> val k = id(q) + why; (now - (told[k] ?: -NOTICE) >= NOTICE).also { if (it) told[k] = now } }?.let { "${q.name}：$it" } }.ifEmpty { return null }.joinToString("；") + "，已切换到 ${p.name}" }
+        return all.takeWhile { it !== p }.mapNotNull { q -> trouble(q)?.takeIf { why -> val k = id(q) + why; (now - (told[k] ?: -NOTICE) >= NOTICE).also { if (it) told[k] = now } }?.let { str(S.llm_from, q.name, it) } }.ifEmpty { return null }.joinToString(str(S.llm_sep)).let { str(S.llm_switched, it, p.name) } }
 
     fun start(p: Profile, system: String, user: String, l: Listener) = start(listOf(p), system, user, l)
     /**
@@ -50,7 +52,7 @@ object Llm {
             for ((i, p) in ps.withIndex()) { val last = i == ps.lastIndex; val answers = { if (first && !call.cancelled) { first = false; stoodIn(p, all)?.let(l::onSwitch) } }
                 val e = attempt(p, system, user, last, call, { answers(); l.onText(it) }) { trouble.remove(id(p)); answers(); l.onDone(it) } ?: return@execute
                 if (call.cancelled) return@execute
-                mark(p, e); if (last || e is Failure && e.code == 0 && !e.retry) { l.onError(if (all.size > 1) "${p.name}：${explain(e)}" else explain(e)); return@execute }
+                mark(p, e); if (last || e is Failure && e.code == 0 && !e.retry) { l.onError(if (all.size > 1) str(S.llm_from, p.name, explain(e)) else explain(e)); return@execute }
             } }
         return call
     }
@@ -70,7 +72,7 @@ object Llm {
             } finally { runCatching { call.conn?.disconnect() }; call.conn = null }
         }
     }
-    private fun explain(e: Exception) = when (e) { is Failure -> e.message!!; is java.net.UnknownHostException -> "无法连接服务器，请检查网络或地址"; is java.net.SocketTimeoutException -> "服务器响应超时"; is javax.net.ssl.SSLException -> "安全连接失败：${e.message}"; is java.net.MalformedURLException -> "接口地址无效"; else -> e.message ?: e.javaClass.simpleName }
+    private fun explain(e: Exception) = when (e) { is Failure -> e.message!!; is java.net.UnknownHostException -> str(S.llm_no_host); is java.net.SocketTimeoutException -> str(S.llm_timeout); is javax.net.ssl.SSLException -> str(S.llm_ssl, e.message ?: ""); is java.net.MalformedURLException -> str(S.llm_bad_url); else -> e.message ?: e.javaClass.simpleName }
 
     internal fun endpoint(p: Profile, tail: String): String { var u = p.url.trim().trimEnd('/')
         for (x in listOf("/chat/completions", "/messages", "/models")) u = u.removeSuffix(x)
@@ -84,7 +86,7 @@ object Llm {
             if (official(p)) { if (EFFORT.containsMatchIn(p.model)) b.put("output_config", JSONObject().put("effort", "low")); if (FALLBACK.containsMatchIn(p.model)) b.put("fallbacks", "default") }
         } else b.put("messages", JSONArray().put(JSONObject().put("role", "system").put("content", system)).put(JSONObject().put("role", "user").put("content", user)))
         if (way != null) for (k in way.keys()) b.put(k, way.get(k))
-        if (p.extra.isNotBlank()) { val x = try { JSONObject(p.extra) } catch (_: Exception) { throw Failure("“附加参数”不是有效的 JSON") }; for (k in x.keys()) b.put(k, x.get(k)) }
+        if (p.extra.isNotBlank()) { val x = try { JSONObject(p.extra) } catch (_: Exception) { throw Failure(str(S.llm_bad_extra)) }; for (k in x.keys()) b.put(k, x.get(k)) }
         return b
     }
     private fun official(p: Profile) = runCatching { URL(p.url.trim()).host == "api.anthropic.com" }.getOrDefault(false)
@@ -101,7 +103,8 @@ object Llm {
         val t = runCatching { c.errorStream?.bufferedReader()?.use { it.readText().take(4000) } }.getOrNull() ?: ""
         val m = runCatching { val o = JSONObject(t); (o.opt("error") as? JSONObject)?.optString("message") ?: o.optString("error").ifEmpty { o.optString("message") } }.getOrNull()?.takeIf { it.isNotBlank() }?.take(200)
         val gone = code == 404 || code == 410 || code in 400..422 && GONE.containsMatchIn(t)
-        throw Failure(if (gone) "模型可能已下架，或接口地址不对（$code）" + (if (m != null) "：$m" else "") else when (code) { 401, 403 -> "密钥无效或没有权限（$code）"; 402 -> "余额不足（402）"; 429 -> "请求太频繁或额度用完（429）"; in 300..399 -> "接口返回了重定向（$code），请填写最终地址"; else -> "服务器错误 $code" } + if (m != null) "：$m" else "", code == 429 || code >= 500, code, gone)
+        val why = str(when { gone -> S.llm_code_gone; code == 401 || code == 403 -> S.llm_code_denied; code == 402 -> S.llm_code_broke; code == 429 -> S.llm_code_busy; code in 300..399 -> S.llm_code_moved; else -> S.llm_code_down }, code)
+        throw Failure(if (m != null) str(S.llm_from, why, m) else why, code == 429 || code >= 500, code, gone)
     }
     private val GONE = Regex("(?i)model[^{}]{0,120}(not (exist|found|available)|deprecat|retired|decommission|no longer|discontinued)|not a valid model|model_not_found|模型[^{}]{0,60}(不存在|下线|下架|停用|弃用)")
 
@@ -113,23 +116,24 @@ object Llm {
             if (c.contentType?.contains("event-stream") != true) { val o = JSONObject(r.readText()); out.append(whole(o, p.anthropic)) }
             else events(r) { d -> if (call.cancelled) return@events false
                 val o = try { JSONObject(d) } catch (_: Exception) { return@events true }
-                o.optJSONObject("error")?.let { throw Failure(it.optString("message", "服务器中断了回复"), it.optString("type") == "overloaded_error") }
+                o.optJSONObject("error")?.let { throw Failure(it.optString("message", str(S.llm_broken_off)), it.optString("type") == "overloaded_error") }
                 val piece = if (p.anthropic) { o.optJSONObject("delta")?.let { x -> x.optString("stop_reason").takeIf { it.isNotEmpty() && it != "null" }?.let { stop = it }; if (x.optString("type") == "text_delta") x.optString("text") else "" } ?: "" }
                 else o.optJSONArray("choices")?.optJSONObject(0)?.let { x -> x.optString("finish_reason").takeIf { it.isNotEmpty() && it != "null" }?.let { stop = it }; x.optJSONObject("delta")?.let { d2 -> if (d2.isNull("content")) "" else d2.optString("content") } } ?: ""
                 if (piece.isNotEmpty()) { out.append(piece); val v = visible(out); if (v.isNotEmpty()) onText(v) }; true }
         }
-        if (stop == "refusal" || stop == "content_filter") throw Failure("模型拒绝翻译这段内容")
-        if (stop == "max_tokens" || stop == "length") throw Failure("译文过长，被模型截断了")
-        val v = visible(out).trim(); if (v.isEmpty() && !call.cancelled) throw Failure("模型没有返回译文"); return v
+        if (stop == "refusal" || stop == "content_filter") throw Failure(str(S.llm_refused))
+        if (stop == "max_tokens" || stop == "length") throw Failure(str(S.llm_cut))
+        val v = visible(out).trim(); if (v.isEmpty() && !call.cancelled) throw Failure(str(S.llm_empty)); return v
     }
-    private fun whole(o: JSONObject, anthropic: Boolean): String = if (anthropic) { val a = o.optJSONArray("content") ?: JSONArray(); buildString { for (i in 0 until a.length()) { val x = a.getJSONObject(i); if (x.optString("type") == "text") append(x.optString("text")) } } } else o.optJSONArray("choices")?.optJSONObject(0)?.optJSONObject("message")?.optString("content") ?: throw Failure("服务器返回的内容无法识别")
+    private fun whole(o: JSONObject, anthropic: Boolean): String = if (anthropic) { val a = o.optJSONArray("content") ?: JSONArray(); buildString { for (i in 0 until a.length()) { val x = a.getJSONObject(i); if (x.optString("type") == "text") append(x.optString("text")) } } } else o.optJSONArray("choices")?.optJSONObject(0)?.optJSONObject("message")?.optString("content") ?: throw Failure(str(S.llm_unreadable))
 
     /** Calls [f] with the data of each event until it returns false or the stream ends. */
     internal inline fun events(r: BufferedReader, f: (String) -> Boolean) { val sb = StringBuilder(); while (true) { val l = r.readLine(); if (l == null || l.isEmpty()) { if (sb.isNotEmpty()) { val d = sb.toString(); sb.setLength(0); if (d == "[DONE]" || !f(d)) return }; if (l == null) return } else if (l.startsWith("data:")) { if (sb.isNotEmpty()) sb.append('\n'); sb.append(l, if (l.startsWith("data: ")) 6 else 5, l.length) } } }
     /** Some local models print their reasoning inline. */
     internal fun visible(s: CharSequence): String { val t = s.toString(); if (!t.trimStart().startsWith("<think>")) return t; val e = t.indexOf("</think>"); return if (e < 0) "" else t.substring(e + 8).trimStart() }
 
-    fun models(p: Profile, done: (List<String>?, String?) -> Unit) = pool.execute {
-        try { val c = open(p, endpoint(p, "models")); try { check(c); val a = JSONObject(c.inputStream.bufferedReader().use { it.readText() }).getJSONArray("data"); done(Providers.chat(List(a.length()) { a.getJSONObject(it).getString("id") }), null) } finally { c.disconnect() } } catch (e: Exception) { done(null, if ((e as? Failure)?.code == 404) "这个接口没有提供模型列表" else explain(e)) }
+    /** [done] gets the models, or what went wrong and whether the key was to blame. */
+    fun models(p: Profile, done: (List<String>?, String?, Boolean) -> Unit) = pool.execute {
+        try { val c = open(p, endpoint(p, "models")); try { check(c); val a = JSONObject(c.inputStream.bufferedReader().use { it.readText() }).getJSONArray("data"); done(Providers.chat(List(a.length()) { a.getJSONObject(it).getString("id") }), null, false) } finally { c.disconnect() } } catch (e: Exception) { done(null, if ((e as? Failure)?.code == 404) str(S.llm_no_list) else explain(e), (e as? Failure)?.code.let { it == 401 || it == 403 }) }
     }
 }

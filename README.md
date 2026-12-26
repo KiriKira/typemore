@@ -21,7 +21,7 @@
 
 ## 特点
 
-- **中日英原生支持**：全拼、双拼、九宫格，拼音里可以直接夹英文，也能直接打出日文，如 qianye/chiba 可以打出千葉。
+- **中日英原生支持**：全拼、双拼、九宫格，拼音里可以直接夹英文，也能直接打出日文，如 qianye/chiba 可以打出千葉。繁体中文用的是原生的台湾词库，不是从简体转换的，在设置里启用。
 - **为折叠屏而做**：展开后左右分体，候选词就在两只手上方；折起来和展开各记各的布局。基于 Fold8 特别优化。
 - **单手也顺手**：单手模式+滑动输入支持。
 - **键盘随你捏**：直接在键盘上拖，改大小、间距和字号，或者多放几个键。配色选一个颜色就能自动搭好。
@@ -41,7 +41,7 @@
 
 ## 安装
 
-1. 到 [Releases](https://github.com/KiriKira/typemore/releases/latest) 下载 APK（约 70 MB）。需要 Android 10 以上、64 位 ARM。
+1. 到 [Releases](https://github.com/KiriKira/typemore/releases/latest) 下载 APK（约 80 MB）。需要 Android 10 以上、64 位 ARM。
 2. 打开应用，按提示启用并切换输入法。
 
 ## 隐私
@@ -68,7 +68,7 @@
 
 ## 致谢
 
-词库和词典来自[雾凇拼音](https://github.com/iDvel/rime-ice)、[萌娘百科](https://zh.moegirl.org.cn/)、[Mozc](https://github.com/google/mozc)、[Wikidata](https://www.wikidata.org/) 等项目，完整名单见 [NOTICE](app/src/main/assets/NOTICE.txt)。
+词库和词典来自[雾凇拼音](https://github.com/iDvel/rime-ice)、[萌娘百科](https://zh.moegirl.org.cn/)、[Mozc](https://github.com/google/mozc)、[Wikidata](https://www.wikidata.org/) 等项目，完整名单见 [NOTICE](app/src/main/res/raw-zh/notice.txt)。
 
 ## 许可证
 

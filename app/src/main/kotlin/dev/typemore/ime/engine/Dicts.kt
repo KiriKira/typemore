@@ -2,6 +2,8 @@ package dev.typemore.ime.engine
 
 import android.content.Context
 import android.util.Log
+import dev.typemore.ime.Lang
+import dev.typemore.ime.Prefs
 import java.io.File
 import java.io.FileInputStream
 import java.io.RandomAccessFile
@@ -26,17 +28,21 @@ object Dicts {
     /** The unpacked file, if it is there. It only gets its name once it is complete. */
     fun find(ctx: Context, name: String): File? = File(dir(ctx), items(ctx).first { it.name == name }.file).takeIf { it.exists() }
 
+    /** Not everybody writes traditional Chinese, so its words stay packed until they are asked for. */
+    fun wanted(name: String) = name != "hant" || Prefs.enabled(Lang.HANT) || hant
+    @Volatile private var hant = false
+
     /** Starts unpacking whatever is missing. Returns at once. */
     fun prepare(ctx: Context) {
         val app = ctx.applicationContext ?: ctx
         synchronized(lock) {
-            if (running || items(app).all { find(app, it.name) != null }) return; running = true
+            if (running || items(app).all { !wanted(it.name) || find(app, it.name) != null }) return; running = true
             Thread({ try { unpack(app) } catch (e: Exception) { Log.w("Typemore", "dictionaries", e) } finally { synchronized(lock) { running = false; lock.notifyAll() } } }, "typemore-unpack").start()
         }
     }
     /** Waits until the file is there; null when it could not be unpacked, which in practice means a full disk. */
     fun await(ctx: Context, name: String): File? {
-        find(ctx, name)?.let { return it }; var tried = false
+        find(ctx, name)?.let { return it }; if (name == "hant") hant = true; var tried = false
         synchronized(lock) { while (true) { find(ctx, name)?.let { return it }; if (running) lock.wait() else if (tried) return null else { tried = true; prepare(ctx) } } }
     }
 
@@ -44,7 +50,7 @@ object Dicts {
         val dir = dir(ctx); dir.mkdirs(); val all = items(ctx)
         // Older versions, and what an interrupted run left behind.
         if (testDir == null) dir.listFiles()?.forEach { f -> if (all.none { it.file == f.name }) f.delete() }
-        val todo = all.filter { find(ctx, it.name) == null }
+        val todo = all.filter { wanted(it.name) && find(ctx, it.name) == null }
         if (dir.usableSpace < todo.sumOf { it.size } + (32 shl 20)) { Log.w("Typemore", "not enough space for the dictionaries"); return }
         val pool = Executors.newFixedThreadPool(Runtime.getRuntime().availableProcessors().coerceIn(1, 4))
         for (d in todo) {

@@ -52,7 +52,7 @@ class SettingsTest {
     @Test fun missingSystemPages() { org.robolectric.Shadows.shadowOf(app).checkActivities(true); val v = Robolectric.buildActivity(SettingsScreen::class.java, Intent()).setup().get().window.decorView
         texts(v).first { it.text.startsWith("启用") }.performClick(); assertTrue("" + org.robolectric.shadows.ShadowToast.getTextOfLatestToast(), "系统设置" in org.robolectric.shadows.ShadowToast.getTextOfLatestToast())
         val l = Robolectric.buildActivity(SettingsScreen::class.java, Intent().putExtra("section", "layouts")).setup().get().window.decorView; var r: View = texts(l).first { it.text == "从文件导入" }; while (!r.hasOnClickListeners()) r = r.parent as View; r.performClick(); assertTrue("应用" in org.robolectric.shadows.ShadowToast.getTextOfLatestToast()) }
-    @Test fun everyPageOpens() { for (p in listOf(null, "input", "feel", "girl", "hands", "adjust", "clip", "links", "rules", "rule", "words", "translate", "layouts", "debug", "about", "licenses", "looks")) { val c = Robolectric.buildActivity(SettingsScreen::class.java, Intent().putExtra("section", p)).setup(); assertTrue("$p", texts(c.get().window.decorView).size > 3); shot(c.get(), "settings_${p ?: "home"}"); @Suppress("DEPRECATION") c.get().onBackPressed(); c.pause().stop().destroy() } }
+    @Test fun everyPageOpens() { for (p in listOf(null, "input", "feel", "girl", "hands", "adjust", "pad", "clip", "links", "rules", "rule", "words", "translate", "layouts", "debug", "about", "licenses", "looks")) { val c = Robolectric.buildActivity(SettingsScreen::class.java, Intent().putExtra("section", p)).setup(); assertTrue("$p", texts(c.get().window.decorView).size > 3); shot(c.get(), "settings_${p ?: "home"}"); @Suppress("DEPRECATION") c.get().onBackPressed(); c.pause().stop().destroy() } }
     private fun go(a: Activity, s: String) = SettingsScreen::class.java.getDeclaredMethod("go", String::class.java, Boolean::class.java).invoke(a, s, false)
     private fun row(a: Activity, s: String): View { var v: View = texts(a.window.decorView).first { it.text.toString() == s }; while (!v.hasOnClickListeners()) v = v.parent as View; return v }
     private fun idle() = org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
@@ -79,6 +79,17 @@ class SettingsTest {
         for (q in listOf(INNER, OUTER)) { turn(q); assertEquals(q, "测试站", field("名称").text.toString()); assertEquals("example.com", field("网站").text.toString()); assertTrue(field("网站").hasFocus()); assertEquals(3, field("网站").selectionStart); assertTrue("what was chosen", says("去掉下面这些")); assertEquals("the menu is there only when unfolded", q == INNER, says("外观与手感")); if (q == INNER) shot(a, "settings_wide_rule") }
         row(a, "保存").performClick(); assertEquals("https://example.com/?v=3", dev.typemore.ime.clip.Links.clean("https://example.com/?id=1&v=3").text); c.pause().stop().destroy()
     }
+    /** The text to try the touchpad in says what is in the way of that, and comes back whole. */
+    @Test fun textForTheTouchpad() {
+        val c = Robolectric.buildActivity(SettingsScreen::class.java, Intent()).setup(); val a = c.get(); fun says(s: String) = texts(a.window.decorView).any { s in it.text }
+        fun field() = texts(a.window.decorView).first { it is android.widget.EditText } as android.widget.EditText
+        Prefs.setMode(Posture.OUTER_PORT, Mode.FULL); go(a, "hands"); row(a, "试用触摸板").performClick(); idle(); row(a, "打开触摸板").performClick(); idle(); assertTrue(Prefs.pad && !says("打开触摸板"))
+        texts(a.window.decorView).first { it.text.startsWith("${Posture.OUTER_PORT.title}改用") }.performClick(); idle(); assertEquals(Mode.SPLIT, Prefs.mode(Posture.OUTER_PORT)); assertTrue(!says("改用")); shot(a, "settings_pad_ready")
+        fun titles() = field().text.split("\n\n\n").map { it.lines().first() }
+        val all = HashSet<String>()
+        repeat(60) { val t = titles(); assertEquals("$t", 4, t.toSet().size); assertTrue("one in another language: $t", t.last() in listOf("吾輩は猫である", "羅生門", "Alice’s Adventures in Wonderland", "Pride and Prejudice")); all += t; row(a, "换几篇").performClick(); assertTrue(t != titles()) }; assertEquals("each of them comes up: $all", 12, all.size)
+        field().setText("改了"); @Suppress("DEPRECATION") a.onBackPressed(); row(a, "试用触摸板").performClick(); idle(); assertEquals("back as it was", 4, titles().size); c.pause().stop().destroy()
+    }
     /** An address that is half typed is nobody the key belongs to, also after folding. */
     @Test fun foldingSendsNoKey() {
         val asked = java.util.concurrent.atomic.AtomicInteger(); val server = java.net.ServerSocket(0); kotlin.concurrent.thread(isDaemon = true) { runCatching { while (true) server.accept().use { asked.incrementAndGet() } } }
@@ -87,7 +98,7 @@ class SettingsTest {
         field("API 密钥").setText("secret-key"); field("地址").apply { requestFocus(); setText("http://127.0.0.1:${server.localPort}") }; RuntimeEnvironment.setQualifiers(INNER); c.configurationChange(); org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(2)); Thread.sleep(500)
         assertEquals("secret-key", field("API 密钥").text.toString()); assertTrue(field("地址").hasFocus()); assertEquals(0, asked.get()); c.pause().stop().destroy(); server.close()
     }
-    @Test @Config(sdk = [34], qualifiers = "w891dp-h411dp-land-xhdpi") fun editorOnItsSide() { val b = Layouts.builtin[0]; Layouts.save(app, Layout("c1", "我的", b.kind, b.rows, b.units, true)); val c = Robolectric.buildActivity(LayoutEditorActivity::class.java, Intent().putExtra("id", "c1")).setup(); val at = IntArray(2); texts(c.get().window.decorView).first { it.text == "选中的键" }.getLocationInWindow(at); assertTrue("beside the keys", at[0] >= c.get().window.decorView.width / 2); shot(c.get(), "editor_land"); RuntimeEnvironment.setQualifiers(OUTER); c.configurationChange(); idle(); texts(c.get().window.decorView).first { it.text == "选中的键" }.getLocationInWindow(at); assertTrue("below them", at[0] < c.get().window.decorView.width / 4); c.pause().stop().destroy() }
+    @Test @Config(sdk = [34], qualifiers = "zh-rCN-w891dp-h411dp-land-xhdpi") fun editorOnItsSide() { val b = Layouts.builtin[0]; Layouts.save(app, Layout("c1", "我的", b.kind, b.rows, b.units, true)); val c = Robolectric.buildActivity(LayoutEditorActivity::class.java, Intent().putExtra("id", "c1")).setup(); val at = IntArray(2); texts(c.get().window.decorView).first { it.text == "选中的键" }.getLocationInWindow(at); assertTrue("beside the keys", at[0] >= c.get().window.decorView.width / 2); shot(c.get(), "editor_land"); RuntimeEnvironment.setQualifiers(OUTER); c.configurationChange(); idle(); texts(c.get().window.decorView).first { it.text == "选中的键" }.getLocationInWindow(at); assertTrue("below them", at[0] < c.get().window.decorView.width / 4); c.pause().stop().destroy() }
     /** One tap changes who is in the space bar and on the launcher icon, and there is always exactly one icon. */
     @Test fun girls() {
         val pm = app.packageManager; val main = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setPackage(app.packageName)
@@ -99,6 +110,14 @@ class SettingsTest {
         // Data cleared, but the system still has the other icon on.
         dev.typemore.ime.ui.Girls.pick(app, dev.typemore.ime.ui.Girls.SILVER); Prefs.sp.edit().clear().commit(); Robolectric.buildActivity(SettingsScreen::class.java, Intent()).setup(); assertEquals(1, icons().size); assertEquals("SettingsActivity", icons()[0].first) }
     /** The page tells how hard the phone was just flicked, and what the setting makes of it. */
+    /** One switch for what was copied and for passwords; the size of the keyboard is under 外观与手感 only. */
+    @Test fun oneSwitchForEitherThumb() {
+        val page = { s: String -> Robolectric.buildActivity(SettingsScreen::class.java, Intent().putExtra("section", s)).setup().get().let { a -> texts(a.window.decorView).map { it.text.toString() } } }
+        val t = page("hands"); assertEquals(1, t.count { "两侧都能点" in it }); assertTrue("调整键盘" !in t); assertTrue("调整键盘" in page("feel"))
+        Prefs.splitBar = false; assertTrue(page("hands").none { "两侧都能点" in it })
+        for ((clip, fills) in listOf(true to false, false to true, false to false)) { Prefs.sp.edit().clear().putBoolean("twin_clip", clip).putBoolean("twin_fills", fills).commit(); Prefs.upgrade(); assertEquals(clip || fills, Prefs.twin); assertTrue("twin_clip" !in Prefs.sp && "twin_fills" !in Prefs.sp) }
+        Prefs.twin = true; Prefs.upgrade(); assertTrue(Prefs.twin)
+    }
     @Test fun flickGauge() { val c = Robolectric.buildActivity(SettingsScreen::class.java, Intent().putExtra("section", "hands")).setup(); val a = c.get(); val v = a.window.decorView
         fun bars(v: View): List<android.widget.SeekBar> = if (v is android.widget.SeekBar) listOf(v) else if (v is ViewGroup) (0 until v.childCount).flatMap { bars(v.getChildAt(it)) } else emptyList()
         val bar = bars(v).first { it.contentDescription == "甩动力度" }; assertEquals(100, bar.max); assertEquals(17, bar.progress)

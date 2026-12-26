@@ -22,6 +22,11 @@ import android.widget.Switch
 import android.widget.TextView
 import android.window.OnBackInvokedCallback
 import android.window.OnBackInvokedDispatcher
+import dev.typemore.ime.Lang
+import dev.typemore.ime.Prefs
+import dev.typemore.ime.R.string as S
+import dev.typemore.ime.listed
+import dev.typemore.ime.str
 import dev.typemore.ime.ui.Icons
 import dev.typemore.ime.ui.Theme
 import dev.typemore.ime.ui.dp
@@ -55,7 +60,7 @@ class Page(val act: Activity, val theme: Theme, title: String, onBack: (() -> Un
         set(y) { if (y > 0) scroller.addOnLayoutChangeListener(object : View.OnLayoutChangeListener { override fun onLayoutChange(v: View, l: Int, t: Int, r: Int, b: Int, ol: Int, ot: Int, or: Int, ob: Int) { v.removeOnLayoutChangeListener(this); v.scrollY = y } }) }
 
     init {
-        if (onBack != null) bar.addView(icon(dev.typemore.ime.R.drawable.ic_chevron_left, "返回") { onBack() }) else bar.addView(View(ctx), dp(12), dp(48))
+        if (onBack != null) bar.addView(icon(dev.typemore.ime.R.drawable.ic_chevron_left, str(S.back)) { onBack() }) else bar.addView(View(ctx), dp(12), dp(48))
         bar.addView(label(title, 23f, theme.text).apply { typeface = medium; if (Build.VERSION.SDK_INT >= 28) isAccessibilityHeading = true }, LinearLayout.LayoutParams(0, -2, 1f)); root.addView(bar)
         root.addView(scroller, LinearLayout.LayoutParams(-1, 0, 1f)); inset(root)
     }
@@ -64,7 +69,7 @@ class Page(val act: Activity, val theme: Theme, title: String, onBack: (() -> Un
     /** Goes on where [old], the same page before it was built again, was left: what was typed there, and the cursor. */
     fun resume(old: Page) { for ((e, o) in fields.zip(old.fields)) if (e.contentDescription == o.contentDescription) { if (e.text.toString() != o.text.toString()) e.setText(o.text.toString()); if (o.hasFocus()) { e.requestFocus(); e.setSelection(o.selectionStart.coerceAtLeast(0), o.selectionEnd.coerceAtLeast(0)) } } }
     fun has(row: String) = row in rows
-    /** Which row is open beside this page. */
+    /** Which of the rows with a key is open beside this page. */
     fun mark(row: String?) { for ((s, v) in rows) { val on = s == row; if (v.isSelected != on) { v.isSelected = on; v.background = rippled(if (on) theme.chip else null) } } }
     private fun rippled(fill: Int? = null) = RippleDrawable(ColorStateList.valueOf(theme.press), fill?.let { GradientDrawable().apply { setColor(it); cornerRadius = dp(13f) } }, GradientDrawable().apply { setColor(-1) }).apply { if (fill != null) setLayerInset(0, dp(5), dp(5), dp(5), dp(5)) }
     fun section(s: String) { list.addView(label(s, 13.5f, theme.link).apply { typeface = medium; setPadding(dp(8), dp(20), dp(8), dp(8)) }); group = null }
@@ -73,12 +78,27 @@ class Page(val act: Activity, val theme: Theme, title: String, onBack: (() -> Un
         if (g.childCount > 0) g.addView(View(ctx).apply { setBackgroundColor(theme.divider) }, LinearLayout.LayoutParams(-1, maxOf(1, dp(.6f).toInt())).apply { marginStart = dp(16) }); g.addView(v, LinearLayout.LayoutParams(-1, -2)) }
     private fun line(title: String, sub: String?, end: View?): LinearLayout { val t = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL; addView(label(title, 16f, theme.text)); if (!sub.isNullOrEmpty()) addView(label(sub, 13f, theme.textDim).apply { setPadding(0, dp(3), 0, 0); tag = "sub" }) }
         return LinearLayout(ctx).apply { gravity = Gravity.CENTER_VERTICAL; minimumHeight = dp(56); setPadding(dp(16), dp(11), dp(12), dp(11)); addView(t, LinearLayout.LayoutParams(0, -2, 1f)); if (end != null) addView(end) } }
-    fun row(title: String, sub: String? = null, value: String? = null, f: () -> Unit): View { val v = line(title, sub, if (value == null) null else label(value, 14f, theme.link).apply { tag = "value"; setPadding(dp(10), 0, dp(4), 0); maxWidth = dp(170); gravity = Gravity.END }); v.background = rippled(); v.setOnClickListener { f() }; add(v); rows[title] = v; return v }
+    /** With a [key], it can be found again by [has] and [mark], whatever language its title is in. */
+    fun row(title: String, sub: String? = null, value: String? = null, key: String? = null, f: () -> Unit): View { val v = line(title, sub, if (value == null) null else label(value, 14f, theme.link).apply { tag = "value"; setPadding(dp(10), 0, dp(4), 0); maxWidth = dp(170); gravity = Gravity.END }); v.background = rippled(); v.setOnClickListener { f() }; add(v); if (key != null) rows[key] = v; return v }
     /** A row to open, with a switch of its own and an arrow that moves it up the list. */
     fun entry(rank: Int, title: String, sub: String, warn: Boolean, on: Boolean, can: Boolean, up: (() -> Unit)?, set: (Boolean) -> Unit, f: () -> Unit) {
-        val s = Switch(ctx).apply { isChecked = on && can; isEnabled = can; contentDescription = "启用 $title"; minimumHeight = dp(48); setPadding(dp(6), 0, 0, 0); setOnCheckedChangeListener { _, v -> set(v) } }
-        val end = LinearLayout(ctx).apply { gravity = Gravity.CENTER_VERTICAL; if (up != null) addView(icon(dev.typemore.ime.R.drawable.ic_expand_less, "$title 优先级提高") { up() }); addView(s) }
+        val s = Switch(ctx).apply { isChecked = on && can; isEnabled = can; contentDescription = str(S.tr_enable, title); minimumHeight = dp(48); setPadding(dp(6), 0, 0, 0); setOnCheckedChangeListener { _, v -> set(v) } }
+        val end = LinearLayout(ctx).apply { gravity = Gravity.CENTER_VERTICAL; if (up != null) addView(icon(dev.typemore.ime.R.drawable.ic_expand_less, str(S.tr_up, title)) { up() }); addView(s) }
         val v = line(if (rank > 0) "$rank. $title" else title, sub, end); if (warn) v.findViewWithTag<TextView>("sub").setTextColor(theme.danger); v.background = rippled(); v.setOnClickListener { f() }; add(v)
+    }
+    /** Every language with a switch, in an order to be changed by dragging. The first that is on is marked as the one to start with. */
+    fun languages(tell: (String) -> Unit) {
+        val first = HashMap<Int, TextView>(); lateinit var all: Sorter; fun mark() { val f = all.order.firstOrNull { Prefs.enabled(it as Int) } ?: Lang.ZH; for ((l, v) in first) v.visibility = if (l == f) View.VISIBLE else View.GONE }
+        all = Sorter(ctx, theme, ::mark) { @Suppress("UNCHECKED_CAST") (all.order as List<Int>).let { if (it != Prefs.order) Prefs.order = it } }
+        for (l in Prefs.order) {
+            val name = if (l == Lang.ZH) "简体中文" else Lang.names[l]; val s = Switch(ctx).apply { isChecked = Prefs.enabled(l); isClickable = false; isFocusable = false; background = null }
+            val grip = icon(dev.typemore.ime.R.drawable.ic_drag_indicator, str(S.reorder, name)) {}.apply { isClickable = false }
+            first[l] = label(str(S.standard), 14f, theme.link).apply { setPadding(dp(10), 0, dp(10), 0) }
+            val v = line(name, null, LinearLayout(ctx).apply { gravity = Gravity.CENTER_VERTICAL; addView(first[l]); addView(s); addView(grip) }).apply { setPadding(dp(16), dp(6), dp(4), dp(6)) }
+            v.setOnClickListener { val f = Prefs.langs xor (1 shl l); if (f == 0) return@setOnClickListener tell(str(S.one_language)); Prefs.langs = f; s.isChecked = !s.isChecked; mark(); dev.typemore.ime.engine.Dicts.prepare(ctx) }
+            all.row(l, v, grip)
+        }
+        mark(); add(all)
     }
     fun toggle(title: String, sub: String?, on: Boolean, set: (Boolean) -> Unit) { val s = Switch(ctx).apply { isChecked = on; isClickable = false; isFocusable = false; background = null }; val v = line(title, sub, s); v.background = rippled(); v.setOnClickListener { s.isChecked = !s.isChecked; set(s.isChecked) }; v.contentDescription = null; add(v) }
     fun slider(title: String, min: Int, max: Int, step: Int, now: Int, show: (Int) -> String, /** Called all the way instead of only at the end. */ live: ((Int) -> Unit)? = null, set: (Int) -> Unit): SeekBar { val value = label(show(now), 14f, theme.link); val top = line(title, null, value).apply { minimumHeight = 0; setPadding(dp(16), dp(12), dp(16), 0) }
@@ -100,8 +120,8 @@ class Page(val act: Activity, val theme: Theme, title: String, onBack: (() -> Un
         add(LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL; addView(line(title, null, null).apply { minimumHeight = 0; setPadding(dp(16), dp(12), dp(16), 0) }); addView(bar); addView(ends); addView(line) }); return bar to line
     }
     fun choice(title: String, sub: String?, names: List<String>, now: Int, set: (Int) -> Unit) { row(title, sub, names.getOrElse(now) { "" }) { AlertDialog.Builder(ctx).setTitle(title).setSingleChoiceItems(names.toTypedArray(), now) { d, i -> d.dismiss(); set(i) }.show() } }
-    fun multi(title: String, sub: String?, names: List<String>, flags: Int, atLeastOne: Boolean, set: (Int) -> Unit) { val v = names.filterIndexed { i, _ -> flags shr i and 1 == 1 }.joinToString("、").ifEmpty { "无" }
-        row(title, sub, v) { var f = flags; AlertDialog.Builder(ctx).setTitle(title).setMultiChoiceItems(names.toTypedArray(), BooleanArray(names.size) { flags shr it and 1 == 1 }) { _, i, on -> f = if (on) f or (1 shl i) else f and (1 shl i).inv() }.setPositiveButton("确定") { _, _ -> if (f != 0 || !atLeastOne) set(f) }.setNegativeButton("取消", null).show() } }
+    fun multi(title: String, sub: String?, names: List<String>, flags: Int, atLeastOne: Boolean, set: (Int) -> Unit) { val v = names.filterIndexed { i, _ -> flags shr i and 1 == 1 }.listed().ifEmpty { str(S.none) }
+        row(title, sub, v) { var f = flags; AlertDialog.Builder(ctx).setTitle(title).setMultiChoiceItems(names.toTypedArray(), BooleanArray(names.size) { flags shr it and 1 == 1 }) { _, i, on -> f = if (on) f or (1 shl i) else f and (1 shl i).inv() }.setPositiveButton(str(S.ok)) { _, _ -> if (f != 0 || !atLeastOne) set(f) }.setNegativeButton(str(S.cancel), null).show() } }
     fun field(title: String, hint: String, value: String, secret: Boolean = false, lines: Int = 1, uri: Boolean = false): EditText { val e = EditText(ctx).apply { setText(value); this.hint = hint; setTextColor(theme.text); setHintTextColor(theme.textDim); background = null; setPadding(0, dp(4), 0, dp(4)); setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f); contentDescription = title
             inputType = InputType.TYPE_CLASS_TEXT or if (secret) InputType.TYPE_TEXT_VARIATION_PASSWORD else if (uri) InputType.TYPE_TEXT_VARIATION_URI or (if (lines > 1) InputType.TYPE_TEXT_FLAG_MULTI_LINE else 0) else if (lines > 1) InputType.TYPE_TEXT_FLAG_MULTI_LINE else InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS; if (lines > 1) { minLines = lines; gravity = Gravity.TOP } }
         add(LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(10), dp(16), dp(8)); addView(label(title, 13f, theme.textDim)); addView(e, LinearLayout.LayoutParams(-1, -2)) }); fields += e; return e }
@@ -112,10 +132,10 @@ class Page(val act: Activity, val theme: Theme, title: String, onBack: (() -> Un
     fun search(title: String, items: List<String>, f: (String) -> Unit) {
         val a = android.widget.ArrayAdapter(ctx, android.R.layout.simple_list_item_1, ArrayList(items)); val l = android.widget.ListView(ctx).apply { adapter = a; divider = null }
         val box = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(8), dp(16), 0) }
-        if (items.size > 12) box.addView(EditText(ctx).apply { hint = "搜索"; isSingleLine = true; watch { q -> a.clear(); a.addAll(items.filter { it.contains(q.trim(), true) }) } }, LinearLayout.LayoutParams(-1, -2))
-        box.addView(l, LinearLayout.LayoutParams(-1, -2)); val d = AlertDialog.Builder(ctx).setTitle(title).setView(box).setNegativeButton("取消", null).show(); l.setOnItemClickListener { _, _, i, _ -> val s = a.getItem(i)!!; d.dismiss(); f(s) }
+        if (items.size > 12) box.addView(EditText(ctx).apply { hint = str(S.search); isSingleLine = true; watch { q -> a.clear(); a.addAll(items.filter { it.contains(q.trim(), true) }) } }, LinearLayout.LayoutParams(-1, -2))
+        box.addView(l, LinearLayout.LayoutParams(-1, -2)); val d = AlertDialog.Builder(ctx).setTitle(title).setView(box).setNegativeButton(str(S.cancel), null).show(); l.setOnItemClickListener { _, _, i, _ -> val s = a.getItem(i)!!; d.dismiss(); f(s) }
     }
-    fun confirm(title: String, msg: String, yes: String, f: () -> Unit) { AlertDialog.Builder(ctx).setTitle(title).setMessage(msg).setPositiveButton(yes) { _, _ -> f() }.setNegativeButton("取消", null).show() }
+    fun confirm(title: String, msg: String, yes: String, f: () -> Unit) { AlertDialog.Builder(ctx).setTitle(title).setMessage(msg).setPositiveButton(yes) { _, _ -> f() }.setNegativeButton(str(S.cancel), null).show() }
 
     companion object {
         fun TextView.watch(f: (String) -> Unit) = addTextChangedListener(object : android.text.TextWatcher { override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}; override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}; override fun afterTextChanged(s: android.text.Editable) = f(s.toString()) })

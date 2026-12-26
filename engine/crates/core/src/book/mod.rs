@@ -37,14 +37,14 @@ struct Source { format: &'static str, title: Option<String>, rows: Vec<Row>, bad
 
 /// The dictionaries the app has, as far as they are there.
 #[derive(Default)]
-pub struct Known { pub zh: Option<ZhDict>, pub ja: Option<JaDict>, pub en: Option<EnDict> }
+pub struct Known { pub zh: Option<ZhDict>, pub ja: Option<JaDict>, pub en: Option<EnDict>, pub hant: Option<ZhDict> }
 impl Known {
-    /// `paths`: zh, moe, ja and en.
-    pub fn at(paths: [&Path; 4]) -> Self { let [zh, moe, ja, en] = paths.map(|p| Container::open(p).ok()); Self::from(zh, moe, ja, en) }
+    /// `paths`: zh, moe, ja, en and hant.
+    pub fn at(paths: [&Path; 5]) -> Self { let [zh, moe, ja, en, hant] = paths.map(|p| Container::open(p).ok()); Self { hant: hant.and_then(|c| ZhDict::new(c).ok()), ..Self::from(zh, moe, ja, en) } }
     pub fn open(dir: &Path) -> Self { let o = |n: &str| Container::open(&dir.join(n)).ok(); Self::from(o("zh.bin"), o("moe.bin"), o("ja.bin"), o("en.bin")) }
     pub fn from(zh: Option<Container>, pack: Option<Container>, ja: Option<Container>, en: Option<Container>) -> Self {
         let mut zh = zh.and_then(|c| ZhDict::new(c).ok()); if let (Some(z), Some(p)) = (&mut zh, pack) { let _ = z.set_pack(p); }
-        Self { zh, ja: ja.and_then(|c| JaDict::new(c).ok()), en: en.and_then(|c| EnDict::new(c).ok()) }
+        Self { zh, ja: ja.and_then(|c| JaDict::new(c).ok()), en: en.and_then(|c| EnDict::new(c).ok()), hant: None }
     }
     fn has(&self, e: &Entry) -> bool { match e.kind {
         Kind::Zh => self.zh.as_ref().is_some_and(|d| zh_key(&e.key).is_some_and(|k| d.find(&k, &e.text).is_some_and(|w| w & EXTRA != crate::zhdict::BOOK))),
@@ -215,12 +215,16 @@ pub fn shelf(dir: &Path) -> Vec<Report> {
         Some(Report { id: p.file_stem()?.to_str()?.into(), format: f.first()?.to_string(), title: f.get(1)?.to_string(), zh: n(2), ja: n(3), raw: n(4), known: n(5), ..Report::default() }) }).collect(); v.reverse(); v
 }
 /// Make the indexes that are missing or old, so that the keyboard does not have to.
-pub fn prepare(dir: &Path, known: &Known) { if let Some(d) = &known.zh { index::chinese(dir, d); } if let Some(d) = &known.ja { index::japanese(dir, d); } index::Letters::load(dir); }
+pub fn prepare(dir: &Path, known: &Known) { for d in known.zh.iter().chain(&known.hant) { index::chinese(dir, d); } if let Some(d) = &known.ja { index::japanese(dir, d); } index::Letters::load(dir); }
 /// Books in the order they came.
 fn list(dir: &Path) -> Vec<PathBuf> { let mut v: Vec<PathBuf> = fs::read_dir(books(dir)).into_iter().flatten().flatten().map(|e| e.path()).filter(|p| p.extension().is_some_and(|e| e == "book")).collect(); v.sort(); v }
 
 /// Used words wait in a file until the engine takes them in: it may be typing right now, and only it writes what it learned.
-fn queue(at: &Path, es: &[Entry]) -> io::Result<()> { for k in Kind::ALL { let v: Vec<&Entry> = es.iter().filter(|e| e.kind == k).collect(); if v.is_empty() { continue; } let mut f = fs::File::options().create(true).append(true).open(at.join(format!("{}.used", k.tag())))?; f.write_all(v.iter().map(|e| format!("{}\t{}\t{}\t{}\n", k.tag(), e.key, e.text, e.weight)).collect::<String>().as_bytes())?; } Ok(()) }
-pub fn take_queue(dir: &Path, k: Kind) -> Vec<Entry> { let p = books(dir).join(format!("{}.used", k.tag())); let Ok(s) = fs::read_to_string(&p) else { return vec![] }; let _ = fs::remove_file(p); parse(&s).collect() }
+fn queue(at: &Path, es: &[Entry]) -> io::Result<()> { for (k, name) in Kind::ALL.map(|k| (k, k.tag())).into_iter().chain([(Kind::Zh, HANT)]) { let v: Vec<&Entry> = es.iter().filter(|e| e.kind == k).collect(); if v.is_empty() { continue; } let mut f = fs::File::options().create(true).append(true).open(at.join(format!("{name}.used")))?; f.write_all(v.iter().map(|e| format!("{}\t{}\t{}\t{}\n", k.tag(), e.key, e.text, e.weight)).collect::<String>().as_bytes())?; } Ok(()) }
+pub fn take_queue(dir: &Path, k: Kind) -> Vec<Entry> { take(dir, k.tag()) }
+/// The Chinese ones once more, for the traditional dictionary, which may be loaded much later or never.
+pub fn take_hant(dir: &Path) -> Vec<Entry> { take(dir, HANT) }
+const HANT: &str = "hant";
+fn take(dir: &Path, name: &str) -> Vec<Entry> { let p = books(dir).join(format!("{name}.used")); let Ok(s) = fs::read_to_string(&p) else { return vec![] }; let _ = fs::remove_file(p); parse(&s).collect() }
 /// Key units the way the engine's own table has them.
 pub fn units(k: Kind, key: &str) -> Option<Vec<u16>> { match k { Kind::Zh => zh_key(key), Kind::Ja => Some(crate::ja::key_units(&key.chars().collect::<Vec<_>>())), Kind::Raw => Some(key.encode_utf16().collect()) } }

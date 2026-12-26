@@ -621,16 +621,16 @@ impl Zh {
         self.add_japanese();
     }
 
-    fn goes_first(&self, t: &str) -> bool { self.japan().is_some_and(|j| j.chinese(&t.encode_utf16().collect::<Vec<_>>()).any(|x| x.1)) }
+    fn goes_first(&self, t: &str) -> bool { self.japan().is_some_and(|j| j.chinese(&self.d.folded(t).encode_utf16().collect::<Vec<_>>()).any(|x| x.1)) }
     /// The Japanese for a Chinese name, the likeliest way of writing it first, and how much it is wanted: 1 and more, before the Chinese.
     fn abroad_for(&self, jp: &Japan, t: &str) -> Option<(Vec<Pick>, i8)> {
-        let hits: Vec<(u32, bool)> = jp.chinese(&t.encode_utf16().collect::<Vec<_>>()).collect();
+        let own = t; let t = &*self.d.folded(t); let hits: Vec<(u32, bool)> = jp.chinese(&t.encode_utf16().collect::<Vec<_>>()).collect();
         if hits.is_empty() {
             let (zh, ja) = japan::ENDINGS.iter().find(|e| t.ends_with(e.0) && t.chars().count() >= e.0.chars().count() + 2)?; let base = &t[..t.len() - zh.len()];
             let v: Vec<u16> = base.encode_utf16().collect(); jp.chinese(&v).next()?; let (mut p, l) = self.abroad_for(jp, base)?; for x in &mut p { x.form.push_str(ja); } return Some((p, l));
         }
         let from = if hits.iter().any(|h| h.1) { 2 } else { 0 }; let (liked, level) = self.taste.get(t).map_or(("", from), |(f, n)| (f, n));
-        let mut v: Vec<String> = vec![]; for (e, _) in hits { for (i, f) in jp.forms(e).enumerate() { if i < 3 && !v.contains(&f) && f != t { v.push(f); } } }
+        let mut v: Vec<String> = vec![]; for (e, _) in hits { for (i, f) in jp.forms(e).enumerate() { if i < 3 && !v.contains(&f) && f != own { v.push(f); } } }
         if let Some(i) = v.iter().position(|f| f == liked) { let f = v.remove(i); v.insert(0, f); }
         v.retain(|f| !self.user.is_blocked(f)); if v.is_empty() { return None; }
         Some((v.into_iter().map(|form| Pick { key: t.into(), form, from }).collect(), level))
@@ -640,7 +640,7 @@ impl Zh {
         let words: Vec<u32> = match *r { Ref::Sentence(h) => self.chain(h).into_iter().map(|x| self.hy[x as usize].word).collect(), Ref::Word { word, .. } | Ref::Predict(word) => vec![word], _ => return None };
         let texts: Vec<String> = words.iter().map(|&w| { let mut t = String::new(); self.word_text(w, &mut t); t }).collect();
         let mut after = match self.fixed.last() { Some(f) => f.segs.last().is_some_and(|s| s.ja), None => self.last_seg.as_ref().is_some_and(|s| s.ja) };
-        let ending = |t: &str| japan::ENDINGS.iter().find(|e| e.0 == t).map(|e| e.1);
+        let ending = |t: &str| { let t = self.d.folded(t); japan::ENDINGS.iter().find(|e| e.0 == t).map(|e| e.1) };
         if !words.iter().any(|&w| abroad(w).is_some()) {
             if let Some(e) = ending(&texts[0]).filter(|e| after && words.len() == 1 && *e != texts[0]) { return Some((vec![(e.into(), vec![])], true)); }
             let t = texts.concat(); if t.chars().count() < 2 { return None; }

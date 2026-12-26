@@ -17,14 +17,16 @@ import android.view.View
 import android.widget.OverScroller
 import dev.typemore.ime.Prefs
 import dev.typemore.ime.R
+import dev.typemore.ime.R.string as S
 import dev.typemore.ime.ime.Snap
 import dev.typemore.ime.llm.Outgoing
+import dev.typemore.ime.str
 import kotlin.math.abs
 
 @SuppressLint("ViewConstructor")
 class StripView(ctx: Context, var theme: Theme, private val host: Host) : View(ctx), Ticker.Anim {
     interface Host { fun onPick(i: Int); fun onCandHold(i: Int, text: String); fun onTool(t: Tool); fun onExpand(); fun onFillsClosed() }
-    enum class Tool(val icon: Int, val title: String) { EMOJI(R.drawable.ic_emoji, "表情"), CLIP(R.drawable.ic_content_paste, "剪贴板"), TRANSLATE(R.drawable.ic_translate, "翻译"), HAND(R.drawable.ic_back_hand, "双手 / 单手 / 全键盘"), MODES(R.drawable.ic_grid_view, "键盘模式"), SETTINGS(R.drawable.ic_settings, "设置"), HIDE(R.drawable.ic_keyboard_hide, "收起") }
+    enum class Tool(val icon: Int) { EMOJI(R.drawable.ic_emoji), CLIP(R.drawable.ic_content_paste), TRANSLATE(R.drawable.ic_translate), HAND(R.drawable.ic_back_hand), MODES(R.drawable.ic_grid_view), SETTINGS(R.drawable.ic_settings), HIDE(R.drawable.ic_keyboard_hide) }
     /** One with [onClose] is a question that stays until it is answered; others give way to candidates. */
     open class Prompt(val icon: Int, val text: String, val onText: (() -> Unit)?, val actions: List<Pair<String, () -> Unit>>, val onClose: (() -> Unit)? = null)
     /** Something to paste, in the middle, or above the left half of a split keyboard, or above both. Stays until something is typed. */
@@ -85,7 +87,7 @@ class StripView(ctx: Context, var theme: Theme, private val host: Host) : View(c
     val prompting get() = prompt != null; val offering get() = prompt is Offer; val asking get() = prompt?.onClose != null
     /** Where the parts of an offer are: the pill, and the round button next to it. */
     private class Pill(val l: Float, val r: Float, val text: String)
-    private fun pills(o: Offer) = (if (Prefs.twinClip) areas else areas.take(1)).map { (from, b) ->
+    private fun pills(o: Offer) = (if (Prefs.twin) areas else areas.take(1)).map { (from, b) ->
         val a = maxOf(from, margin, head + side); val extra = if (o.more != null) dp(44f) else 0f; val pad = dp(54f); text.textSize = dp(15.5f)
         val t = text.ellipsize(o.text, minOf(b - a - extra - pad, dp(300f))); val w = text.measureText(t) + pad; val l = a + (b - a - extra - w) / 2; text.textSize = dp(20f); Pill(l, l + w, t) }
     private val round = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
@@ -129,7 +131,7 @@ class StripView(ctx: Context, var theme: Theme, private val host: Host) : View(c
             var x = right; label.textAlign = Paint.Align.CENTER; Icons.draw(c, context, R.drawable.ic_close, theme.textDim, tail - side / 2, cy, dp(20f)); val o = head
             for ((i, act) in p.actions.withIndex().reversed()) { val w = label.measureText(act.first) + dp(26f); fill.color = if (i == 0) theme.accent else theme.chip; c.drawRoundRect(x - w, dp(7f), x - dp(4f), height - dp(7f), dp(16f), dp(16f), fill); label.color = if (i == 0) theme.onAccent else theme.text; c.drawText(act.first, x - w / 2 - dp(2f), label.baseline(cy), label); x -= w }
             if (p.onText != null) { fill.color = theme.card; c.drawRoundRect(o, dp(6f), x - dp(4f), height - dp(6f), dp(18f), dp(18f), fill) }
-            Icons.draw(c, context, p.icon, theme.link, o + dp(18f), cy, dp(18f)); text.textSize = dp(15f); text.color = theme.text; c.drawText(text.ellipsize(p.text, x - o - dp(46f)), o + dp(34f), text.baseline(cy), text); text.textSize = dp(20f); return
+            Icons.draw(c, context, p.icon, theme.link, o + dp(18f), cy, dp(18f)); text.textSize = dp(15f); text.color = theme.text; c.drawText(text.fit(p.text, x - o - dp(46f)), o + dp(34f), text.baseline(cy), text); text.textSize = dp(20f); return
         }
         if (filling) { Icons.draw(c, context, R.drawable.ic_grid_view, theme.textDim, head + side / 2, cy, dp(20f)); Icons.draw(c, context, R.drawable.ic_close, theme.textDim, tail - side / 2, cy, dp(20f)); return }
         if (showingCands) {
@@ -200,8 +202,8 @@ class TranslateBar(ctx: Context, var theme: Theme, private val onTarget: () -> U
         fill.color = theme.card; c.drawRoundRect(dp(6f), dp(4f), chipL - dp(6f), height - dp(4f), dp(12f), dp(12f), fill)
         if (st == Outgoing.State.BUSY) { ring.color = theme.accent; c.drawArc(dp(15f), cy - dp(8f), dp(31f), cy + dp(8f), spin, 250f, false, ring) } else Icons.draw(c, context, if (st == Outgoing.State.ERROR) R.drawable.ic_info else R.drawable.ic_translate, if (st == Outgoing.State.ERROR) theme.danger else theme.link, dp(23f), cy, dp(18f))
         val x = dp(40f); val max = chipL - dp(16f) - x; val err = st == Outgoing.State.ERROR
-        if (err) { p.textSize = dp(13f); p.color = theme.danger; c.drawText(p.ellipsize("$msg（点此重试）", max), x, p.baseline(cy), p); p.textSize = dp(16f) }
-        else if (text.isEmpty()) { p.color = theme.textDim; c.drawText(p.ellipsize("输入要翻译的内容", max), x, p.baseline(cy), p) }
+        if (err) { p.textSize = dp(13f); p.color = theme.danger; c.drawText(p.ellipsize(str(S.strip_retry, msg), max), x, p.baseline(cy), p); p.textSize = dp(16f) }
+        else if (text.isEmpty()) { p.color = theme.textDim; c.drawText(p.ellipsize(str(S.strip_translate), max), x, p.baseline(cy), p) }
         else { val line = text.replace('\n', ' '); val w = p.measureText(line); p.color = theme.text; c.save(); c.clipRect(x, 0f, x + max, height.toFloat()); val dx = minOf(0f, max - w - dp(2f)); c.drawText(line, x + dx, p.baseline(cy), p); fill.color = theme.accent; c.drawRect(x + dx + w + dp(1f), cy - dp(10f), x + dx + w + dp(2.8f), cy + dp(10f), fill); c.restore() }
         fill.color = theme.chip; c.drawRoundRect(chipL, dp(7f), chipR, height - dp(7f), dp(16f), dp(16f), fill); b.color = theme.text; c.drawText(Prefs.trTarget, (chipL + chipR) / 2, b.baseline(cy), b); Icons.draw(c, context, R.drawable.ic_close, theme.textDim, close, cy, dp(20f))
     }

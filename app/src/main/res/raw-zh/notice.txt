@@ -7,6 +7,13 @@
 · 日本地名、店名、人名、作品名：Wikidata（CC0）
 · 网络用语：中文维基百科词条，来自 fcitx5-pinyin-zhwiki（CC BY-SA 4.0）
 
+繁体中文词库 hant.bin（GPL-3.0）
+· 词和读音：新酷音 libchewing-data（LGPL-2.1-or-later）、小麦注音 McBopomofo（MIT）、CC-CEDICT 的繁体一栏（CC BY-SA 4.0，https://www.mdbg.net/chinese/dictionary?page=cc-cedict）
+· 词频：台湾教育部国家教育研究院的通用词频表（CC BY 4.0，https://creativecommons.org/licenses/by/4.0/），换算成了本应用的次数
+· 多音字各读音的比例：Rime 朙月拼音（LGPL-3.0）；词语对应的表情：rime-emoji（LGPL-3.0）
+· 手工整理的常用词
+· 全部来自繁体原文，没有用简体转换
+
 二次元词库 moe.bin（CC BY-NC-SA 3.0 CN，仅限非商业使用）
 · 萌娘百科词条，来自 fcitx5-pinyin-moegirl / mw2fcitx。转成了简体和本应用的格式
 
@@ -25,6 +32,6 @@
 图标：Material Symbols（Apache-2.0）
 表情数据：Unicode（Unicode License v3）
 
-词频统计用到的语料：LCCC、OpenSubtitles 2018、Zhihu-KOL、中文维基百科、萌娘百科。只取统计数字，不含原文。
+词频统计用到的语料：LCCC、OpenSubtitles 2018、Zhihu-KOL、中文维基百科、萌娘百科；繁体：PTT 回文（Gossiping-Chinese-Corpus）、DRCD（CC BY-SA 3.0）、台湾法规、台湾新闻（icorpus）。只取统计数字，不含原文。
 
 要商业使用，请先去掉 moe.bin（没有它也能正常运行）。

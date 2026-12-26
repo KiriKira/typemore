@@ -11,6 +11,8 @@ import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.pow
 import kotlin.math.sin
+import dev.typemore.ime.R.string as S
+import dev.typemore.ime.str
 
 /** A colour by lightness, strength and hue as the eye sees them (OKLab), so that equal steps look equal whatever the hue. */
 class Tone(val l: Float, val c: Float, val h: Float) {
@@ -45,9 +47,10 @@ class Tone(val l: Float, val c: Float, val h: Float) {
 }
 
 /** What someone can colour. */
-enum class Part(val id: String, val title: String) {
-    BG("bg", "背景"), KEY("key", "字母键"), FN("fn", "功能键"), SPACE("space", "空格键"), ACCENT("accent", "回车与强调"), CHIP("chip", "候选高亮"), POP("pop", "按键气泡"), TRAIL("trail", "滑行轨迹"),
-    INK("ink", "候选文字"), TEXT("text", "字母"), HINT("hint", "角标"), FNTEXT("fntext", "功能键文字"), ENTER("enter", "回车键图标");
+enum class Part(val id: String, private val label: Int) {
+    BG("bg", S.part_bg), KEY("key", S.part_key), FN("fn", S.part_fn), SPACE("space", S.part_space), ACCENT("accent", S.part_accent), CHIP("chip", S.part_chip), POP("pop", S.part_pop), TRAIL("trail", S.part_trail),
+    INK("ink", S.part_ink), TEXT("text", S.part_text), HINT("hint", S.part_hint), FNTEXT("fntext", S.part_fntext), ENTER("enter", S.part_enter);
+    val title get() = str(label)
     /** What it is read on, for those that are text, and how clear it has to be. */
     val on get() = when (this) { INK -> listOf(BG, CHIP); TEXT, HINT -> listOf(KEY); FNTEXT -> listOf(FN); ENTER -> listOf(ACCENT); else -> emptyList() }
     val clear get() = if (this == HINT || this == ENTER) 3f else 4.5f
@@ -59,7 +62,8 @@ enum class Part(val id: String, val title: String) {
  * so it keeps up with every change, except for what was changed there by hand ([tweak]). Within the designed half, parts nobody
  * chose a colour for follow from those that were chosen ([own]).
  */
-class Look(val id: String, val name: String, /** The designed half. */ val dark: Boolean, val own: Map<Part, Int>, val tweak: Map<Part, Int> = emptyMap(), /** Of the keys' corners, in dp. */ val radius: Float = 8f) {
+class Look(val id: String, private val given: String, /** The designed half. */ val dark: Boolean, val own: Map<Part, Int>, val tweak: Map<Part, Int> = emptyMap(), /** Of the keys' corners, in dp. */ val radius: Float = 8f, /** Its name in the resources, for those that came with the app. */ private val label: Int = 0) {
+    val name get() = if (label != 0) str(label) else given
     private val base by lazy { fill(own, dark) }
     /** What was chosen is carried over, and the rest finds its colours anew: so it suits what was changed by hand there as well. */
     private val made by lazy { val t = turn(base, !dark); val p = fill((own.keys + Part.BG).associateWith { t[it.ordinal] } + tweak, !dark); settle(p, tweak.keys); p }
@@ -96,9 +100,9 @@ class Look(val id: String, val name: String, /** The designed half. */ val dark:
         fun hex(c: Int) = "#%06X".format(java.util.Locale.ROOT, c and 0xFFFFFF)
         /** #RGB or #RRGGBB, with or without the #. */
         fun hex(s: String): Int? { val t = s.trim().removePrefix("#").removePrefix("＃"); val u = if (t.length == 3) t.map { "$it$it" }.joinToString("") else t; return if (u.length == 6 && u.all { it in '0'..'9' || it in 'a'..'f' || it in 'A'..'F' }) u.toInt(16) or (0xFF shl 24) else null }
-        fun fromJson(j: JSONObject): Look { require(j.optString("type") == TYPE) { "这不是配色文件" }
-            fun m(x: JSONObject?) = if (x == null) emptyMap() else Part.entries.mapNotNull { p -> x.optString(p.id).takeIf { it.isNotEmpty() }?.let { p to requireNotNull(hex(it)) { "颜色 $it 无效" } } }.toMap()
-            return Look(j.optString("id"), j.optString("name").trim().take(24).ifEmpty { "未命名" }, j.optBoolean("dark"), m(j.optJSONObject("colors")), m(j.optJSONObject("other")), j.optDouble("radius", 8.0).toFloat().let { if (it.isNaN()) 8f else it.coerceIn(0f, 24f) }) }
+        fun fromJson(j: JSONObject): Look { require(j.optString("type") == TYPE) { str(S.look_not_file) }
+            fun m(x: JSONObject?) = if (x == null) emptyMap() else Part.entries.mapNotNull { p -> x.optString(p.id).takeIf { it.isNotEmpty() }?.let { p to requireNotNull(hex(it)) { str(S.look_bad_color, it) } } }.toMap()
+            return Look(j.optString("id"), j.optString("name").trim().take(24).ifEmpty { str(S.unnamed) }, j.optBoolean("dark"), m(j.optJSONObject("colors")), m(j.optJSONObject("other")), j.optDouble("radius", 8.0).toFloat().let { if (it.isNaN()) 8f else it.coerceIn(0f, 24f) }) }
 
         /** Finds colours for the parts that have none. */
         private fun fill(own: Map<Part, Int>, night: Boolean): IntArray {
@@ -154,14 +158,14 @@ class Look(val id: String, val name: String, /** The designed half. */ val dark:
 object Looks {
     private fun c(x: Long) = (x or 0xFF000000).toInt()
     val builtin = listOf(
-        Look("p_snow", "雪白", false, mapOf(Part.BG to c(0xFFFFFF), Part.KEY to c(0xF2F3F6), Part.FN to c(0xE3E6EC), Part.ACCENT to c(0x3F6FD8), Part.INK to c(0x1B1B1F), Part.TEXT to c(0x1B1B1F))),
-        Look("p_gold", "金发文乃", false, mapOf(Part.BG to c(0xFAF0E2), Part.KEY to c(0xFFFDF9), Part.FN to c(0xEBD3AC), Part.ACCENT to c(0x574E68), Part.INK to c(0x322B36), Part.TEXT to c(0x322B36))),
-        Look("p_silver", "银发文乃", true, mapOf(Part.BG to c(0x211F30), Part.KEY to c(0x363349), Part.FN to c(0x4E4966), Part.ACCENT to c(0xE0C48C), Part.INK to c(0xF1EAF3), Part.TEXT to c(0xF1EAF3))),
-        Look("p_sakura", "樱", false, mapOf(Part.BG to c(0xFBE9EF), Part.ACCENT to c(0xC04F78))),
-        Look("p_matcha", "抹茶", false, mapOf(Part.BG to c(0xEDF2E0), Part.ACCENT to c(0x587A35))),
-        Look("p_mikan", "蜜柑", false, mapOf(Part.BG to c(0xFDEFE0), Part.ACCENT to c(0xC2601A))),
-        Look("p_ajisai", "紫阳花", false, mapOf(Part.BG to c(0xECEAFA), Part.ACCENT to c(0x655BB5))),
-        Look("p_sumi", "墨", false, mapOf(Part.BG to c(0xEDEDED), Part.ACCENT to c(0x333333))))
+        Look("p_snow", "", false, mapOf(Part.BG to c(0xFFFFFF), Part.KEY to c(0xF2F3F6), Part.FN to c(0xE3E6EC), Part.ACCENT to c(0x3F6FD8), Part.INK to c(0x1B1B1F), Part.TEXT to c(0x1B1B1F)), label = S.look_snow),
+        Look("p_gold", "", false, mapOf(Part.BG to c(0xFAF0E2), Part.KEY to c(0xFFFDF9), Part.FN to c(0xEBD3AC), Part.ACCENT to c(0x574E68), Part.INK to c(0x322B36), Part.TEXT to c(0x322B36)), label = S.girl_gold),
+        Look("p_silver", "", true, mapOf(Part.BG to c(0x211F30), Part.KEY to c(0x363349), Part.FN to c(0x4E4966), Part.ACCENT to c(0xE0C48C), Part.INK to c(0xF1EAF3), Part.TEXT to c(0xF1EAF3)), label = S.girl_silver),
+        Look("p_sakura", "", false, mapOf(Part.BG to c(0xFBE9EF), Part.ACCENT to c(0xC04F78)), label = S.look_sakura),
+        Look("p_matcha", "", false, mapOf(Part.BG to c(0xEDF2E0), Part.ACCENT to c(0x587A35)), label = S.look_matcha),
+        Look("p_mikan", "", false, mapOf(Part.BG to c(0xFDEFE0), Part.ACCENT to c(0xC2601A)), label = S.look_mikan),
+        Look("p_ajisai", "", false, mapOf(Part.BG to c(0xECEAFA), Part.ACCENT to c(0x655BB5)), label = S.look_ajisai),
+        Look("p_sumi", "", false, mapOf(Part.BG to c(0xEDEDED), Part.ACCENT to c(0x333333)), label = S.look_sumi))
     private var from = ""; private var mine: List<Look> = emptyList()
     val custom: List<Look> get() { val s = Prefs.looks; if (s != from) { mine = runCatching { val a = JSONArray(s); List(a.length()) { runCatching { Look.fromJson(a.getJSONObject(it)) }.getOrNull() }.filterNotNull() }.getOrDefault(emptyList()); from = s }; return mine }
     fun byId(id: String): Look? = if (id.isEmpty()) null else builtin.find { it.id == id } ?: custom.find { it.id == id }

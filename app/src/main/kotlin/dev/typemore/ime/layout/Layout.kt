@@ -2,6 +2,8 @@ package dev.typemore.ime.layout
 
 import org.json.JSONArray
 import org.json.JSONObject
+import dev.typemore.ime.R.string as S
+import dev.typemore.ime.str
 
 /** Function keys. Text keys have code 0. These numbers are stored in exported layouts: never renumber. */
 object K {
@@ -11,9 +13,10 @@ object K {
     const val COPY = -25; const val CUT = -26; const val PASTE = -27; const val SETTINGS = -28; const val HIDE = -29; const val UP = -30; const val DOWN = -31; const val TAB = -32
     const val ESC = -33; const val HAND = -34; const val FULL = -35; const val SEND = -36
 
-    val names = linkedMapOf(TEXT to "输入文字", SHIFT to "Shift", DEL to "退格", ENTER to "回车", SEND to "发送", SPACE to "空格", SYM to "符号页", SYM2 to "更多符号", ABC to "返回字母", LANG to "切换语言", EMOJI to "表情", CLIP to "剪贴板",
-        TRANSLATE to "翻译", NUM to "数字键盘", KANA to "゛゜小", CLEAR to "重输", SEP to "分词", LEFT to "光标 ←", RIGHT to "光标 →", UP to "光标 ↑", DOWN to "光标 ↓", HOME to "行首", END to "行尾", ALL to "全选", COPY to "复制", CUT to "剪切", PASTE to "粘贴",
-        UNDO to "撤销", REDO to "重做", TAB to "Tab", ESC to "Esc", HAND to "单手换边", FULL to "退出单手", SETTINGS to "设置", HIDE to "收起键盘", SIDE to "拼音选择栏", HOLE to "空位")
+    val names = linkedMapOf(TEXT to S.key_text, SHIFT to S.key_shift, DEL to S.key_del, ENTER to S.key_enter, SEND to S.key_send, SPACE to S.key_space, SYM to S.key_sym, SYM2 to S.key_sym2, ABC to S.key_abc, LANG to S.key_lang, EMOJI to S.key_emoji, CLIP to S.key_clip,
+        TRANSLATE to S.key_translate, NUM to S.key_num, KANA to S.key_kana, CLEAR to S.key_clear, SEP to S.key_sep, LEFT to S.key_left, RIGHT to S.key_right, UP to S.key_up, DOWN to S.key_down, HOME to S.key_home, END to S.key_end, ALL to S.key_all, COPY to S.key_copy, CUT to S.key_cut, PASTE to S.key_paste,
+        UNDO to S.key_undo, REDO to S.key_redo, TAB to S.key_tab, ESC to S.key_esc, HAND to S.key_hand, FULL to S.key_full, SETTINGS to S.key_settings, HIDE to S.key_hide, SIDE to S.key_side, HOLE to S.key_hole)
+    fun name(code: Int) = names[code]?.let { str(it) } ?: ""
 }
 
 class Key(
@@ -30,11 +33,11 @@ class Key(
         Key(code, text, label, w, hint, more, flick, dup, stretch, rows)
 }
 private fun list(a: JSONArray?) = if (a == null) emptyList() else List(minOf(a.length(), 32)) { a.getString(it).take(64) }
-private fun num(o: JSONObject, k: String, d: Double, lo: Double, hi: Double): Float { val v = o.optDouble(k, d); require(v in lo..hi) { "$k 超出范围" }; return v.toFloat() }
+private fun num(o: JSONObject, k: String, d: Double, lo: Double, hi: Double): Float { val v = o.optDouble(k, d); require(v in lo..hi) { str(S.layout_bad_range, k) }; return v.toFloat() }
 fun Key.toJson(): JSONObject { val k = this; return JSONObject().apply {
     if (k.code != 0) put("code", k.code); if (k.text.isNotEmpty()) put("text", k.text); if (k.label != k.text) put("label", k.label); if (k.w != 1f) put("w", k.w.toDouble()); if (k.hint.isNotEmpty()) put("hint", k.hint)
     if (k.more.isNotEmpty()) put("more", JSONArray(k.more)); if (k.flick.isNotEmpty()) put("flick", JSONArray(k.flick)); if (k.dup) put("dup", true); if (k.stretch) put("stretch", true); if (k.rows != 1) put("rows", k.rows) } }
-fun keyFromJson(k: JSONObject): Key { val t = k.optString("text").take(256); val c = k.optInt("code"); require(c == 0 || c in K.names) { "未知功能键 $c" }
+fun keyFromJson(k: JSONObject): Key { val t = k.optString("text").take(256); val c = k.optInt("code"); require(c == 0 || c in K.names) { str(S.layout_bad_key, c) }
     return Key(c, t, k.optString("label", t).take(32), num(k, "w", 1.0, 0.25, 10.0), k.optString("hint").take(8), list(k.optJSONArray("more")), list(k.optJSONArray("flick")), k.optBoolean("dup"), k.optBoolean("stretch"), k.optInt("rows", 1).coerceIn(1, 4)) }
 
 /** Keys from [split] on belong to the right half. When split, a [tuck]ed row begins a little further in, however many keys it has. */
@@ -46,6 +49,8 @@ class Block(val rows: List<Row>, val units: Float, val at: Float, val w: Float, 
 class Layout(val id: String, val name: String, val kind: Kind, val rows: List<Row>, val units: Float = 10f, val custom: Boolean = false,
     /** What the left and the right thumb get when split; without it both get everything. */
     val halves: Pair<List<Block>, List<Block>>? = null) {
+    /** What to call it: those that came with the app go by the language of the system. */
+    val title get() = when (id) { "zh_qwerty" -> str(S.layout_zh_qwerty); "zh_t9" -> str(S.layout_zh_t9); "en_qwerty" -> str(S.layout_en_qwerty); "ja_romaji" -> str(S.layout_ja_romaji); "ja_kana" -> str(S.layout_ja_kana); else -> name }
     enum class Kind { QWERTY, T9, KANA, SYMBOL, NUMBER }
     /** The comma or the full stop beside the space bar. The same character among the symbols is one of many. */
     fun mark(k: Key) = k.code == K.TEXT && k.text.length == 1 && k.text[0] in "，。、,." && (kind == Kind.QWERTY || kind == Kind.SYMBOL && rows.last().keys.any { it.text == k.text })
@@ -60,14 +65,14 @@ class Layout(val id: String, val name: String, val kind: Kind, val rows: List<Ro
     companion object {
         /** Throws on anything that could make the keyboard unusable: a bad import must not lock the user out. */
         fun fromJson(j: JSONObject): Layout {
-            val rs = j.getJSONArray("rows"); require(rs.length() in 1..8) { "行数应为 1–8" }
+            val rs = j.getJSONArray("rows"); require(rs.length() in 1..8) { str(S.layout_bad_rows) }
             val rows = List(rs.length()) { i ->
-                val r = rs.getJSONObject(i); val ks = r.getJSONArray("keys"); require(ks.length() in 1..20) { "每行应有 1–20 个键" }
+                val r = rs.getJSONObject(i); val ks = r.getJSONArray("keys"); require(ks.length() in 1..20) { str(S.layout_bad_keys) }
                 val keys = List(ks.length()) { n -> keyFromJson(ks.getJSONObject(n)) }
                 Row(keys, r.optInt("split", -1).coerceIn(-1, keys.size), num(r, "h", 1.0, 0.4, 2.0), r.optBoolean("tuck"))
             }
-            val all = rows.flatMap { it.keys }; require(all.any { it.code == K.DEL } && all.any { it.code == K.ENTER } && all.any { it.code == K.LANG || it.code == K.SYM || it.code == K.ABC || it.code == K.SETTINGS }) { "至少要有退格、回车，以及切换语言/符号/设置之一" }
-            return Layout(j.getString("id").take(64), j.optString("name", "自定义").take(40), Kind.valueOf(j.optString("kind", "QWERTY")), rows, num(j, "units", 10.0, 3.0, 20.0), true)
+            val all = rows.flatMap { it.keys }; require(all.any { it.code == K.DEL } && all.any { it.code == K.ENTER } && all.any { it.code == K.LANG || it.code == K.SYM || it.code == K.ABC || it.code == K.SETTINGS }) { str(S.layout_bad_missing) }
+            return Layout(j.getString("id").take(64), j.optString("name", str(S.layout_custom)).take(40), Kind.valueOf(j.optString("kind", "QWERTY")), rows, num(j, "units", 10.0, 3.0, 20.0), true)
         }
     }
 }

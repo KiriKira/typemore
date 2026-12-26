@@ -5,11 +5,14 @@ import android.content.SharedPreferences
 import android.content.pm.PackageManager
 import android.content.res.Configuration
 import kotlin.reflect.KProperty
+import dev.typemore.ime.R.string as S
 
 /** Which screen the keyboard is on. Every screen remembers its own mode, height and layout. */
-enum class Posture(val id: String, val inner: Boolean, val land: Boolean, val title: String) {
-    OUTER_PORT("op", false, false, "外屏 / 手机竖屏"), OUTER_LAND("ol", false, true, "外屏 / 手机横屏"),
-    INNER_PORT("ip", true, false, "内屏竖屏"), INNER_LAND("il", true, true, "内屏横屏");
+enum class Posture(val id: String, val inner: Boolean, val land: Boolean, private val label: Int) {
+    OUTER_PORT("op", false, false, S.posture_op), OUTER_LAND("ol", false, true, S.posture_ol),
+    INNER_PORT("ip", true, false, S.posture_ip), INNER_LAND("il", true, true, S.posture_il);
+
+    val title get() = str(label)
 
     companion object {
         fun of(c: Configuration): Posture {
@@ -20,9 +23,12 @@ enum class Posture(val id: String, val inner: Boolean, val land: Boolean, val ti
 }
 
 object Mode { const val FULL = 0; const val SPLIT = 1; const val LEFT = 2; const val RIGHT = 3; const val FLOAT = 4
-    val names = arrayOf("标准", "左右分体", "单手 · 靠左", "单手 · 靠右", "悬浮") }
+    private val labels = intArrayOf(S.mode_full, S.mode_split, S.mode_left, S.mode_right, S.mode_float); val names get() = labels.map { str(it) } }
 
-object Lang { const val ZH = 0; const val EN = 1; const val JA = 2; val names = arrayOf("中文", "English", "日本語"); val short = arrayOf("中", "En", "あ") }
+object Lang { const val ZH = 0; const val EN = 1; const val JA = 2; const val HANT = 3; val names = arrayOf("中文", "English", "日本語", "繁體中文"); val short = arrayOf("中", "En", "あ", "繁")
+    fun han(l: Int) = l == ZH || l == HANT
+    /** The language whose keyboard and settings [l] uses: both kinds of Chinese are typed the same way, only the words differ. */
+    fun base(l: Int) = if (l == HANT) ZH else l }
 
 object Prefs {
     lateinit var sp: SharedPreferences; private set
@@ -31,8 +37,11 @@ object Prefs {
     fun init(ctx: Context) {
         if (::sp.isInitialized) return
         sp = ctx.applicationContext.getSharedPreferences("typemore", Context.MODE_PRIVATE)
+        upgrade()
         foldable = ctx.packageManager.hasSystemFeature(PackageManager.FEATURE_SENSOR_HINGE_ANGLE)
     }
+    /** Up to version 0.1.9 there was one switch for what was copied and one for passwords. Whoever had either on keeps it on. */
+    internal fun upgrade() { val old = listOf("twin_clip", "twin_fills"); if (old.none { it in sp }) return; val on = old.any { sp.getBoolean(it, false) }; sp.edit().apply { old.forEach { remove(it) }; putBoolean("twin", on) }.apply() }
 
     class B(private val k: String, private val d: Boolean) { operator fun getValue(o: Any?, p: KProperty<*>) = sp.getBoolean(k, d); operator fun setValue(o: Any?, p: KProperty<*>, v: Boolean) = sp.edit().putBoolean(k, v).apply() }
     class I(private val k: String, private val d: Int) { operator fun getValue(o: Any?, p: KProperty<*>) = sp.getInt(k, d); operator fun setValue(o: Any?, p: KProperty<*>, v: Int) = sp.edit().putInt(k, v).apply() }
@@ -41,7 +50,12 @@ object Prefs {
 
     // languages
     /** Japanese names and words while typing Chinese: 0 never, 1 in front when typed on their own, 2 in sentences too. */ var japanese by I("zh_japanese", 1)
-    var langs by I("langs", 7); var lang by I("lang", 0)
+    var langs by I("langs", 7); /** The one in use. */ var lang by I("lang", 0); private var langOrder by S("lang_order", "")
+    /** All of them, in the order chosen; what a later version adds comes last. */
+    var order: List<Int> get() = langOrder.mapNotNull { it.digitToIntOrNull() }.filter { it in Lang.names.indices }.let { (it + Lang.names.indices).distinct() }; set(v) { langOrder = v.joinToString("") }
+    fun enabled(l: Int) = langs shr l and 1 == 1
+    /** What the language key goes through. The keyboard starts with the first one. */
+    val languages get() = order.filter(::enabled).ifEmpty { listOf(Lang.ZH) }
     var scheme by I("scheme", 0); var fuzzy by I("fuzzy", 0); var typos by B("typos", true)
     var mixEnglish by B("mix_en", true); var pangu by B("pangu", true); var emojiCands by B("emoji_cands", true); var predict by B("predict", true)
     var learn by B("learn", true); var autocorrect by B("autocorrect", true); var autocap by B("autocap", true); var doubleSpace by B("double_space", true)
@@ -57,7 +71,7 @@ object Prefs {
     /** Experimental: tapping twice between the halves opens a touchpad for the cursor. See ui/Pad. */ var pad by B("pad", false)
     /** Whether a sentence was ever selected with it: until then it says how. */ var padKnown by B("pad_known", false)
     /** Above a split keyboard: whether more than the candidates keeps to the two halves, and then what is there for either thumb. */
-    var splitBar by B("split_bar", true); var twinClip by B("twin_clip", false); var twinFills by B("twin_fills", false)
+    var splitBar by B("split_bar", true); var twin by B("twin", false)
     /** The half that has the entries of a password manager while the other one can call them over. */
     var fillsRight by B("fills_right", false)
     var flickHand by B("flick_hand", true); /** 0 to 100: how hard a flick has to be. */ var flickLevel by I("flick_level", 17); var walkAssist by B("walk_assist", true)
@@ -84,8 +98,8 @@ object Prefs {
     /** Set by version 0.0.1; now only the starting point of an arrangement, see layout/Arrange. */
     fun height(p: Posture) = sp.getInt("height_${p.id}", 100)
     fun oneHandWidth(p: Posture) = sp.getInt("hand_w_${p.id}", 82)
-    fun layoutId(lang: Int, inner: Boolean) = sp.getString("layout_${lang}_${if (inner) "i" else "o"}", null)
-    fun setLayoutId(lang: Int, inner: Boolean, id: String?) = sp.edit().apply { val k = "layout_${lang}_${if (inner) "i" else "o"}"; if (id == null) remove(k) else putString(k, id) }.apply()
+    fun layoutId(lang: Int, inner: Boolean) = sp.getString("layout_${Lang.base(lang)}_${if (inner) "i" else "o"}", null)
+    fun setLayoutId(lang: Int, inner: Boolean, id: String?) = sp.edit().apply { val k = "layout_${Lang.base(lang)}_${if (inner) "i" else "o"}"; if (id == null) remove(k) else putString(k, id) }.apply()
 }
 
-fun nextLang(l: Int): Int { for (i in 1..3) { val n = (l + i) % 3; if (Prefs.langs shr n and 1 == 1) return n }; return l }
+fun nextLang(l: Int): Int { val v = Prefs.languages; return v[(v.indexOf(l) + 1) % v.size] }

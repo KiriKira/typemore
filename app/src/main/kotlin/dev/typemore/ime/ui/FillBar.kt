@@ -13,6 +13,8 @@ import android.widget.ImageView
 import android.widget.TextView
 import dev.typemore.ime.Prefs
 import dev.typemore.ime.R
+import dev.typemore.ime.R.string as S
+import dev.typemore.ime.str
 
 /**
  * What a password manager offers for the field, above the keys. The system draws each entry in a window of its own that
@@ -35,18 +37,18 @@ class FillBar(ctx: Context, private val strip: StripView) : ViewGroup(ctx) {
         background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(theme.chip) }; layoutParams = LayoutParams(dp(34), dp(34)); setOnClickListener { unlead(); f() } } }; deal() }
     fun unlead() { if (leads.isEmpty()) return; leads = emptyList(); deal() }
     val leading get() = leads.isNotEmpty()
-    private val call = TextView(context).apply { text = "移到这边"; contentDescription = "把密码条目移到这边"; typeface = medium; gravity = Gravity.CENTER_VERTICAL; compoundDrawablePadding = dp(6); setTextSize(TypedValue.COMPLEX_UNIT_PX, dp(14.5f)); setPadding(dp(12), 0, dp(14), 0); layoutParams = LayoutParams(LayoutParams.WRAP_CONTENT, dp(34)); setOnClickListener { Prefs.fillsRight = !Prefs.fillsRight; deal() } }
+    private val call = TextView(context).apply { text = str(S.fills_move); contentDescription = str(S.fills_move_all); typeface = medium; gravity = Gravity.CENTER_VERTICAL; compoundDrawablePadding = dp(6); setTextSize(TypedValue.COMPLEX_UNIT_PX, dp(14.5f)); setPadding(dp(12), 0, dp(14), 0); layoutParams = LayoutParams(LayoutParams.WRAP_CONTENT, dp(34)); setOnClickListener { Prefs.fillsRight = !Prefs.fillsRight; deal() } }
     /** For new settings and colours. */
     fun refresh() { val t = strip.theme; call.setTextColor(t.text); call.background = GradientDrawable().apply { cornerRadius = dp(17f); setColor(t.chip) }; call.setCompoundDrawables(Icons.get(context, R.drawable.ic_swap_horiz, t.link).constantState!!.newDrawable().mutate().apply { setTint(t.link); setBounds(0, 0, dp(18), dp(18)) }, null, null, null); deal() }
     init { refresh() }
 
     private fun half() = strip.room().let { (l, _, hl, hr) -> if (hr > hl) (hl - l).toInt() else 0 }
-    private fun stale() = half() != half || twin != (half > 0 && Prefs.twinFills)
+    private fun stale() = half() != half || twin != (half > 0 && Prefs.twin)
     /** Gives every entry its place. Those that keep theirs are left alone, because moving one makes the system draw it again. */
     private fun deal() {
-        half = half(); twin = half > 0 && Prefs.twinFills; val h = dp(Stage.STRIP); val near = leads.take(1); val far = if (half > 0 && Prefs.twinClip) leads.drop(1) else emptyList(); val v = near + all; v.forEach { size(it, h) }
+        half = half(); twin = half > 0 && Prefs.twin; val h = dp(Stage.STRIP); val near = leads.take(1); val far = if (twin) leads.drop(1) else emptyList(); val v = near + all; v.forEach { size(it, h) }
         left = if (twin) far + (if (all.isEmpty()) emptyList() else listOf(call)) else v.take(if (half > 0) (v.size downTo 1).firstOrNull { long(v.take(it)) <= half } ?: 0 else 0)
-        fill(this, listOf(scroll) + left + pins); fill(row, if (twin) v else far + v.drop(left.size)); requestLayout()
+        fill(this, listOf(scroll) + left + pins); fill(row, if (twin) v else v.drop(left.size)); requestLayout()
     }
     private fun fill(g: ViewGroup, want: List<View>) { for (i in g.childCount - 1 downTo 0) if (g.getChildAt(i) !in want) g.removeViewAt(i); for ((i, v) in want.withIndex()) if (v.parent !== g) { (v.parent as? ViewGroup)?.removeView(v); g.addView(v, minOf(i, g.childCount)) } }
     private fun long(v: List<View>) = v.sumOf { it.measuredWidth } + gap * maxOf(0, v.size - 1)

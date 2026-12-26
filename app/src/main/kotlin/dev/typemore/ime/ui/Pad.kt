@@ -10,7 +10,9 @@ import android.view.MotionEvent
 import android.widget.FrameLayout
 import dev.typemore.ime.Prefs
 import dev.typemore.ime.R
+import dev.typemore.ime.R.string as S
 import dev.typemore.ime.ime.Leap
+import dev.typemore.ime.str
 import dev.typemore.ime.ui.PadGuest.Side
 import kotlin.math.abs
 import kotlin.math.exp
@@ -34,7 +36,7 @@ class Pad(ctx: Context, var theme: Theme, private val host: Host, /** How far it
     val guest: PadGuest? = PadGuest.make(ctx, theme)
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG); private val words = textPaint(dp(12.5f))
 
-    init { setWillNotDraw(false); clipChildren = false; contentDescription = "光标触摸板"; guest?.let { addView(it, LayoutParams(-1, -1)); it.alpha = 0f } }
+    init { setWillNotDraw(false); clipChildren = false; contentDescription = str(S.pad_what); guest?.let { addView(it, LayoutParams(-1, -1)); it.alpha = 0f } }
     fun restyle(t: Theme) { theme = t; guest?.let { it.theme = t; it.invalidate() }; invalidate() }
     /** How tall somebody on it is, in px. */
     var figure = dp(54f); set(v) { if (v != field) { field = v; if (height > 0) stand() } }
@@ -158,7 +160,7 @@ class Pad(ctx: Context, var theme: Theme, private val host: Host, /** How far it
         if (wave > 0f) { val e = 1 - (1 - wave).pow(3); ink(fill, theme.accent, .22f * (1 - wave) * a); val rx = dp(16f) + (cx - dp(16f)) * e; val ry = dp(8f) + (cy - dp(8f)) * e; val k = minOf(round, ry); c.drawRoundRect(cx - rx, cy - ry, cx + rx, cy + ry, k, k, fill) }
         // It keeps to the corner while the corner moves.
         val k = corner() / 2 - dp(3f); Icons.get(context, R.drawable.ic_close, theme.textDim).let { val z = dp(8.5f); it.setBounds((r - k - z).toInt(), (t + k - z).toInt(), (r - k + z).toInt(), (t + k + z).toInt()); it.alpha = (a * 255).toInt(); it.draw(c); it.alpha = 255 }
-        if (hint > 0f && w > dp(150f)) { ink(words, theme.textDim, hint * a); val y = if (guest == null) cy else h * .2f; c.drawText("滑动移动光标", cx, words.baseline(y - dp(10f)), words); c.drawText("双击选中这一句", cx, words.baseline(y + dp(10f)), words) }
+        if (hint > 0f && w > dp(150f)) { ink(words, theme.textDim, hint * a); val y = if (guest == null) cy else h * .2f; val say = listOf(str(S.pad_hint_move), str(S.pad_hint_pick)); words.textSize = dp(12.5f); val most = say.maxOf(words::measureText); words.textSize *= minOf(1f, (w - dp(16f)) / most); for ((i, s) in say.withIndex()) c.drawText(s, cx, words.baseline(y + dp(if (i == 0) -10f else 10f)), words) }
         if (pull > 0f) trace(c, pull * a)
         c.restore()
     }
