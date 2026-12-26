@@ -23,6 +23,7 @@ import dev.typemore.ime.ime.Diary
 import dev.typemore.ime.ime.TypemoreService
 import dev.typemore.ime.layout.Layout
 import dev.typemore.ime.layout.Layouts
+import dev.typemore.ime.llm.Langs
 import dev.typemore.ime.llm.Llm
 import dev.typemore.ime.llm.Profile
 import dev.typemore.ime.llm.Profiles
@@ -108,7 +109,7 @@ class SettingsScreen : Activity() {
     private fun hands(p: Page) {
         p.section("默认键盘形态"); for (x in Posture.entries) if (!x.inner || hasInner()) p.choice(x.title, null, Mode.names.toList(), Prefs.mode(x)) { Prefs.setMode(x, it); show() }
         p.section("分体键盘"); p.toggle("两侧重复中间按键", "G、V 等按键在左右两侧各显示一个", Prefs.dupKeys) { Prefs.dupKeys = it }; p.toggle("拆分空格键", "关闭时空格键横跨中缝", Prefs.splitSpace) { Prefs.splitSpace = it }
-        p.choice("上面一行", "工具栏、粘贴提示和密码条目放在哪里。候选词总是分在两侧", listOf("全部分在两侧", "只有候选词分在两侧"), if (Prefs.splitBar) 0 else 1) { Prefs.splitBar = it == 0; show() }
+        p.choice("工具栏", "粘贴提示、密码条目，还有剪贴板和翻译底部的按钮都跟着它。候选词总是分在两侧", listOf("全部分在两侧", "只有候选词分在两侧"), if (Prefs.splitBar) 0 else 1) { Prefs.splitBar = it == 0; show() }
         if (Prefs.splitBar) { p.toggle("刚复制的内容两侧都显示", "左右各一份，哪只手都能点", Prefs.twinClip) { Prefs.twinClip = it }; p.toggle("密码条目两侧都能选", "系统只允许每个条目显示一份，所以另一侧会有“移到这边”按钮", Prefs.twinFills) { Prefs.twinFills = it } }
         p.row("调整键盘", "中缝、两侧留空、键距，都能直接拖") { go("adjust") }
         p.toggle("光标触摸板（实验性）", "双击左右两半之间的空白处，唤出一块移动光标的触摸板。点四边走一步，滑动后按住会一直走，滑得越远越快，双击中间选中这一句，贴着左右边缘快速双击到这一行的开头和结尾，双击左上角和右下角到全文的开头和结尾。点右上角的 × 或收起键盘就会消失", Prefs.pad) { Prefs.pad = it }
@@ -173,12 +174,12 @@ class SettingsScreen : Activity() {
         p.row("目标语言", "键盘上方显示原文，输入框内为译文，随输入自动更新", Prefs.trTarget) { pick("目标语言", Prefs.trTarget) { Prefs.trTarget = it; show() } }
         p.slider("停止输入后开始翻译", 150, 1500, 50, Prefs.trDelay, { "$it 毫秒" }) { Prefs.trDelay = it }
         p.section("剪贴板翻译")
-        p.row("目标语言", "在键盘的剪贴板中长按条目，选择“翻译”", Prefs.trMine) { pick("目标语言", Prefs.trMine) { Prefs.trMine = it; show() } }
+        p.row("目标语言", "在键盘的剪贴板中长按条目，选择“翻译”。已经是这种语言的，译成上面的目标语言", Prefs.trMine) { pick("目标语言", Prefs.trMine) { Prefs.trMine = it; show() } }
         p.toggle("复制后自动翻译", "键盘显示时，复制文字后直接显示译文", Prefs.trAutoClip) { Prefs.trAutoClip = it }
         p.section("翻译偏好"); val e = p.field("附加要求", "例如：使用口语，保留英文术语", Prefs.trStyle, lines = 3); e.watch { Prefs.trStyle = it.trim() }
         p.note("在其他应用中选中文字后，也可以从菜单中选择“${getString(R.string.translate_action)}”。")
     }
-    private fun pick(title: String, now: String, set: (String) -> Unit) { val l = TypemoreService.TARGETS; AlertDialog.Builder(this).setTitle(title).setSingleChoiceItems(l.toTypedArray(), l.indexOf(now)) { d, i -> d.dismiss(); set(l[i]) }.setNeutralButton("其他语言…") { _, _ -> val e = EditText(this).apply { setText(now) }; AlertDialog.Builder(this).setTitle("输入语言名称").setView(e).setPositiveButton("确定") { _, _ -> e.text.toString().trim().take(40).takeIf { it.isNotEmpty() }?.let(set) }.show() }.show() }
+    private fun pick(title: String, now: String, set: (String) -> Unit) { val l = Langs.ALL; AlertDialog.Builder(this).setTitle(title).setSingleChoiceItems(l.toTypedArray(), l.indexOf(now)) { d, i -> d.dismiss(); set(l[i]) }.setNeutralButton("其他语言…") { _, _ -> val e = EditText(this).apply { setText(now) }; AlertDialog.Builder(this).setTitle("输入语言名称").setView(e).setPositiveButton("确定") { _, _ -> e.text.toString().trim().take(40).takeIf { it.isNotEmpty() }?.let(set) }.show() }.show() }
 
     private fun profile(p: Page) {
         val x = editing ?: run { back(); return }

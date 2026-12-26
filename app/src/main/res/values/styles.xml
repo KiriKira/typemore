@@ -2,6 +2,7 @@
 <resources>
     <style name="App" parent="android:Theme.DeviceDefault.DayNight"><item name="android:windowActionBar">false</item><item name="android:windowNoTitle">true</item></style>
     <style name="Popup" parent="android:Theme.DeviceDefault.Dialog.NoActionBar"><item name="android:windowCloseOnTouchOutside">true</item></style>
+    <style name="Above" parent="App"><item name="android:windowIsTranslucent">true</item><item name="android:windowBackground">@android:color/transparent</item><item name="android:backgroundDimEnabled">true</item><item name="android:backgroundDimAmount">0.4</item></style>
     <color name="ic_bg">#FFF6E3</color>
     <color name="ic_bg_silver">#ECE8F8</color>
 </resources>
