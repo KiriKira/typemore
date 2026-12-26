@@ -74,4 +74,5 @@ CI 还会检查引擎有没有变差、变慢（`data/scripts/check_quality.py`�
 | `engine/crates/tools` | 生成词典、评测 |
 | `app/src/main/kotlin/…/ime` | 输入法服务。引擎和输入框操作都在一条单独的线程上 |
 | `app/src/main/kotlin/…/ui` | 键盘、候选栏、面板、弹簧动画 |
+| `app/src/main/kotlin/…/code` | 从选中的应用的通知里找验证码 |
 | `app/src/main/kotlin/…/{clip,llm,sensor,settings}` | 剪贴板、翻译、甩动检测、设置 |

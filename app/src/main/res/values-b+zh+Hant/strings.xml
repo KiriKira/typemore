@@ -69,6 +69,7 @@
     <string name="page_licenses">授權條款全文</string>
     <string name="page_looks">配色</string>
     <string name="page_links">連結淨化</string>
+    <string name="page_codes">驗證碼提示</string>
     <string name="page_rules">管理規則</string>
     <string name="page_rule">連結規則</string>
 
@@ -105,6 +106,16 @@
     <string name="inline_preedit">在輸入框中顯示拼音</string>
     <string name="autofill">自動填入</string>
     <string name="fills">顯示密碼管理工具的項目</string>
+    <string name="codes">在候選列提示驗證碼</string>
+    <string name="codes_apps">讀取這些應用程式的通知</string>
+    <string name="codes_loading">正在讀取應用程式清單</string>
+    <string name="codes_sub_access">從通知讀取，不儲存也不上傳。需要無障礙權限</string>
+    <string name="codes_sub_listen">從通知讀取，不儲存也不上傳。需要通知存取權</string>
+    <string name="codes_ask_access">在無障礙設定裡找到%1$s，開啟開關。\n\nAndroid 15 起，系統會隱藏通知裡的驗證碼，只有無障礙服務還能讀到。文乃只查看你選取的應用程式的通知，讀不到螢幕內容。\n\n有些銀行應用程式發現無障礙服務開著，會提示風險或拒絕執行。鎖定螢幕時收到的驗證碼可能讀不到。</string>
+    <string name="codes_ask_listen">在通知存取權裡允許%1$s。文乃只查看你選取的應用程式的通知。</string>
+    <string name="codes_grey">開關點不動時：先點它一次，再到「應用程式資訊」頁，在右上角選單裡選「允許受限制的設定」，然後回來開啟。</string>
+    <string name="app_info">應用程式資訊</string>
+    <string name="codes_about">從你選取的應用程式的通知裡找出驗證碼，顯示在鍵盤上方，點一下就填入。只接收通知，不讀取螢幕內容。驗證碼不儲存，也不上傳。</string>
     <string name="personal">個人化</string>
     <string name="learn">學習用詞習慣</string>
     <string name="forget">清除學習記錄</string>
@@ -658,6 +669,7 @@
     <string name="unsent">這個輸入框沒有回應傳送</string>
     <string name="clip_locked">解鎖後才能查看剪貼簿</string>
     <string name="paste_password">貼上密碼</string>
+    <string name="code_offer">驗證碼 %1$s</string>
     <string name="no_images">這個輸入框不支援圖片，已複製到系統剪貼簿</string>
     <string name="image_broken">圖片無法開啟</string>
     <string name="float_denied">系統沒有允許顯示懸浮視窗</string>

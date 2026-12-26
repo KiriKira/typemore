@@ -83,6 +83,9 @@ object Prefs {
     var clip by B("clip", true); var clipImages by B("clip_images", true); var clipSensitive by B("clip_sensitive", true); var clipDays by I("clip_days", 0); var clipSuggest by B("clip_suggest", true)
     /** What a password manager has for the field, in the candidate strip. */
     var fills by B("fills", true)
+    /** Codes out of text messages and mail, there too. Does nothing until the system allows it, see code/Codes. */
+    var codes by B("codes", true)
+    /** Apps they are read from besides those for text messages and mail, and which of these they are not; names of packages with spaces between. */ var codesAlso by S("codes_also", ""); var codesNot by S("codes_not", "")
     /** Minutes that passwords and pictures stay. */
     var clipBrief by I("clip_brief", 10); var clipShots by B("clip_shots", true); var shotsHint by B("shots_hint", true)
     /** When the last clip that was looked at was copied, and which picture was looked at last. */
