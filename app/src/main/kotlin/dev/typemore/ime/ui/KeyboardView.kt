@@ -332,7 +332,7 @@ class KeyboardView(ctx: Context, var theme: Theme, private val overlay: Overlay,
     private fun near(hit: Cell, x: Float, y: Float): Long {
         val g = geo ?: return 0; val inv = 1f / (2 * SPREAD * SPREAD); val d0 = touches.dist(hit, x, y); var out = 0L; var n = 0
         // Chinese weighs every reading of every touch, so standing still it only gets the plausible ones; while walking it gets them all.
-        val tight = lang == Lang.ZH && !walking; val limit = if (tight) 5f else 31f; val cap = if (tight) 2 else 4; val best = FloatArray(4) { 99f }; val who = IntArray(4)
+        val tight = Lang.han(lang) && !walking; val limit = if (tight) 5f else 31f; val cap = if (tight) 2 else 4; val best = FloatArray(4) { 99f }; val who = IntArray(4)
         for (c in g.cells) { if (c === hit || c.extra || c.key.letter == 0 || c.key.letter == hit.key.letter || abs(c.cx - x) > c.w * 1.6f || abs(c.cy - y) > c.h * 1.6f) continue
             val cost = (.3f + (touches.dist(c, x, y) - d0) * inv).coerceIn(.25f, 31f); if (cost > limit) continue; var i = 3; if (cost >= best[3]) continue; while (i > 0 && best[i - 1] > cost) { best[i] = best[i - 1]; who[i] = who[i - 1]; i-- }; best[i] = cost; who[i] = c.key.letter }
         while (n < cap && who[n] != 0) { out = out or ((who[n].toLong() or ((best[n] * 8).toLong() shl 8)) shl (n * 16)); n++ }

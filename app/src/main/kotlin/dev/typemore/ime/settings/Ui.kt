@@ -22,6 +22,8 @@ import android.widget.Switch
 import android.widget.TextView
 import android.window.OnBackInvokedCallback
 import android.window.OnBackInvokedDispatcher
+import dev.typemore.ime.Lang
+import dev.typemore.ime.Prefs
 import dev.typemore.ime.ui.Icons
 import dev.typemore.ime.ui.Theme
 import dev.typemore.ime.ui.dp
@@ -79,6 +81,20 @@ class Page(val act: Activity, val theme: Theme, title: String, onBack: (() -> Un
         val s = Switch(ctx).apply { isChecked = on && can; isEnabled = can; contentDescription = "启用 $title"; minimumHeight = dp(48); setPadding(dp(6), 0, 0, 0); setOnCheckedChangeListener { _, v -> set(v) } }
         val end = LinearLayout(ctx).apply { gravity = Gravity.CENTER_VERTICAL; if (up != null) addView(icon(dev.typemore.ime.R.drawable.ic_expand_less, "$title 优先级提高") { up() }); addView(s) }
         val v = line(if (rank > 0) "$rank. $title" else title, sub, end); if (warn) v.findViewWithTag<TextView>("sub").setTextColor(theme.danger); v.background = rippled(); v.setOnClickListener { f() }; add(v)
+    }
+    /** Every language with a switch, in an order to be changed by dragging. The first that is on is marked as the one to start with. */
+    fun languages(tell: (String) -> Unit) {
+        val first = HashMap<Int, TextView>(); lateinit var all: Sorter; fun mark() { val f = Prefs.languages[0]; for ((l, v) in first) v.visibility = if (l == f) View.VISIBLE else View.GONE }
+        all = Sorter(ctx, theme) { @Suppress("UNCHECKED_CAST") (all.order as List<Int>).let { if (it != Prefs.order) Prefs.order = it }; mark() }
+        for (l in Prefs.order) {
+            val name = if (l == Lang.ZH) "简体中文" else Lang.names[l]; val s = Switch(ctx).apply { isChecked = Prefs.enabled(l); isClickable = false; isFocusable = false; background = null }
+            val grip = icon(dev.typemore.ime.R.drawable.ic_drag_indicator, "调整 $name 的顺序") {}.apply { isClickable = false }
+            first[l] = label("默认", 14f, theme.link).apply { setPadding(dp(10), 0, dp(10), 0) }
+            val v = line(name, if (l == Lang.HANT) "台湾用词，输入方案等设置与简体共用" else null, LinearLayout(ctx).apply { gravity = Gravity.CENTER_VERTICAL; addView(first[l]); addView(s); addView(grip) }).apply { setPadding(dp(16), dp(6), dp(4), dp(6)) }
+            v.setOnClickListener { val f = Prefs.langs xor (1 shl l); if (f == 0) return@setOnClickListener tell("至少要启用一种语言"); Prefs.langs = f; s.isChecked = !s.isChecked; mark(); dev.typemore.ime.engine.Dicts.prepare(ctx) }
+            all.row(l, v, grip)
+        }
+        mark(); add(all)
     }
     fun toggle(title: String, sub: String?, on: Boolean, set: (Boolean) -> Unit) { val s = Switch(ctx).apply { isChecked = on; isClickable = false; isFocusable = false; background = null }; val v = line(title, sub, s); v.background = rippled(); v.setOnClickListener { s.isChecked = !s.isChecked; set(s.isChecked) }; v.contentDescription = null; add(v) }
     fun slider(title: String, min: Int, max: Int, step: Int, now: Int, show: (Int) -> String, /** Called all the way instead of only at the end. */ live: ((Int) -> Unit)? = null, set: (Int) -> Unit): SeekBar { val value = label(show(now), 14f, theme.link); val top = line(title, null, value).apply { minimumHeight = 0; setPadding(dp(16), dp(12), dp(16), 0) }

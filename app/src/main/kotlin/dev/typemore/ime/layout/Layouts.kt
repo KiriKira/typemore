@@ -14,13 +14,13 @@ object Layouts {
         return row.mapIndexed { i, c -> val x = h.getOrElse(i) { "" }; Key(text = c.toString(), hint = x, more = (listOf(x) + if (en) accents[c]?.split(' ') ?: emptyList() else emptyList()).filter { it.isNotEmpty() }, dup = c == dup) } }
 
     /** What an extra key becomes in another language or on another page: null where it would make no sense. */
-    fun extra(k: Key, l: Layout, lang: Int): Key? = when {
+    fun extra(k: Key, l: Layout, language: Int): Key? { val lang = Lang.base(language); return when {
         k.code == K.TEXT && k.text == "，" -> commas[lang]; k.code == K.TEXT && k.text == "。" -> (if (l.kind == Layout.Kind.SYMBOL) dots else stops)[lang]
         k.letter != 0 || k.code == K.SHIFT -> k.takeIf { l.kind == Layout.Kind.QWERTY }; k.flick.size >= 4 || k.code == K.KANA -> k.takeIf { l.kind == Layout.Kind.KANA }
         k.code == K.TEXT && k.label != k.text && k.text.length == 1 && k.text[0] in '1'..'9' || k.code == K.CLEAR || k.code == K.SEP -> k.takeIf { l.kind == Layout.Kind.T9 || it.code == K.SEP && l.kind == Layout.Kind.QWERTY && lang == Lang.ZH }
-        else -> k }
+        else -> k } }
     /** [k] from the keyboard of [lang], as an extra key. Comma and full stop follow the language. */
-    fun asExtra(k: Key, lang: Int): Key = if (k.code == K.TEXT && k.text == commas[lang].text) Key(text = "，") else if (k.code == K.TEXT && k.text == stops[lang].text) Key(text = "。") else k.copy(w = 1f, dup = false, stretch = false, rows = 1)
+    fun asExtra(k: Key, language: Int): Key { val lang = Lang.base(language); return if (k.code == K.TEXT && k.text == commas[lang].text) Key(text = "，") else if (k.code == K.TEXT && k.text == stops[lang].text) Key(text = "。") else k.copy(w = 1f, dup = false, stretch = false, rows = 1) }
     private val commas by lazy { List(3) { comma(it) } }; private val stops by lazy { List(3) { stop(it) } }; private val dots by lazy { List(3) { dot(it) } }
     private fun comma(lang: Int) = when (lang) { Lang.EN -> Key(text = ",", more = listOf("'", "\"", ";", ":", "/")); Lang.JA -> Key(text = "、", more = listOf(",", "・", "：", "「", "」")); else -> Key(text = "，", more = listOf("、", "；", "：", "“", "”", ",")) }
     /** Holding the full stop and letting go types the plain dot of 0.5 and of web addresses. */
@@ -103,7 +103,7 @@ object Layouts {
     fun main(ctx: Context, lang: Int, inner: Boolean): Layout = byId(ctx, Prefs.layoutId(lang, inner)) ?: when (lang) { Lang.EN -> builtin[2]; Lang.JA -> if (Prefs.jaRomaji) builtin[3] else builtin[4]; else -> if (Prefs.scheme == 5) builtin[1] else if (Prefs.scheme in 3..4) semicolon else builtin[0] }
     /** Microsoft and Sogou double pinyin type "ing" with the key right of L. */
     private val semicolon by lazy { val b = builtin[0]; Layout(b.id + "+s", b.name, b.kind, b.rows.mapIndexed { i, r -> if (i == 1) Row(r.keys + Key(text = ";", label = "；", more = listOf("；", "：")), 5, tuck = true) else r }, b.units) }
-    fun symbol(lang: Int, page: Int) = sym[lang][page - 1]
+    fun symbol(lang: Int, page: Int) = sym[Lang.base(lang)][page - 1]
     fun numbers() = num
     fun withNumberRow(l: Layout): Layout = if (l.kind != Layout.Kind.QWERTY || l.custom) l else Layout(l.id + "+n", l.name, l.kind, listOf(Row("1234567890".map { Key(text = it.toString(), more = digit(it - '0')) }, 5, .8f)) + l.rows, l.units)
 }

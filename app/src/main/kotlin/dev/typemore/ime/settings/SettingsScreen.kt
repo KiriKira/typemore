@@ -116,7 +116,7 @@ class SettingsScreen : Activity() {
     }
 
     private fun input(p: Page) {
-        p.section("语言"); p.multi("启用的语言", "按语言键依次切换", Lang.names.toList(), Prefs.langs, true) { Prefs.langs = it; show() }
+        p.section("启用的语言"); p.languages(::toast); p.note("按语言键依次切换。拖动右侧的把手调整顺序，排在最前面的是默认语言，键盘启动时使用。")
         p.section("中文"); p.choice("输入方案", null, SCHEMES, Prefs.scheme) { Prefs.scheme = it; show() }; p.multi("模糊音", null, FUZZY, Prefs.fuzzy, false) { Prefs.fuzzy = it; show() }
         p.toggle("自动纠正误触", "例如把 nihap 识别成 nihao", Prefs.typos) { Prefs.typos = it }; p.toggle("混输英文", "无需切换键盘即可输入英文单词", Prefs.mixEnglish) { Prefs.mixEnglish = it }
         p.toggle("中英文之间自动加空格", "汉字与英文、数字之间自动插入空格", Prefs.pangu) { Prefs.pangu = it }

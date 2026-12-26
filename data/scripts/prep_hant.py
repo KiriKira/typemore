@@ -100,8 +100,9 @@ for w, k in [(w, spell(w)) for w in naer if w not in read and HAN.match(w) and S
 for line in open(f'{CUR}/hant.txt', encoding='utf-8'):
     line = line.rstrip('\n')
     if line.startswith('#') or not line: continue
-    for w, k in [(line.split('\t')[0], line.split('\t')[1].split())] if '\t' in line else [(w, None) for w in line.split()]:
-        known[w] = 400.0
+    p = line.split('\t')
+    for w, k in [(p[0], p[1].split())] if len(p) > 1 else [(w, None) for w in line.split()]:
+        known[w] = float(p[2]) if len(p) > 2 else 400.0
         if k or w not in read: assert add(w, k or spell(w), 1.0) and all(x in SYLLABLES for x in (k or [])), w
 top = max(chewing.values())
 with open(OUT, 'w', encoding='utf-8') as o:

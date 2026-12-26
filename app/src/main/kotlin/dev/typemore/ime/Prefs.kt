@@ -22,7 +22,10 @@ enum class Posture(val id: String, val inner: Boolean, val land: Boolean, val ti
 object Mode { const val FULL = 0; const val SPLIT = 1; const val LEFT = 2; const val RIGHT = 3; const val FLOAT = 4
     val names = arrayOf("标准", "左右分体", "单手 · 靠左", "单手 · 靠右", "悬浮") }
 
-object Lang { const val ZH = 0; const val EN = 1; const val JA = 2; val names = arrayOf("中文", "English", "日本語"); val short = arrayOf("中", "En", "あ") }
+object Lang { const val ZH = 0; const val EN = 1; const val JA = 2; const val HANT = 3; val names = arrayOf("中文", "English", "日本語", "繁體中文"); val short = arrayOf("中", "En", "あ", "繁")
+    fun han(l: Int) = l == ZH || l == HANT
+    /** The language whose keyboard and settings [l] uses: both kinds of Chinese are typed the same way, only the words differ. */
+    fun base(l: Int) = if (l == HANT) ZH else l }
 
 object Prefs {
     lateinit var sp: SharedPreferences; private set
@@ -44,7 +47,12 @@ object Prefs {
 
     // languages
     /** Japanese names and words while typing Chinese: 0 never, 1 in front when typed on their own, 2 in sentences too. */ var japanese by I("zh_japanese", 1)
-    var langs by I("langs", 7); var lang by I("lang", 0)
+    var langs by I("langs", 7); /** The one in use. */ var lang by I("lang", 0); private var langOrder by S("lang_order", "")
+    /** All of them, in the order chosen; what a later version adds comes last. */
+    var order: List<Int> get() = langOrder.mapNotNull { it.digitToIntOrNull() }.filter { it in Lang.names.indices }.let { (it + Lang.names.indices).distinct() }; set(v) { langOrder = v.joinToString("") }
+    fun enabled(l: Int) = langs shr l and 1 == 1
+    /** What the language key goes through. The keyboard starts with the first one. */
+    val languages get() = order.filter(::enabled).ifEmpty { listOf(Lang.ZH) }
     var scheme by I("scheme", 0); var fuzzy by I("fuzzy", 0); var typos by B("typos", true)
     var mixEnglish by B("mix_en", true); var pangu by B("pangu", true); var emojiCands by B("emoji_cands", true); var predict by B("predict", true)
     var learn by B("learn", true); var autocorrect by B("autocorrect", true); var autocap by B("autocap", true); var doubleSpace by B("double_space", true)
@@ -87,8 +95,8 @@ object Prefs {
     /** Set by version 0.0.1; now only the starting point of an arrangement, see layout/Arrange. */
     fun height(p: Posture) = sp.getInt("height_${p.id}", 100)
     fun oneHandWidth(p: Posture) = sp.getInt("hand_w_${p.id}", 82)
-    fun layoutId(lang: Int, inner: Boolean) = sp.getString("layout_${lang}_${if (inner) "i" else "o"}", null)
-    fun setLayoutId(lang: Int, inner: Boolean, id: String?) = sp.edit().apply { val k = "layout_${lang}_${if (inner) "i" else "o"}"; if (id == null) remove(k) else putString(k, id) }.apply()
+    fun layoutId(lang: Int, inner: Boolean) = sp.getString("layout_${Lang.base(lang)}_${if (inner) "i" else "o"}", null)
+    fun setLayoutId(lang: Int, inner: Boolean, id: String?) = sp.edit().apply { val k = "layout_${Lang.base(lang)}_${if (inner) "i" else "o"}"; if (id == null) remove(k) else putString(k, id) }.apply()
 }
 
-fun nextLang(l: Int): Int { for (i in 1..3) { val n = (l + i) % 3; if (Prefs.langs shr n and 1 == 1) return n }; return l }
+fun nextLang(l: Int): Int { val v = Prefs.languages; return v[(v.indexOf(l) + 1) % v.size] }

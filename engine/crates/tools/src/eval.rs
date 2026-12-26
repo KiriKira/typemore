@@ -4,7 +4,7 @@ use std::{fs, hash::{Hash, Hasher}, path::Path, sync::Arc, time::Instant};
 
 fn scheme(s: &str) -> Scheme { match s { "t9" => Scheme::T9, "flypy" => Scheme::Flypy, "zrm" => Scheme::Zrm, "mspy" => Scheme::Mspy, "sogou" => Scheme::Sogou, _ => Scheme::Full } }
 pub fn zh(bin: &str, test: &str, scheme: &str) {
-    let mut d = ZhDict::open(Path::new(bin)).unwrap(); if let Ok(p) = Container::open(&Path::new(bin).with_file_name("moe.bin")) { let _ = d.set_pack(p); }
+    let mut d = ZhDict::open(Path::new(bin)).unwrap();
     // A folder that `import` filled.
     if let Ok(b) = std::env::var("BOOKS") { let b = typemore_core::book::index::chinese(Path::new(&b), &d); d.set_book(b); } let d = Arc::new(d);
     let mut z = Zh::new(d, User::default()); z.learn = false; z.predict = false; z.emoji = false; if std::env::var("PLAIN").is_err() { english(&mut z, bin); }

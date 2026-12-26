@@ -31,7 +31,7 @@ class Harness(type: Int = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_
     init {
         Prefs.init(app); Prefs.sp.edit().clear().commit(); Prefs.prefs()
         edit = EditText(app).apply { inputType = type; imeOptions = action }; ic = connect(edit)
-        service = Robolectric.buildService(TypemoreService::class.java).create().get(); stage = service.onCreateInputView() as Stage
+        service = Robolectric.buildService(TypemoreService::class.java).create().get(); stage = service.onCreateInputView() as Stage; if (Prefs.lang != Prefs.languages[0]) service.language(Prefs.lang)
         // Attach to a real window: View.post, layout passes and animations then behave as they do on a device.
         val a = Robolectric.buildActivity(android.app.Activity::class.java).setup().get(); a.setContentView(android.widget.FrameLayout(a).apply { addView(stage, android.widget.FrameLayout.LayoutParams(-1, -2, android.view.Gravity.BOTTOM)) }); settle(); start()
     }

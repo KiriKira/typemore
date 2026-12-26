@@ -33,7 +33,7 @@ object Books {
     fun read() { news = null }
 
     fun list(c: Context): List<Book> = Native.books(c.filesDir.path).lines().filter { it.isNotEmpty() }.map { Book(it) }
-    private fun dicts(c: Context) = listOf("zh", "moe", "ja", "en").joinToString("\n") { Dicts.await(c, it)?.path ?: "" }
+    private fun dicts(c: Context) = listOf("zh", "moe", "ja", "en", "hant").joinToString("\n") { if (Dicts.wanted(it)) Dicts.await(c, it)?.path ?: "" else "" }
     private fun job(what: String, f: () -> Pair<String, String>?) { busy = what; watcher?.invoke(); work.execute { val r = try { f() } catch (e: Exception) { "没有完成" to (e.message ?: "文件无法读取") }; ui.post { busy = null; if (r != null) news = r; watcher?.invoke() } } }
 
     fun import(ctx: Context, files: List<Uri>) { val c = ctx.applicationContext; job("正在导入…") {

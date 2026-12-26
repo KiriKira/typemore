@@ -68,14 +68,14 @@ class TypemoreService : InputMethodService(), KeyboardView.Host, StripView.Host,
     private lateinit var theme: Theme; private var stage: Stage? = null
     private var posture = Posture.OUTER_PORT; private var field: Field? = null
     private enum class Page { MAIN, SYM1, SYM2, NUM }
-    private var page = Page.MAIN; private var lang = 0; private var incognito = false; private var lastKey = 0L; private var layoutVersion = 0; private var translating = false
+    private var page = Page.MAIN; private var lang = 0; /** The language it starts with. */ private var first = 0; private var incognito = false; private var lastKey = 0L; private var layoutVersion = 0; private var translating = false
     private var visible = false
 
     // panels are built on first use and dropped when memory gets tight
     private var emoji: EmojiPanel? = null; private var clips: ClipPanel? = null; private var cands: CandPanel? = null; private var tiles: TilePanel? = null; private var result: ResultPanel? = null
 
     override fun onCreate() {
-        super.onCreate(); live = this; Prefs.init(this); posture = Posture.of(resources.configuration); lang = Prefs.lang.takeIf { Prefs.langs shr it and 1 == 1 } ?: nextLang(Prefs.lang); theme = Theme(this)
+        super.onCreate(); live = this; Prefs.init(this); posture = Posture.of(resources.configuration); first = Prefs.languages[0]; lang = first; theme = Theme(this)
         dev.typemore.ime.engine.Dicts.prepare(this); ctl = Controller(this, this); store = ClipStore.get(this); store.onCopied = ::copied; store.onEdited = ::edited; store.onWritten = ::written; store.onChanged = { if (stage?.panel === clips) clips?.load(true); fresh?.let { f -> store.has(f.id) { if (!it && fresh === f) { fresh = null; retract.run() } } } }; store.listen()
         hands = HandDetector(this, { Prefs.flickLevel / 100f }, { stage?.display?.rotation ?: 0 }, ::flicked) { w -> stage?.keyboard?.walking = w }; Prefs.sp.registerOnSharedPreferenceChangeListener(this)
     }
@@ -128,7 +128,7 @@ class TypemoreService : InputMethodService(), KeyboardView.Host, StripView.Host,
         s.keyboard.touches.use(posture.id + when (m) { Mode.LEFT -> "l"; Mode.RIGHT -> "r"; Mode.SPLIT -> "s"; else -> "" })
         // A terminal has no text to undo changes in. While the keys are being arranged all of them are there.
         val a = trial ?: Arranges.get(posture, c, insetDp()); val l = layout(); val bare = field?.raw == true && s.adjust == null
-        s.configure(if (bare) Bare.of(l) else l, shownLang, if (bare) Bare.of(a) else a, c, animate); if (page != Page.MAIN || shownLang != Lang.ZH) s.keyboard.side = emptyArray()
+        s.configure(if (bare) Bare.of(l) else l, shownLang, if (bare) Bare.of(a) else a, c, animate); if (page != Page.MAIN || !Lang.han(shownLang)) s.keyboard.side = emptyArray()
     }
     private fun enterKey(f: Field) { val i = when (f.action) { EditorInfo.IME_ACTION_SEARCH -> R.drawable.ic_search; EditorInfo.IME_ACTION_SEND -> R.drawable.ic_send; EditorInfo.IME_ACTION_GO, EditorInfo.IME_ACTION_NEXT -> R.drawable.ic_arrow_forward; EditorInfo.IME_ACTION_DONE -> R.drawable.ic_done; else -> R.drawable.ic_keyboard_return }; stage?.keyboard?.setEnter(i, "") }
     private fun setPage(p: Page) { page = p; arrange(true) }
@@ -169,7 +169,7 @@ class TypemoreService : InputMethodService(), KeyboardView.Host, StripView.Host,
             k in setOf("clip", "clip_images", "clip_shots", "clip_days", "clip_brief") -> store.watch()
             k == "debug" -> { debug(); ctl.debug() }
             k == "flick_hand" || k == "walk_assist" -> sense()
-            k in ENGINE || k in KEYS || KEYS.any { it.endsWith("_") && k.startsWith(it) } -> { if (k in ENGINE) ctl.reconfigure(); if (Prefs.langs shr lang and 1 == 0) { lang = nextLang(lang); shownLang = lang; ctl.language(lang) }; arrange(false) } }
+            k in ENGINE || k in KEYS || KEYS.any { it.endsWith("_") && k.startsWith(it) } -> { if (k in ENGINE) ctl.reconfigure(); val to = Prefs.languages[0]; if (!Prefs.enabled(lang) || to != first) { lang = to; Prefs.lang = to; val l = if (field?.latin == true) Lang.EN else to; if (l != shownLang) { shownLang = l; ctl.language(l) } }; first = to; arrange(false) } }
     }
 
     // ---------------------------------------------------------------- keys
@@ -231,7 +231,7 @@ class TypemoreService : InputMethodService(), KeyboardView.Host, StripView.Host,
     override fun onShowInputRequested(flags: Int, configChange: Boolean): Boolean { collapse(); return super.onShowInputRequested(flags, configChange) }
     override fun onCandHold(i: Int, text: String) { stage?.strip?.prompt(StripView.Prompt(R.drawable.ic_delete, "不再推荐「$text」？", null, listOf("移除" to { ctl.forget(i) }))) }
     override fun onExpand() { val s = stage ?: return; if (s.panel === cands && cands != null) { closePanel(); return }; val snap = latest ?: return
-        val p = cands ?: CandPanel(this, theme, { from -> ctl.page(from, 120) { a -> ui.post { cands?.add(from, a) } } }, ::onPick, ::onCandHold, ::onSide).also { cands = it }; p.restyle(theme); listing = true; ctl.firsts(true); p.firsts(snap.side, snap.picked, snap.lang == Lang.ZH && snap.composing); show(p); arrange(false); p.set(snap.total, true); s.strip.expanded = true }
+        val p = cands ?: CandPanel(this, theme, { from -> ctl.page(from, 120) { a -> ui.post { cands?.add(from, a) } } }, ::onPick, ::onCandHold, ::onSide).also { cands = it }; p.restyle(theme); listing = true; ctl.firsts(true); p.firsts(snap.side, snap.picked, Lang.han(snap.lang) && snap.composing); show(p); arrange(false); p.set(snap.total, true); s.strip.expanded = true }
     override fun onTool(t: StripView.Tool) { val s = stage ?: return
         when (t) { StripView.Tool.EMOJI -> if (s.panel === emoji && emoji != null) closePanel() else openEmoji(); StripView.Tool.CLIP -> if (s.panel === clips && clips != null) closePanel() else openClips(); StripView.Tool.TRANSLATE -> translate(!translating)
             // Both hands, one hand, the whole width, and around again. A screen too narrow for halves goes without them.
@@ -345,11 +345,11 @@ class TypemoreService : InputMethodService(), KeyboardView.Host, StripView.Host,
         /** The keyboard opens ready to be rearranged the next time it appears. */
         @Volatile var adjustNext = false
         /** The engine owns the learned data while the keyboard runs; otherwise the files are simply removed. */
-        fun clearLearned(c: android.content.Context, done: () -> Unit) { val e = Prefs.sp.edit(); for (k in Prefs.sp.all.keys) if (k.startsWith("touch_")) e.remove(k); e.apply(); val s = live; if (s != null) { s.stage?.keyboard?.touches?.forget(); s.ctl.clearLearned(done) } else { for (n in listOf("zh.user", "en.user", "ja.user", "zh.jp")) for (x in listOf("", ".bak", ".damaged", ".tmp")) java.io.File(c.filesDir, n + x).delete(); for (n in listOf("zh", "en", "ja")) for (x in listOf(".damaged", ".tmp")) java.io.File(c.filesDir, n + x).delete(); java.io.File(c.filesDir, "books").listFiles()?.forEach { if (it.extension == "used") it.delete() }; done() } }
+        fun clearLearned(c: android.content.Context, done: () -> Unit) { val e = Prefs.sp.edit(); for (k in Prefs.sp.all.keys) if (k.startsWith("touch_")) e.remove(k); e.apply(); val s = live; if (s != null) { s.stage?.keyboard?.touches?.forget(); s.ctl.clearLearned(done) } else { for (n in listOf("zh.user", "en.user", "ja.user", "hant.user", "zh.jp", "hant.jp")) for (x in listOf("", ".bak", ".damaged", ".tmp")) java.io.File(c.filesDir, n + x).delete(); for (n in listOf("zh", "en", "ja")) for (x in listOf(".damaged", ".tmp")) java.io.File(c.filesDir, n + x).delete(); java.io.File(c.filesDir, "books").listFiles()?.forEach { if (it.extension == "used") it.delete() }; done() } }
         /** Runs [done] once what the keyboard has learned is on disk; on whatever thread. */
         fun saved(done: () -> Unit) { val s = live; if (s != null) s.ctl.saved(done) else done() }
         fun booksChanged() { live?.ctl?.booksChanged() }
-        private val ENGINE = setOf("langs", "scheme", "fuzzy", "typos", "mix_en", "zh_japanese", "emoji_cands", "predict", "learn", "autocorrect", "inline_preedit")
+        private val ENGINE = setOf("langs", "lang_order", "scheme", "fuzzy", "typos", "mix_en", "zh_japanese", "emoji_cands", "predict", "learn", "autocorrect", "inline_preedit")
         private val KEYS = setOf("ja_romaji", "number_row", "arr_", "layout_")
     }
 }

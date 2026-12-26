@@ -115,7 +115,7 @@ class Controller(private val ctx: Context, private val out: Out) {
     /** Tells the engine what stands before the cursor when that is not just what it committed last. */
     private fun wordContext() {
         if (field?.compose != true) return
-        if (engine.lang == Lang.ZH) { val t = before(8); engine.context(t); log?.add("before") { put("s", t.takeLastWhile { it > '\u2E7F' }) } } else if (engine.lang == Lang.EN) { val t = before(48); val m = WORD.find(t.trimEnd(' ')); engine.context(if (t.endsWith(" ") && m != null) m.value else null) }
+        if (Lang.han(engine.lang)) { val t = before(8); engine.context(t); log?.add("before") { put("s", t.takeLastWhile { it > '\u2E7F' }) } } else if (engine.lang == Lang.EN) { val t = before(48); val m = WORD.find(t.trimEnd(' ')); engine.context(if (t.endsWith(" ") && m != null) m.value else null) }
     }
 
     // ---------------------------------------------------------------- editor
@@ -134,9 +134,9 @@ class Controller(private val ctx: Context, private val out: Out) {
         val b = before(4 + shown.length); if (!b.endsWith(shown)) return s; val p = b.dropLast(shown.length); return if (if (h) word(p) else ideograph(p)) " $s" else s
     }
     /** The same within a sentence that came out of the engine with English words in it. What is shorter belongs to a word: T恤, 卡拉OK. */
-    private fun inner(s: String) = if (engine.lang == Lang.ZH && spacing() && s.any { latin(it) }) MIXED.replace(s) { m -> val a = m.range.first; val e = m.range.last + 1; (if (ideograph(s.substring(0, a))) " " else "") + m.value + if (e < s.length && han(s.codePointAt(e))) " " else "" } else s
+    private fun inner(s: String) = if (Lang.han(engine.lang) && spacing() && s.any { latin(it) }) MIXED.replace(s) { m -> val a = m.range.first; val e = m.range.last + 1; (if (ideograph(s.substring(0, a))) " " else "") + m.value + if (e < s.length && han(s.codePointAt(e))) " " else "" } else s
     /** English typed in the middle of Chinese follows the same rule; in the middle of Japanese it does not. */
-    private fun spacing(): Boolean { val f = field ?: return false; return Prefs.pangu && !f.raw && !f.latin && f.compose && (engine.lang == Lang.ZH || engine.lang == Lang.EN && east == Lang.ZH) }
+    private fun spacing(): Boolean { val f = field ?: return false; return Prefs.pangu && !f.raw && !f.latin && f.compose && (Lang.han(engine.lang) || engine.lang == Lang.EN && Lang.han(east)) }
     private var east = -1
     /** Length of the last character of [s], along with the space that is only there because of it. */
     private fun last(s: String): Int { val n = lastCluster(s); if (s.length < n + 2 || s[s.length - n - 1] != ' ' || !spacing()) return n; val p = s.dropLast(n + 1); val c = s.codePointAt(s.length - n); return if (han(c) && word(p) || latin(c.toChar()) && c < 0x10000 && s.last() != '\u20E3' && ideograph(p)) n + 1 else n }
@@ -144,7 +144,7 @@ class Controller(private val ctx: Context, private val out: Out) {
     private fun compose(s: String) {
         val t = tr; if (t != null) { t.compose(s, engine.lang == Lang.EN); shown = s; return }
         if (s == shown) return
-        if (field?.raw == true || !Prefs.inlinePreedit && engine.lang == Lang.ZH) { shown = ""; return }
+        if (field?.raw == true || !Prefs.inlinePreedit && Lang.han(engine.lang)) { shown = ""; return }
         if (shown.isEmpty() && s.isNotEmpty()) { start = if (cursor >= 0) cursor - selection else -1; base = selected() }
         ic?.setComposingText(s, 1); selection = 0; if (start >= 0) cursor = start + s.length; shown = s; if (s.isEmpty()) { if (base.isNotEmpty()) note(base, "", cursor, before(History.CTX)); start = -1; base = "" }
     }
@@ -169,7 +169,7 @@ class Controller(private val ctx: Context, private val out: Out) {
         val f = field ?: return@post; log?.key(text, near, x, y); val f0 = fix; fix = null; lastSpace = 0
         if (!f.compose && tr == null) { commit(text); caps(); return@post }
         if (hl >= 0) takeHighlighted()
-        if (text.length == 1 && engine.key(text[0].code, near)) { if (autoSpace) autoSpace = false; flush() } else { fix = null; other(if (text == ";" && engine.lang == Lang.ZH) "；" else text) }
+        if (text.length == 1 && engine.key(text[0].code, near)) { if (autoSpace) autoSpace = false; flush() } else { fix = null; other(if (text == ";" && Lang.han(engine.lang)) "；" else text) }
         if (f0 != null) fix = null
     }
     private fun takeHighlighted() { if (hl >= 0) { val i = hl; hl = -1; engine.select(i); flushCommitOnly() } }
@@ -202,7 +202,7 @@ class Controller(private val ctx: Context, private val out: Out) {
         val f = field ?: return@post; val now = SystemClock.uptimeMillis(); log?.add("space")
         if (!f.compose && tr == null) { commit(" "); return@post }
         when {
-            engine.composing && engine.lang == Lang.ZH -> { engine.select(0); flush() }
+            engine.composing && Lang.han(engine.lang) -> { engine.select(0); flush() }
             engine.composing && engine.lang == Lang.JA -> { hl = (hl + 1) % maxOf(1, engine.total); val t = engineText(hl); batch { compose(t) }; show(Snap(Lang.JA, true, false, t, engine.total, engine.cands, Engine.NONE, hl)) }
             engine.composing -> { batch { val x = finishWord(); commit(" "); fix = x?.let { Fix(it.first, it.second, " ") } }; autoSpace = false; lastSpace = now; publish(); caps() }
             engine.lang == Lang.EN && Prefs.doubleSpace && now - lastSpace < 700 && DOUBLE.containsMatchIn(before(2)) -> { batch { erase(" "); commit(". ") }; lastSpace = 0; engine.other(); publish(); caps() }
@@ -219,7 +219,7 @@ class Controller(private val ctx: Context, private val out: Out) {
     fun forget(i: Int) = handler.post { log?.add("forget") { put("i", i) }; engine.forget(i); publish(); engine.saveSoon() }
     fun syllable(i: Int) = handler.post { log?.add("syllable") { put("i", i); put("s", engine.side.getOrElse(i) { "" }) }; engine.syllable(i); flush() }
     /** All candidates are on screen, with what their characters may be read as, or no longer. */
-    fun firsts(on: Boolean) = handler.post { engine.firsts(on); if (on && engine.lang == Lang.ZH && engine.composing) publish() }
+    fun firsts(on: Boolean) = handler.post { engine.firsts(on); if (on && Lang.han(engine.lang) && engine.composing) publish() }
     /** Has the password manager asked again, if nothing is in the field yet. Fields of the system know this as the entry "Autofill" of their menu; others ignore it. */
     fun refill(f: Field) = handler.post { if (field === f && f.ic != null && f.ic.getTextBeforeCursor(1, 0)?.isEmpty() == true && f.ic.getTextAfterCursor(1, 0)?.isEmpty() == true) f.ic.performContextMenuAction(android.R.id.autofill) }
     fun modify() = handler.post { if (engine.lang == Lang.JA && engine.modify()) flush() }

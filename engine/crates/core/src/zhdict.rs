@@ -64,7 +64,7 @@ impl ZhDict {
     pub fn set_pack(&mut self, c: Container) -> io::Result<()> { self.extra[0] = Some(Box::new(Self::new(c)?)); Ok(()) }
     pub fn set_book(&mut self, d: Option<ZhDict>) { self.extra[1] = d.map(Box::new); }
     /// For tools and tests: a dictionary file, with the pack lying next to it if there is one.
-    pub fn open(path: &std::path::Path) -> io::Result<Self> { let mut d = Self::new(Container::open(path)?)?; if let Ok(p) = Container::open(&path.with_file_name("moe.bin")) { d.set_pack(p)?; } Ok(d) }
+    pub fn open(path: &std::path::Path) -> io::Result<Self> { let mut d = Self::new(Container::open(path)?)?; if let (false, Ok(p)) = (d.is_hant(), Container::open(&path.with_file_name("moe.bin"))) { d.set_pack(p)?; } Ok(d) }
     pub fn has_pack(&self) -> bool { self.extra[0].is_some() }
     /// Roots of the tries besides the first.
     pub fn roots(&self) -> impl Iterator<Item = u32> + '_ { [PACK, BOOK].into_iter().zip(&self.extra).filter(|x| x.1.is_some()).map(|x| x.0) }
