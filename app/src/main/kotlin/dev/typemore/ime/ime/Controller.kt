@@ -19,6 +19,7 @@ import dev.typemore.ime.Lang
 import dev.typemore.ime.Prefs
 import dev.typemore.ime.engine.Engine
 import dev.typemore.ime.llm.Outgoing
+import dev.typemore.ime.ime.Diary.put
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.abs
@@ -89,33 +90,39 @@ class Controller(private val ctx: Context, private val out: Out) {
 
     /** [again]: the app only started the same field over. */
     fun begin(f: Field, lang: Int, again: Boolean = false) = handler.post {
-        if (!again || place(field) != place(f)) { dropEdits(); own = false } else stopUndo()
+        if (!again || place(field) != place(f)) { dropEdits(); own = false; hushed = false } else stopUndo()
         field = f; shown = ""; base = ""; start = -1; hl = -1; fix = null; autoSpace = false; stroke = false; roaming = false; askedAt = 0L; climb = null; columnAt = -1; synchronized(way) { way.fill(0); more = false }; cursor = f.info.initialSelEnd; selection = abs(f.info.initialSelEnd - f.info.initialSelStart)
-        use(lang); engine.configure(mayLearn()); engine.reset(); wordContext(); publish(); caps()
+        use(lang); listen(); engine.configure(mayLearn()); engine.reset(); wordContext(); publish(); caps()
     }
     /** Keys typed while a dictionary is being unpacked, right after installing, queue up behind this. */
     private fun use(l: Int) { val wait = engine.waits(l); if (wait) out.dictionary(true, false); engine.use(l); if (wait) out.dictionary(false, engine.has(l)) }
-    fun end() = handler.post { settle(); tr?.close(); tr = null; engine.reset(); dropEdits(); field = null; engine.saveSoon(); engine.release() }
+    fun end() = handler.post { settle(); log?.run { add("end"); flush() }; log = null; tr?.close(); tr = null; engine.reset(); dropEdits(); field = null; engine.saveSoon(); engine.release() }
     private var hidden = false
     private fun mayLearn() = !hidden && field?.learn != false
-    fun incognito(on: Boolean) = handler.post { hidden = on; if (engine.lang >= 0) engine.configure(mayLearn()) }
+    fun incognito(on: Boolean) = handler.post { hidden = on; listen(); if (engine.lang >= 0) engine.configure(mayLearn()) }
     fun reconfigure() = handler.post { if (engine.lang >= 0) { settle(); engine.configure(mayLearn()); engine.reset(); publish() } }
-    fun language(l: Int) = handler.post { settle(); use(l); wordContext(); publish(); caps() }
-    fun letters(xy: FloatArray) = handler.post { engine.keys(xy) }
+    fun language(l: Int) = handler.post { settle(); use(l); log?.add("lang") { put("to", l) }; wordContext(); publish(); caps() }
+    fun board(b: Board) = handler.post { if (b.xy != null) engine.keys(b.xy); board = b; log?.board(b) }
+
+    // Turned on in the settings, all of this is written down. Never what may be a secret: a password that was pasted into some other field silences that one too.
+    private var log: Diary? = null; private var board: Board? = null; private var hushed = false
+    private fun listen() { val f = field; log = if (Prefs.debug && f != null && f.compose && !f.raw && !hushed && mayLearn()) Diary else null; log?.run { field(f!!, engine.lang); board?.let(::board) } }
+    /** The setting was changed. */
+    fun debug() = handler.post { listen() }
 
     /** Leave whatever is being typed in place, as it is. */
     private fun settle() { if (engine.lang < 0) return; if (shown.isNotEmpty()) { val s = spaced(shown); if (tr != null || s !== shown) commit(s) else leave() }; shown = ""; start = -1; hl = -1; engine.reset() }
     /** Tells the engine what stands before the cursor when that is not just what it committed last. */
     private fun wordContext() {
         if (field?.compose != true) return
-        if (engine.lang == Lang.ZH) engine.context(before(8)) else if (engine.lang == Lang.EN) { val t = before(48); val m = WORD.find(t.trimEnd(' ')); engine.context(if (t.endsWith(" ") && m != null) m.value else null) }
+        if (engine.lang == Lang.ZH) { val t = before(8); engine.context(t); log?.add("before") { put("s", t.takeLastWhile { it > '\u2E7F' }) } } else if (engine.lang == Lang.EN) { val t = before(48); val m = WORD.find(t.trimEnd(' ')); engine.context(if (t.endsWith(" ") && m != null) m.value else null) }
     }
 
     // ---------------------------------------------------------------- editor
 
     private fun before(n: Int): String = tr?.let { it.text.takeLast(n) } ?: ic?.getTextBeforeCursor(n, 0)?.toString() ?: ""
     private fun commit(s: String) {
-        if (s.isEmpty()) return
+        if (s.isEmpty()) return; log?.add("commit") { put("s", s) }
         val t = tr; if (t != null) { t.commit(s); shown = ""; return }
         val gone = if (shown.isNotEmpty()) base else selected()
         val at = if (start >= 0) start else if (cursor >= 0) cursor - selection else -1; ic?.commitText(s, 1); cursor = if (at >= 0) at + s.length else -1; selection = 0; shown = ""; start = -1; base = ""; note(gone, s, cursor)
@@ -142,21 +149,24 @@ class Controller(private val ctx: Context, private val out: Out) {
         ic?.setComposingText(s, 1); selection = 0; if (start >= 0) cursor = start + s.length; shown = s; if (s.isEmpty()) { if (base.isNotEmpty()) note(base, "", cursor, before(History.CTX)); start = -1; base = "" }
     }
     /** Ends composing with the text as it is. */
-    private fun leave() { ic?.finishComposingText(); val at = if (start >= 0) start + shown.length else -1; if (base.startsWith(shown) && base != shown) note(base.drop(shown.length), "", at, before(History.CTX)) else note(base, shown, at); base = "" }
+    private fun leave() { val s = shown; log?.add("commit") { put("s", s) }; ic?.finishComposingText(); val at = if (start >= 0) start + shown.length else -1; if (base.startsWith(shown) && base != shown) note(base.drop(shown.length), "", at, before(History.CTX)) else note(base, shown, at); base = "" }
     private inline fun batch(f: () -> Unit) { val c = if (tr == null) ic else null; c?.beginBatchEdit(); history.open(); try { f() } finally { history.close(); c?.endBatchEdit() } }
 
     /** Push engine output to the editor and the UI. */
     private fun flush() { engine.read(0, PAGE); val c = engine.commit; batch { if (c.isNotEmpty()) commit(spaced(inner(c))); compose(engine.preedit) }; if (c.isNotEmpty() && engine.lang != Lang.EN) east = engine.lang; publish() }
     private fun publish() { if (engine.lang < 0) return; if (field?.compose == false) { out.publish(Snap(engine.lang, false, false, "", 0, Engine.NONE, Engine.NONE, -1)); return }
-        engine.read(0, PAGE); out.publish(Snap(engine.lang, engine.composing, engine.willFix && field?.fixes == true, engine.preedit, engine.total, engine.cands, engine.side, hl, engine.picked)) }
+        engine.read(0, PAGE); show(Snap(engine.lang, engine.composing, engine.willFix && field?.fixes == true, engine.preedit, engine.total, engine.cands, engine.side, hl, engine.picked)) }
+    /** What the stroke that is still being drawn looks like so far is not worth a note. */
+    private fun show(s: Snap) { out.publish(s); if (!stroke) log?.shown(s) }
     private fun caps() { val f = field ?: return; out.caps(engine.lang == Lang.EN && Prefs.autocap && !f.latin && !engine.composing && (tr?.let { it.text.isEmpty() || END.containsMatchIn(it.text) } ?: ((ic?.getCursorCapsMode(f.info.inputType or if (f.info.inputType and InputType.TYPE_MASK_CLASS == InputType.TYPE_CLASS_TEXT) InputType.TYPE_TEXT_FLAG_CAP_SENTENCES else 0) ?: 0) != 0))) }
 
     fun page(from: Int, max: Int, done: (Array<String>) -> Unit) = handler.post { if (engine.lang >= 0) { engine.read(from, max); done(engine.cands) } }
 
     // ---------------------------------------------------------------- typing
 
-    fun type(text: String, near: Long) = handler.post {
-        val f = field ?: return@post; val f0 = fix; fix = null; lastSpace = 0
+    /** [x], [y]: where it was touched, if it was, in the units of [Board]. */
+    fun type(text: String, near: Long, x: Float = Float.NaN, y: Float = Float.NaN) = handler.post {
+        val f = field ?: return@post; log?.key(text, near, x, y); val f0 = fix; fix = null; lastSpace = 0
         if (!f.compose && tr == null) { commit(text); caps(); return@post }
         if (hl >= 0) takeHighlighted()
         if (text.length == 1 && engine.key(text[0].code, near)) { if (autoSpace) autoSpace = false; flush() } else { fix = null; other(if (text == ";" && engine.lang == Lang.ZH) "；" else text) }
@@ -189,11 +199,11 @@ class Controller(private val ctx: Context, private val out: Out) {
     }
 
     fun space() = handler.post {
-        val f = field ?: return@post; val now = SystemClock.uptimeMillis()
+        val f = field ?: return@post; val now = SystemClock.uptimeMillis(); log?.add("space")
         if (!f.compose && tr == null) { commit(" "); return@post }
         when {
             engine.composing && engine.lang == Lang.ZH -> { engine.select(0); flush() }
-            engine.composing && engine.lang == Lang.JA -> { hl = (hl + 1) % maxOf(1, engine.total); val t = engineText(hl); batch { compose(t) }; out.publish(Snap(Lang.JA, true, false, t, engine.total, engine.cands, Engine.NONE, hl)) }
+            engine.composing && engine.lang == Lang.JA -> { hl = (hl + 1) % maxOf(1, engine.total); val t = engineText(hl); batch { compose(t) }; show(Snap(Lang.JA, true, false, t, engine.total, engine.cands, Engine.NONE, hl)) }
             engine.composing -> { batch { val x = finishWord(); commit(" "); fix = x?.let { Fix(it.first, it.second, " ") } }; autoSpace = false; lastSpace = now; publish(); caps() }
             engine.lang == Lang.EN && Prefs.doubleSpace && now - lastSpace < 700 && DOUBLE.containsMatchIn(before(2)) -> { batch { erase(" "); commit(". ") }; lastSpace = 0; engine.other(); publish(); caps() }
             autoSpace -> { autoSpace = false; lastSpace = now }
@@ -203,11 +213,11 @@ class Controller(private val ctx: Context, private val out: Out) {
     private fun engineText(i: Int): String { engine.read(i, 1); val t = engine.cands.firstOrNull() ?: ""; engine.read(maxOf(0, i - i % PAGE), PAGE); return t }
 
     fun select(i: Int) = handler.post {
-        if (field == null) return@post; hl = -1; val en = engine.lang == Lang.EN; val typing = engine.composing; engine.select(i)
+        if (field == null) return@post; log?.add("pick") { put("i", i) }; hl = -1; val en = engine.lang == Lang.EN; val typing = engine.composing; engine.select(i)
         if (en) { batch { if (!typing && before(1).let { it.isNotEmpty() && !it[0].isWhitespace() }) commit(" "); flushCommitOnly(); commit(" ") }; autoSpace = true; publish(); caps() } else flush()
     }
-    fun forget(i: Int) = handler.post { engine.forget(i); publish(); engine.saveSoon() }
-    fun syllable(i: Int) = handler.post { engine.syllable(i); flush() }
+    fun forget(i: Int) = handler.post { log?.add("forget") { put("i", i) }; engine.forget(i); publish(); engine.saveSoon() }
+    fun syllable(i: Int) = handler.post { log?.add("syllable") { put("i", i); put("s", engine.side.getOrElse(i) { "" }) }; engine.syllable(i); flush() }
     /** All candidates are on screen, with what their characters may be read as, or no longer. */
     fun firsts(on: Boolean) = handler.post { engine.firsts(on); if (on && engine.lang == Lang.ZH && engine.composing) publish() }
     /** Has the password manager asked again, if nothing is in the field yet. Fields of the system know this as the entry "Autofill" of their menu; others ignore it. */
@@ -217,7 +227,7 @@ class Controller(private val ctx: Context, private val out: Out) {
     fun discard(letters: String) = handler.post { if (engine.composing && shown.filter { it.isLetter() }.equals(letters, true)) { engine.reset(); hl = -1; flush() } }
     fun clearComposing() = handler.post { if (engine.composing) { engine.reset(); hl = -1; flush() } }
 
-    fun enter() = handler.post { val f = field ?: return@post; if (!finish()) enter(f) }
+    fun enter() = handler.post { val f = field ?: return@post; log?.add("enter"); if (!finish()) enter(f) }
     /** Ends what is being composed, or sends the translation. True when that was all the key is for this time. */
     private fun finish(): Boolean {
         if (engine.lang >= 0 && engine.composing) {
@@ -242,7 +252,7 @@ class Controller(private val ctx: Context, private val out: Out) {
     // ---------------------------------------------------------------- deleting and moving
 
     fun delete(repeat: Int = 0) = handler.post {
-        val f = field ?: return@post; lastSpace = 0
+        val f = field ?: return@post; lastSpace = 0; log?.add("delete") { put("held", repeat) }
         if (hl >= 0) { hl = -1; engine.read(0, PAGE); compose(engine.preedit); publish(); return@post }
         if (engine.lang >= 0 && engine.composing) { engine.backspace(); flush(); if (!engine.composing) caps(); return@post }
         val x = fix; fix = null
@@ -312,7 +322,7 @@ class Controller(private val ctx: Context, private val out: Out) {
     private fun note(removed: String, added: String, at: Int, ctx: String? = null) { if (asks.isNotEmpty() || delivery != null) stopUndo(); if (tracks()) history.add(Edit(removed, added, at, ctx)) }
     private fun selected() = if (selection > 0 && tracks()) ic?.getSelectedText(0)?.toString() ?: "" else ""
 
-    fun undo(again: Boolean) = handler.post { if (field == null) return@post; stopSending(); settle(); publish(); asks.addLast(again); if (asks.size == 1) nextUndo() }
+    fun undo(again: Boolean) = handler.post { if (field == null) return@post; log?.add("undo") { put("again", again) }; stopSending(); settle(); publish(); asks.addLast(again); if (asks.size == 1) nextUndo() }
     private fun nextUndo() {
         val f = field ?: return; val again = asks.firstOrNull() ?: return; val web = f.web || gecko(f); val k = known[place(f)]; val mine = history.peek(again)
         val seen = look(); val empty = seen?.length == 1
@@ -520,21 +530,21 @@ class Controller(private val ctx: Context, private val out: Out) {
         val late = was >= 0 && ns == ne && os == oe && (ne - oe).toLong() * (was - ne) > 0
         if (ours || late) { if (was < 0) cursor = ne; return@post }
         cursor = ne; selection = abs(ne - ns); if (was < 0 && shown.isEmpty()) return@post
-        out.cursorMoved(); fix = null; autoSpace = false
+        out.cursorMoved(); log?.add("moved"); fix = null; autoSpace = false
         if (tr == null) { if (shown.isNotEmpty() || engine.composing) { if (shown.isNotEmpty()) leave() else ic?.finishComposingText(); shown = ""; start = -1; hl = -1 }; engine.reset(); wordContext(); publish(); caps() }
     }
 
     // ---------------------------------------------------------------- gliding
 
     /** Partial strokes are dropped while one is still being decoded; the final one never is. */
-    fun glide(path: FloatArray, n: Int, done: Boolean, caps: Boolean) {
+    fun glide(path: FloatArray, n: Int, done: Boolean, caps: Boolean, /** When each point was reached, in ms from the first, if somebody wants to know. */ times: IntArray? = null) {
         if (!done && !gliding.compareAndSet(false, true)) return
         handler.post {
             if (!done) gliding.set(false)
             val f = field ?: return@post; if (!f.compose && tr == null) return@post
             if (!stroke) { stroke = true; fix = null; if (hl >= 0) takeHighlighted()
                 if (engine.lang == Lang.EN) batch { if (engine.composing) { finishWord(); commit(" ") } else if (!autoSpace && before(1).let { it.isNotEmpty() && (it[0].isLetterOrDigit() || it[0] in ",.!?;:)") }) commit(" "); autoSpace = false } }
-            val ok = engine.glide(path, n, caps); if (done) { engine.endStroke(); stroke = false }
+            val t0 = System.nanoTime(); val ok = engine.glide(path, n, caps); if (done) log?.glide(path, n, times, caps, ok, (System.nanoTime() - t0) / 1000); if (done) { engine.endStroke(); stroke = false }
             if (ok || done) flush()
         }
     }
@@ -554,14 +564,14 @@ class Controller(private val ctx: Context, private val out: Out) {
     private fun compose0(s: String) { if (liveShown.isEmpty()) liveStart = cursor; ic?.setComposingText(s, 1); if (liveStart >= 0) cursor = liveStart + s.length; liveShown = s }
     fun retranslate() = handler.post { tr?.redo() }
 
-    fun paste(text: String) = handler.post { if (field == null) return@post; settle(); commit(text); engine.other(); publish(); caps() }
+    fun paste(text: String, secret: Boolean = false) = handler.post { if (field == null) return@post; settle(); val l = log; log = null; commit(text); if (secret) { hushed = true; l?.flush() } else { log = l; l?.add("paste") { put("n", text.length) } }; engine.other(); publish(); caps() }
     private val geckos = ConcurrentHashMap<String, Boolean>()
     /** Whether a field belongs to Firefox or another browser with its engine, which brings services of its own along. */
     fun gecko(f: Field?): Boolean { val p = f?.info?.packageName ?: return false; return geckos.getOrPut(p) { runCatching { ctx.packageManager.getPackageInfo(p, PackageManager.GET_SERVICES).services?.any { it.name.startsWith("org.mozilla.gecko.") } == true }.getOrDefault(false) } }
     /** Firefox answers an input method's paste by typing the plain text. For Ctrl+V it really pastes, as its own menu does. */
     private fun systemPaste(): Boolean = if (gecko(field)) { key(KeyEvent.KEYCODE_V, KeyEvent.META_CTRL_ON or KeyEvent.META_CTRL_LEFT_ON); true } else ic?.performContextMenuAction(android.R.id.paste) == true
     /** The app's own paste of what is on the system clipboard, which says [text]. */
-    fun pasteSystem(text: String) = handler.post { settle(); if (tr != null || !systemPaste()) commit(text) else if (selection == 0) note("", text, if (cursor >= 0) cursor + text.length else -1); cursor = -1; engine.other(); publish() }
+    fun pasteSystem(text: String) = handler.post { settle(); val l = log; log = null; if (tr != null || !systemPaste()) commit(text) else if (selection == 0) note("", text, if (cursor >= 0) cursor + text.length else -1); cursor = -1; log = l; l?.add("paste") { put("n", text.length) }; engine.other(); publish() }
     fun pasteImage(uri: android.net.Uri, mime: String, done: (Boolean) -> Unit) = handler.post {
         settle(); val f = field; val ok = f != null && (f.info.contentMimeTypes?.any { ClipDescription.compareMimeTypes(mime, it) } == true) && f.ic?.commitContent(InputContentInfo(uri, ClipDescription("image", arrayOf(mime)), null), InputConnection.INPUT_CONTENT_GRANT_READ_URI_PERMISSION, null) == true
         done(ok || f != null && f.ic?.performContextMenuAction(android.R.id.paste) == true && f.info.contentMimeTypes?.isNotEmpty() == true); publish()
