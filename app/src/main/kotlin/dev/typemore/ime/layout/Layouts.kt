@@ -59,12 +59,10 @@ object Layouts {
         val thumb = listOf(Block(rows.take(3).map { Row(it) } + Row(listOf(mark(1.25f)) + rows[3]), 3.75f, 0f, 2.1875f, bleed = true), Block(listOf(del, space, sym, Key(K.LANG)).map { Row(listOf(it)) }, 1f, 2.1875f, .9375f))
         return Layout("ja_kana", "日语 12 键", Layout.Kind.KANA, pad(mark(1.4375f), Key(K.LANG, w = .8125f)), 5.75f, halves = thumb to listOf(Block(pad(Key(K.NUM, label = "123"), mark(1.25f)), 5.75f, 0f, 5f))) }
 
-    private fun syms(s: String, d: Key? = null, last: Key? = null, lang: Int = Lang.EN) = listOfNotNull(d) + s.split(' ').map { Key(text = it, more = if (it.length == 1 && it[0] in '0'..'9') digit(it[0] - '0', lang) else pairs[it] ?: emptyList()) } + listOfNotNull(last)
-    /** The other forms of a digit: circled, as an emoji, raised, lowered, Roman and so on. Zero also has what ten looks like, which has no key of its own. */
-    private fun digit(d: Int, lang: Int): List<String> { val key = "$d\uFE0F\u20E3"; val small = listOf("⁰¹²³⁴⁵⁶⁷⁸⁹"[d], "₀₁₂₃₄₅₆₇₈₉"[d]).map { it.toString() }
-        val han = when (lang) { Lang.ZH -> listOf("〇一二三四五六七八九"[d], "零壹贰叁肆伍陆柒捌玖"[d]).map { it.toString() }; Lang.JA -> listOfNotNull("〇一二三四五六七八九"[d], "零壱弐参".getOrNull(d)).map { it.toString() }; else -> emptyList() }
-        return if (d == 0) listOf("⓪", "⓿", key) + small + listOf("∅", "⑩", "❿", "🔟") + han
-        else listOf("①②③④⑤⑥⑦⑧⑨"[d - 1].toString(), "❶❷❸❹❺❻❼❽❾"[d - 1].toString(), key) + small + listOf("⑴⑵⑶⑷⑸⑹⑺⑻⑼"[d - 1], "ⅠⅡⅢⅣⅤⅥⅦⅧⅨ"[d - 1]).map { it.toString() } + han + when (d) { 1 -> listOf("½", "⅓", "¼"); 2 -> listOf("⅔"); 3 -> listOf("¾"); else -> emptyList() } }
+    private fun syms(s: String, d: Key? = null, last: Key? = null) = listOfNotNull(d) + s.split(' ').map { Key(text = it, more = if (it.length == 1 && it[0] in '0'..'9') digit(it[0] - '0') else pairs[it] ?: emptyList()) } + listOfNotNull(last)
+    /** The other forms of a digit: circled, as an emoji, raised, lowered, Roman. Zero also has what ten looks like, which has no key of its own. */
+    private fun digit(d: Int): List<String> { val key = "$d\uFE0F\u20E3"; val small = listOf("⁰¹²³⁴⁵⁶⁷⁸⁹"[d].toString(), "₀₁₂₃₄₅₆₇₈₉"[d].toString())
+        return if (d == 0) listOf("⓪", "⓿", key) + small + listOf("⑩", "❿", "🔟") else listOf("①②③④⑤⑥⑦⑧⑨"[d - 1].toString(), "❶❷❸❹❺❻❼❽❾"[d - 1].toString(), key) + small + "ⅠⅡⅢⅣⅤⅥⅦⅧⅨ"[d - 1].toString() }
     private val pairs = mapOf("$" to listOf("¢", "£", "€", "¥", "₩"), "￥" to listOf("$", "¥", "€", "£", "円"), "%" to listOf("‰"), "-" to listOf("–", "—", "·"), "+" to listOf("±"), "?" to listOf("¿"), "!" to listOf("¡"), "=" to listOf("≠", "≈", "≡"), "<" to listOf("≤", "«"), ">" to listOf("≥", "»"), 
         // Full-width: the half-width one comes first, so that holding and letting go types it.
         "（" to listOf("(", "【", "《", "「"), "）" to listOf(")", "】", "》", "」"), "？" to listOf("?", "¿"), "！" to listOf("!", "¡"), "：" to listOf(":"), "；" to listOf(";"), "、" to listOf(","), "“" to listOf("\"", "'", "‘"), "”" to listOf("\"", "'", "’"),
@@ -78,7 +76,7 @@ object Layouts {
         else when (lang) {
             Lang.EN -> listOf("~ ` | • √ π ÷ × § ∆", "£ ¢ € ¥ ^ ° = { } \\", "% © ® ™ ✓ [ ]")
             else -> listOf("【 】 《 》 『 』 「 」 〈 〉", "$ € £ % ‰ ° = { } \\", "…… —— · + × ÷ *") }
-        return Layout("sym${page}_$lang", "符号 $page", Layout.Kind.SYMBOL, listOf(Row(syms(rows[0], lang = lang), 5), Row(syms(rows[1]), 5, tuck = true), Row(syms(rows[2], sw, del).mapIndexed { i, k -> if (i == 4) k.copy(dup = true) else k }, 5),
+        return Layout("sym${page}_$lang", "符号 $page", Layout.Kind.SYMBOL, listOf(Row(syms(rows[0]), 5), Row(syms(rows[1]), 5, tuck = true), Row(syms(rows[2], sw, del).mapIndexed { i, k -> if (i == 4) k.copy(dup = true) else k }, 5),
             bottom(lang, abc, Key(K.NUM, label = "12\n34"), dot(lang))))
     }
 
@@ -107,5 +105,5 @@ object Layouts {
     private val semicolon by lazy { val b = builtin[0]; Layout(b.id + "+s", b.name, b.kind, b.rows.mapIndexed { i, r -> if (i == 1) Row(r.keys + Key(text = ";", label = "；", more = listOf("；", "：")), 5, tuck = true) else r }, b.units) }
     fun symbol(lang: Int, page: Int) = sym[lang][page - 1]
     fun numbers() = num
-    fun withNumberRow(l: Layout): Layout = if (l.kind != Layout.Kind.QWERTY || l.custom) l else Layout(l.id + "+n", l.name, l.kind, listOf(Row("1234567890".map { Key(text = it.toString(), more = digit(it - '0', if (l.id.startsWith("en")) Lang.EN else if (l.id.startsWith("ja")) Lang.JA else Lang.ZH)) }, 5, .8f)) + l.rows, l.units)
+    fun withNumberRow(l: Layout): Layout = if (l.kind != Layout.Kind.QWERTY || l.custom) l else Layout(l.id + "+n", l.name, l.kind, listOf(Row("1234567890".map { Key(text = it.toString(), more = digit(it - '0')) }, 5, .8f)) + l.rows, l.units)
 }
