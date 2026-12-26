@@ -40,8 +40,11 @@ object Prefs {
         upgrade()
         foldable = ctx.packageManager.hasSystemFeature(PackageManager.FEATURE_SENSOR_HINGE_ANGLE)
     }
+    internal fun upgrade() { twins(); homes() }
+    /** Up to version 0.1.9 the language to translate into was set once and for all, now it goes with the default language. */
+    private fun homes() { val l = sp.getString("tr_mine", null) ?: return; trHome(languages[0], l); sp.edit().remove("tr_mine").apply() }
     /** Up to version 0.1.9 there was one switch for what was copied and one for passwords. Whoever had either on keeps it on. */
-    internal fun upgrade() { val old = listOf("twin_clip", "twin_fills"); if (old.none { it in sp }) return; val on = old.any { sp.getBoolean(it, false) }; sp.edit().apply { old.forEach { remove(it) }; putBoolean("twin", on) }.apply() }
+    private fun twins() { val old = listOf("twin_clip", "twin_fills"); if (old.none { it in sp }) return; val on = old.any { sp.getBoolean(it, false) }; sp.edit().apply { old.forEach { remove(it) }; putBoolean("twin", on) }.apply() }
 
     class B(private val k: String, private val d: Boolean) { operator fun getValue(o: Any?, p: KProperty<*>) = sp.getBoolean(k, d); operator fun setValue(o: Any?, p: KProperty<*>, v: Boolean) = sp.edit().putBoolean(k, v).apply() }
     class I(private val k: String, private val d: Int) { operator fun getValue(o: Any?, p: KProperty<*>) = sp.getInt(k, d); operator fun setValue(o: Any?, p: KProperty<*>, v: Int) = sp.edit().putInt(k, v).apply() }
@@ -89,7 +92,9 @@ object Prefs {
     /** Whether what is typed is written down for finding mistakes later. See ime/Diary. */
     var debug by B("debug", false)
     // translation
-    var trTarget by S("tr_target", "日本語"); var trMine by S("tr_mine", "简体中文"); var trDelay by I("tr_delay", 450)
+    /** What was last picked to translate the default language into, and what for everything else as long as [own] is the default; empty if nothing was. See llm/Into. */ var trTarget by S("tr_target", "")
+    fun trHome(own: Int) = sp.getString("tr_home_$own", "")!!; fun trHome(own: Int, l: String) = sp.edit().putString("tr_home_$own", l).apply()
+    var trDelay by I("tr_delay", 450)
     var trAutoClip by B("tr_auto_clip", false); var trStyle by S("tr_style", "")
     var emojiRecent by S("emoji_recent", "")
 

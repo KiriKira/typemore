@@ -36,6 +36,7 @@ import dev.typemore.ime.layout.Key
 import dev.typemore.ime.layout.Layout
 import dev.typemore.ime.layout.Layouts
 import dev.typemore.ime.layout.Screen
+import dev.typemore.ime.llm.Into
 import dev.typemore.ime.llm.Langs
 import dev.typemore.ime.llm.Outgoing
 import dev.typemore.ime.nextLang
@@ -222,7 +223,7 @@ class TypemoreService : InputMethodService(), KeyboardView.Host, StripView.Host,
     override fun caps(on: Boolean) { ui.post { stage?.keyboard?.let { if (it.shift != 2) it.shift = if (on) 1 else 0 } } }
     override fun dictionary(waiting: Boolean, ready: Boolean) { ui.post { val s = stage?.strip ?: return@post
         s.prompt(if (waiting) StripView.Prompt(R.drawable.ic_history, str(S.dicts_wait), null, emptyList()) else if (ready) null else StripView.Prompt(R.drawable.ic_info, str(S.dicts_full), null, listOf(str(S.retry) to { ctl.language(lang) }))); if (ready) offer() } }
-    override fun outgoing(text: String, state: Outgoing.State, message: String) { ui.post { stage?.translate?.set(text, state, message) } }
+    override fun outgoing(text: String, state: Outgoing.State, message: String, from: String) { ui.post { stage?.translate?.set(text, state, message, from) } }
 
     // ---------------------------------------------------------------- strip and panels
 
@@ -344,7 +345,8 @@ class TypemoreService : InputMethodService(), KeyboardView.Host, StripView.Host,
     private fun translate(on: Boolean) { translating = on; ctl.translate(on); stage?.showTranslate(on); if (on && page != Page.MAIN) setPage(Page.MAIN) }
     override fun translateClose() = translate(false)
     override fun translateRetry() { ctl.retranslate() }
-    override fun translateTarget() { val p = tiles ?: TilePanel(this, theme).also { tiles = it }; p.theme = theme; show(p); p.set(Langs.ALL.map { l -> TilePanel.Tile(0, l, l == Prefs.trTarget) { Prefs.trTarget = l; stage?.translate?.requestLayout(); stage?.translate?.invalidate(); ctl.retranslate(); closePanel() } }) }
+    override fun translateTarget() { val p = tiles ?: TilePanel(this, theme).also { tiles = it }; p.theme = theme; show(p); val from = stage?.translate?.from ?: return; val to = Into.of(from)
+        p.set(Langs.ALL.filter { it != from }.map { l -> TilePanel.Tile(0, l, l == to) { Into.keep(from, "", l); stage?.translate?.invalidate(); ctl.retranslate(); closePanel() } }) }
 
     companion object {
         private const val CODE = "wwssadadba"

@@ -19,6 +19,7 @@ import dev.typemore.ime.clip.Clip
 import dev.typemore.ime.clip.ClipStore
 import dev.typemore.ime.clip.Rich
 import dev.typemore.ime.llm.Incoming
+import dev.typemore.ime.llm.Into
 import dev.typemore.ime.llm.Langs
 import dev.typemore.ime.llm.Profile
 import dev.typemore.ime.llm.Profiles
@@ -82,16 +83,26 @@ class ShowTest {
             "See you tomorrow" to null, "The word 这 means this in English" to null, "電気街口" to null, "12:30" to null, "" to null)) assertEquals(t, l, Langs.guess(t))
         fun way(t: String) = Incoming.way(t).let { Triple(it.from, it.to, it.back) }
         assertEquals(Triple(Langs.ZH, Langs.JA, null), way("这个多少钱")); assertEquals(Triple(Langs.JA, Langs.ZH, null), way("いくらですか")); assertEquals("only the model can tell", Triple(null, Langs.ZH, Langs.JA), way("電気街口"))
-        Prefs.trTarget = Langs.ZH; assertEquals("never into the same language", Triple(Langs.ZH, Langs.EN, null), way("这个多少钱"))
+        assertEquals("surely foreign", Triple(null, Langs.ZH, null), way("See you tomorrow")); Prefs.trTarget = Langs.ZH; assertEquals("never into the same language", Triple(Langs.ZH, Langs.JA, null), way("这个多少钱"))
+    }
+    @Test fun intoTheDefaultLanguage() {
+        Prefs.init(app); Prefs.sp.edit().clear().commit(); fun way(t: String) = Incoming.way(t).let { Triple(it.from, it.to, it.back) }
+        Prefs.order = listOf(Lang.JA, Lang.ZH, Lang.EN, Lang.HANT); assertEquals(Triple(Langs.JA, Langs.EN, null), way("いくらですか")); assertEquals(Triple(Langs.ZH, Langs.JA, null), way("这个多少钱")); assertEquals(Triple(null, Langs.JA, null), way("See you tomorrow"))
+        Prefs.order = listOf(Lang.EN, Lang.ZH, Lang.JA, Lang.HANT); assertEquals(Triple(null, Langs.EN, Langs.JA), way("See you tomorrow")); assertEquals(Triple(Langs.ZH, Langs.EN, null), way("这个多少钱")); assertEquals(Triple(null, Langs.EN, null), way("電気街口"))
+        Prefs.langs = 15; Prefs.order = listOf(Lang.HANT, Lang.ZH, Lang.EN, Lang.JA); assertEquals(Triple(Langs.TW, Langs.JA, null), way("這個週末你們有空嗎")); assertEquals(Triple(Langs.ZH, Langs.TW, null), way("这个多少钱"))
+        Prefs.order = listOf(Lang.ZH, Lang.HANT, Lang.EN, Lang.JA); Into.keep(Langs.ZH, "", Langs.EN); assertEquals("each case has its own", listOf(Langs.EN, Langs.ZH), listOf(Into.abroad, Into.home))
+        Into.keep(Langs.JA, "", Langs.KO); assertEquals(listOf(Langs.EN, Langs.KO), listOf(Into.abroad, Into.home)); assertEquals("not into itself", Triple(Langs.KO, Langs.ZH, null), way("내일 몇 시에 만나요?")); assertEquals("may be Chinese or Japanese", Triple(null, Langs.EN, Langs.KO), way("電気街口")); assertEquals(Triple(null, Langs.KO, Langs.ZH), way("See you tomorrow"))
+        Prefs.order = listOf(Lang.JA, Lang.ZH, Lang.EN, Lang.HANT); assertEquals("another default language is what the rest goes into again", Langs.JA, Into.home); Prefs.order = listOf(Lang.ZH, Lang.JA, Lang.EN, Lang.HANT); assertEquals("and the choice is still known", Langs.KO, Into.home)
+        Into.keep(null, "See you tomorrow", Langs.JA); assertEquals(Langs.JA, Into.home); Into.keep(null, "電気街口", Langs.KO); assertEquals(listOf(Langs.KO, Langs.JA), listOf(Into.abroad, Into.home)); Into.keep(null, "電気街口", Langs.ZH); assertEquals(listOf(Langs.KO, Langs.ZH), listOf(Into.abroad, Into.home))
     }
     @Test fun translation() { FakeLlm().use { s ->
         val h = Harness(); Profiles.store(listOf(Profile(1, "t", true, s.url, "m-1", "k", ""))); copy("周末一起去看花吗？我们可以坐早上那班车，中午就到了"); h.sync(); h.open(); h.hold(0); h.shot("show_menu"); h.press("翻译")
         val p = wait("the panel") { h.stage.panel as? ResultPanel }; fun done(n: Int) { wait("translation $n") { h.settle(20); if (s.seen.size == n && (field(p, "result") as String).isNotEmpty()) true else null } }; fun asked() = s.seen.last().body.getString("system")
         done(1); assertTrue(asked(), "from 简体中文 into 日本語" in asked()); h.shot("show_translation")
         val route = field(p, "route") as View; val langs = field(p, "langs") as View
-        tap(route, route.width * .8f, dp(22f)); h.settle(50); assertEquals(View.VISIBLE, langs.visibility); h.shot("show_languages"); tap(langs, langs.width * .3f, dp(20f)); h.settle(50); done(2); assertTrue(asked(), "from 简体中文 into English" in asked()); assertEquals("only this once", Langs.JA, Prefs.trTarget)
+        tap(route, route.width * .8f, dp(22f)); h.settle(50); assertEquals(View.VISIBLE, langs.visibility); h.shot("show_languages"); tap(langs, langs.width * .3f, dp(20f)); h.settle(50); done(2); assertTrue(asked(), "from 简体中文 into English" in asked()); assertEquals("remembered", Langs.EN, Into.abroad); assertEquals("only for this case", Langs.ZH, Into.home)
         val was = field(p, "result"); tap(route, route.width / 2f, dp(22f)); h.settle(50); done(3); assertTrue(asked(), "from English into 简体中文" in asked()); assertEquals("the translation goes back", was, field(p, "source"))
-        tap(route, route.width * .2f, dp(22f)); h.settle(50); tap(langs, langs.width * .1f, dp(20f)); h.settle(50); done(4); assertTrue(asked(), "into 日本語" in asked())
+        tap(route, route.width * .2f, dp(22f)); h.settle(50); tap(langs, langs.width * .1f, dp(20f)); h.settle(50); done(4); assertTrue("into what was picked last: " + asked(), "from 简体中文 into English" in asked())
         h.press("复制"); assertTrue("已复制" in labels(bar(p))); val r = field(p, "result") as String; h.press("插入"); assertEquals(r, h.text); assertEquals(null, h.stage.panel); h.close()
     } }
     @Test fun translationBesideTheOriginal() { FakeLlm().use { s -> split(); val h = Harness(prefs = halves); Profiles.store(listOf(Profile(1, "t", true, s.url, "m-1", "k", ""))); copy("明日は駅前で十時に集合です。雨の場合は改札の中で待っています。"); h.sync(); h.open(); h.hold(0); h.shot("show_menu_split"); h.press("翻译"); wait("done") { h.settle(20); (h.stage.panel as? ResultPanel)?.takeIf { (field(it, "result") as String).isNotEmpty() } }; h.shot("show_translation_split")

@@ -71,7 +71,7 @@ enum class Leap { LINE_START, LINE_END, START, END }
  * slow app can never make the keyboard drop a frame. Requests are handled strictly in order.
  */
 class Controller(private val ctx: Context, private val out: Out) {
-    interface Out { fun publish(s: Snap); fun caps(on: Boolean); fun cursorMoved(); /** The touchpad moved the cursor. */ fun roamed(); /** The app did not react to any way of sending. */ fun unsent(); fun outgoing(text: String, state: Outgoing.State, message: String) ; fun language(l: Int); fun dictionary(waiting: Boolean, ready: Boolean) }
+    interface Out { fun publish(s: Snap); fun caps(on: Boolean); fun cursorMoved(); /** The touchpad moved the cursor. */ fun roamed(); /** The app did not react to any way of sending. */ fun unsent(); fun outgoing(text: String, state: Outgoing.State, message: String, from: String); fun language(l: Int); fun dictionary(waiting: Boolean, ready: Boolean) }
 
     private val thread = HandlerThread("typemore-engine", Process.THREAD_PRIORITY_URGENT_DISPLAY).apply { start() }
     val handler: Handler = Handler.createAsync(thread.looper)
@@ -114,7 +114,7 @@ class Controller(private val ctx: Context, private val out: Out) {
     private fun mayLearn() = !hidden && field?.learn != false
     fun incognito(on: Boolean) = handler.post { hidden = on; listen(); if (engine.lang >= 0) engine.configure(mayLearn()) }
     fun reconfigure() = handler.post { if (engine.lang >= 0) { settle(); engine.configure(mayLearn()); engine.reset(); publish() } }
-    fun language(l: Int) = handler.post { settle(); use(l); log?.add("lang") { put("to", l) }; wordContext(); publish(); caps() }
+    fun language(l: Int) = handler.post { settle(); use(l); log?.add("lang") { put("to", l) }; tr?.turned(); wordContext(); publish(); caps() }
     fun board(b: Board) = handler.post { if (b.xy != null) engine.keys(b.xy); board = b; log?.board(b) }
 
     // Turned on in the settings, all of this is written down. Never what may be a secret: a password that was pasted into some other field silences that one too.
@@ -570,10 +570,10 @@ class Controller(private val ctx: Context, private val out: Out) {
 
     fun translate(on: Boolean) = handler.post {
         if (on == (tr != null)) return@post; settle()
-        if (on) tr = Outgoing(ctx, handler, object : Outgoing.Sink {
+        if (on) tr = Outgoing(ctx, handler, { engine.lang }, object : Outgoing.Sink {
             override fun live(s: String) { if (s != liveShown) compose0(s) }
             override fun final(s: String) { dropEdits(); ic?.commitText(s, 1); if (cursor >= 0) cursor = (if (liveShown.isNotEmpty() && liveStart >= 0) liveStart else cursor) + s.length; liveShown = ""; liveStart = -1 }
-            override fun state(text: String, st: Outgoing.State, msg: String) = out.outgoing(text, st, msg)
+            override fun state(text: String, st: Outgoing.State, msg: String, from: String) = out.outgoing(text, st, msg, from)
         }) else { tr?.close(); tr = null; if (liveShown.isNotEmpty()) ic?.finishComposingText(); liveShown = ""; liveStart = -1 }
         engine.reset(); publish(); caps()
     }
@@ -581,14 +581,15 @@ class Controller(private val ctx: Context, private val out: Out) {
     private fun compose0(s: String) { if (liveShown.isEmpty()) liveStart = cursor; ic?.setComposingText(s, 1); if (liveStart >= 0) cursor = liveStart + s.length; liveShown = s }
     fun retranslate() = handler.post { tr?.redo() }
 
-    fun paste(text: String, secret: Boolean = false) = handler.post { if (field == null) return@post; settle(); val l = log; log = null; commit(text); if (secret) { hushed = true; l?.flush() } else { log = l; l?.add("paste") { put("n", text.length) } }; engine.other(); publish(); caps() }
+    private fun put(s: String) { val t = tr; if (t != null) t.commit(s, true) else commit(s) }
+    fun paste(text: String, secret: Boolean = false) = handler.post { if (field == null) return@post; settle(); val l = log; log = null; put(text); if (secret) { hushed = true; l?.flush() } else { log = l; l?.add("paste") { put("n", text.length) } }; engine.other(); publish(); caps() }
     private val geckos = ConcurrentHashMap<String, Boolean>()
     /** Whether a field belongs to Firefox or another browser with its engine, which brings services of its own along. */
     fun gecko(f: Field?): Boolean { val p = f?.info?.packageName ?: return false; return geckos.getOrPut(p) { runCatching { ctx.packageManager.getPackageInfo(p, PackageManager.GET_SERVICES).services?.any { it.name.startsWith("org.mozilla.gecko.") } == true }.getOrDefault(false) } }
     /** Firefox answers an input method's paste by typing the plain text. For Ctrl+V it really pastes, as its own menu does. */
     private fun systemPaste(): Boolean = if (gecko(field)) { key(KeyEvent.KEYCODE_V, KeyEvent.META_CTRL_ON or KeyEvent.META_CTRL_LEFT_ON); true } else ic?.performContextMenuAction(android.R.id.paste) == true
     /** The app's own paste of what is on the system clipboard, which says [text]. */
-    fun pasteSystem(text: String) = handler.post { settle(); val l = log; log = null; if (tr != null || !systemPaste()) commit(text) else if (selection == 0) note("", text, if (cursor >= 0) cursor + text.length else -1); cursor = -1; log = l; l?.add("paste") { put("n", text.length) }; engine.other(); publish() }
+    fun pasteSystem(text: String) = handler.post { settle(); val l = log; log = null; if (tr != null || !systemPaste()) put(text) else if (selection == 0) note("", text, if (cursor >= 0) cursor + text.length else -1); cursor = -1; log = l; l?.add("paste") { put("n", text.length) }; engine.other(); publish() }
     fun pasteImage(uri: android.net.Uri, mime: String, done: (Boolean) -> Unit) = handler.post {
         settle(); val f = field; val ok = f != null && (f.info.contentMimeTypes?.any { ClipDescription.compareMimeTypes(mime, it) } == true) && f.ic?.commitContent(InputContentInfo(uri, ClipDescription("image", arrayOf(mime)), null), InputConnection.INPUT_CONTENT_GRANT_READ_URI_PERMISSION, null) == true
         done(ok || f != null && f.ic?.performContextMenuAction(android.R.id.paste) == true && f.info.contentMimeTypes?.isNotEmpty() == true); publish()

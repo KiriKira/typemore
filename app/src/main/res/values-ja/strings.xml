@@ -301,9 +301,10 @@
     <string name="tr_live">入力しながら翻訳</string>
     <string name="tr_live_sub">入力欄には訳文がそのまま入ります</string>
     <string name="tr_target">翻訳先の言語</string>
+    <string name="tr_from_own">%1$sの翻訳先</string>
+    <string name="tr_from_other">その他の言語の翻訳先</string>
     <string name="tr_delay">入力が止まってから翻訳するまで</string>
     <string name="tr_clip">クリップボードの翻訳</string>
-    <string name="tr_clip_sub">すでにこの言語なら、上の言語に翻訳します</string>
     <string name="tr_auto">コピーしたら自動で翻訳</string>
     <string name="tr_prefs">翻訳の好み</string>
     <string name="tr_style">追加の指示</string>
