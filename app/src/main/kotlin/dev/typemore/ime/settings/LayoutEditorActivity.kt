@@ -44,8 +44,11 @@ class LayoutEditorActivity : Activity() {
     private fun ask(title: String, now: String, hint: String, f: (String) -> Unit) { val e = android.widget.EditText(this).apply { setText(now); this.hint = hint; setSelection(text.length) }; AlertDialog.Builder(this).setTitle(title).setView(LinearLayout(this).apply { setPadding(dp(20), dp(8), dp(20), 0); addView(e, LinearLayout.LayoutParams(-1, -2)) }).setPositiveButton("确定") { _, _ -> f(e.text.toString()) }.setNegativeButton("取消", null).show() }
 
     private var page: Page? = null
+    override fun onConfigurationChanged(c: android.content.res.Configuration) { super.onConfigurationChanged(c); if (page != null) show() }
     private fun show() {
-        page?.let { scrollY = (it.list.parent as View).scrollY }; (view.parent as? android.view.ViewGroup)?.removeView(view); val p = Page(this, theme, name) { @Suppress("DEPRECATION") onBackPressed() }; page = p; p.root.addView(view, 1, LinearLayout.LayoutParams(-1, dp(230))); view.rebuild(); val x = key(); guard.on = rows !== saved
+        page?.let { scrollY = it.scroll }; (view.parent as? android.view.ViewGroup)?.removeView(view); val p = Page(this, theme, name) { @Suppress("DEPRECATION") onBackPressed() }; page = p
+        // On a phone on its side the keys go beside their settings: above them they would take most of the height.
+        val c = resources.configuration; if (c.screenWidthDp >= 600 && c.screenHeightDp < 600) { val s = p.list.parent as View; p.root.removeView(s); p.root.addView(LinearLayout(this).apply { addView(view, LinearLayout.LayoutParams(0, dp(230), 1f)); addView(s, LinearLayout.LayoutParams(0, -1, 1f)) }, LinearLayout.LayoutParams(-1, 0, 1f)) } else p.root.addView(view, 1, LinearLayout.LayoutParams(-1, dp(230))); view.rebuild(); val x = key(); guard.on = rows !== saved
         p.section("选中的键"); val codes = K.names.keys.toList(); p.choice("功能", null, K.names.values.toList(), codes.indexOf(x.code)) { i -> edit { it.copy(code = codes[i], label = if (codes[i] == K.TEXT) it.text else "") } }
         if (x.code == K.TEXT) p.row("输入的内容", "可以是一个字、一个词或一段话", x.text) { ask("输入的内容", x.text, "") { s -> if (s.isNotEmpty()) edit { it.copy(text = s, label = if (it.label == it.text) s else it.label) } } }
         p.row("显示的文字", null, x.label.ifEmpty { "默认图标" }) { ask("显示的文字", x.label, "留空用默认") { s -> edit { it.copy(label = if (s.isEmpty() && it.code == K.TEXT) it.text else s) } } }
@@ -59,7 +62,7 @@ class LayoutEditorActivity : Activity() {
         p.row("在下面加一行") { if (rows.size < 8) { change(rows.toMutableList().also { it.add(r + 1, Row(List(10) { i -> Key(text = "1234567890"[i].toString()) }, 5)) }) } }; p.row("上移") { if (r > 0) { val n = rows.toMutableList(); val t = n[r]; n[r] = n[r - 1]; n[r - 1] = t; r--; change(n) } }; p.row("删除这一行") { if (rows.size > 1) change(rows.filterIndexed { i, _ -> i != r }) }
         p.section("整个布局"); p.row("名称", null, name) { ask("名称", name, "") { s -> if (s.isNotBlank()) { name = s.trim().take(40); saved = emptyList(); show() } } }; p.toggle("预览左右分体", null, split) { split = it; view.rebuild() }; p.slider("每行标准宽度", 30, 200, 5, (units * 10).toInt(), { "${it / 10f}" }) { units = it / 10f; saved = emptyList(); show() }
         if (undo.isNotEmpty()) p.button("撤销上一步", false) { rows = undo.removeAt(undo.size - 1); r = r.coerceIn(rows.indices); k = k.coerceIn(rows[r].keys.indices); show() }; p.button("保存") { save() }
-        setContentView(p.root); p.root.requestApplyInsets(); (p.list.parent as View).let { v -> v.post { v.scrollY = scrollY } }
+        p.scroll = scrollY; setContentView(p.root); p.root.requestApplyInsets()
     }
 
     private inner class Preview(ctx: Context) : View(ctx) {

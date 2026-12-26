@@ -48,8 +48,8 @@ class LinkPages(private val act: SettingsScreen) {
 
     // ---------------------------------------------------------------- one of them
 
-    private var at = -1; private var from: LinkRule? = null
-    private fun edit(i: Int, r: LinkRule?) { at = i; from = r; act.go("rule") }
+    private var at = -1; private var from: LinkRule? = null; /** What happens to the parameters: an index into the choices for it. */ private var mode = 0
+    private fun edit(i: Int, r: LinkRule?) { at = i; from = r; mode = if (r == null || r.keep != null) 1 else if (r.drop.isNotEmpty()) 2 else 0; act.go("rule") }
 
     fun edit(p: Page) {
         val x = from; val built = x != null && x.group.isNotEmpty(); if (built) p.note("这是内置规则。改动会存成自己的规则，内置的这一条随之关闭。")
@@ -57,7 +57,7 @@ class LinkPages(private val act: SettingsScreen) {
         p.section("哪些链接"); val name = p.field("名称", "例如：某某网站", x?.name ?: ""); val where = p.field("网站", "example.com", lines(x?.where), lines = 2, uri = true)
         val short = p.field("短链接", "这个网站的短域名，会先展开。没有就不填", lines(x?.short), lines = 2, uri = true); val jump = p.field("中转页", "link.example.com?url（真实地址在哪个参数里）", lines(x?.jump), lines = 2, uri = true)
         p.note("一行一个，包括它的子域名。可以接着写路径的开头，用 * 代替一段：x.com/*/status。amazon.* 是各国的域名。前面加 ! 表示除外。")
-        p.section("怎么改"); var mode = if (x == null || x.keep != null) 1 else if (x.drop.isNotEmpty()) 2 else 0; var again = {}
+        p.section("怎么改"); var again = {}
         val modes = listOf("都保留", "只留下面这些", "去掉下面这些"); var pick: TextView? = null
         pick = p.row("链接里的参数", "问号后面的部分", modes[mode]) { AlertDialog.Builder(act).setTitle("链接里的参数").setSingleChoiceItems(modes.toTypedArray(), mode) { d, i -> d.dismiss(); mode = i; pick!!.text = modes[i]; again() }.show() }.findViewWithTag("value")
         val names = p.field("参数名", "id, utm_*（选了“只留”又不填，就是全部去掉）", (x?.keep ?: x?.drop ?: emptyList()).joinToString(", "), uri = true)

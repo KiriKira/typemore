@@ -3,12 +3,14 @@ package dev.typemore.ime.settings
 import android.app.Activity
 import android.app.AlertDialog
 import android.content.Intent
+import android.content.res.Configuration
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import android.view.inputmethod.InputMethodManager
 import android.widget.EditText
+import android.widget.LinearLayout
 import android.widget.Toast
 import dev.typemore.ime.Lang
 import dev.typemore.ime.Mode
@@ -32,39 +34,75 @@ import dev.typemore.ime.llm.Prompt
 import dev.typemore.ime.sensor.HandDetector
 import dev.typemore.ime.sensor.HandLogic
 import dev.typemore.ime.ui.Girls
+import dev.typemore.ime.ui.Icons
 import dev.typemore.ime.ui.Theme
+import dev.typemore.ime.ui.dp
 import org.json.JSONObject
 
 class SettingsScreen : Activity() {
     private val name get() = getString(R.string.app_name)
     private val stack = ArrayList<String>(); lateinit var theme: Theme; private set
      private var editing: Profile? = null; private var exporting: Layout? = null
-    override fun onCreate(b: Bundle?) { super.onCreate(b); Prefs.init(this); runCatching { Girls.settle(this) }; dev.typemore.ime.engine.Dicts.prepare(this); theme = Theme(this); Page.bars(this, theme); val s = b?.getStringArrayList("stack")?.filter { it != "profile" && it != "rule" }; if (s.isNullOrEmpty()) { stack += "home"; intent.getStringExtra("section")?.let { stack += it } } else stack += s; show(); if (b == null) asked(intent) }
+    override fun onCreate(b: Bundle?) { super.onCreate(b); Prefs.init(this); runCatching { Girls.settle(this) }; dev.typemore.ime.engine.Dicts.prepare(this); theme = Theme(this); Page.bars(this, theme); size = resources.configuration.let { Triple(it.screenWidthDp, it.screenHeightDp, it.densityDpi) }; val s = b?.getStringArrayList("stack")?.filter { it != "profile" && it != "rule" }; if (s.isNullOrEmpty()) { stack += "home"; intent.getStringExtra("section")?.let { stack += it } } else stack += s; show(); if (b == null) asked(intent) }
     override fun onNewIntent(i: Intent) { super.onNewIntent(i); stack.clear(); stack += "home"; i.getStringExtra("section")?.let { stack += it }; show(); asked(i) }
     /** Straight to a question the keyboard cannot ask itself. */
     private fun asked(i: Intent) { if (i.getStringExtra("ask") == "shots") shots(true) }
     override fun onSaveInstanceState(o: Bundle) { super.onSaveInstanceState(o); o.putStringArrayList("stack", stack) }
-    override fun onWindowFocusChanged(has: Boolean) { super.onWindowFocusChanged(has); if (has && stack.last() == "home") show() }
+    override fun onWindowFocusChanged(has: Boolean) { super.onWindowFocusChanged(has); if (has) menu() }
     override fun onResume() { super.onResume(); front = true; Books.watcher = { books() }; books(); if (stack.last() == "layouts" || stack.last() == "clip") show(); ClipStore.get(this).watch(); listen() }
     override fun onPause() { super.onPause(); front = false; Books.watcher = null; listen() }
     /** The page with the flick setting shows how hard the phone was just flicked. */
     private var front = false; private var flicked: ((HandLogic.Side, Float) -> Unit)? = null; private var hands: HandDetector? = null
     private fun listen() { val on = front && Prefs.flickHand && stack.last() == "hands"; if (!on && hands == null) return
         @Suppress("DEPRECATION") val h = hands ?: HandDetector(this, { 0f }, { windowManager.defaultDisplay.rotation }, { s, l -> flicked?.invoke(s, l.force) }, {}).also { hands = it }; h.set(on, on) }
-    @Suppress("OVERRIDE_DEPRECATION") override fun onBackPressed() { if (stack.size > 1) { if (stack.removeAt(stack.size - 1).startsWith("look")) retheme(); show() } else @Suppress("DEPRECATION") super.onBackPressed() }
+    @Suppress("OVERRIDE_DEPRECATION") override fun onBackPressed() { if (stack.size > base) { if (stack.removeAt(stack.size - 1).startsWith("look")) retheme(); show(false) } else @Suppress("DEPRECATION") super.onBackPressed() }
     private val guard = BackGuard(this) { back() }
     /** With [instead], in place of a page of the same kind: a copy does not lie on top of what it was copied from. */
-    fun go(s: String, instead: Boolean = false) { if (instead && ':' in s && stack.last().substringBefore(':') == s.substringBefore(':')) stack.removeAt(stack.size - 1); stack += s; show() }
+    fun go(s: String, instead: Boolean = false) { if (titles[s]?.let { pages["home"]?.has(it) } == true) while (stack.size > 1) stack.removeAt(stack.size - 1)
+        if (instead && ':' in s && stack.last().substringBefore(':') == s.substringBefore(':')) stack.removeAt(stack.size - 1); stack += s; show(false) }
     @Suppress("DEPRECATION") fun back() = onBackPressed()
     fun toast(s: String) = Toast.makeText(this, s, Toast.LENGTH_SHORT).show()
-    private var scroll = HashMap<String, Int>(); private var shown = ""; private var page: Page? = null
 
-    fun show() {
-        (page?.list?.parent as? android.view.View)?.let { scroll[shown] = it.scrollY }; val n = stack.last(); if (n != "profile") editing = null; guard.on = stack.size > 1
-        val p = Page(this, theme, if (n.startsWith("look:")) dev.typemore.ime.ui.Looks.byId(n.substring(5))?.name ?: "配色" else titles[n] ?: name, if (stack.size > 1) ({ back() }) else null)
+    /** Unfolded, or a phone on its side: the first page stays on the left as a menu, and what it leads to opens on the right. */
+    private val wide get() = resources.configuration.screenWidthDp >= 600
+    /** The page being used. Beside the menu there is always one, also before any was chosen. */
+    private val top get() = if (wide && stack.size == 1) FIRST else stack.last()
+    /** Colours are picked beside a large picture of the keyboard, which needs all of the screen. */
+    private val paned get() = wide && !top.startsWith("look:")
+    /** How many pages there are when there is nothing to go back to. */
+    private val base get() = if (paned) 2 else 1
+    private val menuWidth get() = (resources.configuration.screenWidthDp * .38f).toInt().coerceIn(260, 360)
+    /** Of the page, in dp. */
+    val pageWidth get() = resources.configuration.screenWidthDp - if (paned) menuWidth else 0
+
+    private val scroll = HashMap<String, Int>(); private var page: Page? = null
+    /** Everything on the screen by name, and the view that holds the two of them. */
+    private var pages = emptyMap<String, Page>(); private var frame: LinearLayout? = null
+
+    private fun build(n: String): Page {
+        val title = if (n.startsWith("look:")) dev.typemore.ime.ui.Looks.byId(n.substring(5))?.name ?: "配色" else titles[n] ?: name
+        val p = Page(this, theme, title, if (n != "home" && stack.size > base) ({ back() }) else null)
         when (n) { "home" -> home(p); "input" -> input(p); "feel" -> feel(p); "girl" -> girl(p); "hands" -> hands(p); "adjust" -> adjust(p); "clip" -> clip(p); "words" -> words(p); "translate" -> translate(p); "profile" -> profile(p); "layouts" -> layouts(p); "debug" -> debug(p); "about" -> about(p); "licenses" -> licenses(p); "looks" -> colours.list(p); "links" -> links.main(p); "rules" -> links.rules(p); "rule" -> links.edit(p); else -> if (n.startsWith("look:")) colours.edit(p, n.substring(5)) else home(p) }
-        setContentView(p.root); page = p; shown = n; listen(); val y = scroll[n] ?: 0; if (y > 0) (p.list.parent as android.view.View).let { it.post { it.scrollY = y } }; @Suppress("DEPRECATION") p.root.requestApplyInsets()
+        pages[n]?.let { p.resume(it) }; p.scroll = scroll[n] ?: 0; return p
     }
+    /** With [menu] false, a menu that is there already stays as it is. */
+    fun show(menu: Boolean = true) {
+        for ((k, p) in pages) scroll[k] = p.scroll; val n = top; if (n != "profile") editing = null; guard.on = stack.size > base
+        val p = build(n); page = p
+        if (!paned) { pages = mapOf(n to p); frame = null; setContentView(p.root) }
+        else {
+            p.root.accessibilityPaneTitle = titles[n]; val f = if (menu) null else frame; val m = if (f == null) build("home") else pages.getValue("home"); m.mark(titles[stack.getOrNull(1) ?: FIRST]); pages = mapOf("home" to m, n to p)
+            if (f != null) { f.removeViewAt(1); f.addView(p.root, LinearLayout.LayoutParams(0, -1, 1f)) }
+            else frame = LinearLayout(this).apply { setBackgroundColor(theme.bg); addView(m.root, LinearLayout.LayoutParams(dp(menuWidth), -1)); addView(p.root, LinearLayout.LayoutParams(0, -1, 1f)); Page.inset(this, true); setContentView(this) }
+        }
+        listen(); window.decorView.requestApplyInsets()
+    }
+    /** Something the first page tells about may have changed. */
+    private fun menu() { val f = frame; if (f == null) { if (top == "home") show(); return }
+        scroll["home"] = pages.getValue("home").scroll; val m = build("home"); m.mark(titles[stack.getOrNull(1) ?: FIRST]); pages = pages + ("home" to m); f.removeViewAt(0); f.addView(m.root, 0, LinearLayout.LayoutParams(dp(menuWidth), -1)) }
+    /** Folding and unfolding end up here, and so does every other change of size. */
+    override fun onConfigurationChanged(c: Configuration) { super.onConfigurationChanged(c); val s = Triple(c.screenWidthDp, c.screenHeightDp, c.densityDpi); if (s == size) return; if (s.third != size.third) Icons.clear(); size = s; show() }
+    private lateinit var size: Triple<Int, Int, Int>
 
     fun retheme() { theme = Theme(this); Page.bars(this, theme) }
     private val colours = LookPages(this); private val links = LinkPages(this)
@@ -100,7 +138,7 @@ class SettingsScreen : Activity() {
     }
     /** Both of them, alive. */
     private fun girl(p: Page) {
-        lateinit var c: GirlCards; c = GirlCards(this, theme, Girls.now) { g -> try { Girls.pick(this, g); c.on = g; toast("已换成${g.title}") } catch (e: Exception) { toast("桌面图标更换失败：${e.message}") } }
+        lateinit var c: GirlCards; c = GirlCards(this, theme, Girls.now) { g -> try { Girls.pick(this, g); c.on = g; menu(); toast("已换成${g.title}") } catch (e: Exception) { toast("桌面图标更换失败：${e.message}") } }
         p.section("选一位"); p.list.addView(c, android.widget.LinearLayout.LayoutParams(-1, -2))
         p.note("桌面图标会一起更换，有些桌面要等几秒。如果主屏幕上的图标不见了，从应用列表里重新拖出来即可。系统的输入法列表和应用信息页不支持换图标，始终显示金发文乃。")
     }
@@ -203,7 +241,8 @@ class SettingsScreen : Activity() {
                 if (open) choose() } }
         }
         choose = { if (ids.isEmpty()) refresh(true) else p.search("选择模型", ids) { model.setText(it); status.text = "共 ${ids.size} 个可用模型" } }
-        val later = Runnable { if (page === p) refresh() }; key.watch { key.removeCallbacks(later); key.postDelayed(later, 600) }; url.setOnFocusChangeListener { _, f -> if (!f && page === p) refresh() }
+        // Built again after folding, the address may be half typed.
+        val later = Runnable { if (page === p && !(url.hasFocus() && url.text.toString() != x.url)) refresh() }; key.watch { key.removeCallbacks(later); key.postDelayed(later, 600) }; url.setOnFocusChangeListener { _, f -> if (!f && page === p) refresh() }
         // A new local entry still shows the example address, which is not theirs to contact.
         if (x.key.isNotEmpty() || x.model.isNotEmpty()) key.post(later)
         fun read(): Profile? { x.name = name.text.toString().trim().ifEmpty { "接口" }; x.url = url.text.toString().trim(); x.key = key.text.toString().trim(); x.model = model.text.toString().trim(); x.extra = extra.text.toString().trim()
@@ -234,7 +273,7 @@ class SettingsScreen : Activity() {
     fun java.io.InputStream.readNBytesCompat(max: Int): ByteArray { val o = java.io.ByteArrayOutputStream(); val b = ByteArray(8192); while (o.size() <= max) { val n = read(b); if (n < 0) return o.toByteArray(); o.write(b, 0, n) }; throw java.io.IOException("文件太大") }
 
     private fun debug(p: Page) {
-        Diary.init(this); p.section("记录"); p.toggle("保存输入记录", "关闭后，已经记下的会留着，直到清空", Prefs.debug) { Prefs.debug = it }
+        Diary.init(this); p.section("记录"); p.toggle("保存输入记录", "关闭后，已经记下的会留着，直到清空", Prefs.debug) { Prefs.debug = it; menu() }
         p.section("文件"); val size = p.row("导出", "正在读取…") { @Suppress("DEPRECATION") startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("application/octet-stream").putExtra(Intent.EXTRA_TITLE, "typemore-${java.text.SimpleDateFormat("yyyyMMdd-HHmm", java.util.Locale.ROOT).format(java.util.Date())}.jsonl"), 7) }
         Diary.look { n, since -> runOnUiThread { size.isEnabled = n > 0; size.findViewWithTag<android.widget.TextView>("sub").text = if (n == 0L) "还没有记录" else "${android.text.format.Formatter.formatShortFileSize(this, n)}，从 ${java.text.SimpleDateFormat("M 月 d 日 HH:mm", java.util.Locale.ROOT).format(java.util.Date(since))} 起" } }
         p.row("清空") { p.confirm("清空调试记录？", "已经记下的内容将被删除，且无法恢复。", "清空") { Diary.clear { runOnUiThread { toast("已清空"); if (stack.last() == "debug") show() } } } }
@@ -247,6 +286,7 @@ class SettingsScreen : Activity() {
     private fun licenses(p: Page) { for (s in assets.open("LICENSES.txt").bufferedReader().use { it.readText() }.split("=".repeat(60) + "\n").filter { it.isNotBlank() }) p.note(s.trim()) }
 
     companion object {
+        private const val FIRST = "input"
         private val titles = mapOf("input" to "语言与输入", "feel" to "外观与手感", "girl" to "看板娘", "hands" to "折叠屏与单手", "adjust" to "调整键盘", "clip" to "剪贴板", "words" to "词库", "translate" to "翻译", "profile" to "翻译服务商", "layouts" to "自定义布局", "debug" to "调试记录", "about" to "关于与许可", "licenses" to "许可证全文", "looks" to "配色", "links" to "链接净化", "rules" to "管理规则", "rule" to "链接规则")
         private val SCHEMES = listOf("全拼", "小鹤双拼", "自然码双拼", "微软双拼", "搜狗双拼", "九宫格"); private val FUZZY = listOf("zh = z", "ch = c", "sh = s", "n = l", "f = h", "r = l", "ang = an", "eng = en", "ing = in")
     }

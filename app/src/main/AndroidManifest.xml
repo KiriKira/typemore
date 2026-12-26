@@ -31,7 +31,7 @@
             <meta-data android:name="android.view.im" android:resource="@xml/method"/>
         </service>
         <provider android:name=".clip.ClipProvider" android:authorities="dev.typemore.ime.clips" android:exported="false" android:grantUriPermissions="true"/>
-        <activity android:name=".settings.SettingsScreen" android:exported="true" android:windowSoftInputMode="adjustResize" android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden"/>
+        <activity android:name=".settings.SettingsScreen" android:exported="true" android:windowSoftInputMode="adjustResize" android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|density|keyboardHidden"/>
         <!-- One launcher icon for each of ui/Girls, and only one of them enabled. The first has the name the activity itself had up to 0.0.2.1, so icons that are already on a home screen stay. -->
         <activity-alias android:name=".settings.SettingsActivity" android:targetActivity=".settings.SettingsScreen" android:exported="true" android:icon="@mipmap/ic_launcher" android:label="@string/app_name">
             <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
@@ -39,7 +39,7 @@
         <activity-alias android:name=".settings.Silver" android:targetActivity=".settings.SettingsScreen" android:enabled="false" android:exported="true" android:icon="@mipmap/ic_launcher_silver" android:label="@string/app_name">
             <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
         </activity-alias>
-        <activity android:name=".settings.LayoutEditorActivity" android:exported="false" android:windowSoftInputMode="adjustPan" android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden"/>
+        <activity android:name=".settings.LayoutEditorActivity" android:exported="false" android:windowSoftInputMode="adjustPan" android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|density|keyboardHidden"/>
         <activity android:name=".settings.ClipEditActivity" android:exported="false" android:theme="@style/Above" android:excludeFromRecents="true" android:taskAffinity="" android:windowSoftInputMode="stateVisible|adjustResize" android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden"/>
         <activity android:name=".settings.TranslateActivity" android:exported="true" android:label="@string/translate_action" android:theme="@style/Popup" android:excludeFromRecents="true" android:taskAffinity="" android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden">
             <intent-filter><action android:name="android.intent.action.PROCESS_TEXT"/><category android:name="android.intent.category.DEFAULT"/><data android:mimeType="text/plain"/></intent-filter>
