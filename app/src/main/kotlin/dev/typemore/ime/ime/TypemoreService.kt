@@ -97,9 +97,10 @@ class TypemoreService : InputMethodService(), KeyboardView.Host, StripView.Host,
         super.onStartInputView(info, restarting); visible = true; val f = Field(currentInputConnection, info).also { field = it }
         if (Layouts.version != layoutVersion) layoutVersion = Layouts.version
         if (!restarting) { page = if (f.numeric) Page.NUM else Page.MAIN; stage?.closePanel(); if (translating) translate(false) }
-        val l = if (f.latin && lang != Lang.EN) Lang.EN else lang; ctl.begin(f, l, restarting); shownLang = l; posture = Posture.of(resources.configuration); arrange(false); enterKey(f); if (adjustNext) { adjustNext = false; ui.post { adjust() } }; stage?.keyboard?.canGlide = f.compose; stage?.hushed = locked(); sense(); floatAsked(); if (!restarting) { store.catchUp(); offer(); again(f) }
+        val l = if (f.latin && lang != Lang.EN) Lang.EN else lang; debug(); ctl.begin(f, l, restarting); shownLang = l; posture = Posture.of(resources.configuration); arrange(false); enterKey(f); if (adjustNext) { adjustNext = false; ui.post { adjust() } }; stage?.keyboard?.canGlide = f.compose; stage?.hushed = locked(); sense(); floatAsked(); if (!restarting) { store.catchUp(); offer(); again(f) }
     }
     private var shownLang = 0
+    private fun debug() { val k = stage?.keyboard ?: return; if (Prefs.debug) { Diary.init(this); if (k.times == null) k.times = IntArray(KeyboardView.POINTS) } else k.times = null }
     override fun onStartInput(info: EditorInfo, restarting: Boolean) { super.onStartInput(info, restarting); if (!restarting) fill(emptyList(), emptyList()); if (info.packageName != asked?.packageName) away = true }
     override fun onUnbindInput() { super.onUnbindInput(); away = true }
     override fun onFinishInputView(finishing: Boolean) { super.onFinishInputView(finishing); visible = false; stage?.run { if (finishing) pad?.cancel() else dropPad() }; retract.run(); fill(emptyList(), emptyList()); adjusted(); stage?.dismiss(); heard = ""; if (translating) translate(false); ctl.end(); hands.set(false, false); stage?.run { keyboard.cancelTouches(); keyboard.touches.save(); overlay.reset(); if (panel === clips) clips?.closed(); closePanel() } }
@@ -166,6 +167,7 @@ class TypemoreService : InputMethodService(), KeyboardView.Host, StripView.Host,
             k in setOf("split_bar", "twin_clip", "twin_fills") -> { stage?.strip?.invalidate(); stage?.fills?.refresh(); stage?.fitPad() }
             k in setOf("dup_keys", "split_space") -> { setInputView(onCreateInputView()) }
             k in setOf("clip", "clip_images", "clip_shots", "clip_days", "clip_brief") -> store.watch()
+            k == "debug" -> { debug(); ctl.debug() }
             k == "flick_hand" || k == "walk_assist" -> sense()
             k in ENGINE || k in KEYS || KEYS.any { it.endsWith("_") && k.startsWith(it) } -> { if (k in ENGINE) ctl.reconfigure(); if (Prefs.langs shr lang and 1 == 0) { lang = nextLang(lang); shownLang = lang; ctl.language(lang) }; arrange(false) } }
     }
@@ -180,12 +182,12 @@ class TypemoreService : InputMethodService(), KeyboardView.Host, StripView.Host,
     override fun unsent() { ui.post { Toast.makeText(this, "这个输入框没有响应发送", Toast.LENGTH_SHORT).show() } }
     override fun onPadLeap(to: Leap) = ctl.leap(to)
     override fun roamed() { ui.post { stage?.pad?.moved() } }
-    override fun onLetters(xy: FloatArray?) { if (xy != null) ctl.letters(xy) }
+    override fun onLetters(xy: FloatArray?) { val g = stage?.keyboard?.geometry ?: return; ctl.board(Board(g.layout.id, g.unit, g.rowH, g.w, g.split, xy)) }
     override fun onKey(key: Key, text: String, near: Long) {
         if (key.code == K.SPACE && heard == CODE && Prefs.mode(posture) == Mode.SPLIT) { heard = ""; ctl.discard(CODE); stage?.summon(); return }
         if (key.code != K.TEXT) heard = "" else heard = (heard + text.lowercase()).takeLast(CODE.length)
         when (key.code) {
-            K.TEXT -> if (text.isNotEmpty()) { if (text.length > 1) ctl.insert(text) else ctl.type(text, near) }
+            K.TEXT -> if (text.isNotEmpty()) { if (text.length > 1) ctl.insert(text) else { val k = stage?.keyboard; if (k == null) ctl.type(text, near) else ctl.type(text, near, k.tapX, k.tapY) } }
             K.DEL -> ctl.delete(); K.SPACE -> { ctl.space(); stage?.mascot?.jump(); if (page == Page.SYM1 || page == Page.SYM2) setPage(Page.MAIN) }; K.ENTER -> ctl.enter(); K.SEND -> ctl.send()
             K.SYM -> setPage(Page.SYM1); K.SYM2 -> setPage(Page.SYM2); K.NUM -> setPage(Page.NUM); K.ABC -> setPage(Page.MAIN); K.LANG -> setLang(nextLang(shownLang)); K.EMOJI -> openEmoji(); K.CLIP -> openClips(); K.TRANSLATE -> translate(!translating)
             K.KANA -> ctl.modify(); K.CLEAR -> ctl.clearComposing(); K.SEP -> ctl.type("'", 0); K.HAND -> { val m = Prefs.mode(posture); setMode(if (m == Mode.RIGHT) Mode.LEFT else if (m == Mode.LEFT) Mode.RIGHT else Prefs.lastHand) }
@@ -203,7 +205,7 @@ class TypemoreService : InputMethodService(), KeyboardView.Host, StripView.Host,
     override fun onCursor(dx: Int) = ctl.moveCursor(dx).let {}
     override fun onDeleteDrag(chars: Int, done: Boolean) { ctl.deleteDrag(chars, done) }
     override fun onSide(index: Int) { ctl.syllable(index) }
-    override fun onGlide(path: FloatArray, points: Int, done: Boolean) { val k = stage?.keyboard; ctl.glide(path.copyOf(points * 2), points, done, k != null && k.shift != 0); if (done && k?.shift == 1) k.shift = 0 }
+    override fun onGlide(path: FloatArray, points: Int, done: Boolean) { val k = stage?.keyboard; ctl.glide(path.copyOf(points * 2), points, done, k != null && k.shift != 0, if (done) k?.times?.copyOf(points) else null); if (done && k?.shift == 1) k.shift = 0 }
 
     // ---------------------------------------------------------------- results (called on the engine thread)
 
@@ -270,7 +272,7 @@ class TypemoreService : InputMethodService(), KeyboardView.Host, StripView.Host,
         s.prompt(o); if (c.image) store.thumb(c, dp(28)) { o.thumb = it; s.invalidate() }; ui.removeCallbacks(retract); ui.postDelayed(retract, 60_000)
     }
     override fun paste(c: Clip, plain: Boolean) { store.full(c.id) { all -> val x = if (plain) all else all.piece()
-        if (x.secret) { if (translating) translate(false); ctl.paste(x.text) }
+        if (x.secret) { if (translating) translate(false); ctl.paste(x.text, true) }
         else if (x.image) { store.given(x); store.toSystem(x); ctl.pasteImage(x.uri(), x.mime ?: "image/*") { ok -> if (!ok) ui.post { Toast.makeText(this, "此输入框不支持图片，已复制到系统剪贴板", Toast.LENGTH_SHORT).show() } } }
         // The app's own paste keeps formatting. Web pages also do more with several lines that are pasted than with typed ones: they make a code block of them, or keep them in one item of a list.
         else { val web = field?.web == true || ctl.gecko(field); if (!plain && (x.html != null || '\n' in x.text && web)) ctl.pasteSystem(store.toSystem(x, web)) else ctl.paste(x.text) } } }
