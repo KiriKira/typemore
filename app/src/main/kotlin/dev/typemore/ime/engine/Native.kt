@@ -17,6 +17,8 @@ internal object Native {
     @JvmStatic external fun key(h: Long, c: Int, near: Long): Boolean
     @JvmStatic external fun glide(h: Long, xy: FloatArray, n: Int, caps: Boolean): Boolean
     @JvmStatic external fun op(h: Long, op: Int, arg: Int): Boolean
+    /** What candidate [i] can be divided into, one a line. */
+    @JvmStatic external fun pieces(h: Long, i: Int): String
     @JvmStatic external fun result(h: Long, from: Int, max: Int): Int
     @JvmStatic external fun context(h: Long, word: String?)
     @JvmStatic external fun reverted(h: Long, word: String)

@@ -497,6 +497,8 @@
     <string name="version">版本</string>
     <string name="source">原始碼</string>
     <string name="no_browser">找不到可以開啟網頁的應用程式</string>
+    <string name="engine_errors">引擎錯誤記錄</string>
+    <string name="engine_errors_sub">已自動復原。點一下複製，回報問題時附上。不含輸入的內容</string>
     <string name="about_data">詞庫與資料</string>
 
     <!-- Link cleaning -->
@@ -661,6 +663,7 @@
     <string name="dicts_full">儲存空間不足，詞庫無法使用</string>
     <string name="forget_word">不再推薦「%1$s」？</string>
     <string name="remove">移除</string>
+    <string name="divide_hint">點最後一個對的字，後面的重新選</string>
     <string name="unsent">這個輸入框沒有回應傳送</string>
     <string name="clip_locked">解鎖後才能查看剪貼簿</string>
     <string name="paste_password">貼上密碼</string>

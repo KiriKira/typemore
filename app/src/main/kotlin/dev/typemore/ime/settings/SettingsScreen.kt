@@ -304,6 +304,8 @@ class SettingsScreen : Activity() {
     }
 
     private fun about(p: Page) { p.section(if (name == "Typemore") name else "$name · Typemore"); val v = packageManager.getPackageInfo(packageName, 0).versionName; p.row(str(S.version), null, v) {}; p.row(str(S.source), "github.com/KiriKira/typemore") { try { startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://github.com/KiriKira/typemore"))) } catch (_: android.content.ActivityNotFoundException) { toast(str(S.no_browser)) } }
+        // Written by the engine, see engine/crates/jni/src/host.rs: places in the source, nothing of what was typed.
+        val broke = java.io.File(filesDir, "engine-errors.txt").takeIf { it.exists() }?.readLines().orEmpty(); if (broke.isNotEmpty()) p.row(str(S.engine_errors), str(S.engine_errors_sub), "×${broke.size}") { getSystemService(android.content.ClipboardManager::class.java).setPrimaryClip(android.content.ClipData.newPlainText("", "Typemore $v\n" + broke.groupingBy { it }.eachCount().entries.joinToString("\n") { (l, n) -> "$l ×$n" })); toast(str(S.copied)) }
         p.section(str(S.about_data)); p.note(resources.openRawResource(R.raw.notice).bufferedReader().use { it.readText() }); p.open("licenses") }
     private fun licenses(p: Page) { for (s in assets.open("LICENSES.txt").bufferedReader().use { it.readText() }.split("=".repeat(60) + "\n").filter { it.isNotBlank() }) p.note(s.trim()) }
 

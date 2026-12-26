@@ -497,6 +497,8 @@
     <string name="version">バージョン</string>
     <string name="source">ソースコード</string>
     <string name="no_browser">ウェブページを開けるアプリがありません</string>
+    <string name="engine_errors">エンジンのエラー記録</string>
+    <string name="engine_errors_sub">自動で復旧しました。タップでコピーして、不具合の報告に添えてください。入力した内容は含まれません</string>
     <string name="about_data">辞書とデータ</string>
 
     <!-- Link cleaning -->
@@ -661,6 +663,7 @@
     <string name="dicts_full">空き容量不足で辞書を使えません</string>
     <string name="forget_word">「%1$s」を候補から外しますか？</string>
     <string name="remove">外す</string>
+    <string name="divide_hint">正しい部分の最後の文字をタップ。続きは選び直せます</string>
     <string name="unsent">この入力欄は送信に反応しませんでした</string>
     <string name="clip_locked">クリップボードを見るにはロックを解除してください</string>
     <string name="paste_password">パスワードを貼り付け</string>

@@ -31,6 +31,7 @@
 | `glide` | 滑完一笔 | `xy` 轨迹，`ms` 到达每个点的时间，`caps`，`ok` 认出来没有，`us` 引擎用时（微秒） |
 | `show` | 候选栏变了 | `lang`，`typed` 拼写，`total` 候选总数，`top` 前 10 个，`at` 选中了第几个，`fix` 按空格会更正 |
 | `pick` | 点了候选词 | `i`，从 0 数 |
+| `keep` | 长按候选词，只留前半段 | `i` 第几个候选，`n` 留下几块 |
 | `commit` | 文字进了输入框 | `s` |
 | `space` `enter` `delete` `undo` `syllable` `forget` `lang` | 按了这些键 | `delete` 的 `held` 是按住时连续删除的次数，点一下是 0 |
 | `paste` | 粘贴 | `n` 字数 |

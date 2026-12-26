@@ -498,6 +498,8 @@
     <string name="version">Version</string>
     <string name="source">Source code</string>
     <string name="no_browser">No app can open web pages</string>
+    <string name="engine_errors">Engine errors</string>
+    <string name="engine_errors_sub">Recovered automatically. Tap to copy them for a bug report. Nothing you typed is in there</string>
     <string name="about_data">Dictionaries &amp; data</string>
 
     <!-- Link cleaning -->
@@ -662,6 +664,7 @@
     <string name="dicts_full">Not enough space for dictionaries</string>
     <string name="forget_word">Stop suggesting “%1$s”?</string>
     <string name="remove">Remove</string>
+    <string name="divide_hint">Tap the last correct character to keep up to there</string>
     <string name="unsent">This field didn’t react to Send</string>
     <string name="clip_locked">Unlock the phone to see the clipboard</string>
     <string name="paste_password">Paste password</string>

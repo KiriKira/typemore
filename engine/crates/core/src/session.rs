@@ -112,7 +112,7 @@ impl Session {
         if self.zh.as_ref().is_some_and(|z| !z.told().is_empty()) { return; }
         let english = self.mix_words(); let Some(z) = &mut self.zh else { return };
         if z.japanese == 0 || !z.scheme().is_latin() || z.count() == 0 { return; } let (strain, cost, named) = (z.strain(), z.best_cost(), z.leads_with_name()); let forced = strain >= 3.4;
-        if self.japan.is_some() && !named && (forced || cost >= 20.0) { z.guess_names(1); }
+        let liked = z.taste.english(z.input()).is_some_and(|x| x.1 > 0); if self.japan.is_some() && !named && (forced || cost >= 20.0) { z.guess_names(1 + liked as usize); }
         // Anything else in romaji, 食べたい for tabetai: when pinyin makes little sense of it, the Japanese engine is asked.
         let s = String::from_utf8_lossy(z.input()).into_owned(); if s.len() < 4 + z.scheme().is_double() as usize || s.contains('\'') || !forced && cost < 13.0 { return; }
         let Some((v, c)) = self.ja.as_mut().and_then(|j| j.hear(&s)) else { return };
@@ -138,9 +138,12 @@ impl Session {
         let named = z.leads_with_name();
         // A clean syllable is pinyin unless the English word is really common.
         for (t, cost, exact) in e.dict().prefix(&s, if forced { 3 } else { 1 }) {
+            if z.user.is_blocked(&t) { continue; }
             if exact { if !forced && cost > if strain < 0.1 { 11.0 } else { 17.0 } { continue; } let clearly = strain >= 7.0 || (forced && cost < 11.0 && s.len() >= 4 && !(named && t.starts_with(|c: char| c.is_uppercase()))); if cost < 11.0 && s.len() >= 4 { common = Some(t.clone()); } z.insert_extra(if clearly { 0 } else { at }, t); at += 1; }
             else if forced && s.len() >= 3 && cost < 16.0 { z.insert_extra(at, t); at += 1; }
         }
+        // Chosen once it comes second, chosen again it comes first, until something behind it is chosen.
+        match z.taste.english(s.as_bytes()).map(|(t, n)| (t.to_string(), n)) { Some((t, n)) if n > 0 => { z.lead_english((n < 2) as usize, t.clone()); return Some(t); } Some((_, n)) if n < 0 => z.hold_english(), _ => {} }
         common
     }
     fn dates_ja(&mut self) { let Some(j) = &mut self.ja else { return }; let r = j.reading(); let now = self.now.unwrap_or_else(|| SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs() as i64)) + self.tz_minutes as i64 * 60; if let Some(v) = Self::date_words(&r, now, true) { for (i, t) in v.into_iter().enumerate() { j.insert_extra(2 + i, t); } } }
@@ -167,6 +170,16 @@ impl Session {
         if self.lang == Lang::Zh { if let Some(j) = &mut self.ja { match heard { Some(t) => j.heard_right(&t), None if t.is_some() => j.forget_heard(), None => {} } } }
         match t { Some(t) => { self.commit.push_str(&t); true } None => { if self.lang == Lang::Zh { self.mix(); } false } }
     }
+    /// What candidate `i` can be divided into, for `keep`.
+    pub fn pieces(&self, i: usize) -> Vec<String> { match &self.zh { Some(z) if self.lang == Lang::Zh => z.pieces(i).into_iter().map(|p| p.0).collect(), _ => vec![] } }
+    /// The first `n` pieces of candidate `i` are right; what was typed for the others gets candidates of its own.
+    pub fn keep(&mut self, i: usize, n: usize) -> bool { let ok = self.lang == Lang::Zh && self.zh.as_mut().is_some_and(|z| z.keep(i, n)); if ok { self.mix(); } ok }
+    /// What was typed and is not in the text yet, letters as letters. Looks at as little as it can: something may be broken.
+    pub fn unfinished(&self) -> String { match self.lang { Lang::Zh | Lang::Hant => self.zh.as_ref().map(Zh::raw), Lang::En => self.en.as_ref().map(|e| e.typed().to_string()), Lang::Ja => self.ja.as_ref().map(Ja::preedit) }.unwrap_or_default() }
+    /// Goes into the text with the next result, whatever was typed.
+    pub fn put(&mut self, t: &str) { self.commit.push_str(t); }
+    /// What was committed and has not been handed over.
+    pub fn pending(&self) -> &str { &self.commit }
     /// Commit exactly what was typed.
     pub fn commit_raw(&mut self) -> bool {
         if !self.is_composing() { return false; }

@@ -80,6 +80,7 @@ object Prefs {
     /** The half that has the entries of a password manager while the other one can call them over. */
     var fillsRight by B("fills_right", false)
     var flickHand by B("flick_hand", true); /** 0 to 100: how hard a flick has to be. */ var flickLevel by I("flick_level", 17); var walkAssist by B("walk_assist", true)
+    /** Whether a candidate was ever divided: until then the strip says how. */ var divideKnown by B("divide_known", false)
     // clipboard
     var clip by B("clip", true); var clipImages by B("clip_images", true); var clipSensitive by B("clip_sensitive", true); var clipDays by I("clip_days", 0); var clipSuggest by B("clip_suggest", true)
     /** What a password manager has for the field, in the candidate strip. */

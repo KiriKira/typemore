@@ -497,6 +497,8 @@
     <string name="version">版本</string>
     <string name="source">源代码</string>
     <string name="no_browser">未找到可打开网页的应用</string>
+    <string name="engine_errors">引擎出错记录</string>
+    <string name="engine_errors_sub">已自动恢复。点一下复制，反馈问题时附上。不含输入的内容</string>
     <string name="about_data">词库与数据</string>
 
     <!-- Link cleaning -->
@@ -661,6 +663,7 @@
     <string name="dicts_full">存储空间不足，词库无法使用</string>
     <string name="forget_word">不再推荐“%1$s”？</string>
     <string name="remove">移除</string>
+    <string name="divide_hint">点最后一个对的字，后面的重新选</string>
     <string name="unsent">这个输入框没有响应发送</string>
     <string name="clip_locked">解锁后才能查看剪贴板</string>
     <string name="paste_password">粘贴密码</string>

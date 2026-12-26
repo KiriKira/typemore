@@ -1,0 +1,21 @@
+{
+  "review": "3724debc0e4295ddaeec53c9801fc84bc79acdce924a4af064fa3eff8f1fd804",
+  "accuracy": {
+    "review/full": {
+      "first": 69.4,
+      "top5": 87.2
+    },
+    "review/t9": {
+      "first": 52.4,
+      "top5": 73.8
+    },
+    "review/flypy": {
+      "first": 69.6,
+      "top5": 87.3
+    },
+    "mixed/full": {
+      "first": 72.0,
+      "top5": 82.0
+    }
+  }
+}

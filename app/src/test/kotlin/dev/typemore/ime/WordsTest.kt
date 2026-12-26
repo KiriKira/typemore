@@ -28,7 +28,7 @@ import java.io.File
 class WordsTest {
     private val app get() = RuntimeEnvironment.getApplication()
     private val languages = listOf("zh-rCN" to "values-zh", "b+zh+Hant+TW" to "values-b+zh+Hant", "en-rUS" to "values", "ja-rJP" to "values-ja")
-    @Before fun clean() { Prefs.init(app); Prefs.sp.edit().clear().commit(); Layouts::class.java.getDeclaredField("customs").apply { isAccessible = true }.set(Layouts, null) }
+    @Before fun clean() { File(app.filesDir, "engine-errors.txt").writeText("a.rs:1:2\n"); Prefs.init(app); Prefs.sp.edit().clear().commit(); Layouts::class.java.getDeclaredField("customs").apply { isAccessible = true }.set(Layouts, null) }
     private fun all(v: View): List<View> = listOf(v) + if (v is ViewGroup) (0 until v.childCount).flatMap { all(v.getChildAt(it)) } else emptyList()
     private fun shot(a: Activity, name: String) { val dir = System.getProperty("typemore.shots").orEmpty(); if (dir.isEmpty()) return; val v = a.window.decorView; val b = Bitmap.createBitmap(v.width, v.height, Bitmap.Config.ARGB_8888); v.draw(Canvas(b)); File(dir, "$name.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) } }
 

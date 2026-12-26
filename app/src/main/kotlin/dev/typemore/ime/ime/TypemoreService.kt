@@ -236,7 +236,10 @@ class TypemoreService : InputMethodService(), KeyboardView.Host, StripView.Host,
     override fun cursorMoved() { ui.post(::collapse) }
     @Deprecated("Deprecated in Java") override fun onViewClicked(focusChanged: Boolean) { @Suppress("DEPRECATION") super.onViewClicked(focusChanged); collapse() }
     override fun onShowInputRequested(flags: Int, configChange: Boolean): Boolean { collapse(); return super.onShowInputRequested(flags, configChange) }
-    override fun onCandHold(i: Int, text: String) { stage?.strip?.prompt(StripView.Prompt(R.drawable.ic_delete, str(S.forget_word, text), null, listOf(str(S.remove) to { ctl.forget(i) }))) }
+    /** A candidate can be divided, to keep what is right of it; or, like one that cannot, not be recommended any more. */
+    override fun onCandHold(i: Int, text: String) { val was = latest; ctl.pieces(i) { v -> ui.post { if (latest === was) { if (v.size > 1 && v.joinToString("") == text) stage?.strip?.divide(i, text, v) else onForget(i, text) } } } }
+    override fun onKeep(i: Int, n: Int) { ctl.keep(i, n); collapse() }
+    override fun onForget(i: Int, text: String) { stage?.strip?.prompt(StripView.Prompt(R.drawable.ic_delete, str(S.forget_word, text), null, listOf(str(S.remove) to { ctl.forget(i) }))) }
     override fun onExpand() { val s = stage ?: return; if (s.panel === cands && cands != null) { closePanel(); return }; val snap = latest ?: return
         val p = cands ?: CandPanel(this, theme, { from -> ctl.page(from, 120) { a -> ui.post { cands?.add(from, a) } } }, ::onPick, ::onCandHold, ::onSide).also { cands = it }; p.restyle(theme); listing = true; ctl.firsts(true); p.firsts(snap.side, snap.picked, Lang.han(snap.lang) && snap.composing); show(p); arrange(false); p.set(snap.total, true); s.strip.expanded = true }
     override fun onTool(t: StripView.Tool) { val s = stage ?: return
