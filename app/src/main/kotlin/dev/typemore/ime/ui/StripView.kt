@@ -19,6 +19,8 @@ import dev.typemore.ime.Prefs
 import dev.typemore.ime.R
 import dev.typemore.ime.R.string as S
 import dev.typemore.ime.ime.Snap
+import dev.typemore.ime.llm.Into
+import dev.typemore.ime.llm.Langs
 import dev.typemore.ime.llm.Outgoing
 import dev.typemore.ime.str
 import kotlin.math.abs
@@ -193,10 +195,12 @@ class StripView(ctx: Context, var theme: Theme, private val host: Host) : View(c
 @SuppressLint("ViewConstructor")
 class TranslateBar(ctx: Context, var theme: Theme, private val onTarget: () -> Unit, private val onClose: () -> Unit, private val onRetry: () -> Unit) : View(ctx), Ticker.Anim {
     private var text = ""; private var st = Outgoing.State.IDLE; private var msg = ""; private var spin = 0f
+    /** What is being typed in, which decides what it is translated into. */
+    var from = Langs.typed(Prefs.lang); private set
     private val p = textPaint(dp(16f), align = Paint.Align.LEFT); private val b = textPaint(dp(14f), medium); private val fill = Paint(Paint.ANTI_ALIAS_FLAG); private val ring = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = dp(2.2f); strokeCap = Paint.Cap.ROUND }
-    fun set(t: String, s: Outgoing.State, m: String) { text = t; st = s; msg = m; if (s == Outgoing.State.BUSY) Ticker.start(this); invalidate() }
+    fun set(t: String, s: Outgoing.State, m: String, f: String) { from = f; text = t; st = s; msg = m; if (s == Outgoing.State.BUSY) Ticker.start(this); invalidate() }
     override fun tick(dt: Float): Boolean { spin = (spin + dt * 420f) % 360f; invalidate(); return st == Outgoing.State.BUSY && isShown }
-    private val chipW get() = b.measureText(Prefs.trTarget) + dp(28f)
+    private val chipW get() = b.measureText(Into.of(from)) + dp(28f)
     override fun onDraw(c: Canvas) {
         val cy = height / 2f; val close = width - dp(22f); val chipR = width - dp(42f); val chipL = chipR - chipW
         fill.color = theme.card; c.drawRoundRect(dp(6f), dp(4f), chipL - dp(6f), height - dp(4f), dp(12f), dp(12f), fill)
@@ -205,7 +209,7 @@ class TranslateBar(ctx: Context, var theme: Theme, private val onTarget: () -> U
         if (err) { p.textSize = dp(13f); p.color = theme.danger; c.drawText(p.ellipsize(str(S.strip_retry, msg), max), x, p.baseline(cy), p); p.textSize = dp(16f) }
         else if (text.isEmpty()) { p.color = theme.textDim; c.drawText(p.ellipsize(str(S.strip_translate), max), x, p.baseline(cy), p) }
         else { val line = text.replace('\n', ' '); val w = p.measureText(line); p.color = theme.text; c.save(); c.clipRect(x, 0f, x + max, height.toFloat()); val dx = minOf(0f, max - w - dp(2f)); c.drawText(line, x + dx, p.baseline(cy), p); fill.color = theme.accent; c.drawRect(x + dx + w + dp(1f), cy - dp(10f), x + dx + w + dp(2.8f), cy + dp(10f), fill); c.restore() }
-        fill.color = theme.chip; c.drawRoundRect(chipL, dp(7f), chipR, height - dp(7f), dp(16f), dp(16f), fill); b.color = theme.text; c.drawText(Prefs.trTarget, (chipL + chipR) / 2, b.baseline(cy), b); Icons.draw(c, context, R.drawable.ic_close, theme.textDim, close, cy, dp(20f))
+        fill.color = theme.chip; c.drawRoundRect(chipL, dp(7f), chipR, height - dp(7f), dp(16f), dp(16f), fill); b.color = theme.text; c.drawText(Into.of(from), (chipL + chipR) / 2, b.baseline(cy), b); Icons.draw(c, context, R.drawable.ic_close, theme.textDim, close, cy, dp(20f))
     }
     @SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(e: MotionEvent): Boolean { if (e.actionMasked == MotionEvent.ACTION_UP) { val r = width - dp(42f); performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP); if (e.x > r) onClose() else if (e.x > r - chipW) onTarget() else if (st == Outgoing.State.ERROR) onRetry() }; return true }

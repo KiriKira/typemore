@@ -28,6 +28,7 @@ import dev.typemore.ime.ime.Diary
 import dev.typemore.ime.ime.TypemoreService
 import dev.typemore.ime.layout.Layout
 import dev.typemore.ime.layout.Layouts
+import dev.typemore.ime.llm.Into
 import dev.typemore.ime.llm.Langs
 import dev.typemore.ime.llm.Llm
 import dev.typemore.ime.llm.Profile
@@ -222,14 +223,15 @@ class SettingsScreen : Activity() {
             p.entry(if (all.size > 1) i + 1 else 0, x.name, if (!x.ready) (str(if (x.model.isBlank()) S.tr_no_model else S.tr_no_key)) else bad ?: x.model, bad != null || !x.ready, x.on, x.ready, if (i == 0) null else ({ Profiles.store(all.toMutableList().also { it.removeAt(i); it.add(i - 1, x) }); show() }), { on -> x.on = on; Profiles.store(all) }) { editing = x.copy(); go("profile") } }
         p.row(str(S.tr_add)) { AlertDialog.Builder(this).setTitle(str(S.tr_pick)).setItems(Providers.all.map { it.name }.toTypedArray()) { _, i -> val s = Providers.all[i]; editing = Profile(System.currentTimeMillis(), s.name.substringBefore("（").substringBefore(" ("), s.anthropic, s.url, s.model, "", ""); go("profile") }.show() }
         if (all.isEmpty()) p.note(str(S.tr_own_key)) else if (all.size > 1) p.note(str(S.tr_order))
-        p.section(str(S.tr_live)); p.row(str(S.tr_target), str(S.tr_live_sub), Prefs.trTarget) { pick(str(S.tr_target), Prefs.trTarget) { Prefs.trTarget = it; show() } }
-        p.slider(str(S.tr_delay), 150, 1500, 50, Prefs.trDelay, { str(S.ms, it) }) { Prefs.trDelay = it }
-        p.section(str(S.tr_clip)); p.row(str(S.tr_target), str(S.tr_clip_sub), Prefs.trMine) { pick(str(S.tr_target), Prefs.trMine) { Prefs.trMine = it; show() } }
-        p.toggle(str(S.tr_auto), null, Prefs.trAutoClip) { Prefs.trAutoClip = it }
+        fun into(title: String, now: String, l: List<String>, set: (String) -> Unit) = p.row(title, null, now) { pick(title, now, l) { set(it); show() } }
+        p.section(str(S.tr_target)); into(str(S.tr_from_own, Into.own), Into.abroad, Langs.ALL - Into.own, Into::abroad); into(str(S.tr_from_other), Into.home, Langs.ALL, Into::home)
+        p.section(str(S.tr_live))
+        p.slider(str(S.tr_delay), 150, 1500, 50, Prefs.trDelay, { str(S.ms, it) }) { Prefs.trDelay = it }; p.note(str(S.tr_live_sub))
+        p.section(str(S.tr_clip)); p.toggle(str(S.tr_auto), null, Prefs.trAutoClip) { Prefs.trAutoClip = it }
         p.section(str(S.tr_prefs)); val e = p.field(str(S.tr_style), str(S.tr_style_hint), Prefs.trStyle, lines = 3); e.watch { Prefs.trStyle = it.trim() }
         p.note(str(S.tr_menu, str(S.translate_action)))
     }
-    private fun pick(title: String, now: String, set: (String) -> Unit) { val l = Langs.ALL; AlertDialog.Builder(this).setTitle(title).setSingleChoiceItems(l.toTypedArray(), l.indexOf(now)) { d, i -> d.dismiss(); set(l[i]) }.setNeutralButton(str(S.tr_other)) { _, _ -> val e = EditText(this).apply { setText(now) }; AlertDialog.Builder(this).setTitle(str(S.tr_other_title)).setView(e).setPositiveButton(str(S.ok)) { _, _ -> e.text.toString().trim().take(40).takeIf { it.isNotEmpty() }?.let(set) }.show() }.show() }
+    private fun pick(title: String, now: String, l: List<String>, set: (String) -> Unit) { AlertDialog.Builder(this).setTitle(title).setSingleChoiceItems(l.toTypedArray(), l.indexOf(now)) { d, i -> d.dismiss(); set(l[i]) }.setNeutralButton(str(S.tr_other)) { _, _ -> val e = EditText(this).apply { setText(now) }; AlertDialog.Builder(this).setTitle(str(S.tr_other_title)).setView(e).setPositiveButton(str(S.ok)) { _, _ -> e.text.toString().trim().take(40).takeIf { it.isNotEmpty() }?.let(set) }.show() }.show() }
 
     private fun profile(p: Page) {
         val x = editing ?: run { back(); return }

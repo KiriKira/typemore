@@ -302,9 +302,10 @@
     <string name="tr_live">Translate as you type</string>
     <string name="tr_live_sub">The translation goes straight into the text field</string>
     <string name="tr_target">Translate into</string>
+    <string name="tr_from_own">From %1$s into</string>
+    <string name="tr_from_other">From other languages into</string>
     <string name="tr_delay">Start after a pause of</string>
     <string name="tr_clip">Clipboard translation</string>
-    <string name="tr_clip_sub">Text already in this language is translated into the one above</string>
     <string name="tr_auto">Translate when copying</string>
     <string name="tr_prefs">Preferences</string>
     <string name="tr_style">Extra instructions</string>

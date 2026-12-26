@@ -29,6 +29,7 @@ import dev.typemore.ime.clip.Shots
 import dev.typemore.ime.count
 import dev.typemore.ime.layout.Key
 import dev.typemore.ime.llm.Incoming
+import dev.typemore.ime.llm.Into
 import dev.typemore.ime.llm.Langs
 import dev.typemore.ime.llm.Llm
 import dev.typemore.ime.str
@@ -225,7 +226,7 @@ class ResultPanel(ctx: Context, private var theme: Theme, private val insert: (S
     private var call: Llm.Call? = null; private var round = 0; private var result = ""; private var source = ""; private var copied = false; private var failed = false
     private val ui = android.os.Handler.createAsync(android.os.Looper.getMainLooper())
     /** What was picked as the language of the original, or null, and then what it seems to be, if that can be told. [back] is only for when it cannot. */
-    private var from: String? = null; private var found: String? = null; private var to = Prefs.trMine; private var back: String? = null
+    private var from: String? = null; private var found: String? = null; private var to = ""; private var back: String? = null
     private val bar: Bar = Bar(ctx, theme) { listOf(Act(R.drawable.ic_keyboard_return, str(S.insert), if (result.isEmpty()) Act.Look.PLAIN else Act.Look.MAIN) { if (result.isNotEmpty()) insert(result) }, Act(if (copied) R.drawable.ic_check else R.drawable.ic_content_copy, if (copied) str(S.copied) else str(S.key_copy)) { if (result.isNotEmpty()) { copy(result); copied = true; redo() } },
         Act(R.drawable.ic_redo, str(S.retry), if (failed) Act.Look.MAIN else Act.Look.PLAIN) { translate() }, Act(R.drawable.ic_close, str(S.close)) { close() }) }
     private fun redo() { bar.reload() }
@@ -241,10 +242,11 @@ class ResultPanel(ctx: Context, private var theme: Theme, private val insert: (S
     private var picking = 0
     private fun pick(which: Int) { picking = if (picking == which) 0 else which; langs.visibility = if (picking == 0) GONE else VISIBLE; for (v in listOf(left, right, bar)) v.visibility = if (picking == 0) VISIBLE else INVISIBLE; route.invalidate()
         if (picking == 1) langs.set(listOf(TilePanel.Tile(0, str(S.tr_detect), from == null) { source(null) }) + Langs.ALL.map { l -> TilePanel.Tile(0, l, l == from) { source(l) } }) else if (picking == 2) langs.set(Langs.ALL.map { l -> TilePanel.Tile(0, l, l == to) { target(l) } }) }
-    private fun source(l: String?) { pick(0); from = l; found = if (l == null) Langs.guess(source) else null; val f = l ?: found; if (f == to) to = Incoming.other(f); back = if (f == null && to == Prefs.trMine) Incoming.abroad else null; translate() }
-    private fun target(l: String) { pick(0); to = l; back = null; if (from == l) from = null; translate() }
+    private fun source(l: String?) { pick(0); from = l; found = null; back = null; if (l == null) seek() else if (l == to) to = Into.of(l); translate() }
+    private fun seek() { val w = Incoming.way(source); found = w.from; to = w.to; back = w.back }
+    private fun target(l: String) { pick(0); Into.keep(from ?: found, source, l); to = l; back = null; if (from == l) from = null; translate() }
     /** The other way around, which also tells how good a translation is. */
-    private fun swap() { if (picking != 0) pick(0); val f = from ?: found; from = to; to = if (f != null && f != from) f else Incoming.other(from); found = null; back = null; if (result.isNotEmpty()) source = result; translate() }
+    private fun swap() { if (picking != 0) pick(0); val f = from ?: found; from = to; to = if (f != null && f != from) f else Into.of(to); found = null; back = null; if (result.isNotEmpty()) source = result; translate() }
 
     init {
         for (v in listOf(src, dst)) { v.setPadding(dp(12), dp(9), dp(12), dp(9)); v.setLineSpacing(0f, 1.12f) }; src.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14f); src.ellipsize = TextUtils.TruncateAt.END; dst.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 17f); left.addView(src); right.addView(dst)
@@ -253,7 +255,7 @@ class ResultPanel(ctx: Context, private var theme: Theme, private val insert: (S
     override fun bounds(margin: Float, gap: Float) = bar.bounds(margin, gap)
     fun restyle(t: Theme) { theme = t; ink(); src.setTextColor(t.textDim); for (v in listOf(left, right)) (v.background as GradientDrawable).setColor(t.card); bar.restyle(t); route.invalidate(); langs.theme = t; langs.reload(true) }
     private fun ink() = dst.setTextColor(if (failed) theme.danger else if (result.isEmpty()) theme.textDim else theme.text)
-    fun start(text: String) { if (picking != 0) pick(0); source = text; val w = Incoming.way(text); from = null; found = w.from; to = w.to; back = w.back; translate() }
+    fun start(text: String) { if (picking != 0) pick(0); source = text; from = null; seek(); translate() }
     private fun translate() {
         call?.cancel(); result = ""; copied = false; failed = false; src.text = source.take(SHOWN); dst.text = str(S.tr_busy); ink(); left.scrollTo(0, 0); right.scrollTo(0, 0); route.invalidate(); redo(); val g = ++round
         fun now(f: () -> Unit) { ui.post { if (g == round) f() } }
