@@ -123,7 +123,7 @@ class Controller(private val ctx: Context, private val out: Out) {
     }
     /** Chinese typography: a space between Chinese characters and the Latin words or numbers beside them. Returns [s] itself when none is due. */
     private fun spaced(s: String): String {
-        if (s.isEmpty() || !spacing()) return s; val h = han(s.codePointAt(0)); if (!h && !latin(s[0])) return s
+        if (s.isEmpty() || !spacing()) return s; val h = han(s.codePointAt(0)); if (!h && (!latin(s[0]) || s.last() == '\u20E3' /* 1️⃣ is an emoji */)) return s
         val b = before(4 + shown.length); if (!b.endsWith(shown)) return s; val p = b.dropLast(shown.length); return if (if (h) word(p) else ideograph(p)) " $s" else s
     }
     /** The same within a sentence that came out of the engine with English words in it. What is shorter belongs to a word: T恤, 卡拉OK. */
@@ -132,7 +132,7 @@ class Controller(private val ctx: Context, private val out: Out) {
     private fun spacing(): Boolean { val f = field ?: return false; return Prefs.pangu && !f.raw && !f.latin && f.compose && (engine.lang == Lang.ZH || engine.lang == Lang.EN && east == Lang.ZH) }
     private var east = -1
     /** Length of the last character of [s], along with the space that is only there because of it. */
-    private fun last(s: String): Int { val n = lastCluster(s); if (s.length < n + 2 || s[s.length - n - 1] != ' ' || !spacing()) return n; val p = s.dropLast(n + 1); val c = s.codePointAt(s.length - n); return if (han(c) && word(p) || latin(c.toChar()) && c < 0x10000 && ideograph(p)) n + 1 else n }
+    private fun last(s: String): Int { val n = lastCluster(s); if (s.length < n + 2 || s[s.length - n - 1] != ' ' || !spacing()) return n; val p = s.dropLast(n + 1); val c = s.codePointAt(s.length - n); return if (han(c) && word(p) || latin(c.toChar()) && c < 0x10000 && s.last() != '\u20E3' && ideograph(p)) n + 1 else n }
     private val saver = Runnable { engine.saveSoon() }
     private fun compose(s: String) {
         val t = tr; if (t != null) { t.compose(s, engine.lang == Lang.EN); shown = s; return }
