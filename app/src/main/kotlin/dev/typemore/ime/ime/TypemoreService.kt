@@ -35,20 +35,25 @@ import dev.typemore.ime.layout.Key
 import dev.typemore.ime.layout.Layout
 import dev.typemore.ime.layout.Layouts
 import dev.typemore.ime.layout.Screen
+import dev.typemore.ime.llm.Langs
 import dev.typemore.ime.llm.Outgoing
 import dev.typemore.ime.nextLang
 import dev.typemore.ime.sensor.HandDetector
 import dev.typemore.ime.sensor.HandLogic
+import dev.typemore.ime.settings.ClipEditActivity
 import dev.typemore.ime.settings.SettingsScreen
 import dev.typemore.ime.ui.Adjust
 import dev.typemore.ime.ui.CandPanel
 import dev.typemore.ime.ui.ClipPanel
 import dev.typemore.ime.ui.EmojiPanel
+import dev.typemore.ime.ui.Floats
 import dev.typemore.ime.ui.Icons
 import dev.typemore.ime.ui.KeyPicker
 import dev.typemore.ime.ui.KeyboardView
 import dev.typemore.ime.ui.Pad
 import dev.typemore.ime.ui.ResultPanel
+import dev.typemore.ime.ui.Sheet
+import dev.typemore.ime.ui.Shown
 import dev.typemore.ime.ui.Stage
 import dev.typemore.ime.ui.StripView
 import dev.typemore.ime.ui.Theme
@@ -56,7 +61,7 @@ import dev.typemore.ime.ui.TilePanel
 import dev.typemore.ime.ui.dp
 import dev.typemore.ime.ui.modeTiles
 
-class TypemoreService : InputMethodService(), KeyboardView.Host, StripView.Host, Stage.Host, Adjust.Host, ClipPanel.Host, Controller.Out, Pad.Host, SharedPreferences.OnSharedPreferenceChangeListener {
+class TypemoreService : InputMethodService(), KeyboardView.Host, StripView.Host, Stage.Host, Adjust.Host, ClipPanel.Host, Controller.Out, Pad.Host, Sheet.Host, SharedPreferences.OnSharedPreferenceChangeListener {
     /** Asynchronous messages overtake pending layout passes, so results are drawn in the very next frame. */
     private val ui = Handler.createAsync(Looper.getMainLooper())
     private lateinit var ctl: Controller; private lateinit var store: ClipStore; private lateinit var hands: HandDetector
@@ -71,10 +76,10 @@ class TypemoreService : InputMethodService(), KeyboardView.Host, StripView.Host,
 
     override fun onCreate() {
         super.onCreate(); live = this; Prefs.init(this); posture = Posture.of(resources.configuration); lang = Prefs.lang.takeIf { Prefs.langs shr it and 1 == 1 } ?: nextLang(Prefs.lang); theme = Theme(this)
-        dev.typemore.ime.engine.Dicts.prepare(this); ctl = Controller(this, this); store = ClipStore.get(this); store.onCopied = ::copied; store.onEdited = ::edited; store.onChanged = { if (stage?.panel === clips) clips?.load(true); fresh?.let { f -> store.has(f.id) { if (!it && fresh === f) { fresh = null; retract.run() } } } }; store.listen()
+        dev.typemore.ime.engine.Dicts.prepare(this); ctl = Controller(this, this); store = ClipStore.get(this); store.onCopied = ::copied; store.onEdited = ::edited; store.onWritten = ::written; store.onChanged = { if (stage?.panel === clips) clips?.load(true); fresh?.let { f -> store.has(f.id) { if (!it && fresh === f) { fresh = null; retract.run() } } } }; store.listen()
         hands = HandDetector(this, { Prefs.flickLevel / 100f }, { stage?.display?.rotation ?: 0 }, ::flicked) { w -> stage?.keyboard?.walking = w }; Prefs.sp.registerOnSharedPreferenceChangeListener(this)
     }
-    override fun onDestroy() { live = null; Prefs.sp.unregisterOnSharedPreferenceChangeListener(this); hands.set(false, false); store.unlisten(); store.onCopied = null; store.onEdited = null; store.onChanged = null; ctl.shutdown(); super.onDestroy() }
+    override fun onDestroy() { live = null; Prefs.sp.unregisterOnSharedPreferenceChangeListener(this); hands.set(false, false); store.unlisten(); store.onCopied = null; store.onEdited = null; store.onWritten = null; floats?.clear(); store.onChanged = null; ctl.shutdown(); super.onDestroy() }
 
     override fun onCreateInputView(): View {
         window?.window?.let { w ->
@@ -82,7 +87,7 @@ class TypemoreService : InputMethodService(), KeyboardView.Host, StripView.Host,
         theme = Theme(this); val s = Stage(this, theme, this, this, this); stage = s; emoji = null; clips = null; cands = null; tiles = null; result = null; picker = null; trial = null
         s.setOnApplyWindowInsetsListener { _, i -> val b = if (Build.VERSION.SDK_INT >= 30) i.getInsets(WindowInsets.Type.systemBars()).bottom else 0; inset = b; if (s.setBottomInset(b)) arrange(false); i }
         if (Build.VERSION.SDK_INT >= 35) for (v in listOf(s, s.keyboard, s.overlay, s.strip)) v.requestedFrameRate = View.REQUESTED_FRAME_RATE_CATEGORY_HIGH
-        arrange(false); return s
+        arrange(false); kept?.let { s.openBoard(Sheet(this, theme, it, this), false) }; floats?.restyle(theme); return s
     }
     override fun setInputView(view: View) { super.setInputView(view); navIcons() }
     private fun navIcons() { if (Build.VERSION.SDK_INT >= 30) { val f = android.view.WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS; window?.window?.insetsController?.setSystemBarsAppearance(if (theme.dark) 0 else f, f) } }
@@ -92,17 +97,18 @@ class TypemoreService : InputMethodService(), KeyboardView.Host, StripView.Host,
         super.onStartInputView(info, restarting); visible = true; val f = Field(currentInputConnection, info).also { field = it }
         if (Layouts.version != layoutVersion) layoutVersion = Layouts.version
         if (!restarting) { page = if (f.numeric) Page.NUM else Page.MAIN; stage?.closePanel(); if (translating) translate(false) }
-        val l = if (f.latin && lang != Lang.EN) Lang.EN else lang; ctl.begin(f, l, restarting); shownLang = l; posture = Posture.of(resources.configuration); arrange(false); enterKey(f); if (adjustNext) { adjustNext = false; ui.post { adjust() } }; stage?.keyboard?.canGlide = f.compose; sense(); if (!restarting) { store.catchUp(); offer(); again(f) }
+        val l = if (f.latin && lang != Lang.EN) Lang.EN else lang; ctl.begin(f, l, restarting); shownLang = l; posture = Posture.of(resources.configuration); arrange(false); enterKey(f); if (adjustNext) { adjustNext = false; ui.post { adjust() } }; stage?.keyboard?.canGlide = f.compose; stage?.hushed = locked(); sense(); floatAsked(); if (!restarting) { store.catchUp(); offer(); again(f) }
     }
     private var shownLang = 0
     override fun onStartInput(info: EditorInfo, restarting: Boolean) { super.onStartInput(info, restarting); if (!restarting) fill(emptyList(), emptyList()); if (info.packageName != asked?.packageName) away = true }
     override fun onUnbindInput() { super.onUnbindInput(); away = true }
     override fun onFinishInputView(finishing: Boolean) { super.onFinishInputView(finishing); visible = false; stage?.run { if (finishing) pad?.cancel() else dropPad() }; retract.run(); fill(emptyList(), emptyList()); adjusted(); stage?.dismiss(); heard = ""; if (translating) translate(false); ctl.end(); hands.set(false, false); stage?.run { keyboard.cancelTouches(); keyboard.touches.save(); overlay.reset(); if (panel === clips) clips?.closed(); closePanel() } }
-    override fun onWindowHidden() { super.onWindowHidden(); stage?.dropPad() }
+    override fun onWindowHidden() { super.onWindowHidden(); stage?.dropPad(); floats?.keyboard(Int.MAX_VALUE) }
     override fun onUpdateSelection(os: Int, oe: Int, ns: Int, ne: Int, cs: Int, ce: Int) { super.onUpdateSelection(os, oe, ns, ne, cs, ce); ctl.selectionChanged(os, oe, ns, ne, cs, ce) }
-    override fun onConfigurationChanged(c: Configuration) { posture = Posture.of(c); Icons.clear(); super.onConfigurationChanged(c) }
+    override fun onConfigurationChanged(c: Configuration) { posture = Posture.of(c); Icons.clear(); super.onConfigurationChanged(c); floats?.let { ui.post(it::refit) } }
     override fun onTrimMemory(level: Int) { super.onTrimMemory(level); if (level >= TRIM_MEMORY_UI_HIDDEN) { val p = stage?.panel; if (p !== emoji) emoji = null; if (p !== clips) clips = null; if (p !== cands) cands = null; if (p !== tiles) tiles = null; if (p !== result) result = null; if (p !== picker) picker = null } }
-    override fun onComputeInsets(o: Insets) { super.onComputeInsets(o); val s = stage ?: return; if (s.height == 0) return; val c = IntArray(1); s.insets(c, o.touchableRegion); o.contentTopInsets = c[0]; o.visibleTopInsets = c[0]; o.touchableInsets = Insets.TOUCHABLE_INSETS_REGION }
+    override fun onComputeInsets(o: Insets) { super.onComputeInsets(o); val s = stage ?: return; if (s.height == 0) return; val c = IntArray(1); s.insets(c, o.touchableRegion); o.contentTopInsets = c[0]; o.visibleTopInsets = c[0]; o.touchableInsets = Insets.TOUCHABLE_INSETS_REGION; if (floats != null) { s.getLocationOnScreen(place); val top = if (c[0] >= s.height) Int.MAX_VALUE else place[1] + c[0]; ui.post { if (visible) floats?.keyboard(top) } } }
+    private val place = IntArray(2)
     override fun onInsetsChanged() { window?.window?.decorView?.requestLayout() }
 
     // ---------------------------------------------------------------- arrangement
@@ -156,7 +162,7 @@ class TypemoreService : InputMethodService(), KeyboardView.Host, StripView.Host,
     override fun onSharedPreferenceChanged(sp: SharedPreferences, k: String?) {
         // Only what is listed here may touch a running keyboard: other settings change while someone is typing into them.
         when { k == null -> return
-            k in setOf("theme", "dynamic", "borders", "hints", "look", "looks") -> { theme = Theme(this); Icons.clear(); stage?.restyle(theme); navIcons() }
+            k in setOf("theme", "dynamic", "borders", "hints", "look", "looks") -> { theme = Theme(this); Icons.clear(); stage?.restyle(theme); floats?.restyle(theme); navIcons() }
             k in setOf("split_bar", "twin_clip", "twin_fills") -> { stage?.strip?.invalidate(); stage?.fills?.refresh(); stage?.fitPad() }
             k in setOf("dup_keys", "split_space") -> { setInputView(onCreateInputView()) }
             k in setOf("clip", "clip_images", "clip_shots", "clip_days", "clip_brief") -> store.watch()
@@ -249,6 +255,8 @@ class TypemoreService : InputMethodService(), KeyboardView.Host, StripView.Host,
     }
     /** The offer to paste it goes on with what it says now, unless it is gone already. */
     private fun edited(c: Clip) { if (fresh?.id != c.id) return; latestCopy = c.text; fresh = c; if (stage?.strip?.offering == true) offer() }
+    /** Offered in the field that the user comes back to. */
+    private fun written(c: Clip) { latestCopy = c.text; fresh = Clip(c.id, c.text, null, null, null, ClipStore.now(), c.pinned, 0, 0) }
     private fun locked() = getSystemService(android.app.KeyguardManager::class.java)?.isKeyguardLocked == true
     private val retract = Runnable { stage?.fills?.unlead(); stage?.strip?.let { if (it.offering) it.prompt(null) } }
     private fun offer() {
@@ -268,6 +276,25 @@ class TypemoreService : InputMethodService(), KeyboardView.Host, StripView.Host,
         else { val web = field?.web == true || ctl.gecko(field); if (!plain && (x.html != null || '\n' in x.text && web)) ctl.pasteSystem(store.toSystem(x, web)) else ctl.paste(x.text) } } }
     override fun translate(c: Clip) { if (!c.secret) store.full(c.id) { translateIncoming(it.text) } }
     override fun original(c: Clip) { store.full(c.id) { ctl.paste(it.raw ?: it.text) } }
+    override fun edit(c: Clip) { if (!c.secret && !c.image) startActivity(Intent(this, ClipEditActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_MULTIPLE_TASK).putExtra(ClipEditActivity.ID, c.id)) }
+
+    // ---- entries to look at while typing: in windows of their own, or between the halves
+    private var floats: Floats? = null
+    /** What is between the halves. A new view gets it again. */ private var kept: Shown? = null
+    /** What is to float as soon as the user has allowed it, and until when. */ private var wanted: Clip? = null; private var wantedTill = 0L
+    private fun look(c: Clip, done: (Shown) -> Unit) { if (c.secret) return; if (c.image) store.picture(c) { if (it == null) say("图片打不开") else done(Shown(c.id, null, it)) } else store.full(c.id) { done(Shown(c.id, it.text, null)) } }
+    private fun say(s: String) = Toast.makeText(this, s, Toast.LENGTH_SHORT).show()
+    override fun float(c: Clip) {
+        if (Floats.allowed(this)) { look(c) { w -> val f = floats ?: Floats(applicationContext) { store.copyText(it); say("已复制") }.also { floats = it }; if (f.show(w, theme)) { closePanel(); onInsetsChanged() } else say("系统没有允许显示悬浮窗") }; return }
+        stage?.strip?.prompt(StripView.Prompt(R.drawable.ic_picture_in_picture_alt, "悬浮需要“显示在其他应用上层”权限", null, listOf("去开启" to { wanted = c; wantedTill = SystemClock.elapsedRealtime() + 5 * 60_000; requestHideSelf(0); allow() })) {})
+    }
+    /** Since Android 11 this is the list of all apps, whatever is asked for. */
+    private fun allow() { val i = Intent(android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION, android.net.Uri.parse("package:$packageName")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK); if (Build.VERSION.SDK_INT >= 30) Toast.makeText(this, "在列表里找到 Typemore，打开开关", Toast.LENGTH_LONG).show(); runCatching { startActivity(i) }.onFailure { say("系统里没有这个设置") } }
+    private fun floatAsked() { val c = wanted ?: return; if (SystemClock.elapsedRealtime() > wantedTill) wanted = null else if (Floats.allowed(this)) { wanted = null; float(c) } }
+    override val roomy get() = stage?.roomy == true
+    override fun between(c: Clip) = look(c) { w -> kept = w; closePanel(); stage?.openBoard(Sheet(this, theme, w, this), true) }
+    override fun onSheetClosed(s: Sheet) { kept = null; stage?.dropBoard() }
+    override fun onSheetCopied(text: String) { store.copyText(text); say("已复制") }
     override fun openClipSettings() = openSettings("clip")
     override fun askForShots() = openSettings("clip", "shots")
 
@@ -308,7 +335,7 @@ class TypemoreService : InputMethodService(), KeyboardView.Host, StripView.Host,
     private fun translate(on: Boolean) { translating = on; ctl.translate(on); stage?.showTranslate(on); if (on && page != Page.MAIN) setPage(Page.MAIN) }
     override fun translateClose() = translate(false)
     override fun translateRetry() { ctl.retranslate() }
-    override fun translateTarget() { val p = tiles ?: TilePanel(this, theme).also { tiles = it }; p.theme = theme; show(p); p.set(TARGETS.map { l -> TilePanel.Tile(0, l, l == Prefs.trTarget) { Prefs.trTarget = l; stage?.translate?.requestLayout(); stage?.translate?.invalidate(); ctl.retranslate(); closePanel() } }) }
+    override fun translateTarget() { val p = tiles ?: TilePanel(this, theme).also { tiles = it }; p.theme = theme; show(p); p.set(Langs.ALL.map { l -> TilePanel.Tile(0, l, l == Prefs.trTarget) { Prefs.trTarget = l; stage?.translate?.requestLayout(); stage?.translate?.invalidate(); ctl.retranslate(); closePanel() } }) }
 
     companion object {
         private const val CODE = "wwssadadba"
@@ -322,6 +349,5 @@ class TypemoreService : InputMethodService(), KeyboardView.Host, StripView.Host,
         fun booksChanged() { live?.ctl?.booksChanged() }
         private val ENGINE = setOf("langs", "scheme", "fuzzy", "typos", "mix_en", "zh_japanese", "emoji_cands", "predict", "learn", "autocorrect", "inline_preedit")
         private val KEYS = setOf("ja_romaji", "number_row", "arr_", "layout_")
-        val TARGETS = listOf("日本語", "English", "简体中文", "繁體中文", "한국어", "Français", "Deutsch", "Español", "Italiano", "Português", "Русский", "Tiếng Việt", "ไทย", "Bahasa Indonesia", "العربية", "Українська")
     }
 }

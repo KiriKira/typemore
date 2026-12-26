@@ -22,6 +22,7 @@ import dev.typemore.ime.engine.Books
 import dev.typemore.ime.ime.TypemoreService
 import dev.typemore.ime.layout.Layout
 import dev.typemore.ime.layout.Layouts
+import dev.typemore.ime.llm.Langs
 import dev.typemore.ime.llm.Llm
 import dev.typemore.ime.llm.Profile
 import dev.typemore.ime.llm.Profiles
@@ -172,12 +173,12 @@ class SettingsScreen : Activity() {
         p.row("目标语言", "键盘上方显示原文，输入框内为译文，随输入自动更新", Prefs.trTarget) { pick("目标语言", Prefs.trTarget) { Prefs.trTarget = it; show() } }
         p.slider("停止输入后开始翻译", 150, 1500, 50, Prefs.trDelay, { "$it 毫秒" }) { Prefs.trDelay = it }
         p.section("剪贴板翻译")
-        p.row("目标语言", "在键盘的剪贴板中长按条目，选择“翻译”", Prefs.trMine) { pick("目标语言", Prefs.trMine) { Prefs.trMine = it; show() } }
+        p.row("目标语言", "在键盘的剪贴板中长按条目，选择“翻译”。已经是这种语言的，译成上面的目标语言", Prefs.trMine) { pick("目标语言", Prefs.trMine) { Prefs.trMine = it; show() } }
         p.toggle("复制后自动翻译", "键盘显示时，复制文字后直接显示译文", Prefs.trAutoClip) { Prefs.trAutoClip = it }
         p.section("翻译偏好"); val e = p.field("附加要求", "例如：使用口语，保留英文术语", Prefs.trStyle, lines = 3); e.watch { Prefs.trStyle = it.trim() }
         p.note("在其他应用中选中文字后，也可以从菜单中选择“${getString(R.string.translate_action)}”。")
     }
-    private fun pick(title: String, now: String, set: (String) -> Unit) { val l = TypemoreService.TARGETS; AlertDialog.Builder(this).setTitle(title).setSingleChoiceItems(l.toTypedArray(), l.indexOf(now)) { d, i -> d.dismiss(); set(l[i]) }.setNeutralButton("其他语言…") { _, _ -> val e = EditText(this).apply { setText(now) }; AlertDialog.Builder(this).setTitle("输入语言名称").setView(e).setPositiveButton("确定") { _, _ -> e.text.toString().trim().take(40).takeIf { it.isNotEmpty() }?.let(set) }.show() }.show() }
+    private fun pick(title: String, now: String, set: (String) -> Unit) { val l = Langs.ALL; AlertDialog.Builder(this).setTitle(title).setSingleChoiceItems(l.toTypedArray(), l.indexOf(now)) { d, i -> d.dismiss(); set(l[i]) }.setNeutralButton("其他语言…") { _, _ -> val e = EditText(this).apply { setText(now) }; AlertDialog.Builder(this).setTitle("输入语言名称").setView(e).setPositiveButton("确定") { _, _ -> e.text.toString().trim().take(40).takeIf { it.isNotEmpty() }?.let(set) }.show() }.show() }
 
     private fun profile(p: Page) {
         val x = editing ?: run { back(); return }
