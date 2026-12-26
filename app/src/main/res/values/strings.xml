@@ -65,7 +65,6 @@
     <string name="page_debug">Debug log</string>
     <string name="page_about">About &amp; licenses</string>
     <string name="page_adjust">Adjust keyboard</string>
-    <string name="page_pad">Try the touchpad</string>
     <string name="page_profile">Translation provider</string>
     <string name="page_licenses">Full license texts</string>
     <string name="page_looks">Colors</string>
@@ -176,7 +175,8 @@
     <string name="split_bar_words">Only suggestions on both sides</string>
     <string name="twin">Paste and passwords in reach of both thumbs</string>
     <string name="pad">Cursor touchpad (experimental)</string>
-    <string name="pad_sub">Double-tap the gap between the halves to open it. Slide to move the cursor, slide and hold to keep going. Tap an edge for one step, double-tap the middle to select the sentence, the left or right edge for the start or end of the line, the top left or bottom right corner for the start or end of the text</string>
+    <string name="pad_sub">Double-tap the gap between the halves to open it</string>
+    <string name="pad_moves">Slide to move the cursor, slide and hold to keep going. Tap an edge for one step, double-tap the middle to select the sentence, the left or right edge for the start or end of the line, the top left or bottom right corner for the start or end of the text.</string>
     <string name="one_hand">One-handed keyboard</string>
     <string name="flick">Flick to switch sides</string>
     <string name="flick_sub">Flick the phone left or right and the keyboard moves to that side</string>
@@ -193,7 +193,6 @@
     <string name="walk_sub">Allows for less precise taps while you walk</string>
 
     <!-- Trying the touchpad -->
-    <string name="pad_on">Turn on the touchpad</string>
     <string name="pad_split">The touchpad needs the split keyboard.</string>
     <string name="pad_use_split">%1$s: use %2$s</string>
     <string name="pad_how">Tap the text, then double-tap the gap in the keyboard.</string>
@@ -222,8 +221,6 @@
     <string name="clip_sensitive_sub">Shown as dots, never written to storage</string>
     <string name="clip_links">Links</string>
     <string name="clip_links_sub">Removes tracking and expands short links</string>
-    <string name="state_on">On</string>
-    <string name="state_off">Off</string>
     <string name="clip_time">Keep for</string>
     <string name="clip_text">Text</string>
     <string name="clip_forever">Forever</string>

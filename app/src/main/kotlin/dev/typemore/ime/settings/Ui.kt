@@ -80,11 +80,19 @@ class Page(val act: Activity, val theme: Theme, title: String, onBack: (() -> Un
         return LinearLayout(ctx).apply { gravity = Gravity.CENTER_VERTICAL; minimumHeight = dp(56); setPadding(dp(16), dp(11), dp(12), dp(11)); addView(t, LinearLayout.LayoutParams(0, -2, 1f)); if (end != null) addView(end) } }
     /** With a [key], it can be found again by [has] and [mark], whatever language its title is in. */
     fun row(title: String, sub: String? = null, value: String? = null, key: String? = null, f: () -> Unit): View { val v = line(title, sub, if (value == null) null else label(value, 14f, theme.link).apply { tag = "value"; setPadding(dp(10), 0, dp(4), 0); maxWidth = dp(170); gravity = Gravity.END }); v.background = rippled(); v.setOnClickListener { f() }; add(v); if (key != null) rows[key] = v; return v }
-    /** A row to open, with a switch of its own and an arrow that moves it up the list. */
+    /**
+     * A row that opens a page, with a switch of its own behind a thin line. The line is what tells it from [toggle], where all of the row is the switch,
+     * so whatever has both a switch and a page is to be made with this. The switch takes everything behind the line.
+     */
+    fun both(title: String, sub: String?, on: Boolean, can: Boolean = true, /** In front of the line. */ extra: View? = null, set: (Boolean) -> Unit, f: () -> Unit): View {
+        val v = line(title, sub, null); v.getChildAt(0).setPadding(0, dp(11), dp(8), dp(11)); v.setPadding(dp(16), 0, 0, 0); if (extra != null) v.addView(extra)
+        v.addView(View(ctx).apply { setBackgroundColor(theme.textDim and 0xFFFFFF or 0x66000000) }, LinearLayout.LayoutParams(maxOf(1, dp(1f).toInt()), dp(26)))
+        v.addView(Switch(ctx).apply { isChecked = on; isEnabled = can; contentDescription = str(S.tr_enable, title); gravity = Gravity.CENTER_VERTICAL; minimumHeight = dp(48); setPadding(dp(14), 0, dp(12), 0); setOnCheckedChangeListener { _, x -> set(x) } }, LinearLayout.LayoutParams(-2, -1))
+        v.background = rippled(); v.setOnClickListener { f() }; add(v); return v
+    }
+    /** One of a list, which an arrow moves up. */
     fun entry(rank: Int, title: String, sub: String, warn: Boolean, on: Boolean, can: Boolean, up: (() -> Unit)?, set: (Boolean) -> Unit, f: () -> Unit) {
-        val s = Switch(ctx).apply { isChecked = on && can; isEnabled = can; contentDescription = str(S.tr_enable, title); minimumHeight = dp(48); setPadding(dp(6), 0, 0, 0); setOnCheckedChangeListener { _, v -> set(v) } }
-        val end = LinearLayout(ctx).apply { gravity = Gravity.CENTER_VERTICAL; if (up != null) addView(icon(dev.typemore.ime.R.drawable.ic_expand_less, str(S.tr_up, title)) { up() }); addView(s) }
-        val v = line(if (rank > 0) "$rank. $title" else title, sub, end); if (warn) v.findViewWithTag<TextView>("sub").setTextColor(theme.danger); v.background = rippled(); v.setOnClickListener { f() }; add(v)
+        val v = both(if (rank > 0) "$rank. $title" else title, sub, on && can, can, up?.let { icon(dev.typemore.ime.R.drawable.ic_expand_less, str(S.tr_up, title), it) }, set, f); if (warn) v.findViewWithTag<TextView>("sub").setTextColor(theme.danger)
     }
     /** Every language with a switch, in an order to be changed by dragging. The first that is on is marked as the one to start with. */
     fun languages(tell: (String) -> Unit) {
