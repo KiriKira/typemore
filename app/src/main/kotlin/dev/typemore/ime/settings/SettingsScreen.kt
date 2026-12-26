@@ -108,7 +108,7 @@ class SettingsScreen : Activity() {
     private fun hands(p: Page) {
         p.section("默认键盘形态"); for (x in Posture.entries) if (!x.inner || hasInner()) p.choice(x.title, null, Mode.names.toList(), Prefs.mode(x)) { Prefs.setMode(x, it); show() }
         p.section("分体键盘"); p.toggle("两侧重复中间按键", "G、V 等按键在左右两侧各显示一个", Prefs.dupKeys) { Prefs.dupKeys = it }; p.toggle("拆分空格键", "关闭时空格键横跨中缝", Prefs.splitSpace) { Prefs.splitSpace = it }
-        p.choice("上面一行", "工具栏、粘贴提示和密码条目放在哪里。候选词总是分在两侧", listOf("全部分在两侧", "只有候选词分在两侧"), if (Prefs.splitBar) 0 else 1) { Prefs.splitBar = it == 0; show() }
+        p.choice("上面一行", "工具栏、粘贴提示和密码条目放在哪里。候选词总是分在两侧。剪贴板和翻译底部的按钮也跟着这里的选择", listOf("全部分在两侧", "只有候选词分在两侧"), if (Prefs.splitBar) 0 else 1) { Prefs.splitBar = it == 0; show() }
         if (Prefs.splitBar) { p.toggle("刚复制的内容两侧都显示", "左右各一份，哪只手都能点", Prefs.twinClip) { Prefs.twinClip = it }; p.toggle("密码条目两侧都能选", "系统只允许每个条目显示一份，所以另一侧会有“移到这边”按钮", Prefs.twinFills) { Prefs.twinFills = it } }
         p.row("调整键盘", "中缝、两侧留空、键距，都能直接拖") { go("adjust") }
         p.toggle("光标触摸板（实验性）", "双击左右两半之间的空白处，唤出一块移动光标的触摸板。点四边走一步，滑动后按住会一直走，滑得越远越快，双击中间选中这一句，贴着左右边缘快速双击到这一行的开头和结尾，双击左上角和右下角到全文的开头和结尾。点右上角的 × 或收起键盘就会消失", Prefs.pad) { Prefs.pad = it }

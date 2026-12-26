@@ -169,6 +169,11 @@ class ShowTest {
     private fun tapAt(v: View, x: Float, y: Float) { if (v.width == 0) { v.measure(View.MeasureSpec.makeMeasureSpec(600, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(600, View.MeasureSpec.EXACTLY)); v.layout(0, 0, 600, 600); tap(v, 600 - dp(20f), y) } else tap(v, x, y) }
     @Test fun pictureBetweenTheHalves() { split(); val h = Harness(prefs = halves); copyPicture(1200, 900); h.sync(); h.open(); h.hold(0); h.press("放中间"); wait("the sheet") { h.stage.board }; h.shot("show_between_picture"); h.close() }
     /** Only with two halves is there anything between them. */
+    /** The buttons go to both sides only if the toolbar does. */
+    @Test fun buttonsLikeTheToolbar() { FakeLlm().use { s -> split(); val h = Harness(prefs = { halves(); splitBar = true }); Profiles.store(listOf(Profile(1, "t", true, s.url, "m-1", "k", ""))); copy("明日は駅前で十時に集合です。"); h.sync()
+        fun gaps(): List<Float> { val b = bar(h.stage.panel!!); val l = field(b, "ls") as FloatArray; val r = field(b, "rs") as FloatArray; assertTrue(l.size > 2); return (1 until l.size).map { l[it] - r[it - 1] } }
+        fun look(apart: Int, name: String) { h.open(); h.hold(0); h.shot("show_menu_$name"); assertEquals("the menu, $name", apart, gaps().count { it > dp(40f) }); h.press("翻译"); wait("done") { h.settle(20); (h.stage.panel as? ResultPanel)?.takeIf { (field(it, "result") as String).isNotEmpty() } }; h.shot("show_translation_$name"); assertEquals("the translation, $name", apart, gaps().count { it > dp(40f) }); h.press("关闭") }
+        look(1, "apart"); Prefs.splitBar = false; h.start(); h.settle(50); look(0, "whole"); h.close() } }
     @Test fun noRoom() { val h = Harness(); copy("x"); h.sync(); h.open(); h.hold(0); assertFalse("放中间" in labels(bar(h.stage.panel!!))); h.close() }
 
     private fun picture(name: String, v: View) { val dir = System.getProperty("typemore.shots").orEmpty(); if (dir.isEmpty() || v.width == 0) return; val b = Bitmap.createBitmap(v.width, v.height, Bitmap.Config.ARGB_8888); val c = Canvas(b); c.drawColor(0xFF8899AA.toInt()); v.draw(c); java.io.File(dir).mkdirs(); java.io.File(dir, "$name.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) } }
