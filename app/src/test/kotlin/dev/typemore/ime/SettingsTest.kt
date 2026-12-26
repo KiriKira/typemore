@@ -53,6 +53,40 @@ class SettingsTest {
         texts(v).first { it.text.startsWith("启用") }.performClick(); assertTrue("" + org.robolectric.shadows.ShadowToast.getTextOfLatestToast(), "系统设置" in org.robolectric.shadows.ShadowToast.getTextOfLatestToast())
         val l = Robolectric.buildActivity(SettingsScreen::class.java, Intent().putExtra("section", "layouts")).setup().get().window.decorView; var r: View = texts(l).first { it.text == "从文件导入" }; while (!r.hasOnClickListeners()) r = r.parent as View; r.performClick(); assertTrue("应用" in org.robolectric.shadows.ShadowToast.getTextOfLatestToast()) }
     @Test fun everyPageOpens() { for (p in listOf(null, "input", "feel", "girl", "hands", "adjust", "clip", "links", "rules", "rule", "words", "translate", "layouts", "about", "licenses", "looks")) { val c = Robolectric.buildActivity(SettingsScreen::class.java, Intent().putExtra("section", p)).setup(); assertTrue("$p", texts(c.get().window.decorView).size > 3); shot(c.get(), "settings_${p ?: "home"}"); @Suppress("DEPRECATION") c.get().onBackPressed(); c.pause().stop().destroy() } }
+    private fun go(a: Activity, s: String) = SettingsScreen::class.java.getDeclaredMethod("go", String::class.java, Boolean::class.java).invoke(a, s, false)
+    private fun row(a: Activity, s: String): View { var v: View = texts(a.window.decorView).first { it.text.toString() == s }; while (!v.hasOnClickListeners()) v = v.parent as View; return v }
+    private fun idle() = org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+    /** Unfolded, the first page is a menu on the left. What it leads to opens beside it, and going back never leads to the menu alone. */
+    @Test @Config(sdk = [34], qualifiers = INNER) fun menuBesideThePage() {
+        val c = Robolectric.buildActivity(SettingsScreen::class.java, Intent()).setup(); val a = c.get(); fun says(s: String) = texts(a.window.decorView).any { it.text.toString() == s }
+        fun arrow(v: View = a.window.decorView): Boolean = v.contentDescription == "返回" || v is ViewGroup && (0 until v.childCount).any { arrow(v.getChildAt(it)) }
+        fun left(v: View) = IntArray(2).also { v.getLocationInWindow(it) }[0]
+        assertTrue("something is open from the start", says("输入方案")); assertTrue(row(a, "语言与输入").isSelected); assertTrue(!arrow()); shot(a, "settings_wide")
+        val menu = row(a, "剪贴板"); menu.performClick(); idle(); assertTrue(says("自动收录截图")); assertTrue(!says("输入方案")); assertTrue("the menu stays as it is", row(a, "剪贴板") === menu && menu.isSelected && !row(a, "语言与输入").isSelected); assertTrue("beside it", left(row(a, "自动收录截图")) >= menu.width); assertTrue(!arrow())
+        go(a, "links"); go(a, "rules"); idle(); assertTrue(says("管理规则") && arrow() && menu.isSelected); shot(a, "settings_wide_deep"); @Suppress("DEPRECATION") a.onBackPressed(); assertTrue(says("自动净化链接")); go(a, "rules")
+        // Another one from the menu does not lie on top of these.
+        row(a, "外观与手感").performClick(); idle(); assertTrue(says("按键边框") && !arrow()); @Suppress("DEPRECATION") a.onBackPressed(); assertTrue(a.isFinishing); c.pause().stop().destroy()
+    }
+    /** Folding and unfolding in the middle of something: the same page, with what was typed and chosen there. */
+    @Test fun foldingKeepsThePlace() {
+        val c = Robolectric.buildActivity(SettingsScreen::class.java, Intent()).setup(); val a = c.get(); fun says(s: String) = texts(a.window.decorView).any { it.text.toString() == s }
+        fun field(s: String) = texts(a.window.decorView).first { it is android.widget.EditText && it.contentDescription == s } as android.widget.EditText
+        fun turn(q: String) { RuntimeEnvironment.setQualifiers(q); c.configurationChange(); idle(); assertTrue("not started again", c.get() === a) }
+        assertTrue(!says("输入方案")); turn(INNER); assertTrue(says("输入方案")); turn(OUTER); assertTrue("the first page again", !says("输入方案") && says("剪贴板"))
+        go(a, "clip"); go(a, "links"); go(a, "rules"); row(a, "新建规则").performClick(); idle(); field("名称").setText("测试站"); field("网站").apply { setText("example.com"); requestFocus(); setSelection(3) }; field("参数名").setText("id")
+        row(a, "链接里的参数").performClick(); org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog().let { d -> (d as android.app.AlertDialog).listView.let { it.performItemClick(it.adapter.getView(2, null, it), 2, 2) } }; idle(); assertTrue(says("去掉下面这些"))
+        for (q in listOf(INNER, OUTER)) { turn(q); assertEquals(q, "测试站", field("名称").text.toString()); assertEquals("example.com", field("网站").text.toString()); assertTrue(field("网站").hasFocus()); assertEquals(3, field("网站").selectionStart); assertTrue("what was chosen", says("去掉下面这些")); assertEquals("the menu is there only when unfolded", q == INNER, says("外观与手感")); if (q == INNER) shot(a, "settings_wide_rule") }
+        row(a, "保存").performClick(); assertEquals("https://example.com/?v=3", dev.typemore.ime.clip.Links.clean("https://example.com/?id=1&v=3").text); c.pause().stop().destroy()
+    }
+    /** An address that is half typed is nobody the key belongs to, also after folding. */
+    @Test fun foldingSendsNoKey() {
+        val asked = java.util.concurrent.atomic.AtomicInteger(); val server = java.net.ServerSocket(0); kotlin.concurrent.thread(isDaemon = true) { runCatching { while (true) server.accept().use { asked.incrementAndGet() } } }
+        val c = Robolectric.buildActivity(SettingsScreen::class.java, Intent()).setup(); val a = c.get(); SettingsScreen::class.java.getDeclaredField("editing").apply { isAccessible = true }.set(a, dev.typemore.ime.llm.Profile(1, "自己的", false, "", "", "", "")); go(a, "profile"); idle()
+        fun field(s: String) = texts(a.window.decorView).first { it is android.widget.EditText && it.contentDescription == s } as android.widget.EditText
+        field("API 密钥").setText("secret-key"); field("地址").apply { requestFocus(); setText("http://127.0.0.1:${server.localPort}") }; RuntimeEnvironment.setQualifiers(INNER); c.configurationChange(); org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(2)); Thread.sleep(500)
+        assertEquals("secret-key", field("API 密钥").text.toString()); assertTrue(field("地址").hasFocus()); assertEquals(0, asked.get()); c.pause().stop().destroy(); server.close()
+    }
+    @Test @Config(sdk = [34], qualifiers = "w891dp-h411dp-land-xhdpi") fun editorOnItsSide() { val b = Layouts.builtin[0]; Layouts.save(app, Layout("c1", "我的", b.kind, b.rows, b.units, true)); val c = Robolectric.buildActivity(LayoutEditorActivity::class.java, Intent().putExtra("id", "c1")).setup(); val at = IntArray(2); texts(c.get().window.decorView).first { it.text == "选中的键" }.getLocationInWindow(at); assertTrue("beside the keys", at[0] >= c.get().window.decorView.width / 2); shot(c.get(), "editor_land"); RuntimeEnvironment.setQualifiers(OUTER); c.configurationChange(); idle(); texts(c.get().window.decorView).first { it.text == "选中的键" }.getLocationInWindow(at); assertTrue("below them", at[0] < c.get().window.decorView.width / 4); c.pause().stop().destroy() }
     /** One tap changes who is in the space bar and on the launcher icon, and there is always exactly one icon. */
     @Test fun girls() {
         val pm = app.packageManager; val main = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setPackage(app.packageName)

@@ -50,7 +50,7 @@ class LookPages(private val act: SettingsScreen) {
     private fun edit(l: Look) { val n = Looks.fresh(l); Looks.save(n); Prefs.look = n.id; act.go("look:${n.id}", true) }
 
     private fun grid(p: Page, all: List<Entry>) {
-        val cols = maxOf(2, (act.resources.configuration.screenWidthDp - 32) / 190); var row: LinearLayout? = null
+        val cols = maxOf(2, (act.pageWidth - 32) / 190); var row: LinearLayout? = null
         for ((i, e) in all.withIndex()) { if (i % cols == 0) row = LinearLayout(act).also { p.list.addView(it, LinearLayout.LayoutParams(-1, -2).apply { if (i > 0) topMargin = dp(12) }) }; row!!.addView(card(p, e), LinearLayout.LayoutParams(0, -2, 1f).apply { if (i % cols > 0) marginStart = dp(12) }) }
         repeat((cols - all.size % cols) % cols) { row!!.addView(View(act), LinearLayout.LayoutParams(0, 1, 1f).apply { marginStart = dp(12) }) }
     }
