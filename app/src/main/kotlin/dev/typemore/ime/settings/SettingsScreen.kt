@@ -122,7 +122,7 @@ class SettingsScreen : Activity() {
         p.toggle("中英文之间自动加空格", "汉字与英文、数字之间自动插入空格", Prefs.pangu) { Prefs.pangu = it }
         p.choice("直接打出日文", "店名、地名、人名打中文说法或罗马字都行：tangjihede、donki → ドンキ，qianye、chiba → 千葉。一般的词打罗马字：kawaii → 可愛い", listOf("关闭", "单独打时日文在前", "整句里也优先用日文"), Prefs.japanese) { Prefs.japanese = it; show() }
         p.section("日本語"); p.choice("输入方式", null, listOf("罗马字（与拼音、英文同布局）", "五十音滑键"), if (Prefs.jaRomaji) 0 else 1) { Prefs.jaRomaji = it == 0; show() }
-        p.section("English"); p.toggle("空格自动更正", "退格一次可撤回更正", Prefs.autocorrect) { Prefs.autocorrect = it }; p.toggle("句首自动大写", null, Prefs.autocap) { Prefs.autocap = it }
+        p.section("English"); p.toggle("空格自动更正", "退格一次可撤回更正", Prefs.autocorrect) { Prefs.autocorrect = it }; p.toggle("自动大写", null, Prefs.autocap) { Prefs.autocap = it }
         p.section("通用"); p.toggle("联想下一个词", null, Prefs.predict) { Prefs.predict = it }; p.toggle("候选栏显示表情", null, Prefs.emojiCands) { Prefs.emojiCands = it }; p.toggle("双击空格输入句号", null, Prefs.doubleSpace) { Prefs.doubleSpace = it }; p.toggle("在输入框中显示拼写", "关闭后仅在候选栏显示", Prefs.inlinePreedit) { Prefs.inlinePreedit = it }
         if (Build.VERSION.SDK_INT >= 30) { p.section("自动填充"); p.toggle("显示密码管理器的条目", "在账号和密码框里，候选栏显示 Bitwarden 等密码管理器提供的条目，点一下即可填入", Prefs.fills) { Prefs.fills = it } }
         p.section("个性化"); p.toggle("学习用词习惯", "仅保存在本机，密码框和无痕模式下不学习", Prefs.learn) { Prefs.learn = it }
