@@ -30,7 +30,7 @@ class CodePage(private val act: SettingsScreen) {
     }
 
     /** Only the user can allow it, on a page of the system. The switch shows what became of it once they are back. */
-    private fun turn(on: Boolean) { Codes.set(act, on); act.show(); if (!on || Codes.allowed(act)) return
+    fun turn(on: Boolean) { Codes.set(act, on); act.show(); if (!on || Codes.allowed(act)) return
         val grey = Build.VERSION.SDK_INT >= 33; val ask = str(if (Codes.byAccess) S.codes_ask_access else S.codes_ask_listen, act.getString(R.string.app_name)) + if (grey) "\n\n" + str(S.codes_grey) else ""
         AlertDialog.Builder(act).setTitle(str(S.page_codes)).setMessage(ask).setPositiveButton(str(S.open_settings)) { _, _ -> act.startActivity(Codes.ask(act)) }.setNegativeButton(str(S.cancel), null)
             .apply { if (grey) setNeutralButton(str(S.app_info)) { _, _ -> act.startActivity(act.appInfo()) } }.show() }

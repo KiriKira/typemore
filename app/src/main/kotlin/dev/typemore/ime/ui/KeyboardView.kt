@@ -140,11 +140,11 @@ class KeyboardView(ctx: Context, var theme: Theme, private val overlay: Overlay,
     private fun type(base: Float, room: Float) = minOf(dp(base * (arr?.font ?: 1f)), room)
     private fun plain(k: Key) = k.label.length == 1 && k.flick.size < 4
     /** How large the character of a letter key is drawn on a face [room] high. */
-    private fun letter(k: Key, s: String, room: Float, rose: Boolean) = if (rose) type(23f, room * .47f) else type(if (s.length > 1) 20f else when (layout?.kind) { Layout.Kind.NUMBER -> 27.5f; Layout.Kind.KANA -> 26f; else -> 25.5f }, room * if (Prefs.hints && k.hint.isNotEmpty()) .78f else .86f)
+    private fun letter(k: Key, s: String, room: Float, rose: Boolean) = if (rose) type(23f, room * .47f) else if (layout?.kind == Layout.Kind.ZHUYIN && k.near != 0) type(22f, room * .64f) else if (k.tone) type(34f, room) else type(if (s.length > 1) 20f else when (layout?.kind) { Layout.Kind.NUMBER -> 27.5f; Layout.Kind.KANA -> 26f; else -> 25.5f }, room * if (Prefs.hints && k.hint.isNotEmpty()) .78f else .86f)
     /** What the character on [c] covers before it is turned, for a frame around it. Null for keys that show more than one. */
     fun ink(c: Cell): RectF? { val k = c.key; if (k.code != K.TEXT || !plain(k)) return null; val room = c.dh - padY(c) * 2; text.textSize = letter(k, k.label, room, false); text.getTextBounds(k.label, 0, 1, glyph); val y = text.baseline(c.y + lower(k)); val w = glyph.width() / 2f; return RectF(c.x - w, y + glyph.top, c.x + w, y + glyph.bottom) }
-    /** A character moves down a little for the hint above it. */
-    private fun lower(k: Key) = if (Prefs.hints && k.hint.isNotEmpty()) dp(if (layout?.kind == Layout.Kind.T9) 4f else 2f) else 0f
+    /** A character moves down a little for the hint above it, and the sign of a tone, which stands high, to the middle. */
+    private fun lower(k: Key) = if (k.tone) dp(10f * (arr?.font ?: 1f)) else if (Prefs.hints && k.hint.isNotEmpty()) dp(if (layout?.kind == Layout.Kind.T9 || layout?.kind == Layout.Kind.ZHUYIN) 4f else 2f) else 0f
     /** Coloured like a function key. With borders the comma and the full stop are too, while the language key and what takes its place among the symbols look like letters. That is how Gboard has it. */
     fun toned(k: Key) = when (k.code) { K.TEXT -> Prefs.keyBorders && layout?.mark(k) == true; K.SPACE, K.SIDE, K.LANG -> false; K.NUM -> layout?.kind != Layout.Kind.SYMBOL; else -> true }
     private fun drawCell(cv: Canvas, c: Cell) {
@@ -313,7 +313,7 @@ class KeyboardView(ctx: Context, var theme: Theme, private val overlay: Overlay,
         val c = t.cell; val k = c?.key; val mode = t.mode
         val g = geo; if (c != null && k != null && g != null) when (mode) {
             M.TAP -> if (k.code != K.DEL) { val s = when { t.flick == 9 -> k.hint; t.flick >= 0 -> k.flick.getOrElse(t.flick) { "" }.ifEmpty { k.text }; shift != 0 && k.letter != 0 -> k.text.uppercase(); else -> k.text }
-                val near = if (k.letter != 0 && t.flick < 0 && !c.extra) { val dx = t.x - c.x; val dy = t.y - c.y; touches.saw(k.letter, c.across(dx, dy) / c.dw, c.down(dx, dy) / c.dh); near(c, t.x, t.y) } else 0L
+                val near = if (k.near != 0 && t.flick < 0 && !c.extra) { val dx = t.x - c.x; val dy = t.y - c.y; touches.saw(k.near, c.across(dx, dy) / c.dw, c.down(dx, dy) / c.dh); near(c, t.x, t.y) } else 0L
                 tapX = g.flatX(t.x) / g.unit; tapY = t.y / g.rowH; host.onKey(k, s, near); tapX = Float.NaN; tapY = Float.NaN; if (shift == 1 && k.code == K.TEXT) shift = 0 }
             M.SHIFT -> if (t.used && shift == 1) shift = 0
             M.MENU -> overlay.closeMenu()?.let { host.onPick(it); if (shift == 1) shift = 0 }
@@ -337,8 +337,8 @@ class KeyboardView(ctx: Context, var theme: Theme, private val overlay: Overlay,
         val g = geo ?: return 0; val inv = 1f / (2 * SPREAD * SPREAD); val d0 = touches.dist(hit, x, y); var out = 0L; var n = 0
         // Chinese weighs every reading of every touch, so standing still it only gets the plausible ones; while walking it gets them all.
         val tight = Lang.han(lang) && !walking; val limit = if (tight) 5f else 31f; val cap = if (tight) 2 else 4; val best = FloatArray(4) { 99f }; val who = IntArray(4)
-        for (c in g.cells) { if (c === hit || c.extra || c.key.letter == 0 || c.key.letter == hit.key.letter || abs(c.x - x) > c.w * 1.6f || abs(c.y - y) > c.h * 1.6f) continue
-            val cost = (.3f + (touches.dist(c, x, y) - d0) * inv).coerceIn(.25f, 31f); if (cost > limit) continue; var i = 3; if (cost >= best[3]) continue; while (i > 0 && best[i - 1] > cost) { best[i] = best[i - 1]; who[i] = who[i - 1]; i-- }; best[i] = cost; who[i] = c.key.letter }
+        for (c in g.cells) { if (c === hit || c.extra || c.key.near == 0 || c.key.near == hit.key.near || abs(c.x - x) > c.w * 1.6f || abs(c.y - y) > c.h * 1.6f) continue
+            val cost = (.3f + (touches.dist(c, x, y) - d0) * inv).coerceIn(.25f, 31f); if (cost > limit) continue; var i = 3; if (cost >= best[3]) continue; while (i > 0 && best[i - 1] > cost) { best[i] = best[i - 1]; who[i] = who[i - 1]; i-- }; best[i] = cost; who[i] = c.key.near }
         while (n < cap && who[n] != 0) { out = out or ((who[n].toLong() or ((best[n] * 8).toLong() shl 8)) shl (n * 16)); n++ }
         return out
     }
@@ -349,13 +349,13 @@ class KeyboardView(ctx: Context, var theme: Theme, private val overlay: Overlay,
  * hand; the running mean of the offset shifts key centres when judging ambiguous touches.
  */
 class TouchModel {
-    private var bucket = ""; private val o = FloatArray(52); private var pend = -1; private var px = 0f; private var py = 0f; private var dirty = false
-    fun use(b: String) { if (b == bucket) return; save(); bucket = b; val s = Prefs.sp.getString("touch_$b", null)?.split(','); for (i in 0 until 52) o[i] = s?.getOrNull(i)?.toFloatOrNull() ?: 0f }
-    fun saw(letter: Int, dx: Float, dy: Float) { apply(); pend = letter - 'a'.code; px = dx; py = dy }
+    private var bucket = ""; /** a to z, then ㄅ to ㄩ. */ private val o = FloatArray((26 + 37) * 2); private fun slot(near: Int) = if (near < 0x80) near - 'a'.code else near - 0x80 + 26; private var pend = -1; private var px = 0f; private var py = 0f; private var dirty = false
+    fun use(b: String) { if (b == bucket) return; save(); bucket = b; val s = Prefs.sp.getString("touch_$b", null)?.split(','); for (i in o.indices) o[i] = s?.getOrNull(i)?.toFloatOrNull() ?: 0f }
+    fun saw(near: Int, dx: Float, dy: Float) { apply(); pend = slot(near); px = dx; py = dy }
     /** The user deleted it: that touch was a mistake and teaches nothing. */
     fun undo() { pend = -1 }
     private fun apply() { val i = pend; if (i < 0 || !Prefs.learn) return; pend = -1; dirty = true; o[i * 2] = (o[i * 2] + (px - o[i * 2]) * .03f).coerceIn(-.18f, .18f); o[i * 2 + 1] = (o[i * 2 + 1] + (py - o[i * 2 + 1]) * .03f).coerceIn(-.18f, .18f) }
-    fun dist(c: Cell, x: Float, y: Float): Float { val i = c.key.letter - 'a'.code; val ex = x - c.x; val ey = y - c.y; val dx = c.across(ex, ey) / c.dw - o[i * 2]; val dy = c.down(ex, ey) / c.dh - o[i * 2 + 1]; return dx * dx + dy * dy }
+    fun dist(c: Cell, x: Float, y: Float): Float { val i = slot(c.key.near); val ex = x - c.x; val ey = y - c.y; val dx = c.across(ex, ey) / c.dw - o[i * 2]; val dy = c.down(ex, ey) / c.dh - o[i * 2 + 1]; return dx * dx + dy * dy }
     fun forget() { o.fill(0f); pend = -1; dirty = false }
     fun save() { if (!dirty || bucket.isEmpty()) return; dirty = false; Prefs.sp.edit().putString("touch_$bucket", o.joinToString(",") { "%.3f".format(java.util.Locale.ROOT, it) }).apply() }
 }

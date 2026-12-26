@@ -3,6 +3,7 @@
 pub mod bin;
 pub mod book;
 pub mod pinyin;
+pub mod zhuyin;
 pub mod user;
 pub mod zh;
 pub mod zhdict;

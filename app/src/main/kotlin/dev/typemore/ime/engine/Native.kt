@@ -10,7 +10,8 @@ internal object Native {
     @JvmStatic external fun create(dir: String, buffer: ByteBuffer): Long
     @JvmStatic external fun load(h: Long, lang: Int, path: String): Boolean
     @JvmStatic external fun prefetch(h: Long, lang: Int)
-    @JvmStatic external fun config(h: Long, scheme: Int, fuzzy: Int, flags: Int, tzMinutes: Int)
+    /** [scheme] is for simplified, [hant] for traditional Chinese. */
+    @JvmStatic external fun config(h: Long, scheme: Int, hant: Int, fuzzy: Int, flags: Int, tzMinutes: Int)
     @JvmStatic external fun lang(h: Long, lang: Int)
     @JvmStatic external fun keys(h: Long, xy: FloatArray)
     @JvmStatic external fun key(h: Long, c: Int, near: Long): Boolean

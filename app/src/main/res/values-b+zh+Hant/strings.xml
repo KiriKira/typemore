@@ -64,7 +64,6 @@
     <string name="page_debug">偵錯記錄</string>
     <string name="page_about">關於與授權</string>
     <string name="page_adjust">調整鍵盤</string>
-    <string name="page_pad">試用觸控板</string>
     <string name="page_profile">翻譯服務商</string>
     <string name="page_licenses">授權條款全文</string>
     <string name="page_looks">配色</string>
@@ -94,6 +93,7 @@
     <string name="japanese_sub">打中文說法或羅馬字都行：tangjihede → ドンキ，qianye → 千葉，kawaii → 可愛い</string>
     <string name="japanese_alone">單獨打時日文在前</string>
     <string name="japanese_always">整句裡也優先用日文</string>
+    <string name="zhuyin">注音鍵盤</string>
     <string name="ja_input">輸入方式</string>
     <string name="ja_romaji">羅馬字</string>
     <string name="ja_kana">五十音滑鍵</string>
@@ -175,7 +175,8 @@
     <string name="split_bar_words">只有候選詞分在兩側</string>
     <string name="twin">貼上提示和密碼兩側都能點</string>
     <string name="pad">游標觸控板（實驗性）</string>
-    <string name="pad_sub">在左右兩半之間的空白處點兩下叫出。滑動可移動游標，滑動後按住會一直走。點四邊走一步，中間點兩下選取一句，左右邊緣點兩下到行首行尾，左上角和右下角點兩下到全文首尾</string>
+    <string name="pad_sub">在左右兩半之間的空白處點兩下叫出</string>
+    <string name="pad_moves">滑動可移動游標，滑動後按住會一直走。點四邊走一步，中間點兩下選取一句，左右邊緣點兩下到行首行尾，左上角和右下角點兩下到全文首尾。</string>
     <string name="one_hand">單手鍵盤</string>
     <string name="flick">甩動換邊</string>
     <string name="flick_sub">向左或向右甩一下手機，鍵盤就移到那一側</string>
@@ -192,7 +193,6 @@
     <string name="walk_sub">走動時放寬觸控判定，減少誤觸</string>
 
     <!-- Trying the touchpad -->
-    <string name="pad_on">開啟觸控板</string>
     <string name="pad_split">觸控板只有在左右分離時可用。</string>
     <string name="pad_use_split">%1$s改用%2$s</string>
     <string name="pad_how">點一下文字，再到鍵盤中間的空白處點兩下。</string>
@@ -221,8 +221,6 @@
     <string name="clip_sensitive_sub">以圓點顯示，不寫入儲存空間</string>
     <string name="clip_links">連結</string>
     <string name="clip_links_sub">移除追蹤參數，展開短網址</string>
-    <string name="state_on">已開啟</string>
-    <string name="state_off">已關閉</string>
     <string name="clip_time">保留時間</string>
     <string name="clip_text">文字</string>
     <string name="clip_forever">永久</string>

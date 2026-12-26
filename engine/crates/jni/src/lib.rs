@@ -36,13 +36,13 @@ pub extern "system" fn Java_dev_typemore_ime_engine_Native_prefetch(_: JNIEnv, _
     unsafe { host(h) }.run((), |s| match Lang::from_u8(lang as u8) { l @ (Lang::Zh | Lang::Hant) => if let Some(z) = s.chinese_of(l) { z.dict().prefetch() }, Lang::En => if let Some(z) = &s.en { z.dict().prefetch() }, Lang::Ja => if let Some(z) = &s.ja { z.dict().prefetch() } });
 }
 #[no_mangle]
-pub extern "system" fn Java_dev_typemore_ime_engine_Native_config(_: JNIEnv, _: JClass, h: jlong, scheme: jint, fuzzy: jint, flags: jint, tz: jint) {
-    unsafe { host(h) }.configure(Config { scheme, fuzzy, flags, tz });
+pub extern "system" fn Java_dev_typemore_ime_engine_Native_config(_: JNIEnv, _: JClass, h: jlong, scheme: jint, hant: jint, fuzzy: jint, flags: jint, tz: jint) {
+    unsafe { host(h) }.configure(Config { scheme, hant, fuzzy, flags, tz });
 }
 #[no_mangle]
 pub extern "system" fn Java_dev_typemore_ime_engine_Native_lang(_: JNIEnv, _: JClass, h: jlong, lang: jint) { unsafe { host(h) }.set_lang(Lang::from_u8(lang as u8)); }
 
-/// `near` packs up to four neighbouring keys: 8 bits letter + 8 bits cost (1/8 nat) each.
+/// `near` packs up to four neighbouring keys: 8 bits letter + 8 bits cost (1/8 nat) each. Zhuyin has 0x80 for ㄅ and so on.
 #[no_mangle]
 pub extern "system" fn Java_dev_typemore_ime_engine_Native_key(_: JNIEnv, _: JClass, h: jlong, c: jint, near: jlong) -> jboolean {
     let h = unsafe { host(h) }; let Some(c) = char::from_u32(c as u32) else { return 0 };

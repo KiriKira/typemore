@@ -43,14 +43,14 @@ object Diary {
 
     fun field(f: Field, lang: Int) {
         val app = f.info.packageName ?: ""; val type = f.info.inputType; val ime = f.info.imeOptions; seen = null
-        add("field") { put("app", app); put("type", type); put("ime", ime); put("lang", lang); put("scheme", Prefs.scheme); put("fuzzy", Prefs.fuzzy); put("japanese", Prefs.japanese)
+        add("field") { put("app", app); put("type", type); put("ime", ime); put("lang", lang); put("scheme", Prefs.scheme(lang)); put("fuzzy", Prefs.fuzzy); put("japanese", Prefs.japanese)
             put("typos", Prefs.typos); put("english", Prefs.mixEnglish); put("predict", Prefs.predict); put("learn", Prefs.learn); put("correct", Prefs.autocorrect) }
     }
     fun board(b: Board) = add("board") { put("layout", b.layout); put("unit", b.unit); put("row", b.row); put("width", b.width); put("split", b.split); if (b.bent) put("bent", true); b.xy?.let { put("xy", it, it.size) } }
     /** [near]: see KeyboardView.Host.onKey. */
     fun key(text: String, near: Long, x: Float, y: Float) = add("key") {
         put("s", text); if (!x.isNaN()) { put("x", x); put("y", y) }
-        if (near != 0L) { append(",\"near\":{"); var n = near; while (n and 0xFF != 0L) { if (n != near) append(','); append('"').append((n and 0xFF).toInt().toChar()).append("\":").append((n shr 8 and 0xFF).toInt() / 8f); n = n ushr 16 }; append('}') }
+        if (near != 0L) { append(",\"near\":{"); var n = near; while (n and 0xFF != 0L) { if (n != near) append(','); append('"').append((n and 0xFF).toInt().let { if (it < 0x80) it.toChar() else 'ㄅ' + (it - 0x80) }).append("\":").append((n shr 8 and 0xFF).toInt() / 8f); n = n ushr 16 }; append('}') }
     }
     /** [ms]: when each point was reached, counted from the first. [us]: how long the engine took. */
     fun glide(path: FloatArray, n: Int, ms: IntArray?, caps: Boolean, ok: Boolean, us: Long) = add("glide") { put("xy", path, n * 2); if (ms != null) { append(",\"ms\":["); for (i in 0 until minOf(n, ms.size)) { if (i > 0) append(','); append(ms[i]) }; append(']') }; put("caps", caps); put("ok", ok); put("us", us.toInt()) }

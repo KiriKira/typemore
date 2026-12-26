@@ -1,6 +1,7 @@
 package dev.typemore.ime.layout
 
 import android.graphics.RenderNode
+import kotlin.math.ceil
 
 /**
  * A key and its place. l, t, r, b and everything that comes from them are its place on a keyboard with straight rows. On the screen its middle is at [x], [y],
@@ -55,7 +56,7 @@ class Geometry(val layout: Layout, val cells: Array<Cell>, val w: Float, val h: 
             val out = ArrayList<Cell>(48); val rh = h / layout.heightUnits; val half = (r - l - gap) / 2; val lEnd = l + half; val rStart = r - half
             fun done(u: Float): Geometry { out += extras; return Geometry(layout, out.toTypedArray(), w, h, u, rh, l, r, lEnd, gap, arches) }
             if (gap <= 0f) { place(layout.rows, layout.units, l, r - l, rh, 0, out); return done((r - l) / layout.units) }
-            if (layout.kind != Layout.Kind.QWERTY && layout.kind != Layout.Kind.SYMBOL) {
+            if (layout.kind != Layout.Kind.QWERTY && layout.kind != Layout.Kind.SYMBOL && layout.kind != Layout.Kind.ZHUYIN) {
                 val u = half / 5; val b = layout.halves
                 if (b == null) { place(layout.rows, layout.units, l, half, rh, 0, out); place(layout.rows, layout.units, rStart, half, rh, 1, out) }
                 else for ((side, x0) in listOf(b.first to l, b.second to rStart)) for (k in side) { val e = if (k.bleed) minOf(l * .7f, l - (extras.maxOfOrNull { if (it.r <= l + 1f) it.r else 0f } ?: 0f)) else 0f; place(k.rows, k.units, x0 + k.at * u - e, k.w * u + e, rh, if (side === b.first) 0 else 1, out) }
@@ -63,7 +64,8 @@ class Geometry(val layout: Layout, val cells: Array<Cell>, val w: Float, val h: 
             }
             // Measured on Gboard: the top row fills its half; keys of the others are 1/16 narrower and line up along the gap, so the second row
             // begins 5/16 of a key further in, and the wide keys at the outer end take what is left. The right half is the mirror image.
-            val hu = layout.units / 2; val u = half / hu; var y = 0f
+            // Eleven columns make six for each half.
+            val hu = if (layout.kind == Layout.Kind.ZHUYIN) ceil(layout.units / 2) else layout.units / 2; val u = half / hu; var y = 0f
             for (row in layout.rows) {
                 val b = y + rh * row.h; val ks = row.keys; val st = ks.indexOfFirst { it.stretch }; val wide = ks.any { it.w > 1f }; val n = if (wide || row.tuck || ks.sumOf { it.w.toDouble() } < layout.units - .01) SLIM else 1f
                 fun w(k: Key) = if (k.w > 1f) k.w * WIDE else k.w * n

@@ -24,7 +24,7 @@
 | `e` | 含义 | 其他字段 |
 |---|---|---|
 | `start` | 新的进程或新的文件 | `v` 格式版本，`app` 版本号，`sdk`，`phone` |
-| `field` | 进入输入框，或重新开始记录 | `app` 包名，`type`、`ime` 即 `inputType`、`imeOptions`，`lang` 0 中 1 英 2 日，其余是引擎的设置 |
+| `field` | 进入输入框，或重新开始记录 | `app` 包名，`type`、`ime` 即 `inputType`、`imeOptions`，`lang` 0 中 1 英 2 日 3 繁，`scheme` 6 是注音，其余是引擎的设置 |
 | `board` | 键盘换了样子 | `layout`，`unit`、`row` 一个键的宽和高（像素），`width`，`split`，`bent` 分体键盘弯成弧度时才有，`xy` 从 a 到 z 的键中心 |
 | `before` | 告诉引擎的上文 | `s` |
 | `key` | 打了一个字符 | `s`，`x`、`y` 触摸的位置，`near` 旁边可能想按的键和代价 |

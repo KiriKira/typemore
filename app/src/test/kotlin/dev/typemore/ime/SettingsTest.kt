@@ -79,16 +79,29 @@ class SettingsTest {
         for (q in listOf(INNER, OUTER)) { turn(q); assertEquals(q, "测试站", field("名称").text.toString()); assertEquals("example.com", field("网站").text.toString()); assertTrue(field("网站").hasFocus()); assertEquals(3, field("网站").selectionStart); assertTrue("what was chosen", says("去掉下面这些")); assertEquals("the menu is there only when unfolded", q == INNER, says("外观与手感")); if (q == INNER) shot(a, "settings_wide_rule") }
         row(a, "保存").performClick(); assertEquals("https://example.com/?v=3", dev.typemore.ime.clip.Links.clean("https://example.com/?id=1&v=3").text); c.pause().stop().destroy()
     }
+    /** A row with a page and a switch: the text opens the page, the switch only switches, and a thin line stands between them. */
+    @Test fun switchWithAPage() {
+        dev.typemore.ime.llm.Profiles.store(listOf(dev.typemore.ime.llm.Profile(1, "甲", false, "https://a.example", "m", "k", ""), dev.typemore.ime.llm.Profile(2, "乙", false, "https://b.example", "m", "k", "")))
+        for ((page, row, inside) in listOf(Triple("clip", "链接净化", "自动净化链接"), Triple("hands", "光标触摸板（实验性）", "光标触摸板"), Triple("input", "验证码提示", "在候选栏提示验证码"), Triple("rules", "小红书", "链接里的参数"), Triple("translate", "2. 乙", "API 密钥"))) {
+            val c = Robolectric.buildActivity(SettingsScreen::class.java, Intent().putExtra("section", page)).setup(); val a = c.get(); idle(); fun says(s: String) = texts(a.window.decorView).any { it.text.toString() == s }
+            fun switch(): android.widget.Switch { val v = row(a, row) as ViewGroup; val n = v.childCount; assertTrue("$row: a line", v.getChildAt(n - 2).let { it.width in 1..3 && it.height > 20 }); return v.getChildAt(n - 1) as android.widget.Switch }
+            shot(a, "settings_both_$page"); val s = switch(); assertTrue("$row: as high as the row", s.isClickable && s.height == row(a, row).height && s.right == row(a, row).width); val was = s.isChecked
+            s.performClick(); idle(); assertTrue("$row stays here", says(row) && !says(inside)); if (row == "验证码提示") { assertTrue("asks for the permission", "通知使用权" in org.robolectric.Shadows.shadowOf(org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog()).message); assertTrue(Prefs.codes && !switch().isChecked) } else { assertEquals(row, !was, switch().isChecked); switch().performClick(); assertEquals(row, was, switch().isChecked) }
+            row(a, row).performClick(); idle(); assertTrue("$row opens", says(inside)); c.pause().stop().destroy()
+        }
+        // Without a page there is no line.
+        val c = Robolectric.buildActivity(SettingsScreen::class.java, Intent().putExtra("section", "clip")).setup(); assertEquals(2, (row(c.get(), "自动收录截图") as ViewGroup).childCount); c.pause().stop().destroy()
+    }
     /** The text to try the touchpad in says what is in the way of that, and comes back whole. */
     @Test fun textForTheTouchpad() {
         val c = Robolectric.buildActivity(SettingsScreen::class.java, Intent()).setup(); val a = c.get(); fun says(s: String) = texts(a.window.decorView).any { s in it.text }
         fun field() = texts(a.window.decorView).first { it is android.widget.EditText } as android.widget.EditText
-        Prefs.setMode(Posture.OUTER_PORT, Mode.FULL); go(a, "hands"); row(a, "试用触摸板").performClick(); idle(); row(a, "打开触摸板").performClick(); idle(); assertTrue(Prefs.pad && !says("打开触摸板"))
+        Prefs.setMode(Posture.OUTER_PORT, Mode.FULL); go(a, "hands"); row(a, "光标触摸板（实验性）").performClick(); idle(); assertTrue(!Prefs.pad && !says("换几篇")); row(a, "光标触摸板（实验性）").performClick(); idle(); assertTrue(Prefs.pad && says("换几篇"))
         texts(a.window.decorView).first { it.text.startsWith("${Posture.OUTER_PORT.title}改用") }.performClick(); idle(); assertEquals(Mode.SPLIT, Prefs.mode(Posture.OUTER_PORT)); assertTrue(!says("改用")); shot(a, "settings_pad_ready")
         fun titles() = field().text.split("\n\n\n").map { it.lines().first() }
         val all = HashSet<String>()
         repeat(60) { val t = titles(); assertEquals("$t", 4, t.toSet().size); assertTrue("one in another language: $t", t.last() in listOf("吾輩は猫である", "羅生門", "Alice’s Adventures in Wonderland", "Pride and Prejudice")); all += t; row(a, "换几篇").performClick(); assertTrue(t != titles()) }; assertEquals("each of them comes up: $all", 12, all.size)
-        field().setText("改了"); @Suppress("DEPRECATION") a.onBackPressed(); row(a, "试用触摸板").performClick(); idle(); assertEquals("back as it was", 4, titles().size); c.pause().stop().destroy()
+        field().setText("改了"); @Suppress("DEPRECATION") a.onBackPressed(); row(a, "光标触摸板（实验性）").performClick(); idle(); assertEquals("back as it was", 4, titles().size); c.pause().stop().destroy()
     }
     /** An address that is half typed is nobody the key belongs to, also after folding. */
     @Test fun foldingSendsNoKey() {

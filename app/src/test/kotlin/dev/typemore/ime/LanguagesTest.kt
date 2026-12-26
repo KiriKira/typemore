@@ -50,6 +50,16 @@ class LanguagesTest {
         Prefs.setLayoutId(Lang.HANT, false, "x"); assertEquals("x", Prefs.layoutId(Lang.ZH, false)) }
     @Test fun spacesAroundEnglish() { val h = Harness { langs = 9; lang = Lang.HANT }; h.type("fayigepdfgeiwo "); assertEquals("發一個 PDF 給我", h.text); h.close() }
 
+    /** The keys of other keyboards for traditional Chinese: 「」 and $ where the simplified have “” and ￥. Nothing else differs, and nothing gets lost. */
+    @Test fun marksOfTheTraditional() {
+        val swap = mapOf("“" to "「", "”" to "」", "￥" to "$", "「" to "“", "」" to "”", "$" to "￥")
+        fun Harness.marks() = keys.geometry!!.cells.filter { it.key.code == K.TEXT }.map { it.key.text to it.key.hint }
+        val pages = List(3) { p -> listOf(Lang.ZH, Lang.HANT).map { l -> val h = Harness { langs = 9; lang = l }; repeat(p) { h.tap(h.code(if (it == 0) K.SYM else K.SYM2)); h.settle() }; if (l == Lang.HANT) h.shot("hant_$p"); h.marks().also { h.close() } } }
+        for ((zh, hant) in pages) assertEquals(zh.map { (t, x) -> (swap[t] ?: t) to (swap[x] ?: x) }, hant); assertTrue(pages[1][1].any { it.first == "「" }); assertTrue(pages[2][1].any { it.first == "“" })
+        val h = Harness { langs = 9; lang = Lang.HANT }; assertTrue("「" in h.cell("，").key.more); h.tap(h.code(K.SYM)); h.settle(); assertEquals("\"", h.cell("「").key.more[0]); h.tap(h.cell("「")); h.tap(h.cell("」")); h.settle(); assertEquals("「」", h.text); h.tap(h.code(K.ABC)); h.settle(); h.next(); assertTrue("changed with the language", h.keys.geometry!!.cells.any { it.key.hint == "“" }); h.close()
+        val d = Harness { langs = 9; lang = Lang.HANT; scheme = 3 }; assertTrue(d.keys.geometry!!.cells.any { it.key.hint == "「" }); d.close()
+    }
+
     private fun all(v: View): List<View> = listOf(v) + if (v is ViewGroup) (0 until v.childCount).flatMap { all(v.getChildAt(it)) } else emptyList()
     private fun open(): Activity { Prefs.init(RuntimeEnvironment.getApplication()); Prefs.sp.edit().clear().commit(); return Robolectric.buildActivity(SettingsScreen::class.java, Intent().putExtra("section", "input")).setup().get().also { idle() } }
     private fun idle(ms: Long = 400) = shadowOf(android.os.Looper.getMainLooper()).idleFor(Duration.ofMillis(ms))

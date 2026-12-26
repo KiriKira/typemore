@@ -1,6 +1,7 @@
 //! Random operations in random order. A panic here would take the keyboard down with it.
 use typemore_core::{bin::Container, pinyin::Scheme, session::{Lang, Session}};
 use std::path::Path;
+const ZHUYIN: [char; 24] = ['ㄅ', 'ㄉ', 'ㄋ', 'ㄍ', 'ㄏ', 'ㄐ', 'ㄒ', 'ㄓ', 'ㄕ', 'ㄙ', 'ㄧ', 'ㄧ', 'ㄨ', 'ㄨ', 'ㄩ', 'ㄚ', 'ㄜ', 'ㄢ', 'ㄤ', 'ㄦ', 'ˊ', 'ˇ', 'ˋ', '˙'];
 #[test]
 fn never_panics() {
     let Ok(dict) = std::env::var("TYPEMORE_DICT") else { return }; let rounds: usize = std::env::var("ROUNDS").ok().and_then(|r| r.parse().ok()).unwrap_or(30_000);
@@ -9,10 +10,11 @@ fn never_panics() {
         let mut s = Session::new(&dir); if let Ok(p) = Container::open(&Path::new(&dict).join("moe.bin")) { s.add_pack(p); } if let Ok(p) = Container::open(&Path::new(&dict).join("jp.bin")) { s.add_japan(p).unwrap(); } for (l, f) in [(Lang::Zh, "zh.bin"), (Lang::En, "en.bin"), (Lang::Ja, "ja.bin"), (Lang::Hant, "hant.bin")] { s.load(l, Container::open(&Path::new(dict).join(f)).unwrap()).unwrap(); }
         let mut r = seed.wrapping_mul(0x9E3779B97F4A7C15); let mut rnd = move |n: usize| { r ^= r << 13; r ^= r >> 7; r ^= r << 17; (r >> 11) as usize % n }; let mut buf = vec![0u16; 65536]; s.firsts = true;
         for _ in 0..rounds {
-            match rnd(107) {
-                0 => { s.set_lang([Lang::Zh, Lang::En, Lang::Ja, Lang::Hant][rnd(4)]); if rnd(3) == 0 { s.zh.as_mut().unwrap().configure(Scheme::from_u8(rnd(6) as u8), if rnd(2) == 0 { 0 } else { 0x1ff }, rnd(4) > 0); } }
+            match rnd(133) {
+                0 => { s.set_lang([Lang::Zh, Lang::En, Lang::Ja, Lang::Hant][rnd(4)]); if rnd(3) == 0 { s.zh.as_mut().unwrap().configure(Scheme::from_u8(rnd(7) as u8), if rnd(2) == 0 { 0 } else { 0x1ff }, rnd(4) > 0); } }
+                104..=129 if s.zh.as_ref().unwrap().scheme() == Scheme::Zhuyin => { let near: Vec<(u8, f32)> = (0..rnd(5)).map(|_| (0x80 + rnd(37) as u8, 0.25 + rnd(100) as f32 / 10.0)).collect(); s.key(ZHUYIN[rnd(ZHUYIN.len())], &near); }
                 100..=103 => { let n = rnd(24) + 1; s.syllable(rnd(n)); }
-                104..=106 => { let n = rnd(24) + 1; let i = rnd(n); let v = s.pieces(i); if !v.is_empty() { assert_eq!(Some(v.concat()), s.text(i)); } let n = rnd(v.len() + 2); assert_eq!(s.keep(i, n), n > 0 && n < v.len()); }
+                130..=132 => { let n = rnd(24) + 1; let i = rnd(n); let v = s.pieces(i); if !v.is_empty() { assert_eq!(Some(v.concat()), s.text(i)); } let n = rnd(v.len() + 2); assert_eq!(s.keep(i, n), n > 0 && n < v.len()); }
                 1..=9 => { s.backspace(); } 10..=17 => { s.select(rnd(20)); } 18 => { s.commit_raw(); } 19 => { s.reset(); } 20 => { s.committed_other(); } 29 | 30 => { s.erased(rnd(6)); } 21 => { s.forget(rnd(8)); } 22 => { s.modify(); } 23 => { s.save().unwrap(); s.release(); }
                 28 => { let t = ["行李", "东海道新干", "的", "abc ", "，", "𠮷野", ""][rnd(7)]; s.set_context(if rnd(8) == 0 { None } else { Some(t) }); }
                 24..=26 => { let c = ['\'', ';', '2', '9', 'あ', 'ー', 'é', '한', '😀', '\0'][rnd(10)]; s.key(c, &[]); }
@@ -60,14 +62,14 @@ fn letters_after_an_english_stroke() {
 fn candidates_do_not_depend_on_the_way_there() {
     use typemore_core::{japan::Japan, user::User, zh::Zh, zhdict::ZhDict};
     let Ok(dict) = std::env::var("TYPEMORE_DICT") else { return }; let dict = Path::new(&dict); let d = std::sync::Arc::new(ZhDict::open(&dict.join("zh.bin")).unwrap()); let jp = Japan::open(&dict.join("jp.bin")).ok().map(std::sync::Arc::new);
-    std::thread::scope(|sc| for scheme in [Scheme::Full, Scheme::T9, Scheme::Flypy] { let (d, jp) = (&d, &jp); sc.spawn(move || {
+    std::thread::scope(|sc| for scheme in [Scheme::Full, Scheme::T9, Scheme::Flypy, Scheme::Zhuyin] { let (d, jp) = (&d, &jp); sc.spawn(move || {
         let new = || { let mut z = Zh::new(d.clone(), User::default()); z.japan = jp.clone(); z.configure(scheme, 0, true); z };
         let (mut z, mut fresh) = (new(), new()); let mut r = 0x9E3779B97F4A7C15u64; let mut rnd = |n: usize| { r ^= r << 13; r ^= r >> 7; r ^= r << 17; (r >> 11) as usize % n };
-        let text = b"womenmingtianqushanghaixianzaizhonghuarenmingongheguodangaoxiangshibuyachifanxiang"; let mut at = 0; let mut keys: Vec<u8> = vec![];
+        let text = b"womenmingtianqushanghaixianzaizhonghuarenmingongheguodangaoxiangshibuyachifanxiang"; let spoken: Vec<char> = "ㄨㄛˇㄇㄣ˙ㄇㄧㄥˊㄊㄧㄢㄑㄩˋㄕㄤˋㄏㄞˇㄒㄧㄢㄗㄞㄓㄨㄥㄏㄨㄚㄖㄣㄇㄧㄣㄍㄨㄥˋㄏㄜˊㄍㄨㄛˊㄉㄢˋㄍㄠㄨㄛㄕㄇㄐㄊㄊㄑ".chars().collect(); let mut at = 0; let mut keys: Vec<u8> = vec![];
         for _ in 0..600 {
             if rnd(4) == 0 && !keys.is_empty() { z.backspace(); keys.pop(); at = rnd(text.len()); }
             else if keys.len() > 24 { z.committed_other(); keys.clear(); }
-            else { let c = text[at % text.len()]; at += 1; let c = if scheme == Scheme::T9 { b"22233344455566677778889999"[(c - b'a') as usize] } else { c }; z.push(c, &[]); keys.push(c); }
+            else { let c = text[at % text.len()]; at += 1; let c = match scheme { Scheme::T9 => b"22233344455566677778889999"[(c - b'a') as usize], Scheme::Zhuyin => typemore_core::zhuyin::byte(spoken[at % spoken.len()]).unwrap(), _ => c }; z.push(c, &[]); keys.push(c); }
             fresh.committed_other(); for &k in &keys { fresh.push(k, &[]); }
             let all = |z: &Zh| (0..z.count()).map(|i| z.text(i)).collect::<Vec<_>>(); assert_eq!(all(&z), all(&fresh), "{scheme:?} {}", String::from_utf8_lossy(&keys));
             // The same with syllables picked by hand, after which everything starts over.
