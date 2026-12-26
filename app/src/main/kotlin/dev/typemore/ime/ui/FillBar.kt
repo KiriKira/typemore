@@ -13,6 +13,8 @@ import android.widget.ImageView
 import android.widget.TextView
 import dev.typemore.ime.Prefs
 import dev.typemore.ime.R
+import dev.typemore.ime.R.string as S
+import dev.typemore.ime.str
 
 /**
  * What a password manager offers for the field, above the keys. The system draws each entry in a window of its own that
@@ -35,7 +37,7 @@ class FillBar(ctx: Context, private val strip: StripView) : ViewGroup(ctx) {
         background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(theme.chip) }; layoutParams = LayoutParams(dp(34), dp(34)); setOnClickListener { unlead(); f() } } }; deal() }
     fun unlead() { if (leads.isEmpty()) return; leads = emptyList(); deal() }
     val leading get() = leads.isNotEmpty()
-    private val call = TextView(context).apply { text = "移到这边"; contentDescription = "把密码条目移到这边"; typeface = medium; gravity = Gravity.CENTER_VERTICAL; compoundDrawablePadding = dp(6); setTextSize(TypedValue.COMPLEX_UNIT_PX, dp(14.5f)); setPadding(dp(12), 0, dp(14), 0); layoutParams = LayoutParams(LayoutParams.WRAP_CONTENT, dp(34)); setOnClickListener { Prefs.fillsRight = !Prefs.fillsRight; deal() } }
+    private val call = TextView(context).apply { text = str(S.fills_move); contentDescription = str(S.fills_move_all); typeface = medium; gravity = Gravity.CENTER_VERTICAL; compoundDrawablePadding = dp(6); setTextSize(TypedValue.COMPLEX_UNIT_PX, dp(14.5f)); setPadding(dp(12), 0, dp(14), 0); layoutParams = LayoutParams(LayoutParams.WRAP_CONTENT, dp(34)); setOnClickListener { Prefs.fillsRight = !Prefs.fillsRight; deal() } }
     /** For new settings and colours. */
     fun refresh() { val t = strip.theme; call.setTextColor(t.text); call.background = GradientDrawable().apply { cornerRadius = dp(17f); setColor(t.chip) }; call.setCompoundDrawables(Icons.get(context, R.drawable.ic_swap_horiz, t.link).constantState!!.newDrawable().mutate().apply { setTint(t.link); setBounds(0, 0, dp(18), dp(18)) }, null, null, null); deal() }
     init { refresh() }

@@ -642,4 +642,119 @@
     <string name="look_mikan">みかん</string>
     <string name="look_ajisai">あじさい</string>
     <string name="look_sumi">墨</string>
+
+    <!-- On the keyboard: the line above the keys, and what is said in passing -->
+    <string name="strip_retry">%1$s（タップで再試行）</string>
+    <string name="strip_translate">翻訳する文を入力</string>
+    <string name="retry">再試行</string>
+    <string name="dicts_wait">初回のため辞書を準備しています…</string>
+    <string name="dicts_full">空き容量不足で辞書を使えません</string>
+    <string name="forget_word">「%1$s」を候補から外しますか？</string>
+    <string name="remove">外す</string>
+    <string name="unsent">この入力欄は送信に反応しませんでした</string>
+    <string name="clip_locked">クリップボードを見るにはロックを解除してください</string>
+    <string name="paste_password">パスワードを貼り付け</string>
+    <string name="no_images">この入力欄は画像に対応していません。システムのクリップボードにコピーしました</string>
+    <string name="image_broken">画像を開けません</string>
+    <string name="float_denied">フローティング表示がシステムで許可されていません</string>
+    <string name="float_ask">「他のアプリの上に重ねて表示」が必要</string>
+    <string name="float_allow">許可</string>
+    <string name="float_find">一覧から%1$sを探してオンにしてください</string>
+    <string name="no_setting">この端末にはその設定がありません</string>
+    <string name="fills_move">こちらに移す</string>
+    <string name="fills_move_all">パスワードをこちら側に移す</string>
+
+    <!-- On the keyboard: the clipboard -->
+    <string name="clip_shot">スクリーンショット</string>
+    <string name="clip_image">画像</string>
+    <string name="clip_hidden">非表示</string>
+    <string name="clip_left_min">%1$d 分後に消去</string>
+    <string name="clip_left_h">%1$d 時間後に消去</string>
+    <string name="ago_now">たった今</string>
+    <string name="ago_min">%1$d 分前</string>
+    <string name="ago_h">%1$d 時間前</string>
+    <plurals name="ago_days"><item quantity="other">%1$d 日前</item></plurals>
+    <string name="clip_rich">書式あり</string>
+    <string name="clip_cleaned">リンク整理済み</string>
+    <string name="clip_empty">コピーした文字や画像がここに表示されます</string>
+    <string name="clip_is_off">クリップボードの履歴はオフです</string>
+    <string name="clip_shots_ask">スクリーンショットを自動で追加</string>
+    <string name="turn_on">オン</string>
+    <string name="pin">固定</string>
+    <string name="unpin">固定を解除</string>
+    <string name="clip_float">フローティング表示</string>
+    <string name="clip_between">中央に表示</string>
+    <string name="clip_plain">プレーンテキスト</string>
+    <string name="clip_original">元のテキスト</string>
+    <string name="clip_clear_short">固定以外を消去しますか？</string>
+    <string name="done">完了</string>
+    <string name="keyboard">キーボード</string>
+    <string name="close">閉じる</string>
+    <string name="sheet_cut">（長いため、続きは表示していません）</string>
+    <string name="sheet_what">表示中の内容</string>
+    <string name="clip_edit_plain">この書式（表など）はここに表示できません。保存するとプレーンテキストになります</string>
+    <string name="clip_save_plain">プレーンテキストで保存</string>
+    <string name="clip_edit_what">クリップボードの内容</string>
+    <string name="drop_ask">変更を破棄しますか？</string>
+    <string name="drop">破棄</string>
+
+    <!-- On the keyboard: translation -->
+    <string name="insert">挿入</string>
+    <string name="tr_detect">自動検出</string>
+    <string name="tr_found">自動・%1$s</string>
+    <string name="tr_busy">翻訳しています…</string>
+    <string name="tr_replace">置き換える</string>
+    <string name="tr_result">訳文</string>
+
+    <!-- On the keyboard: the switches -->
+    <string name="tile_left">片手（左）</string>
+    <string name="tile_right">片手（右）</string>
+    <string name="tile_adjust">調整</string>
+    <string name="tile_flick">振って切り替え</string>
+    <string name="tile_incognito">シークレット</string>
+
+    <!-- On the keyboard: the touchpad -->
+    <string name="pad_what">カーソル用タッチパッド</string>
+    <string name="pad_hint_move">なぞってカーソルを移動</string>
+    <string name="pad_hint_pick">2 回タップで一文を選択</string>
+
+    <!-- On the keyboard: adjusting it -->
+    <string name="pick_key">キーを選ぶ</string>
+    <string name="pick_common">よく使うキー</string>
+    <string name="pick_cursor">カーソルと編集</string>
+    <string name="pick_copied">コピーしたテキスト</string>
+    <string name="pick_own">このキーボードのキー</string>
+    <string name="arr_straight">まっすぐに戻す</string>
+    <string name="arr_swap">別のキーにする</string>
+    <string name="arr_reset">リセット</string>
+    <string name="arr_arcs">親指の弧</string>
+    <string name="arr_drawn">完了</string>
+    <string name="arr_split">分割</string>
+    <string name="arr_hand">片手</string>
+    <string name="arr_tip">枠で大きさ、丸い点で間隔と文字の大きさを変えられます。キーは空白へドラッグできます</string>
+    <string name="arr_sweep">いつものように両手で持ち、左右の親指で届く範囲に弧を描くと、キーがそれに沿って曲がります</string>
+    <string name="arr_blocked">空白に置いたキーに当たっています</string>
+    <string name="arr_full">ここには置けません。枠をドラッグして場所を空けてください</string>
+    <string name="arr_short">短すぎます。上から中央へ、もう少し長く描いてください</string>
+    <string name="arr_wrong">曲がる向きが逆です。キーに指を伸ばすときのように、上から中央へ描いてください</string>
+    <string name="arr_flat">ほぼまっすぐなので、こちら側は曲げません</string>
+    <string name="arr_left">左手</string>
+    <string name="arr_right">右手</string>
+    <string name="arr_again">%1$s。合わなければ描き直せます</string>
+    <string name="arr_mode">%1$s：%2$s</string>
+    <string name="arr_row">キーの高さ %1$s</string>
+    <string name="arr_below">下の余白 %1$s</string>
+    <string name="arr_wide">幅 %1$s</string>
+    <string name="arr_sides">左右の余白 %1$s</string>
+    <string name="arr_edge">端の余白 %1$s</string>
+    <string name="arr_middle">中央の余白 %1$s</string>
+    <string name="arr_board">キーボードの幅 %1$s</string>
+    <string name="arr_flat_now">まっすぐ</string>
+    <string name="arr_bend">曲がり %1$d°</string>
+    <string name="arr_gaps">間隔 横 %1$s 縦 %2$s</string>
+    <string name="arr_font">文字の大きさ %1$d%%</string>
+    <string name="arr_not_here">ここには置けません</string>
+    <string name="arr_let_go">離すとこのキーが消えます</string>
+    <string name="arr_to_space">空白へドラッグすると 1 つ増やせます</string>
+    <string name="arr_hold">押したまま空白へドラッグすると 1 つ増やせます</string>
 </resources>

@@ -7,12 +7,16 @@ import android.graphics.DashPathEffect
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
+import android.text.Layout
+import android.text.StaticLayout
+import android.text.TextPaint
 import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.View
 import dev.typemore.ime.Mode
 import dev.typemore.ime.Prefs
 import dev.typemore.ime.R
+import dev.typemore.ime.R.string as S
 import dev.typemore.ime.layout.Area
 import dev.typemore.ime.layout.Arch
 import dev.typemore.ime.layout.Arrange
@@ -22,6 +26,7 @@ import dev.typemore.ime.layout.Circle
 import dev.typemore.ime.layout.Edge
 import dev.typemore.ime.layout.K
 import dev.typemore.ime.layout.Key
+import dev.typemore.ime.str
 import kotlin.math.abs
 import kotlin.math.atan2
 import kotlin.math.cos
@@ -44,7 +49,7 @@ class Adjust(ctx: Context, var theme: Theme, private val stage: Stage, private v
     }
 
     private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = dp(1.8f) }; private val fill = Paint(Paint.ANTI_ALIAS_FLAG); private val dashes = DashPathEffect(floatArrayOf(dp(5f), dp(4f)), 0f)
-    private val label = textPaint(dp(14f), medium); private val note = textPaint(dp(12.5f))
+    private val label = textPaint(dp(14f), medium); private val note = TextPaint(textPaint(dp(12.5f), align = Paint.Align.LEFT))
     /** What to go back to: another mode, or in that mode another arrangement. */
     private class Step(val mode: Int, val a: Arrange?)
     private val undo = ArrayList<Step>(); private var sel = -1; private var hint = ""
@@ -112,11 +117,11 @@ class Adjust(ctx: Context, var theme: Theme, private val stage: Stage, private v
 
     private class Btn(val text: String, val on: Boolean, val main: Boolean, /** One of the modes to choose from. */ val part: Boolean = false, val run: () -> Unit) { var l = 0f; var r = 0f; var cy = 0f; fun has(x: Float, y: Float, reach: Float) = x >= l && x < r && abs(y - cy) < reach }
     private fun buttons(): List<Btn> { val cy = barTop + dp(23f)
-        val b = if (sweeping) listOf(Btn("撤销", undo.isNotEmpty(), false) { back() }, Btn("改回直排", !a.left.flat || !a.right.flat, false) { level() }) else if (sel >= 0) listOf(Btn("换成别的键", true, false) { swap() })
-            else listOf(Btn("撤销", undo.isNotEmpty(), false) { back() }, Btn("恢复默认", true, false) { fresh() }) + if (s.split) listOf(Btn("拇指弧度", true, false) { sweep(true) }) else emptyList()
-        var x = stage.keysX + dp(8f); for (q in b) { q.l = x; q.r = x + label.measureText(q.text) + dp(24f); x = q.r + dp(6f) }; val e = if (sweeping) Btn("划好了", true, true) { sweep(false) } else Btn("完成", true, true) { host.adjusted() }; e.r = minOf(width.toFloat(), stage.keysX + a.width(s) * density) - dp(8f); e.l = e.r - label.measureText(e.text) - dp(32f); for (q in b + e) q.cy = cy; if (sweeping) return b + e
+        val b = if (sweeping) listOf(Btn(str(S.look_undo), undo.isNotEmpty(), false) { back() }, Btn(str(S.arr_straight), !a.left.flat || !a.right.flat, false) { level() }) else if (sel >= 0) listOf(Btn(str(S.arr_swap), true, false) { swap() })
+            else listOf(Btn(str(S.look_undo), undo.isNotEmpty(), false) { back() }, Btn(str(S.arr_reset), true, false) { fresh() }) + if (s.split) listOf(Btn(str(S.arr_arcs), true, false) { sweep(true) }) else emptyList()
+        var x = stage.keysX + dp(8f); for (q in b) { q.l = x; q.r = x + label.measureText(q.text) + dp(24f); x = q.r + dp(6f) }; val e = if (sweeping) Btn(str(S.arr_drawn), true, true) { sweep(false) } else Btn(str(S.done), true, true) { host.adjusted() }; e.r = minOf(width.toFloat(), stage.keysX + a.width(s) * density) - dp(8f); e.l = e.r - label.measureText(e.text) - dp(32f); for (q in b + e) q.cy = cy; if (sweeping) return b + e
         // The modes are in the middle of the bar, or above it where that is too short.
-        val m = MODES.map { (n, k) -> val on = s.mode == k || k == Mode.LEFT && s.hand; Btn(n, true, on, true) { if (!on) shape(if (k == Mode.LEFT) Prefs.lastHand else k) else if (s.hand) shape(if (s.mirror) Mode.LEFT else Mode.RIGHT) } }
+        val m = MODES.map { (n, k) -> val on = s.mode == k || k == Mode.LEFT && s.hand; Btn(str(n), true, on, true) { if (!on) shape(if (k == Mode.LEFT) Prefs.lastHand else k) else if (s.hand) shape(if (s.mirror) Mode.LEFT else Mode.RIGHT) } }
         val each = m.maxOf { label.measureText(it.text) } + dp(22f); val all = each * m.size; val gap = dp(10f); val room = e.l - x - gap >= all; val mid = stage.keysX + a.width(s) * density / 2; var p = (mid - all / 2).let { if (room) it.coerceIn(x, e.l - gap - all) else it }
         for (q in m) { q.l = p; q.r = p + each; q.cy = if (room) cy else cy - dp(44f); p += each }; return b + m + e }
     private fun bar(c: Canvas) {
@@ -125,7 +130,10 @@ class Adjust(ctx: Context, var theme: Theme, private val stage: Stage, private v
         for (q in b) { val cy = q.cy; if (q.part && !q.main) { label.color = theme.text; c.drawText(q.text, (q.l + q.r) / 2, label.baseline(cy), label); continue }
              fill.color = if (q.main) theme.accent else theme.chip; if (!q.on) fill.alpha = 90; c.drawRoundRect(q.l, cy - dp(16f), q.r, cy + dp(16f), dp(16f), dp(16f), fill); label.color = if (q.main) theme.onAccent else theme.text; if (!q.on) label.alpha = 90; c.drawText(q.text, (q.l + q.r) / 2, label.baseline(cy), label) }
         // Said once above the keyboard, where there is room for a whole sentence.
-        val h = hint.ifEmpty { if (sweeping) SWEEP else TIP }; val w = note.measureText(h) + dp(24f); val x = stage.keysX + a.width(s) * density / 2; val y = (if (m.isNotEmpty()) minOf(t, m[0].cy - dp(20f)) else t) - dp(20f); if (w < width) { fill.color = theme.bg; c.drawRoundRect(x - w / 2, y - dp(14f), x + w / 2, y + dp(14f), dp(14f), dp(14f), fill); note.color = theme.text; c.drawText(h, x, note.baseline(y), note) }
+        val say = hint.ifEmpty { str(if (sweeping) S.arr_sweep else S.arr_tip) }; note.color = theme.text; val room = (width - dp(40f)).toInt(); if (room <= 0) return
+        val text = StaticLayout.Builder.obtain(say, 0, say.length, note, room).setAlignment(Layout.Alignment.ALIGN_CENTER).setBreakStrategy(Layout.BREAK_STRATEGY_BALANCED).build()
+        val w = (0 until text.lineCount).maxOf(text::getLineWidth) + dp(24f); val x = (stage.keysX + a.width(s) * density / 2).coerceIn(w / 2 + dp(4f), width - w / 2 - dp(4f)); val low = (if (m.isNotEmpty()) minOf(t, m[0].cy - dp(20f)) else t) - dp(6f); val top = low - text.height - dp(12f)
+        fill.color = theme.bg; c.drawRoundRect(x - w / 2, top, x + w / 2, low, dp(14f), dp(14f), fill); c.save(); c.translate(x - room / 2f, top + dp(6f)); text.draw(c); c.restore()
     }
 
     // ---------------------------------------------------------------- what the buttons do
@@ -133,13 +141,13 @@ class Adjust(ctx: Context, var theme: Theme, private val stage: Stage, private v
     private fun commit(from: Arrange) { if (a !== from) { did(Step(s.mode, from)); host.arranged(a, true) } }
     private fun did(p: Step) { undo += p; if (undo.size > 50) undo.removeAt(0) }
     private fun back() { if (undo.isEmpty()) return; sel = -1; val p = undo.removeAt(undo.size - 1); drawn.fill(null); if (p.mode != s.mode) host.shape(p.mode); p.a?.let { host.arranged(it, true) }; if (!s.split) sweeping = false }
-    private fun shape(m: Int) { val was = s.mode; sel = -1; val on = host.shape(m); did(Step(was, null)); hint = "$on：${Mode.names[m]}"; invalidate() }
-    private fun level() { val b = a; drawn.fill(null); val n = b.bent(Bend.NONE, Bend.NONE, s); if (n == null) hint = BLOCKED else { host.arranged(n, false); commit(b) } }
+    private fun shape(m: Int) { val was = s.mode; sel = -1; val on = host.shape(m); did(Step(was, null)); hint = str(S.arr_mode, on, Mode.names[m]); invalidate() }
+    private fun level() { val b = a; drawn.fill(null); val n = b.bent(Bend.NONE, Bend.NONE, s); if (n == null) hint = str(S.arr_blocked) else { host.arranged(n, false); commit(b) } }
     private fun fresh() { val b = a; host.arranged(host.startingArrange(), false); commit(b) }
     private fun swap() { val i = sel; val b = a; val e = b.keys(s).getOrNull(i) ?: return; host.pickKey { k -> val x = b.keys(s).toMutableList(); x[i] = dev.typemore.ime.layout.Extra(k, e.x, e.y, e.w, e.h); host.arranged(b.copy(extras = x), false); commit(b) } }
     /** Puts [k] near [x], [y] in empty space. */
     private fun add(k: Key, x: Float, y: Float) { val b = a; val z = b.zones(s).firstOrNull { it.has(x, y) } ?: return; val (w, h) = size(k); val others = b.placed(s).map { it.second }
-        val p = b.place(Area(x - w / 2, y - h / 2, x + w / 2, y + h / 2), z, s, others); if (p == null) { hint = "这里放不下了，先拖边框腾出一点地方"; invalidate(); return }
+        val p = b.place(Area(x - w / 2, y - h / 2, x + w / 2, y + h / 2), z, s, others); if (p == null) { hint = str(S.arr_full); invalidate(); return }
         host.arranged(b.copy(extras = b.keys(s) + b.extra(k, p.area, s)), false); sel = a.keys(s).size - 1; commit(b) }
     private fun size(k: Key): Pair<Float, Float> { val f = a.frames(s)[0]; val u = f.w / (if (s.split) 5f else 10f); return (if (k.code == K.SPACE) u * 1.8f else if (k.flick.size >= 4) u * 1.3f else u) to a.row }
 
@@ -160,14 +168,14 @@ class Adjust(ctx: Context, var theme: Theme, private val stage: Stage, private v
     }
     /** Bends one half along the arc that was drawn on it. */
     private fun follow(q: Sweep) {
-        var len = 0f; for (i in 1 until q.n) len += hypot(q.p[i * 2] - q.p[i * 2 - 2], q.p[i * 2 + 1] - q.p[i * 2 - 1]); if (len < dp(70f)) { drawn[q.half] = null; hint = "太短了，从上往中缝划一道长一点的"; return }
+        var len = 0f; for (i in 1 until q.n) len += hypot(q.p[i * 2] - q.p[i * 2 - 2], q.p[i * 2 + 1] - q.p[i * 2 - 1]); if (len < dp(70f)) { drawn[q.half] = null; hint = str(S.arr_short); return }
         val dps = FloatArray(q.n * 2) { if (it % 2 == 0) (q.p[it] - stage.keysX) / density else (q.p[it] - stage.keysY) / density }
         val m = q.half == 1; val f = a.frames(s)[q.half]; val c = Circle.through(dps, q.n); val b = if (c == null || c.r > STRAIGHT) Bend.NONE else {
             // The joint is below the arc and towards the edge of the screen, or it was no thumb.
-            val x = dps[q.n / 2 * 2] - c.x; val at = Bend.degrees(atan2(if (m) -x else x, c.y - dps[q.n / 2 * 2 + 1])); if (at !in -40f..120f) { hint = "弯的方向反了，像平时够键那样，从上往中缝划"; return }
+            val x = dps[q.n / 2 * 2] - c.x; val at = Bend.degrees(atan2(if (m) -x else x, c.y - dps[q.n / 2 * 2 + 1])); if (at !in -40f..120f) { hint = str(S.arr_wrong); return }
             Bend.around(c, if (m) f.r else f.l, if (m) f.l else f.r, a.keysH(s) - a.flatH(s) / 2, m) }
-        val was = a; val n = if (m) was.bent(was.left, b, s) else was.bent(b, was.right, s); if (n == null) { hint = BLOCKED; return }
-        host.arranged(n, false); commit(was); tick(); val got = if (m) n.right else n.left; hint = if (got.flat) "这道弧几乎是直的，这一边就不弯了" else listOf("左手" to n.left, "右手" to n.right).filter { !it.second.flat }.joinToString("，") { (w, v) -> "$w ${Math.round(v.turn)}°" } + "。不合适就再划一次"
+        val was = a; val n = if (m) was.bent(was.left, b, s) else was.bent(b, was.right, s); if (n == null) { hint = str(S.arr_blocked); return }
+        host.arranged(n, false); commit(was); tick(); val got = if (m) n.right else n.left; hint = if (got.flat) str(S.arr_flat) else str(S.arr_again, listOf(S.arr_left to n.left, S.arr_right to n.right).filter { !it.second.flat }.joinToString(str(S.sep_part)) { (w, v) -> "${str(w)} ${Math.round(v.turn)}°" })
     }
     private val ink = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND }
     /** What was drawn; where nothing was yet, about what is meant. */
@@ -223,18 +231,18 @@ class Adjust(ctx: Context, var theme: Theme, private val stage: Stage, private v
     private fun move(x: Float, y: Float) {
         val b = start ?: return
         when (act) {
-            Act.EDGE -> { val g = grip!!; val d = g.dir * (if (g.upright) x - x0 else y - y0) / density; val n = b.drag(g.edge, d, s); if (n == null) { if (!stuck) { stuck = true; tick(); hint = BLOCKED } } else { stuck = false; hint = ""; host.arranged(n, false) }
-                value = when (g.edge) { Edge.TOP -> "键高 ${a.row.show()}"; Edge.BOTTOM -> "底部留空 ${a.chin.show()}"; Edge.OUTER -> if (s.float) "宽度 ${a.wide.show()}" else "两侧留空 ${a.side.show()}".let { if (s.hand) "靠边留空 ${a.side.show()}" else it }; Edge.INNER -> if (s.split) "中间留空 ${a.gap.show()}" else "键盘宽度 ${(a.wide - a.side).show()}" } }
+            Act.EDGE -> { val g = grip!!; val d = g.dir * (if (g.upright) x - x0 else y - y0) / density; val n = b.drag(g.edge, d, s); if (n == null) { if (!stuck) { stuck = true; tick(); hint = str(S.arr_blocked) } } else { stuck = false; hint = ""; host.arranged(n, false) }
+                value = when (g.edge) { Edge.TOP -> str(S.arr_row, a.row.show()); Edge.BOTTOM -> str(S.arr_below, a.chin.show()); Edge.OUTER -> if (s.float) str(S.arr_wide, a.wide.show()) else str(if (s.hand) S.arr_edge else S.arr_sides, a.side.show()); Edge.INNER -> if (s.split) str(S.arr_middle, a.gap.show()) else str(S.arr_board, (a.wide - a.side).show()) } }
             // About as far as the finger goes, the inner end comes down beside the outer one.
-            Act.BEND -> { val d = (y - y0) / density / (b.frames(s)[half].w * .29f) * Bend.MOST; val n = b.bent(b.left.more(d), b.right.more(d), s); if (n == null) { if (!stuck) { stuck = true; tick(); hint = BLOCKED } } else { if (stuck) hint = ""; stuck = false; host.arranged(n, false) }; val v = if (half == 0) a.left else a.right; value = if (v.flat) "直排" else "弧度 ${Math.round(v.turn)}°" }
-            Act.SPACING -> { val c = sample(); val dx = c?.across(x - x0, y - y0) ?: (x - x0); val dy = c?.down(x - x0, y - y0) ?: (y - y0); host.arranged(b.spaced(pad0.first - dx / density, pad0.second - dy / density, (c?.dw ?: dp(40f)) / density), false); value = "键距 横 ${(a.padX * 2).show()} 竖 ${(a.padY * 2).show()}" }
+            Act.BEND -> { val d = (y - y0) / density / (b.frames(s)[half].w * .29f) * Bend.MOST; val n = b.bent(b.left.more(d), b.right.more(d), s); if (n == null) { if (!stuck) { stuck = true; tick(); hint = str(S.arr_blocked) } } else { if (stuck) hint = ""; stuck = false; host.arranged(n, false) }; val v = if (half == 0) a.left else a.right; value = if (v.flat) str(S.arr_flat_now) else str(S.arr_bend, Math.round(v.turn)) }
+            Act.SPACING -> { val c = sample(); val dx = c?.across(x - x0, y - y0) ?: (x - x0); val dy = c?.down(x - x0, y - y0) ?: (y - y0); host.arranged(b.spaced(pad0.first - dx / density, pad0.second - dy / density, (c?.dw ?: dp(40f)) / density), false); value = str(S.arr_gaps, (a.padX * 2).show(), (a.padY * 2).show()) }
             // A letter is small and a finger is not: the corner moves less than the finger does.
-            Act.FONT -> { val n = b.lettered(b.font + (x - x0 + y - y0) / density / 140f); if (n.font != a.font) { tick(); host.arranged(n, false) }; value = "字号 ${Math.round(a.font * 100)}%" }
+            Act.FONT -> { val n = b.lettered(b.font + (x - x0 + y - y0) / density / 140f); if (n.font != a.font) { tick(); host.arranged(n, false) }; value = str(S.arr_font, Math.round(a.font * 100)) }
             Act.SIZE -> { val p = b.placed(s).map { it.second }; val r = p[sel]; val z = b.zones(s).maxByOrNull { it.common(r) }!!; val (u, v) = toDp(x, y); val n = b.resize(r, u, v, z, s, p.filterIndexed { i, _ -> i != sel }); if (n != null) { val k = b.keys(s).toMutableList(); k[sel] = b.extra(k[sel].key, n, s); host.arranged(b.copy(extras = k), false); value = "${n.w.show()} × ${n.h.show()}" } }
             Act.CARRY -> { val r = rest!!; val (u, v) = toDp(x, y); val cx = u - gx; val cy = v - gy; val z = r.zones(s); val i = z.indices.firstOrNull { z[it].has(u, v) && z[it].w >= Arrange.MIN && z[it].h >= Arrange.MIN } ?: -1
                 val p = if (i < 0) null else r.place(Area(cx - cw / 2, cy - ch / 2, cx + cw / 2, cy + ch / 2), z[i], s, r.placed(s).map { it.second }); val was = over; over = if (p == null) -1 else i
                 if (p != null) { if (was < 0 || p.gx != null && p.gx != guideX || p.gy != null && p.gy != guideY) tick(); guideX = p.gx; guideY = p.gy; sel = r.keys(s).size; host.arranged(r.copy(extras = r.keys(s) + r.extra(carried!!, p.area, s)), false); hint = "" }
-                else { guideX = null; guideY = null; sel = -1; if (r !== a) host.arranged(r, false); val w = cw * density / 2; val h = ch * density / 2; val ox = (if (s.mirror) gx else -gx) * density; loose = RectF(x + ox - w, y - gy * density - h, x + ox + w, y - gy * density + h); hint = if (i >= 0) "这里放不下" else if (from >= 0) "松手就去掉这个键" else "拖到空白处，多放一个" } }
+                else { guideX = null; guideY = null; sel = -1; if (r !== a) host.arranged(r, false); val w = cw * density / 2; val h = ch * density / 2; val ox = (if (s.mirror) gx else -gx) * density; loose = RectF(x + ox - w, y - gy * density - h, x + ox + w, y - gy * density + h); hint = if (i >= 0) str(S.arr_not_here) else if (from >= 0) str(S.arr_let_go) else str(S.arr_to_space) } }
             else -> {}
         }
     }
@@ -244,14 +252,13 @@ class Adjust(ctx: Context, var theme: Theme, private val stage: Stage, private v
         when (act) {
             Act.BUTTON -> press?.let { if (it.on && x >= it.l && x < it.r) it.run() }
             Act.EDGE, Act.BEND, Act.SPACING, Act.FONT, Act.SIZE -> { hint = ""; commit(b) }
-            Act.CARRY -> if (!moved) { if (from >= 0) sel = if (sel == from) -1 else from else { sel = -1; hint = "按住往空白处拖，就能多放一个" } }
+            Act.CARRY -> if (!moved) { if (from >= 0) sel = if (sel == from) -1 else from else { sel = -1; hint = str(S.arr_hold) } }
                 else if (over >= 0) commit(b) else if (from >= 0 && b.zones(s).none { it.has(u, v) }) { hint = ""; commit(b) } else { hint = ""; host.arranged(b, false) }
             Act.EMPTY -> { sel = -1; if (!moved) host.pickKey { add(it, u, v) } }
             else -> sel = -1
         }
     }
     private fun Float.show() = if (abs(this - Math.round(this)) < .05f) Math.round(this).toString() else "%.1f".format(java.util.Locale.ROOT, this)
-    private companion object { const val TIP = "拖边框改大小，拖圆点改键距和字号，按键可拖到空白处"; const val SWEEP = "两手握好，用拇指在左右各划一道平时够键的弧，键会跟着弯"; const val BLOCKED = "被放在空白处的键挡住了"
-        val MODES = listOf("标准" to Mode.FULL, "分体" to Mode.SPLIT, "单手" to /* whichever hand was last */ Mode.LEFT); /** Pieces an arc is drawn in. */ const val ARC = 24
+    private companion object { val MODES = listOf(S.mode_full to Mode.FULL, S.arr_split to Mode.SPLIT, S.arr_hand to /* whichever hand was last */ Mode.LEFT); /** Pieces an arc is drawn in. */ const val ARC = 24
         /** An arc wider than this, in dp, is a line. */ const val STRAIGHT = 2500f }
 }

@@ -642,4 +642,119 @@
     <string name="look_mikan">蜜柑</string>
     <string name="look_ajisai">紫陽花</string>
     <string name="look_sumi">墨</string>
+
+    <!-- On the keyboard: the line above the keys, and what is said in passing -->
+    <string name="strip_retry">%1$s（點這裡重試）</string>
+    <string name="strip_translate">輸入要翻譯的內容</string>
+    <string name="retry">重試</string>
+    <string name="dicts_wait">首次使用，正在準備詞庫…</string>
+    <string name="dicts_full">儲存空間不足，詞庫無法使用</string>
+    <string name="forget_word">不再推薦「%1$s」？</string>
+    <string name="remove">移除</string>
+    <string name="unsent">這個輸入框沒有回應傳送</string>
+    <string name="clip_locked">解鎖後才能查看剪貼簿</string>
+    <string name="paste_password">貼上密碼</string>
+    <string name="no_images">這個輸入框不支援圖片，已複製到系統剪貼簿</string>
+    <string name="image_broken">圖片無法開啟</string>
+    <string name="float_denied">系統沒有允許顯示懸浮視窗</string>
+    <string name="float_ask">需要「顯示在其他應用程式上層」權限</string>
+    <string name="float_allow">前往開啟</string>
+    <string name="float_find">在列表中找到%1$s，開啟開關</string>
+    <string name="no_setting">系統裡沒有這個設定</string>
+    <string name="fills_move">移到這邊</string>
+    <string name="fills_move_all">把密碼項目移到這邊</string>
+
+    <!-- On the keyboard: the clipboard -->
+    <string name="clip_shot">螢幕截圖</string>
+    <string name="clip_image">圖片</string>
+    <string name="clip_hidden">已隱藏</string>
+    <string name="clip_left_min">%1$d 分鐘後清除</string>
+    <string name="clip_left_h">%1$d 小時後清除</string>
+    <string name="ago_now">剛剛</string>
+    <string name="ago_min">%1$d 分鐘前</string>
+    <string name="ago_h">%1$d 小時前</string>
+    <plurals name="ago_days"><item quantity="other">%1$d 天前</item></plurals>
+    <string name="clip_rich">含格式</string>
+    <string name="clip_cleaned">已淨化</string>
+    <string name="clip_empty">複製的文字和圖片會顯示在這裡</string>
+    <string name="clip_is_off">剪貼簿歷史記錄已關閉</string>
+    <string name="clip_shots_ask">螢幕截圖自動放進剪貼簿</string>
+    <string name="turn_on">開啟</string>
+    <string name="pin">釘選</string>
+    <string name="unpin">取消釘選</string>
+    <string name="clip_float">懸浮</string>
+    <string name="clip_between">放中間</string>
+    <string name="clip_plain">純文字</string>
+    <string name="clip_original">原文</string>
+    <string name="clip_clear_short">清空未釘選的內容？</string>
+    <string name="done">完成</string>
+    <string name="keyboard">鍵盤</string>
+    <string name="close">關閉</string>
+    <string name="sheet_cut">（太長了，後面沒有顯示）</string>
+    <string name="sheet_what">顯示的內容</string>
+    <string name="clip_edit_plain">這裡無法顯示它的格式（例如表格），儲存後會變成純文字</string>
+    <string name="clip_save_plain">存成純文字</string>
+    <string name="clip_edit_what">剪貼簿內容</string>
+    <string name="drop_ask">放棄修改？</string>
+    <string name="drop">放棄</string>
+
+    <!-- On the keyboard: translation -->
+    <string name="insert">插入</string>
+    <string name="tr_detect">自動偵測</string>
+    <string name="tr_found">自動 · %1$s</string>
+    <string name="tr_busy">正在翻譯…</string>
+    <string name="tr_replace">取代原文</string>
+    <string name="tr_result">譯文</string>
+
+    <!-- On the keyboard: the switches -->
+    <string name="tile_left">單手靠左</string>
+    <string name="tile_right">單手靠右</string>
+    <string name="tile_adjust">調整鍵盤</string>
+    <string name="tile_flick">甩動換邊</string>
+    <string name="tile_incognito">無痕輸入</string>
+
+    <!-- On the keyboard: the touchpad -->
+    <string name="pad_what">游標觸控板</string>
+    <string name="pad_hint_move">滑動移動游標</string>
+    <string name="pad_hint_pick">點兩下選取這一句</string>
+
+    <!-- On the keyboard: adjusting it -->
+    <string name="pick_key">選一個鍵</string>
+    <string name="pick_common">常用</string>
+    <string name="pick_cursor">游標和編輯</string>
+    <string name="pick_copied">剛複製的文字</string>
+    <string name="pick_own">這個鍵盤上的鍵</string>
+    <string name="arr_straight">改回直排</string>
+    <string name="arr_swap">換成別的鍵</string>
+    <string name="arr_reset">還原預設值</string>
+    <string name="arr_arcs">拇指弧度</string>
+    <string name="arr_drawn">劃好了</string>
+    <string name="arr_split">分離</string>
+    <string name="arr_hand">單手</string>
+    <string name="arr_tip">拖曳邊框改大小，拖曳圓點改鍵距和字型大小，按鍵可拖到空白處</string>
+    <string name="arr_sweep">兩手握好，用拇指在左右各劃一道平時搆得到鍵的弧，鍵會跟著彎</string>
+    <string name="arr_blocked">被放在空白處的鍵擋住了</string>
+    <string name="arr_full">這裡放不下了，先拖曳邊框騰出一點空間</string>
+    <string name="arr_short">太短了，從上往中間的縫劃一道長一點的</string>
+    <string name="arr_wrong">彎的方向反了，像平時按鍵那樣，從上往中間的縫劃</string>
+    <string name="arr_flat">這道弧幾乎是直的，這一邊就不彎了</string>
+    <string name="arr_left">左手</string>
+    <string name="arr_right">右手</string>
+    <string name="arr_again">%1$s。不合適就再劃一次</string>
+    <string name="arr_mode">%1$s：%2$s</string>
+    <string name="arr_row">鍵高 %1$s</string>
+    <string name="arr_below">底部留白 %1$s</string>
+    <string name="arr_wide">寬度 %1$s</string>
+    <string name="arr_sides">兩側留白 %1$s</string>
+    <string name="arr_edge">靠邊留白 %1$s</string>
+    <string name="arr_middle">中間留白 %1$s</string>
+    <string name="arr_board">鍵盤寬度 %1$s</string>
+    <string name="arr_flat_now">直排</string>
+    <string name="arr_bend">弧度 %1$d°</string>
+    <string name="arr_gaps">鍵距 橫 %1$s 直 %2$s</string>
+    <string name="arr_font">字型大小 %1$d%%</string>
+    <string name="arr_not_here">這裡放不下</string>
+    <string name="arr_let_go">放開就移除這個鍵</string>
+    <string name="arr_to_space">拖到空白處，多放一個</string>
+    <string name="arr_hold">按住往空白處拖，就能多放一個</string>
 </resources>

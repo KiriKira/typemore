@@ -644,6 +644,121 @@
     <string name="look_ajisai">Hydrangea</string>
     <string name="look_sumi">Ink</string>
 
+    <!-- On the keyboard: the line above the keys, and what is said in passing -->
+    <string name="strip_retry">%1$s (tap to retry)</string>
+    <string name="strip_translate">Type something to translate</string>
+    <string name="retry">Retry</string>
+    <string name="dicts_wait">Preparing dictionaries for first use…</string>
+    <string name="dicts_full">Not enough space for dictionaries</string>
+    <string name="forget_word">Stop suggesting “%1$s”?</string>
+    <string name="remove">Remove</string>
+    <string name="unsent">This field didn’t react to Send</string>
+    <string name="clip_locked">Unlock the phone to see the clipboard</string>
+    <string name="paste_password">Paste password</string>
+    <string name="no_images">This field doesn’t take images. Copied to the system clipboard</string>
+    <string name="image_broken">The image can’t be opened</string>
+    <string name="float_denied">The system didn’t allow a floating window</string>
+    <string name="float_ask">Needs “Display over other apps”</string>
+    <string name="float_allow">Allow</string>
+    <string name="float_find">Find %1$s in the list and turn it on</string>
+    <string name="no_setting">This phone doesn’t have that setting</string>
+    <string name="fills_move">Move here</string>
+    <string name="fills_move_all">Move the passwords to this side</string>
+
+    <!-- On the keyboard: the clipboard -->
+    <string name="clip_shot">Screenshot</string>
+    <string name="clip_image">Image</string>
+    <string name="clip_hidden">Hidden</string>
+    <string name="clip_left_min">clears in %1$d min</string>
+    <string name="clip_left_h">clears in %1$d h</string>
+    <string name="ago_now">Just now</string>
+    <string name="ago_min">%1$d min ago</string>
+    <string name="ago_h">%1$d h ago</string>
+    <plurals name="ago_days"><item quantity="one">%1$d day ago</item><item quantity="other">%1$d days ago</item></plurals>
+    <string name="clip_rich">Formatted</string>
+    <string name="clip_cleaned">Cleaned</string>
+    <string name="clip_empty">Copied text and images appear here</string>
+    <string name="clip_is_off">Clipboard history is off</string>
+    <string name="clip_shots_ask">Add screenshots automatically</string>
+    <string name="turn_on">Allow</string>
+    <string name="pin">Pin</string>
+    <string name="unpin">Unpin</string>
+    <string name="clip_float">Floating window</string>
+    <string name="clip_between">Show in the middle</string>
+    <string name="clip_plain">Plain text</string>
+    <string name="clip_original">Original</string>
+    <string name="clip_clear_short">Clear unpinned items?</string>
+    <string name="done">Done</string>
+    <string name="keyboard">Keyboard</string>
+    <string name="close">Close</string>
+    <string name="sheet_cut">(Too long; the rest isn’t shown)</string>
+    <string name="sheet_what">Shown content</string>
+    <string name="clip_edit_plain">Its formatting (such as a table) can’t be shown here. Saving makes it plain text</string>
+    <string name="clip_save_plain">Save as plain text</string>
+    <string name="clip_edit_what">Clipboard text</string>
+    <string name="drop_ask">Discard changes?</string>
+    <string name="drop">Discard</string>
+
+    <!-- On the keyboard: translation -->
+    <string name="insert">Insert</string>
+    <string name="tr_detect">Detect language</string>
+    <string name="tr_found">Auto · %1$s</string>
+    <string name="tr_busy">Translating…</string>
+    <string name="tr_replace">Replace</string>
+    <string name="tr_result">Translation</string>
+
+    <!-- On the keyboard: the switches -->
+    <string name="tile_left">Left hand</string>
+    <string name="tile_right">Right hand</string>
+    <string name="tile_adjust">Adjust</string>
+    <string name="tile_flick">Flick to switch</string>
+    <string name="tile_incognito">Incognito</string>
+
+    <!-- On the keyboard: the touchpad -->
+    <string name="pad_what">Cursor touchpad</string>
+    <string name="pad_hint_move">Slide to move the cursor</string>
+    <string name="pad_hint_pick">Double-tap for the sentence</string>
+
+    <!-- On the keyboard: adjusting it -->
+    <string name="pick_key">Pick a key</string>
+    <string name="pick_common">Common</string>
+    <string name="pick_cursor">Cursor &amp; editing</string>
+    <string name="pick_copied">Just copied</string>
+    <string name="pick_own">Keys of this keyboard</string>
+    <string name="arr_straight">Straight rows</string>
+    <string name="arr_swap">Change key</string>
+    <string name="arr_reset">Reset</string>
+    <string name="arr_arcs">Thumb arcs</string>
+    <string name="arr_drawn">Done</string>
+    <string name="arr_split">Split</string>
+    <string name="arr_hand">One hand</string>
+    <string name="arr_tip">Drag the frame to resize and the dots for gaps and text size. Keys can go into empty space</string>
+    <string name="arr_sweep">Hold the phone as usual and draw a comfortable arc with each thumb. The keys will follow it</string>
+    <string name="arr_blocked">A key in the empty space is in the way</string>
+    <string name="arr_full">No room here. Drag the frame to make some</string>
+    <string name="arr_short">Too short. Draw a longer arc from the top toward the middle</string>
+    <string name="arr_wrong">It bends the wrong way. Draw from the top toward the middle, as when reaching for keys</string>
+    <string name="arr_flat">That arc is almost straight, so this side stays straight</string>
+    <string name="arr_left">Left</string>
+    <string name="arr_right">Right</string>
+    <string name="arr_again">%1$s. Draw again if it doesn’t fit</string>
+    <string name="arr_mode">%1$s: %2$s</string>
+    <string name="arr_row">Key height %1$s</string>
+    <string name="arr_below">Bottom margin %1$s</string>
+    <string name="arr_wide">Width %1$s</string>
+    <string name="arr_sides">Side margins %1$s</string>
+    <string name="arr_edge">Edge margin %1$s</string>
+    <string name="arr_middle">Gap %1$s</string>
+    <string name="arr_board">Keyboard width %1$s</string>
+    <string name="arr_flat_now">Straight</string>
+    <string name="arr_bend">Curve %1$d°</string>
+    <string name="arr_gaps">Gaps %1$s across, %2$s down</string>
+    <string name="arr_font">Text size %1$d%%</string>
+    <string name="arr_not_here">No room here</string>
+    <string name="arr_let_go">Let go to remove this key</string>
+    <string name="arr_to_space">Drag it into empty space to add another</string>
+    <string name="arr_hold">Press it and drag into empty space to add another</string>
+
     <!-- Names that are the same everywhere -->
     <string name="site_instagram" translatable="false">Instagram</string>
     <string name="site_threads" translatable="false">Threads</string>

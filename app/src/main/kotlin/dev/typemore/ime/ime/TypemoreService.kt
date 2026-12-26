@@ -25,6 +25,7 @@ import dev.typemore.ime.Mode
 import dev.typemore.ime.Posture
 import dev.typemore.ime.Prefs
 import dev.typemore.ime.R
+import dev.typemore.ime.R.string as S
 import dev.typemore.ime.clip.Clip
 import dev.typemore.ime.clip.ClipStore
 import dev.typemore.ime.layout.Arrange
@@ -42,6 +43,7 @@ import dev.typemore.ime.sensor.HandDetector
 import dev.typemore.ime.sensor.HandLogic
 import dev.typemore.ime.settings.ClipEditActivity
 import dev.typemore.ime.settings.SettingsScreen
+import dev.typemore.ime.str
 import dev.typemore.ime.ui.Adjust
 import dev.typemore.ime.ui.CandPanel
 import dev.typemore.ime.ui.ClipPanel
@@ -157,9 +159,9 @@ class TypemoreService : InputMethodService(), KeyboardView.Host, StripView.Host,
     override fun asExtra(k: Key) = Layouts.asExtra(k, shownLang)
     override fun pickKey(then: (Key) -> Unit) {
         val s = stage ?: return; val p = picker ?: KeyPicker(this, theme) { c, k, r -> stage?.keyboard?.paint(c, k, r) }.also { picker = it }; fun f(vararg k: Int) = k.map { Key(it) }
-        s.pauseAdjust(true); show(p); s.strip.prompt(StripView.Prompt(R.drawable.ic_add, "选一个键", null, emptyList()) { closePanel() })
+        s.pauseAdjust(true); show(p); s.strip.prompt(StripView.Prompt(R.drawable.ic_add, str(S.pick_key), null, emptyList()) { closePanel() })
         val own = layout().rows.flatMap { it.keys }.filter { it.code == K.TEXT }.map(::asExtra).distinctBy { it.text }; val clip = latestCopy?.takeIf { it.isNotBlank() }?.let { listOf(Key(text = it.take(200), label = it.trim().replace('\n', ' ').let { t -> if (t.length > 4) t.take(3) + "…" else t })) } ?: emptyList()
-        p.set(listOf("常用" to f(K.SPACE, K.DEL, K.ENTER, K.SEND, K.LANG) + Key(text = "，") + Key(text = "。") + Key(K.SYM, label = "?123") + Key(K.NUM, label = "123") + f(K.SHIFT, K.EMOJI, K.CLIP, K.TRANSLATE, K.HAND, K.HIDE), "光标和编辑" to f(K.LEFT, K.RIGHT, K.UP, K.DOWN, K.HOME, K.END, K.ALL, K.COPY, K.CUT, K.PASTE, K.UNDO, K.REDO, K.TAB, K.ESC)) + (if (clip.isEmpty()) emptyList() else listOf("刚复制的文字" to clip)) + ("这个键盘上的键" to own)) { k -> closePanel(); then(k) }
+        p.set(listOf(str(S.pick_common) to f(K.SPACE, K.DEL, K.ENTER, K.SEND, K.LANG) + Key(text = "，") + Key(text = "。") + Key(K.SYM, label = "?123") + Key(K.NUM, label = "123") + f(K.SHIFT, K.EMOJI, K.CLIP, K.TRANSLATE, K.HAND, K.HIDE), str(S.pick_cursor) to f(K.LEFT, K.RIGHT, K.UP, K.DOWN, K.HOME, K.END, K.ALL, K.COPY, K.CUT, K.PASTE, K.UNDO, K.REDO, K.TAB, K.ESC)) + (if (clip.isEmpty()) emptyList() else listOf(str(S.pick_copied) to clip)) + (str(S.pick_own) to own)) { k -> closePanel(); then(k) }
     }
 
     override fun onSharedPreferenceChanged(sp: SharedPreferences, k: String?) {
@@ -181,7 +183,7 @@ class TypemoreService : InputMethodService(), KeyboardView.Host, StripView.Host,
     override fun onGap(x: Float, y: Float) { stage?.openPad(x, y, this) }
     override fun onPad(dx: Int, dy: Int, on: Boolean) = ctl.roam(dx, dy, on)
     override fun onPadSentence() { ctl.sentence { ok -> if (ok) ui.post { stage?.pad?.selected() } } }
-    override fun unsent() { ui.post { Toast.makeText(this, "这个输入框没有响应发送", Toast.LENGTH_SHORT).show() } }
+    override fun unsent() { ui.post { Toast.makeText(this, str(S.unsent), Toast.LENGTH_SHORT).show() } }
     override fun onPadLeap(to: Leap) = ctl.leap(to)
     override fun roamed() { ui.post { stage?.pad?.moved() } }
     override fun onLetters(xy: FloatArray?) { val g = stage?.keyboard?.geometry ?: return; ctl.board(Board(g.layout.id, g.unit, g.rowH, g.w, g.split, xy, g.bent)) }
@@ -219,7 +221,7 @@ class TypemoreService : InputMethodService(), KeyboardView.Host, StripView.Host,
     override fun publish(s: Snap) { latest = s; ui.removeCallbacks(showLatest); ui.post(showLatest) }
     override fun caps(on: Boolean) { ui.post { stage?.keyboard?.let { if (it.shift != 2) it.shift = if (on) 1 else 0 } } }
     override fun dictionary(waiting: Boolean, ready: Boolean) { ui.post { val s = stage?.strip ?: return@post
-        s.prompt(if (waiting) StripView.Prompt(R.drawable.ic_history, "首次使用，正在准备词库…", null, emptyList()) else if (ready) null else StripView.Prompt(R.drawable.ic_info, "存储空间不足，词库无法使用", null, listOf("重试" to { ctl.language(lang) }))); if (ready) offer() } }
+        s.prompt(if (waiting) StripView.Prompt(R.drawable.ic_history, str(S.dicts_wait), null, emptyList()) else if (ready) null else StripView.Prompt(R.drawable.ic_info, str(S.dicts_full), null, listOf(str(S.retry) to { ctl.language(lang) }))); if (ready) offer() } }
     override fun outgoing(text: String, state: Outgoing.State, message: String) { ui.post { stage?.translate?.set(text, state, message) } }
 
     // ---------------------------------------------------------------- strip and panels
@@ -231,7 +233,7 @@ class TypemoreService : InputMethodService(), KeyboardView.Host, StripView.Host,
     override fun cursorMoved() { ui.post(::collapse) }
     @Deprecated("Deprecated in Java") override fun onViewClicked(focusChanged: Boolean) { @Suppress("DEPRECATION") super.onViewClicked(focusChanged); collapse() }
     override fun onShowInputRequested(flags: Int, configChange: Boolean): Boolean { collapse(); return super.onShowInputRequested(flags, configChange) }
-    override fun onCandHold(i: Int, text: String) { stage?.strip?.prompt(StripView.Prompt(R.drawable.ic_delete, "不再推荐「$text」？", null, listOf("移除" to { ctl.forget(i) }))) }
+    override fun onCandHold(i: Int, text: String) { stage?.strip?.prompt(StripView.Prompt(R.drawable.ic_delete, str(S.forget_word, text), null, listOf(str(S.remove) to { ctl.forget(i) }))) }
     override fun onExpand() { val s = stage ?: return; if (s.panel === cands && cands != null) { closePanel(); return }; val snap = latest ?: return
         val p = cands ?: CandPanel(this, theme, { from -> ctl.page(from, 120) { a -> ui.post { cands?.add(from, a) } } }, ::onPick, ::onCandHold, ::onSide).also { cands = it }; p.restyle(theme); listing = true; ctl.firsts(true); p.firsts(snap.side, snap.picked, Lang.han(snap.lang) && snap.composing); show(p); arrange(false); p.set(snap.total, true); s.strip.expanded = true }
     override fun onTool(t: StripView.Tool) { val s = stage ?: return
@@ -242,7 +244,7 @@ class TypemoreService : InputMethodService(), KeyboardView.Host, StripView.Host,
     private fun show(v: View) { stage?.openPanel(v) }
     override fun closePanel() { val s = stage ?: return; if (s.panel === clips) clips?.closed(); if (s.panel === result) result?.closed(); if (picker != null && s.panel === picker) { s.pauseAdjust(false); s.strip.prompt(null) }; s.strip.expanded = false; s.closePanel() }
     private fun openEmoji() { val p = emoji ?: EmojiPanel(this, theme, stage!!.overlay, { ctl.insert(it) }, { ctl.delete() }, { closePanel() }).also { emoji = it }; p.restyle(theme); show(p); p.post { p.opened() } }
-    private fun openClips() { if (locked()) { Toast.makeText(this, "解锁后才能查看剪贴板", Toast.LENGTH_SHORT).show(); return }; retract.run(); val p = clips ?: ClipPanel(this, theme, store, this).also { clips = it }; p.restyle(theme); show(p); p.opened() }
+    private fun openClips() { if (locked()) { Toast.makeText(this, str(S.clip_locked), Toast.LENGTH_SHORT).show(); return }; retract.run(); val p = clips ?: ClipPanel(this, theme, store, this).also { clips = it }; p.restyle(theme); show(p); p.opened() }
     private fun openModes() { val p = tiles ?: TilePanel(this, theme).also { tiles = it }; p.theme = theme; show(p); fillTiles() }
     private fun fillTiles() { tiles?.set(modeTiles(posture, ::setMode, { k -> when (k) { "flick" -> { Prefs.flickHand = !Prefs.flickHand; sense() }; "glide" -> Prefs.glide = !Prefs.glide; "numrow" -> Prefs.numberRow = !Prefs.numberRow; "incognito" -> { incognito = !incognito; ctl.incognito(incognito) } }; tiles?.post { fillTiles() } }, { adjust() }, { openSettings(null) }, incognito), true) }
     private fun openSettings(section: String?, ask: String? = null) { requestHideSelf(0); startActivity(Intent(this, SettingsScreen::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP).putExtra("section", section).putExtra("ask", ask)) }
@@ -268,14 +270,14 @@ class TypemoreService : InputMethodService(), KeyboardView.Host, StripView.Host,
         if (ClipStore.now() - c.time > ClipStore.FRESH) { fresh = null; return }
         val icon = if (c.secret) R.drawable.ic_key else if (c.image) R.drawable.ic_image else R.drawable.ic_content_paste
         // Next to what a password manager offers there is only room for a button.
-        stage?.fills?.let { f -> f.lead(icon, if (c.secret) "粘贴密码" else "粘贴", theme) { fresh = null; paste(c, false) }; ui.removeCallbacks(retract); ui.postDelayed(retract, 60_000); return }
+        stage?.fills?.let { f -> f.lead(icon, if (c.secret) str(S.paste_password) else str(S.key_paste), theme) { fresh = null; paste(c, false) }; ui.removeCallbacks(retract); ui.postDelayed(retract, 60_000); return }
         val o = StripView.Offer(icon, if (c.secret) ClipPanel.DOTS else if (c.image) c.name else c.text.trim().take(120).replace(Regex("\\s+"), " "),
             { fresh = null; paste(c, false) }, if (c.image || c.secret) null else R.drawable.ic_translate to { fresh = null; translateIncoming(c.text) }) { fresh = null }
         s.prompt(o); if (c.image) store.thumb(c, dp(28)) { o.thumb = it; s.invalidate() }; ui.removeCallbacks(retract); ui.postDelayed(retract, 60_000)
     }
     override fun paste(c: Clip, plain: Boolean) { store.full(c.id) { all -> val x = if (plain) all else all.piece()
         if (x.secret) { if (translating) translate(false); ctl.paste(x.text, true) }
-        else if (x.image) { store.given(x); store.toSystem(x); ctl.pasteImage(x.uri(), x.mime ?: "image/*") { ok -> if (!ok) ui.post { Toast.makeText(this, "此输入框不支持图片，已复制到系统剪贴板", Toast.LENGTH_SHORT).show() } } }
+        else if (x.image) { store.given(x); store.toSystem(x); ctl.pasteImage(x.uri(), x.mime ?: "image/*") { ok -> if (!ok) ui.post { Toast.makeText(this, str(S.no_images), Toast.LENGTH_SHORT).show() } } }
         // The app's own paste keeps formatting. Web pages also do more with several lines that are pasted than with typed ones: they make a code block of them, or keep them in one item of a list.
         else { val web = field?.web == true || ctl.gecko(field); if (!plain && (x.html != null || '\n' in x.text && web)) ctl.pasteSystem(store.toSystem(x, web)) else ctl.paste(x.text) } } }
     override fun translate(c: Clip) { if (!c.secret) store.full(c.id) { translateIncoming(it.text) } }
@@ -286,19 +288,19 @@ class TypemoreService : InputMethodService(), KeyboardView.Host, StripView.Host,
     private var floats: Floats? = null
     /** What is between the halves. A new view gets it again. */ private var kept: Shown? = null
     /** What is to float as soon as the user has allowed it, and until when. */ private var wanted: Clip? = null; private var wantedTill = 0L
-    private fun look(c: Clip, done: (Shown) -> Unit) { if (c.secret) return; if (c.image) store.picture(c) { if (it == null) say("图片打不开") else done(Shown(c.id, null, it)) } else store.full(c.id) { done(Shown(c.id, it.text, null)) } }
+    private fun look(c: Clip, done: (Shown) -> Unit) { if (c.secret) return; if (c.image) store.picture(c) { if (it == null) say(str(S.image_broken)) else done(Shown(c.id, null, it)) } else store.full(c.id) { done(Shown(c.id, it.text, null)) } }
     private fun say(s: String) = Toast.makeText(this, s, Toast.LENGTH_SHORT).show()
     override fun float(c: Clip) {
-        if (Floats.allowed(this)) { look(c) { w -> val f = floats ?: Floats(applicationContext) { store.copyText(it); say("已复制") }.also { floats = it }; if (f.show(w, theme)) { closePanel(); onInsetsChanged() } else say("系统没有允许显示悬浮窗") }; return }
-        stage?.strip?.prompt(StripView.Prompt(R.drawable.ic_picture_in_picture_alt, "悬浮需要“显示在其他应用上层”权限", null, listOf("去开启" to { wanted = c; wantedTill = SystemClock.elapsedRealtime() + 5 * 60_000; requestHideSelf(0); allow() })) {})
+        if (Floats.allowed(this)) { look(c) { w -> val f = floats ?: Floats(applicationContext) { store.copyText(it); say(str(S.copied)) }.also { floats = it }; if (f.show(w, theme)) { closePanel(); onInsetsChanged() } else say(str(S.float_denied)) }; return }
+        stage?.strip?.prompt(StripView.Prompt(R.drawable.ic_picture_in_picture_alt, str(S.float_ask), null, listOf(str(S.float_allow) to { wanted = c; wantedTill = SystemClock.elapsedRealtime() + 5 * 60_000; requestHideSelf(0); allow() })) {})
     }
     /** Since Android 11 this is the list of all apps, whatever is asked for. */
-    private fun allow() { val i = Intent(android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION, android.net.Uri.parse("package:$packageName")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK); if (Build.VERSION.SDK_INT >= 30) Toast.makeText(this, "在列表里找到 Typemore，打开开关", Toast.LENGTH_LONG).show(); runCatching { startActivity(i) }.onFailure { say("系统里没有这个设置") } }
+    private fun allow() { val i = Intent(android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION, android.net.Uri.parse("package:$packageName")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK); if (Build.VERSION.SDK_INT >= 30) Toast.makeText(this, str(S.float_find, str(S.app_name)), Toast.LENGTH_LONG).show(); runCatching { startActivity(i) }.onFailure { say(str(S.no_setting)) } }
     private fun floatAsked() { val c = wanted ?: return; if (SystemClock.elapsedRealtime() > wantedTill) wanted = null else if (Floats.allowed(this)) { wanted = null; float(c) } }
     override val roomy get() = stage?.roomy == true
     override fun between(c: Clip) = look(c) { w -> kept = w; closePanel(); stage?.openBoard(Sheet(this, theme, w, this), true) }
     override fun onSheetClosed(s: Sheet) { kept = null; stage?.dropBoard() }
-    override fun onSheetCopied(text: String) { store.copyText(text); say("已复制") }
+    override fun onSheetCopied(text: String) { store.copyText(text); say(str(S.copied)) }
     override fun openClipSettings() = openSettings("clip")
     override fun askForShots() = openSettings("clip", "shots")
 

@@ -28,3 +28,5 @@ private val glyph = Rect()
 /** Full-width punctuation sits in one corner or half of its square: how far right to draw it so that what is visible of it is centred. For paints that centre their text. */
 fun Paint.nudge(s: String): Float { if (s.length != 1 || s[0] !in '\u3001'..'\u301B' && s[0] !in '\uFF01'..'\uFF64') return 0f; getTextBounds(s, 0, 1, glyph); return measureText(s) / 2 - glyph.exactCenterX() }
 fun Paint.ellipsize(s: String, max: Float): String { if (measureText(s) <= max) return s; val n = breakText(s, true, max - measureText("…"), null); return s.substring(0, n) + "…" }
+/** Makes [s] up to a fifth smaller before anything is cut off, because the same words are longer in some languages. */
+fun Paint.fit(s: String, max: Float): String { val w = measureText(s); if (w > max) textSize *= ((max - 1f) / w).coerceAtLeast(.8f) * .995f; return ellipsize(s, max) }
