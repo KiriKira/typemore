@@ -93,9 +93,9 @@ class ShowTest {
         tap(route, route.width * .2f, dp(22f)); h.settle(50); tap(langs, langs.width * .1f, dp(20f)); h.settle(50); done(4); assertTrue(asked(), "into 日本語" in asked())
         h.press("复制"); assertTrue("已复制" in labels(bar(p))); val r = field(p, "result") as String; h.press("插入"); assertEquals(r, h.text); assertEquals(null, h.stage.panel); h.close()
     } }
-    @Test fun translationBesideTheOriginal() { FakeLlm().use { s -> split(); val h = Harness(prefs = halves); Profiles.store(listOf(Profile(1, "t", true, s.url, "m-1", "k", ""))); copy("明日は駅前で十時に集合です。雨の場合は改札の中で待っています。"); h.sync(); h.open(); h.hold(0); h.shot("show_menu_split"); h.press("翻译"); wait("done") { h.settle(20); (field(h.stage.panel!!, "result") as? String)?.ifEmpty { null } }; h.shot("show_translation_split")
+    @Test fun translationBesideTheOriginal() { FakeLlm().use { s -> split(); val h = Harness(prefs = halves); Profiles.store(listOf(Profile(1, "t", true, s.url, "m-1", "k", ""))); copy("明日は駅前で十時に集合です。雨の場合は改札の中で待っています。"); h.sync(); h.open(); h.hold(0); h.shot("show_menu_split"); h.press("翻译"); wait("done") { h.settle(20); (h.stage.panel as? ResultPanel)?.takeIf { (field(it, "result") as String).isNotEmpty() } }; h.shot("show_translation_split")
         tap(field(h.stage.panel!!, "route") as View, h.stage.width * .8f, dp(22f)); h.shot("show_languages_split"); h.close() } }
-    @Test fun translationFails() { FakeLlm(401).use { s -> val h = Harness(); Profiles.store(listOf(Profile(1, "t", true, s.url, "m-1", "k", ""))); copy("hello"); h.sync(); h.open(); h.hold(0); h.press("翻译"); wait("the error") { h.settle(20); if (field(h.stage.panel!!, "failed") == true) true else null }; h.shot("show_error"); h.press("插入"); assertEquals("an error is no text", "", h.text); h.close() } }
+    @Test fun translationFails() { FakeLlm(401).use { s -> val h = Harness(); Profiles.store(listOf(Profile(1, "t", true, s.url, "m-1", "k", ""))); copy("hello"); h.sync(); h.open(); h.hold(0); h.press("翻译"); wait("the error") { h.settle(20); (h.stage.panel as? ResultPanel)?.takeIf { field(it, "failed") == true } }; h.shot("show_error"); h.press("插入"); assertEquals("an error is no text", "", h.text); h.close() } }
 
     // ---- the buttons
 
