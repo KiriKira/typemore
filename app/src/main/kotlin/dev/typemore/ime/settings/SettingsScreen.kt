@@ -115,6 +115,8 @@ class SettingsScreen : Activity() {
     fun showing(p: Page) = page === p && !isDestroyed
     /** A row that leads to the page [n], under the title that page has. */
     private fun Page.open(n: String, sub: String? = null, value: String? = null) = row(str(titles.getValue(n)), sub, value, n) { go(n) }
+    /** The same with a switch, for a page that has the switch for all of it at its top. */
+    private fun Page.open(n: String, sub: String?, on: Boolean, set: (Boolean) -> Unit) = both(str(titles.getValue(n)), sub, on, set = set) { go(n) }
     private fun home(p: Page) {
         val m = getSystemService(InputMethodManager::class.java); val on = m.enabledInputMethodList.any { it.packageName == packageName }; val picked = Settings.Secure.getString(contentResolver, Settings.Secure.DEFAULT_INPUT_METHOD)?.startsWith("$packageName/") == true
         if (!on) { p.note(str(S.home_enable, name)); p.button(str(S.enable_ime, name)) { startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS)) } }
@@ -134,7 +136,7 @@ class SettingsScreen : Activity() {
         p.section(Lang.names[Lang.EN]); p.toggle(str(S.autocorrect), null, Prefs.autocorrect) { Prefs.autocorrect = it }; p.toggle(str(S.autocap), null, Prefs.autocap) { Prefs.autocap = it }
         p.section(str(S.general)); p.toggle(str(S.predict), null, Prefs.predict) { Prefs.predict = it }; p.toggle(str(S.emoji_cands), null, Prefs.emojiCands) { Prefs.emojiCands = it }; p.toggle(str(S.double_space), null, Prefs.doubleSpace) { Prefs.doubleSpace = it }; p.toggle(str(S.inline_preedit), null, Prefs.inlinePreedit) { Prefs.inlinePreedit = it }
         p.section(str(S.autofill)); if (Build.VERSION.SDK_INT >= 30) p.toggle(str(S.fills), null, Prefs.fills) { Prefs.fills = it }
-        p.open("codes", null, str(if (Prefs.codes && Codes.allowed(this)) S.state_on else S.state_off))
+        p.open("codes", null, Prefs.codes && Codes.allowed(this), codes::turn)
         p.section(str(S.personal)); p.toggle(str(S.learn), null, Prefs.learn) { Prefs.learn = it }
         p.row(str(S.forget)) { p.confirm(str(S.forget_ask), str(S.forget_msg), str(S.forget_yes)) { TypemoreService.clearLearned(this) { runOnUiThread { toast(str(S.forgotten)) } } } }
     }
@@ -161,7 +163,7 @@ class SettingsScreen : Activity() {
         p.section(str(S.split)); p.toggle(str(S.dup_keys), null, Prefs.dupKeys) { Prefs.dupKeys = it }; p.toggle(str(S.split_space), null, Prefs.splitSpace) { Prefs.splitSpace = it }
         p.choice(str(S.split_bar), null, listOf(str(S.split_bar_all), str(S.split_bar_words)), if (Prefs.splitBar) 0 else 1) { Prefs.splitBar = it == 0; show() }
         if (Prefs.splitBar) p.toggle(str(S.twin), null, Prefs.twin) { Prefs.twin = it }
-        p.toggle(str(S.pad), str(S.pad_sub), Prefs.pad) { Prefs.pad = it }; p.open("pad")
+        p.both(str(S.pad), str(S.pad_sub), Prefs.pad, set = { Prefs.pad = it }) { go("pad") }
         p.section(str(S.one_hand)); p.toggle(str(S.flick), str(S.flick_sub), Prefs.flickHand) { Prefs.flickHand = it; listen() }
         val (bar, line) = p.gauge(str(S.flick_level), str(S.flick_low), str(S.flick_high), Prefs.flickLevel, str(S.flick_note)) { Prefs.flickLevel = it }
         flicked = { side, force -> val f = (force * 100).toInt().coerceIn(0, 100); bar.mark = f; val far = f >= Prefs.flickLevel; line.text = str(if (side == HandLogic.Side.LEFT) (if (far) S.flicked_left else S.flicked_left_weak) else if (far) S.flicked_right else S.flicked_right_weak) }
@@ -171,7 +173,8 @@ class SettingsScreen : Activity() {
     /** Text that is long enough to find one's way in with the touchpad, and what keeps it from opening there. */
     private fun pad(p: Page) {
         val here = Posture.of(resources.configuration)
-        if (!Prefs.pad) p.button(str(S.pad_on)) { Prefs.pad = true; show(false) }
+        p.toggle(str(S.pad), str(S.pad_sub), Prefs.pad) { Prefs.pad = it; show(false) }; if (!Prefs.pad) return
+        p.note(str(S.pad_moves))
         if (Prefs.mode(here) != Mode.SPLIT) { p.note(str(S.pad_split)); p.button(str(S.pad_use_split, here.title, Mode.names[Mode.SPLIT])) { Prefs.setMode(here, Mode.SPLIT); show(false) } }
         p.section(str(S.try_it)); p.note(str(S.pad_how))
         lateinit var e: EditText; p.row(str(S.pad_again)) { val was = e.text.toString(); var t = samples(); while (t == was) t = samples(); e.setText(t) }
@@ -194,7 +197,7 @@ class SettingsScreen : Activity() {
         p.toggle(str(S.clip_shots), str(S.clip_shots_sub), Prefs.clipShots && Shots.allowed(this)) { shots(it) }
         p.toggle(str(S.clip_suggest), null, Prefs.clipSuggest) { Prefs.clipSuggest = it }
         p.toggle(str(S.clip_sensitive), str(S.clip_sensitive_sub), Prefs.clipSensitive) { Prefs.clipSensitive = it }
-        p.section(str(S.clip_links)); p.open("links", str(S.clip_links_sub), str(if (Prefs.links) S.state_on else S.state_off))
+        p.section(str(S.clip_links)); p.open("links", str(S.clip_links_sub), Prefs.links) { Prefs.links = it }
         p.section(str(S.clip_time))
         val days = listOf(0, 1, 7, 30, 90, 365); p.choice(str(S.clip_text), null, days.map { if (it == 0) str(S.clip_forever) else count(R.plurals.days, it) }, days.indexOf(Prefs.clipDays).coerceAtLeast(0)) { Prefs.clipDays = days[it]; show() }
         val mins = listOf(5, 10, 30, 60, 1440); p.choice(str(S.clip_brief), null, mins.map { if (it < 60) count(R.plurals.minutes, it) else if (it < 1440) count(R.plurals.hours, it / 60) else count(R.plurals.days, it / 1440) }, mins.indexOf(Prefs.clipBrief).coerceAtLeast(0)) { Prefs.clipBrief = mins[it]; show() }
@@ -306,7 +309,7 @@ class SettingsScreen : Activity() {
 
     companion object {
         private const val FIRST = "input"
-        private val titles = mapOf("input" to S.page_input, "feel" to S.page_feel, "girl" to S.page_girl, "hands" to S.page_hands, "adjust" to S.page_adjust, "pad" to S.page_pad, "clip" to S.page_clip, "words" to S.page_words, "translate" to S.page_translate, "profile" to S.page_profile, "layouts" to S.page_layouts, "debug" to S.page_debug, "about" to S.page_about, "licenses" to S.page_licenses, "looks" to S.page_looks, "links" to S.page_links, "codes" to S.page_codes, "rules" to S.page_rules, "rule" to S.page_rule)
+        private val titles = mapOf("input" to S.page_input, "feel" to S.page_feel, "girl" to S.page_girl, "hands" to S.page_hands, "adjust" to S.page_adjust, "pad" to S.pad_what, "clip" to S.page_clip, "words" to S.page_words, "translate" to S.page_translate, "profile" to S.page_profile, "layouts" to S.page_layouts, "debug" to S.page_debug, "about" to S.page_about, "licenses" to S.page_licenses, "looks" to S.page_looks, "links" to S.page_links, "codes" to S.page_codes, "rules" to S.page_rules, "rule" to S.page_rule)
         private val SCHEMES = listOf(S.scheme_full, S.scheme_flypy, S.scheme_natural, S.scheme_ms, S.scheme_sogou, S.scheme_t9); private val FUZZY = listOf("zh = z", "ch = c", "sh = s", "n = l", "f = h", "r = l", "ang = an", "eng = en", "ing = in")
     }
 }
