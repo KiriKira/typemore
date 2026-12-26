@@ -39,6 +39,12 @@ class Field(val ic: InputConnection?, val info: EditorInfo) {
     val visible = cls == InputType.TYPE_CLASS_TEXT && v == InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD
     /** Text on a web page. */
     val web = cls == InputType.TYPE_CLASS_TEXT && v == InputType.TYPE_TEXT_VARIATION_WEB_EDIT_TEXT
+    /** Asks for a person's name. Web pages do not tell the keyboard what a field is for, only whether they want [words]. */
+    val name = cls == InputType.TYPE_CLASS_TEXT && !latin && (v == InputType.TYPE_TEXT_VARIATION_PERSON_NAME || info.hintText?.let { NAME.containsMatchIn(it) } == true)
+    /** Every English word starts with a capital. */
+    val words = name || cls == InputType.TYPE_CLASS_TEXT && !latin && info.inputType and InputType.TYPE_TEXT_FLAG_CAP_WORDS != 0
+    /** Where to start with a capital. Asked for both, Android looks at the sentences only. */
+    val caps = if (words) info.inputType and InputType.TYPE_TEXT_FLAG_CAP_SENTENCES.inv() or InputType.TYPE_TEXT_FLAG_CAP_WORDS else if (cls == InputType.TYPE_CLASS_TEXT) info.inputType or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES else info.inputType
     val compose = !password && !numeric
     val learn = !password && info.imeOptions and EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING == 0
     val fixes = !latin && !raw && info.inputType and InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS == 0
@@ -50,6 +56,11 @@ class Field(val ic: InputConnection?, val info: EditorInfo) {
     /** It has more lines than it says. */ var tall = false
     /** How often in a row they did nothing. */ var deaf = 0
     /** They do nothing at the end of a line. */ var shy = false
+
+    private companion object {
+        /** Hints of fields for names, but not for user names, file names or nicknames. */
+        val NAME = Regex("""\b(first|last|middle|full|given|family|legal|real|maiden|your|contact|passenger|recipient|cardholder)('s)? name\b|\bsurname\b|\bname on (the )?card\b|^[\s*＊]*name[\s*＊:：]*$|姓名|姓氏|真名|(?<!文件|用户|群)名字|收[货貨]人|持卡人|氏名|苗字|^[\s*＊]*(お名前|名前|姓|名)[\s*＊:：]*$""", RegexOption.IGNORE_CASE)
+    }
 }
 
 /** Far places the touchpad sends the cursor to. */
@@ -78,6 +89,8 @@ class Controller(private val ctx: Context, private val out: Out) {
     private class Fix(val typed: String, val fixed: String, val tail: String)
     private var fix: Fix? = null
     private var stroke = false
+    /** The stroke is another word of a name, though shift was off while the word before it was still being written. */
+    private var lift = false
     private val gliding = AtomicBoolean(false)
     private val history = History()
     private var base = ""           // text that was there before the composing text took its place
@@ -158,7 +171,7 @@ class Controller(private val ctx: Context, private val out: Out) {
         engine.read(0, PAGE); show(Snap(engine.lang, engine.composing, engine.willFix && field?.fixes == true, engine.preedit, engine.total, engine.cands, engine.side, hl, engine.picked)) }
     /** What the stroke that is still being drawn looks like so far is not worth a note. */
     private fun show(s: Snap) { out.publish(s); if (!stroke) log?.shown(s) }
-    private fun caps() { val f = field ?: return; out.caps(engine.lang == Lang.EN && Prefs.autocap && !f.latin && !engine.composing && (tr?.let { it.text.isEmpty() || END.containsMatchIn(it.text) } ?: ((ic?.getCursorCapsMode(f.info.inputType or if (f.info.inputType and InputType.TYPE_MASK_CLASS == InputType.TYPE_CLASS_TEXT) InputType.TYPE_TEXT_FLAG_CAP_SENTENCES else 0) ?: 0) != 0))) }
+    private fun caps() { val f = field ?: return; out.caps(engine.lang == Lang.EN && Prefs.autocap && !f.latin && !engine.composing && (tr?.let { it.text.isEmpty() || END.containsMatchIn(it.text) } ?: ((ic?.getCursorCapsMode(f.caps) ?: 0) != 0))) }
 
     fun page(from: Int, max: Int, done: (Array<String>) -> Unit) = handler.post { if (engine.lang >= 0) { engine.read(from, max); done(engine.cands) } }
 
@@ -542,9 +555,10 @@ class Controller(private val ctx: Context, private val out: Out) {
         handler.post {
             if (!done) gliding.set(false)
             val f = field ?: return@post; if (!f.compose && tr == null) return@post
-            if (!stroke) { stroke = true; fix = null; if (hl >= 0) takeHighlighted()
-                if (engine.lang == Lang.EN) batch { if (engine.composing) { finishWord(); commit(" ") } else if (!autoSpace && before(1).let { it.isNotEmpty() && (it[0].isLetterOrDigit() || it[0] in ",.!?;:)") }) commit(" "); autoSpace = false } }
-            val t0 = System.nanoTime(); val ok = engine.glide(path, n, caps); if (done) log?.glide(path, n, times, caps, ok, (System.nanoTime() - t0) / 1000); if (done) { engine.endStroke(); stroke = false }
+            if (!stroke) { stroke = true; lift = false; fix = null; if (hl >= 0) takeHighlighted()
+                if (engine.lang == Lang.EN) batch { val next = engine.composing || !autoSpace && before(1).let { it.isNotEmpty() && (it[0].isLetterOrDigit() || it[0] in ",.!?;:)") }; if (engine.composing) finishWord(); if (next) commit(" "); autoSpace = false
+                    lift = next && tr == null && f.words && Prefs.autocap } }
+            val t0 = System.nanoTime(); val up = caps || lift; val ok = engine.glide(path, n, up); if (done) log?.glide(path, n, times, up, ok, (System.nanoTime() - t0) / 1000); if (done) { engine.endStroke(); stroke = false }
             if (ok || done) flush()
         }
     }
