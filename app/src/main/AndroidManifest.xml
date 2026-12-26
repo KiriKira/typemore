@@ -8,6 +8,11 @@
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32"/>
     <!-- Only for entries of the clipboard that are to float above other apps, and only once the user has turned it on in the system's settings. -->
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW"/>
+    <!-- To tell the apps for text messages and mail from all others: codes are only looked for in their notifications. -->
+    <queries>
+        <intent><action android:name="android.intent.action.SENDTO"/><data android:scheme="smsto"/></intent>
+        <intent><action android:name="android.intent.action.SENDTO"/><data android:scheme="mailto"/></intent>
+    </queries>
     <uses-feature android:name="android.hardware.sensor.accelerometer" android:required="false"/>
     <uses-feature android:name="android.hardware.sensor.gyroscope" android:required="false"/>
 
@@ -30,6 +35,15 @@
             android:permission="android.permission.BIND_INPUT_METHOD">
             <intent-filter><action android:name="android.view.InputMethod"/></intent-filter>
             <meta-data android:name="android.view.im" android:resource="@xml/method"/>
+        </service>
+        <!-- Both only run once the user has turned them on in the system's settings, and there is only ever one of them. -->
+        <service android:name=".code.NotificationReader" android:enabled="@bool/codes_listen" android:exported="true" android:label="@string/app_name" android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter><action android:name="android.service.notification.NotificationListenerService"/></intent-filter>
+            <meta-data android:name="android.service.notification.disabled_filter_types" android:value="ongoing"/>
+        </service>
+        <service android:name=".code.AccessReader" android:enabled="@bool/codes_access" android:exported="true" android:label="@string/app_name" android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter><action android:name="android.accessibilityservice.AccessibilityService"/></intent-filter>
+            <meta-data android:name="android.accessibilityservice" android:resource="@xml/codes"/>
         </service>
         <provider android:name=".clip.ClipProvider" android:authorities="dev.typemore.ime.clips" android:exported="false" android:grantUriPermissions="true"/>
         <activity android:name=".settings.SettingsScreen" android:exported="true" android:windowSoftInputMode="adjustResize" android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|density|keyboardHidden"/>

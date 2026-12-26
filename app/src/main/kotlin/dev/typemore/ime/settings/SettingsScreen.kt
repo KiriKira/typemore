@@ -23,6 +23,7 @@ import dev.typemore.ime.count
 import dev.typemore.ime.str
 import dev.typemore.ime.clip.ClipStore
 import dev.typemore.ime.clip.Shots
+import dev.typemore.ime.code.Codes
 import dev.typemore.ime.engine.Books
 import dev.typemore.ime.ime.Diary
 import dev.typemore.ime.ime.TypemoreService
@@ -53,7 +54,7 @@ class SettingsScreen : Activity() {
     private fun asked(i: Intent) { if (i.getStringExtra("ask") == "shots") shots(true) }
     override fun onSaveInstanceState(o: Bundle) { super.onSaveInstanceState(o); o.putStringArrayList("stack", stack) }
     override fun onWindowFocusChanged(has: Boolean) { super.onWindowFocusChanged(has); if (has) menu() }
-    override fun onResume() { super.onResume(); front = true; Books.watcher = { books() }; books(); if (stack.last() == "layouts" || stack.last() == "clip") show(); ClipStore.get(this).watch(); listen() }
+    override fun onResume() { super.onResume(); front = true; Books.watcher = { books() }; books(); if (top == "layouts" || top == "clip" || top == "input") show(); ClipStore.get(this).watch(); listen() }
     override fun onPause() { super.onPause(); front = false; Books.watcher = null; listen() }
     /** The page with the flick setting shows how hard the phone was just flicked. */
     private var front = false; private var flicked: ((HandLogic.Side, Float) -> Unit)? = null; private var hands: HandDetector? = null
@@ -129,10 +130,18 @@ class SettingsScreen : Activity() {
         p.section(Lang.names[Lang.JA]); p.choice(str(S.ja_input), null, listOf(str(S.ja_romaji), str(S.ja_kana)), if (Prefs.jaRomaji) 0 else 1) { Prefs.jaRomaji = it == 0; show() }
         p.section(Lang.names[Lang.EN]); p.toggle(str(S.autocorrect), null, Prefs.autocorrect) { Prefs.autocorrect = it }; p.toggle(str(S.autocap), null, Prefs.autocap) { Prefs.autocap = it }
         p.section(str(S.general)); p.toggle(str(S.predict), null, Prefs.predict) { Prefs.predict = it }; p.toggle(str(S.emoji_cands), null, Prefs.emojiCands) { Prefs.emojiCands = it }; p.toggle(str(S.double_space), null, Prefs.doubleSpace) { Prefs.doubleSpace = it }; p.toggle(str(S.inline_preedit), null, Prefs.inlinePreedit) { Prefs.inlinePreedit = it }
-        if (Build.VERSION.SDK_INT >= 30) { p.section(str(S.autofill)); p.toggle(str(S.fills), null, Prefs.fills) { Prefs.fills = it } }
+        p.section(str(S.autofill)); if (Build.VERSION.SDK_INT >= 30) p.toggle(str(S.fills), null, Prefs.fills) { Prefs.fills = it }
+        p.toggle(str(S.codes), str(if (Codes.byAccess) S.codes_sub_access else S.codes_sub_listen), Prefs.codes && Codes.allowed(this)) { codes(it) }
         p.section(str(S.personal)); p.toggle(str(S.learn), null, Prefs.learn) { Prefs.learn = it }
         p.row(str(S.forget)) { p.confirm(str(S.forget_ask), str(S.forget_msg), str(S.forget_yes)) { TypemoreService.clearLearned(this) { runOnUiThread { toast(str(S.forgotten)) } } } }
     }
+
+    /** Only the user can allow it, on a page of the system. The switch shows what became of it once they are back. */
+    private fun codes(on: Boolean) { Codes.set(this, on); if (!on || Codes.allowed(this)) return; show(false)
+        val ask = str(if (Codes.byAccess) S.codes_ask_access else S.codes_ask_listen, name) + if (Build.VERSION.SDK_INT >= 33) "\n\n" + str(S.codes_grey) else ""
+        AlertDialog.Builder(this).setTitle(str(S.codes)).setMessage(ask).setPositiveButton(str(S.open_settings)) { _, _ -> startActivity(Codes.ask(this)) }.setNegativeButton(str(S.cancel), null)
+            .apply { if (Build.VERSION.SDK_INT >= 33) setNeutralButton(str(S.app_info)) { _, _ -> startActivity(appInfo()) } }.show() }
+    private fun appInfo() = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null))
 
     private fun feel(p: Page) {
         p.section(str(S.appearance)); p.choice(str(S.theme), null, listOf(str(S.theme_system), str(S.theme_light), str(S.theme_dark), str(S.theme_black)), Prefs.theme) { Prefs.theme = it; retheme(); show() }; p.open("looks", null, colours.name)
@@ -200,7 +209,7 @@ class SettingsScreen : Activity() {
     private fun granted() { Prefs.clip = true; Prefs.clipImages = true; Prefs.clipShots = true; Prefs.shotSec = ClipStore.now() / 1000; ClipStore.get(this).watch(); show(); toast(str(S.shots_on)) }
     override fun onRequestPermissionsResult(req: Int, names: Array<out String>, r: IntArray) { super.onRequestPermissionsResult(req, names, r); if (req != 5 || names.isEmpty()) return
         if (Shots.allowed(this)) { granted(); return }; show(); val part = Shots.partly(this); if (!part && shouldShowRequestPermissionRationale(Shots.permission)) { toast(str(S.shots_denied)); return }
-        AlertDialog.Builder(this).setTitle(str(S.shots_title)).setMessage(str(if (part) S.shots_partly else S.shots_never)).setPositiveButton(str(S.open_settings)) { _, _ -> startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null))) }.setNegativeButton(str(S.cancel), null).show() }
+        AlertDialog.Builder(this).setTitle(str(S.shots_title)).setMessage(str(if (part) S.shots_partly else S.shots_never)).setPositiveButton(str(S.open_settings)) { _, _ -> startActivity(appInfo()) }.setNegativeButton(str(S.cancel), null).show() }
 
     private var saving: Pair<String, Int>? = null
     private fun words(p: Page) {
