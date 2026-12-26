@@ -64,7 +64,6 @@
     <string name="page_debug">调试记录</string>
     <string name="page_about">关于与许可</string>
     <string name="page_adjust">调整键盘</string>
-    <string name="page_pad">试用触摸板</string>
     <string name="page_profile">翻译服务商</string>
     <string name="page_licenses">许可证全文</string>
     <string name="page_looks">配色</string>
@@ -175,7 +174,8 @@
     <string name="split_bar_words">只有候选词分在两侧</string>
     <string name="twin">粘贴提示和密码两侧都能点</string>
     <string name="pad">光标触摸板（实验性）</string>
-    <string name="pad_sub">双击左右两半之间的空白处唤出。滑动移动光标，滑动后按住会一直走。点四边走一步，双击中间选中一句，双击左右边缘到行首行尾，双击左上角和右下角到全文首尾</string>
+    <string name="pad_sub">双击左右两半之间的空白处唤出</string>
+    <string name="pad_moves">滑动移动光标，滑动后按住会一直走。点四边走一步，双击中间选中一句，双击左右边缘到行首行尾，双击左上角和右下角到全文首尾。</string>
     <string name="one_hand">单手键盘</string>
     <string name="flick">甩动换边</string>
     <string name="flick_sub">向左或向右甩一下手机，键盘就移到那一侧</string>
@@ -192,7 +192,6 @@
     <string name="walk_sub">走动时放宽触摸判定，减少误触</string>
 
     <!-- Trying the touchpad -->
-    <string name="pad_on">打开触摸板</string>
     <string name="pad_split">触摸板只在左右分体时可用。</string>
     <string name="pad_use_split">%1$s改用%2$s</string>
     <string name="pad_how">点一下文字，再双击键盘中间的空白处。</string>
@@ -221,8 +220,6 @@
     <string name="clip_sensitive_sub">显示为圆点，不写入存储</string>
     <string name="clip_links">链接</string>
     <string name="clip_links_sub">去掉跟踪参数，展开短链接</string>
-    <string name="state_on">已开启</string>
-    <string name="state_off">已关闭</string>
     <string name="clip_time">保留时间</string>
     <string name="clip_text">文字</string>
     <string name="clip_forever">永久</string>
