@@ -14,8 +14,8 @@ import java.util.concurrent.ScheduledThreadPoolExecutor
 import java.util.concurrent.TimeUnit
 import kotlin.math.roundToInt
 
-/** Where the keys are, in the units that strokes and touches are told in: [unit] and [row] are the width and height of a key in px, [xy] the centres of a to z if this keyboard has them. */
-class Board(@JvmField val layout: String, @JvmField val unit: Float, @JvmField val row: Float, @JvmField val width: Float, @JvmField val split: Boolean, @JvmField val xy: FloatArray?)
+/** Where the keys are, in the units that strokes and touches are told in: [unit] and [row] are the width and height of a key in px, [xy] the centres of a to z if this keyboard has them. [bent]: whether its rows are. */
+class Board(@JvmField val layout: String, @JvmField val unit: Float, @JvmField val row: Float, @JvmField val width: Float, @JvmField val split: Boolean, @JvmField val xy: FloatArray?, @JvmField val bent: Boolean = false)
 
 /**
  * What was typed, touched and offered, for finding out later why something was not recognised. Only while it is turned on in the settings, see docs/debug-log.md for the format.
@@ -44,7 +44,7 @@ object Diary {
         add("field") { put("app", app); put("type", type); put("ime", ime); put("lang", lang); put("scheme", Prefs.scheme); put("fuzzy", Prefs.fuzzy); put("japanese", Prefs.japanese)
             put("typos", Prefs.typos); put("english", Prefs.mixEnglish); put("predict", Prefs.predict); put("learn", Prefs.learn); put("correct", Prefs.autocorrect) }
     }
-    fun board(b: Board) = add("board") { put("layout", b.layout); put("unit", b.unit); put("row", b.row); put("width", b.width); put("split", b.split); b.xy?.let { put("xy", it, it.size) } }
+    fun board(b: Board) = add("board") { put("layout", b.layout); put("unit", b.unit); put("row", b.row); put("width", b.width); put("split", b.split); if (b.bent) put("bent", true); b.xy?.let { put("xy", it, it.size) } }
     /** [near]: see KeyboardView.Host.onKey. */
     fun key(text: String, near: Long, x: Float, y: Float) = add("key") {
         put("s", text); if (!x.isNaN()) { put("x", x); put("y", y) }

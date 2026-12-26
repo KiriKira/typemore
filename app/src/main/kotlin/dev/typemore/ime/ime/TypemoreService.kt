@@ -125,9 +125,10 @@ class TypemoreService : InputMethodService(), KeyboardView.Host, StripView.Host,
     /** Puts mode, size and keys in line with the preferences. Animates when the user caused it. */
     private fun arrange(animate: Boolean) {
         val s = stage ?: return; val c = screen(); val m = c.mode
-        s.keyboard.touches.use(posture.id + when (m) { Mode.LEFT -> "l"; Mode.RIGHT -> "r"; Mode.SPLIT -> "s"; else -> "" })
         // A terminal has no text to undo changes in. While the keys are being arranged all of them are there.
         val a = trial ?: Arranges.get(posture, c, insetDp()); val l = layout(); val bare = field?.raw == true && s.adjust == null
+        // Thumbs miss the keys of bent rows in other ways than those of straight ones.
+        s.keyboard.touches.use(posture.id + when (m) { Mode.LEFT -> "l"; Mode.RIGHT -> "r"; Mode.SPLIT -> if (a.arches(c) != null) "b" else "s"; else -> "" })
         s.configure(if (bare) Bare.of(l) else l, shownLang, if (bare) Bare.of(a) else a, c, animate); if (page != Page.MAIN || shownLang != Lang.ZH) s.keyboard.side = emptyArray()
     }
     private fun enterKey(f: Field) { val i = when (f.action) { EditorInfo.IME_ACTION_SEARCH -> R.drawable.ic_search; EditorInfo.IME_ACTION_SEND -> R.drawable.ic_send; EditorInfo.IME_ACTION_GO, EditorInfo.IME_ACTION_NEXT -> R.drawable.ic_arrow_forward; EditorInfo.IME_ACTION_DONE -> R.drawable.ic_done; else -> R.drawable.ic_keyboard_return }; stage?.keyboard?.setEnter(i, "") }
@@ -151,6 +152,7 @@ class TypemoreService : InputMethodService(), KeyboardView.Host, StripView.Host,
     fun adjust() { val s = stage ?: return; if (s.adjust != null) return; closePanel(); if (translating) translate(false); s.keyboard.shift = 0; if (page != Page.MAIN) setPage(Page.MAIN); s.startAdjust(Adjust(this, theme, s, this)); if (field?.raw == true) arrange(false) }
     override fun adjusted() { val s = stage ?: return; if (s.adjust == null) return; trial = null; if (s.panel === picker) closePanel(); s.stopAdjust(); arrange(false) }
     override fun arranged(a: Arrange, keep: Boolean) { if (keep) { trial = null; Arranges.put(posture, Prefs.mode(posture), a) } else trial = a; arrange(false) }
+    override fun shape(m: Int): String { trial = null; setMode(m); return posture.title }
     override fun startingArrange() = Arranges.default(posture, screen(), insetDp())
     override fun asExtra(k: Key) = Layouts.asExtra(k, shownLang)
     override fun pickKey(then: (Key) -> Unit) {
@@ -182,7 +184,7 @@ class TypemoreService : InputMethodService(), KeyboardView.Host, StripView.Host,
     override fun unsent() { ui.post { Toast.makeText(this, "这个输入框没有响应发送", Toast.LENGTH_SHORT).show() } }
     override fun onPadLeap(to: Leap) = ctl.leap(to)
     override fun roamed() { ui.post { stage?.pad?.moved() } }
-    override fun onLetters(xy: FloatArray?) { val g = stage?.keyboard?.geometry ?: return; ctl.board(Board(g.layout.id, g.unit, g.rowH, g.w, g.split, xy)) }
+    override fun onLetters(xy: FloatArray?) { val g = stage?.keyboard?.geometry ?: return; ctl.board(Board(g.layout.id, g.unit, g.rowH, g.w, g.split, xy, g.bent)) }
     override fun onKey(key: Key, text: String, near: Long) {
         if (key.code == K.SPACE && heard == CODE && Prefs.mode(posture) == Mode.SPLIT) { heard = ""; ctl.discard(CODE); stage?.summon(); return }
         if (key.code != K.TEXT) heard = "" else heard = (heard + text.lowercase()).takeLast(CODE.length)
