@@ -17,6 +17,7 @@ import android.widget.EditText
 import android.widget.TextView
 import dev.typemore.ime.clip.Clip
 import dev.typemore.ime.clip.ClipStore
+import dev.typemore.ime.clip.Rich
 import dev.typemore.ime.llm.Incoming
 import dev.typemore.ime.llm.Langs
 import dev.typemore.ime.llm.Profile
@@ -114,7 +115,7 @@ class ShowTest {
         val i = wait("the editor") { shadowOf(h.service).nextStartedActivity }; assertEquals(ClipEditActivity::class.java.name, i.component!!.className); val c = Robolectric.buildActivity(ClipEditActivity::class.java, i).setup(); val a = c.get()
         fun find(v: View, f: (View) -> Boolean): View? = if (f(v)) v else (v as? ViewGroup)?.let { g -> (0 until g.childCount).firstNotNullOfOrNull { find(g.getChildAt(it), f) } }
         val root = a.window.decorView; val e = find(root) { it is EditText } as EditText; wait("its text") { if (e.text.toString() == "明天十点见") true else null }; assertTrue(e.isEnabled); fun button(s: String) = find(root) { it is TextView && it.text.toString() == s }!!
-        picture("show_edit", root); e.setText(" "); assertFalse("nothing to save", button("保存").isEnabled); e.setText("后天十一点见"); button("保存").performClick(); assertTrue(a.isFinishing); h.sync()
+        e.setText(" "); assertFalse("nothing to save", button("保存").isEnabled); e.setText("后天十一点见"); button("保存").performClick(); assertTrue(a.isFinishing); h.sync()
         val x = list().single(); assertEquals("the same entry", id, x.id); assertEquals("后天十一点见", x.text); assertEquals(null, full(id).html); assertEquals("后天十一点见", cm.primaryClip!!.getItemAt(0).text.toString())
         h.focus(EditText(app)); h.sync(); assertTrue("offered right away", h.stage.strip.offering); h.stripTap(h.stage.strip.width * .45f); h.sync(); h.sync(); assertEquals("后天十一点见", h.text); h.close()
     }
@@ -125,6 +126,35 @@ class ShowTest {
         s.delete(two.id); h.sync(); s.edit(two.id, "四"); h.sync(); assertEquals("deleted in the meantime", listOf("四"), list().map { it.text }); s.edit(list()[0].id, "  "); h.sync(); assertEquals(listOf("四"), list().map { it.text }); h.close()
     }
 
+    /** Into the text field and out of it again: the words are the same each time, and so is what is special about them. */
+    @Test fun formatThereAndBack() {
+        fun clip(text: String, html: String) = Clip(1, text, html, null, null, 0, false, 0, 0)
+        val wrong = ArrayList<String>()
+        fun again(text: String, html: String, vararg has: String) { var h = html; val first = Rich.open(clip(text, html))?.toString() ?: run { wrong += "not opened: $html"; return }
+            for (n in 1..3) { val s = Rich.open(clip(text, h)); if (s?.toString() != first) { wrong += "$n: $h reads $s, not $first"; return }; h = Rich.write(s!!)!!; for (x in has) if (x !in h) wrong += "$n: no $x in $h" } }
+        again("明天十点见", "<b>明天</b>十点<i>见</i>", "<b>明天</b>十点<i>见</i>"); again("看这里", "看<a href=\"https://a.example/?x=1&amp;copy=2\">这里</a>", "<a href=\"https://a.example/?x=1&amp;copy=2\">这里</a>"); again("红", "<span style=\"color:#ff0000\">红</span>", "color:#FF0000")
+        again("一\n\n二", "<p><b>一</b></p><p>二</p>", "<p><b>一</b></p><p>二</p>"); again("一\n二", "<b>一</b><br>二", "<b>一</b><br>二"); again("一\n二\n三", "<ul><li>一</li><li>二</li><li><b>三</b></li></ul>", "<ul><li>一</li><li>二</li><li><b>三</b></li></ul>")
+        again("要带\n伞\n水\n就这些", "<p>要带</p><ul><li>伞</li><li>水</li></ul><p>就这些</p>", "<ul><li>伞</li><li>水</li></ul>"); again("标题\n正文", "<h2>标题</h2><p>正文</p>", "<h2>标题</h2>")
+        again("运行\nif (a < b) {\n    c();\n}\n然后", "<p>运行</p><pre class=\"x\"><code>if (a &lt; b) {\n    <span style=\"color:#0000ff\">c</span>();\n}</code></pre><p>然后</p>", "<pre><code>if (a &lt; b) {\n    ", "\n}</code></pre>"); again("用 ls 看", "用 <code>ls</code> 看", "<code>ls</code>")
+        again("a\n\n\nb", "<b>a</b><br><br><br>b", "<b>a</b>"); again("😀 é", "<b>😀</b> é", "<b>😀</b> é")
+        assertEquals("", wrong.joinToString("\n")); assertEquals("a table is not text", null, Rich.open(clip("a\tb", "<table><tr><td>a</td><td>b</td></tr></table>"))); assertEquals("says something else", null, Rich.open(clip("abc", "<b>x</b>"))); assertEquals("nothing special", null, Rich.write(android.text.SpannableString("a\nb")))
+    }
+    @Test fun rewritingKeepsTheFormat() {
+        val h = Harness(); cm.setPrimaryClip(ClipData.newHtmlText("b", "明天十点见\n带伞", "<b>明天</b>十点见<ul><li>带伞</li></ul>")); h.sync(); val id = list().single().id; val a = Robolectric.buildActivity(ClipEditActivity::class.java, Intent(app, ClipEditActivity::class.java).putExtra(ClipEditActivity.ID, id)).setup().get()
+        fun all(v: View): List<View> = listOf(v) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } } ?: emptyList())
+        val views = all(a.window.decorView); val e = views.first { it is EditText } as EditText; wait("its text") { if (e.isEnabled) true else null }
+        assertTrue("no warning", views.none { it is TextView && "显示不了" in it.text && it.visibility == View.VISIBLE }); e.text.replace(e.text.indexOf("十"), e.text.indexOf("十") + 1, "九"); e.text.append("和水"); picture("show_edit", a.window.decorView); views.first { it is TextView && it.text.toString() == "保存" }.performClick(); h.sync()
+        val x = full(id); assertEquals("明天九点见\n带伞和水", x.text); assertEquals("<b>明天</b>九点见<ul><li>带伞和水</li></ul>", x.html); assertEquals(x.html, cm.primaryClip!!.getItemAt(0).htmlText); h.focus(EditText(app)); h.service.paste(x, false); h.sync(); h.sync(); assertEquals("明天九点见\n带伞和水", h.text); h.close()
+    }
+
+    @Test fun rewritingAsPlainText() {
+        fun all(v: View): List<View> = listOf(v) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } } ?: emptyList())
+        fun edited(text: String, html: String?): Pair<Long, List<View>> { cm.setPrimaryClip(if (html == null) ClipData.newPlainText("b", text) else ClipData.newHtmlText("b", text, html)); val id = wait("copied") { list().firstOrNull { it.text == text } }.id
+            val a = Robolectric.buildActivity(ClipEditActivity::class.java, Intent(app, ClipEditActivity::class.java).putExtra(ClipEditActivity.ID, id)).setup().get(); val v = all(a.window.decorView); wait("its text") { v.firstOrNull { it is EditText && it.isEnabled } }; return id to v }
+        val h = Harness(); val (id, v) = edited("明天见", "<b>明天</b>见"); val box = v.first { it is android.widget.CheckBox } as android.widget.CheckBox; assertEquals(View.VISIBLE, box.visibility); assertFalse("keeps it unless asked", box.isChecked)
+        box.performClick(); v.first { it is TextView && it.text.toString() == "保存" }.performClick(); h.sync(); assertEquals("明天见", full(id).text); assertEquals(null, full(id).html); assertEquals(null, cm.primaryClip!!.getItemAt(0).htmlText)
+        assertEquals("nothing to choose", View.GONE, edited("本来就没有格式", null).second.first { it is android.widget.CheckBox }.visibility); val table = edited("a b", "<table><tr><td>a</td><td>b</td></tr></table>").second; assertEquals(View.GONE, table.first { it is android.widget.CheckBox }.visibility); assertTrue(table.any { it is TextView && "显示不了" in it.text && it.visibility == View.VISIBLE }); h.close()
+    }
     // ---- in sight
 
     @Test fun betweenTheHalves() {
@@ -150,7 +180,7 @@ class ShowTest {
         val y = lp.y; s.mover!!.move(-50, 3000); val low = lp.y; assertTrue(low > y); f.keyboard(900); assertTrue("above the keyboard", lp.y + lp.height <= 900); f.keyboard(Int.MAX_VALUE); assertEquals("and back", low, lp.y); val w = lp.width; s.mover!!.size(-60, 0); assertEquals(w - 60, lp.width); s.mover!!.size(-9000, -9000); assertTrue(lp.width >= dp(130) && lp.height >= dp(84))
         val from = lp.x; repeat(40) { i -> if (i == 0) touch(s, MotionEvent.ACTION_DOWN, dp(65f), dp(16f)); touch(s, MotionEvent.ACTION_MOVE, dp(65f) - (i + 1) * .5f, dp(16f)) }; touch(s, MotionEvent.ACTION_UP, 0f, dp(16f)); assertEquals("slowly, too", from - 20, lp.x)
         // The same entry is there once, others beside it, and all go with the input method.
-        copyPicture(900, 1600); h.sync(); val l = list(); h.service.float(l[1]); h.sync(); h.sync(); assertEquals(1, f.count); h.service.float(l[0]); wait("a picture") { h.settle(20); if (f.count == 2) true else null }; val (p, q) = open(f)[1]; val k = (q.height - dp(6) * 2 - dp(Sheet.TOP)).toFloat() / (q.width - dp(6) * 2); assertEquals("its shape", 1600f / 900, k, .03f); p.mover!!.size(80, 10); assertEquals("whatever its size", 1600f / 900, (q.height - dp(6) * 2 - dp(Sheet.TOP)).toFloat() / (q.width - dp(6) * 2), .03f)
+        copyPicture(900, 1600); h.sync(); val l = list(); h.service.float(l[1]); h.sync(); h.sync(); assertEquals(1, f.count); h.service.float(l[0]); wait("a picture") { h.settle(20); if (f.count == 2) true else null }; val (p, q) = open(f)[1]; val k = (q.height - dp(6) * 2).toFloat() / (q.width - dp(6) * 2); assertEquals("its shape", 1600f / 900, k, .03f); p.mover!!.size(80, 10); assertEquals("whatever its size", 1600f / 900, (q.height - dp(6) * 2).toFloat() / (q.width - dp(6) * 2), .03f)
         f.onSheetClosed(p); assertEquals(1, f.count); h.close(); assertEquals(0, f.count)
     }
     @Test fun lookOfWindows() {

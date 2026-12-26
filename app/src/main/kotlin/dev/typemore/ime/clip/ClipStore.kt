@@ -57,12 +57,15 @@ class Clip(@JvmField val id: Long, @JvmField val text: String, @JvmField val htm
      */
     fun styled(): Spanned? {
         val h = html ?: return null; if (PRE.containsMatchIn(h)) return null
-        val s = SpannableStringBuilder(Html.fromHtml(h, Html.FROM_HTML_SEPARATOR_LINE_BREAK_LIST_ITEM or Html.FROM_HTML_SEPARATOR_LINE_BREAK_LIST))
-        var b = s.length; while (b > 0 && s[b - 1] == '\n') b--; s.delete(b, s.length); var a = 0; while (a < s.length && s[a] == '\n') a++; s.delete(0, a)
-        val at = HashSet<Int>(); for (x in s.getSpans(0, s.length, BulletSpan::class.java).sortedBy { s.getSpanEnd(it) }) if (!at.add(s.getSpanStart(x))) s.removeSpan(x)
-        return s
+        val s = SpannableStringBuilder(Html.fromHtml(h, SEPARATORS)); trim(s); return s
     }
-    private companion object {
+    internal companion object {
+        const val SEPARATORS = Html.FROM_HTML_SEPARATOR_LINE_BREAK_LIST_ITEM or Html.FROM_HTML_SEPARATOR_LINE_BREAK_LIST
+        /** Without empty lines around it, and with one bullet for each entry of a list. */
+        fun trim(s: SpannableStringBuilder) {
+            var b = s.length; while (b > 0 && s[b - 1] == '\n') b--; s.delete(b, s.length); var a = 0; while (a < s.length && s[a] == '\n') a++; s.delete(0, a)
+            val at = HashSet<Int>(); for (x in s.getSpans(0, s.length, BulletSpan::class.java).sortedBy { s.getSpanEnd(it) }) if (!at.add(s.getSpanStart(x))) s.removeSpan(x)
+        }
         /** A tag with its name, or a comment without one. */
         val TAG = Regex("<!--[\\s\\S]*?-->|</?([a-zA-Z!][a-zA-Z0-9-]*+)(?:[^>\"']++|\"[^\"]*+\"|'[^']*+')*+>")
         val BLOCKS = setOf("ul", "ol", "li", "dl", "dt", "dd", "p", "div", "blockquote", "h1", "h2", "h3", "h4", "h5", "h6", "br", "html", "head", "body", "meta", "!doctype")
@@ -189,17 +192,19 @@ class ClipStore private constructor(private val ctx: Context) {
         // Without what they say: nothing that only shows the history has any use for it.
         if (query.isEmpty()) for (s in secrets) { val i = out.indexOfFirst { !it.pinned && it.time < s.time }; out.add(if (i < 0) out.size else i, Clip(s.id, "", null, null, null, s.time, false, 0, 0, true)) }
         ui.post { done(out) } } }
-    fun full(id: Long, done: (Clip) -> Unit) { io.post { if (id < 0) { val s = secrets.find { it.id == id }; if (s != null) ui.post { done(s) }; return@post }; db.readableDatabase.query("clip", COLS, "id=?", arrayOf(id.toString()), null, null, null).use { if (it.moveToFirst()) { val c = read(it); ui.post { done(c) } } } } }
+    fun full(id: Long, done: (Clip) -> Unit) = full(id, { it }, done)
+    /** With [work] done on it first, away from the screen. */
+    fun <T> full(id: Long, work: (Clip) -> T, done: (T) -> Unit) { io.post { if (id < 0) { val s = secrets.find { it.id == id }; if (s != null) { val r = work(s); ui.post { done(r) } }; return@post }; db.readableDatabase.query("clip", COLS, "id=?", arrayOf(id.toString()), null, null, null).use { if (it.moveToFirst()) { val r = work(read(it)); ui.post { done(r) } } } } }
     fun has(id: Long, done: (Boolean) -> Unit) { io.post { val r = if (id < 0) secrets.any { it.id == id } else db.readableDatabase.query("clip", arrayOf("id"), "id=?", arrayOf(id.toString()), null, null, null).use { it.moveToFirst() }; ui.post { done(r) } } }
     /** Not for secrets: they are not to be kept. An unpinned picture starts its few minutes anew. */
     fun pin(id: Long, on: Boolean) = change { db.writableDatabase.update("clip", ContentValues().apply { put("pinned", if (on) 1 else 0); if (!on) put("time", now()) }, "id=?", arrayOf(id.toString())); expire() }
     fun delete(id: Long) = change { secrets.removeAll { it.id == id }; remove("id=?", arrayOf(id.toString())) }
     fun clearUnpinned() = change { secrets.clear(); remove("pinned=0", emptyArray()) }
-    /** Other words for an entry, which keeps its place in the history but not its formatting. If it is gone by now it becomes a new one. What the system's clipboard has of it changes along. */
-    fun edit(id: Long, text: String) { val t = text.take(MAX_TEXT); if (t.isBlank() || id < 0) return; io.post { runCatching {
-        val old = db.readableDatabase.query("clip", COLS, "id=?", arrayOf(id.toString()), null, null, null).use { if (it.moveToFirst()) read(it) else null }; if (old != null && (old.image || old.text == t)) return@post
-        val c = (if (old == null) put(t, null, null, null, 0, 0, hash(t, null)) else replace(old, t, null, null)) ?: return@post; if (held?.first == id) held = null
-        if (old != null && manager.primaryClip?.let { it.itemCount == 1 && it.getItemAt(0).text?.toString() == old.text } == true) hand(t)
+    /** Other words for an entry, which keeps its place in the history. If it is gone by now it becomes a new one. What the system's clipboard has of it changes along. */
+    fun edit(id: Long, text: String, html: () -> String? = { null }) { val t = text.take(MAX_TEXT); if (t.isBlank() || id < 0) return; io.post { runCatching { val f = runCatching(html).getOrNull()?.takeIf { it.length < MAX_TEXT * 2 };
+        val old = db.readableDatabase.query("clip", COLS, "id=?", arrayOf(id.toString()), null, null, null).use { if (it.moveToFirst()) read(it) else null }; if (old != null && (old.image || old.text == t && old.html == f)) return@post
+        val c = (if (old == null) put(t, f, null, null, 0, 0, hash(t, f)) else replace(old, t, f, null)) ?: return@post; if (held?.first == id) held = null
+        if (old != null && manager.primaryClip?.let { it.itemCount == 1 && it.getItemAt(0).text?.toString() == old.text } == true) manager.setPrimaryClip(if (f != null) ClipData.newHtmlText(OWN, t, f) else ClipData.newPlainText(OWN, t))
         ui.post { onWritten?.invoke(c); onChanged?.invoke() } } } }
     private fun change(f: () -> Unit) { io.post { f(); ui.post { onChanged?.invoke() } } }
 
