@@ -8,11 +8,15 @@ import android.graphics.BitmapFactory
 import android.os.Build
 import dev.typemore.ime.Prefs
 import dev.typemore.ime.R
+import dev.typemore.ime.R.string as S
+import dev.typemore.ime.str
 
 /** Who is on the launcher icon and lives in the space bar. [entry] is the activity-alias in the manifest that carries her [icon]. */
-enum class Girls(val title: String, val note: String, val icon: Int, val sheet: Int, private val entry: String, val puppet: (IntArray) -> Puppet) {
-    GOLD("金发文乃", "尖塔帽，蝴蝶结", R.mipmap.ic_launcher, R.drawable.ayano, "dev.typemore.ime.settings.SettingsActivity", ::Gold),
-    SILVER("银发文乃", "流苏帽，双环辫", R.mipmap.ic_launcher_silver, R.drawable.ayano_silver, "dev.typemore.ime.settings.Silver", ::Silver);
+enum class Girls(private val label: Int, private val looks: Int, val icon: Int, val sheet: Int, private val entry: String, val puppet: (IntArray) -> Puppet) {
+    GOLD(S.girl_gold, S.girl_gold_note, R.mipmap.ic_launcher, R.drawable.ayano, "dev.typemore.ime.settings.SettingsActivity", ::Gold),
+    SILVER(S.girl_silver, S.girl_silver_note, R.mipmap.ic_launcher_silver, R.drawable.ayano_silver, "dev.typemore.ime.settings.Silver", ::Silver);
+
+    val title get() = str(label); val note get() = str(looks)
 
     /** Her sheet, pixel by pixel. */
     fun parts(res: Resources): IntArray? = BitmapFactory.decodeResource(res, sheet, BitmapFactory.Options().apply { inScaled = false })?.let { b -> val p = IntArray(b.width * b.height); b.getPixels(p, 0, b.width, 0, 0, b.width, b.height); b.recycle(); p }

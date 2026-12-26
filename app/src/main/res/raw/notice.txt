@@ -1,0 +1,37 @@
+Typemore (文乃) is free software, released under GPL-3.0-or-later, without any warranty.
+
+The data files are independent of each other, each under its own license:
+
+Simplified Chinese dictionary zh.bin (GPL-3.0)
+· rime-ice (GPL-3.0)
+· Japanese places, shops, people and works: Wikidata (CC0)
+· Internet vocabulary: titles from Chinese Wikipedia, by way of fcitx5-pinyin-zhwiki (CC BY-SA 4.0)
+
+Traditional Chinese dictionary hant.bin (GPL-3.0)
+· Words and readings: libchewing-data (LGPL-2.1-or-later), McBopomofo (MIT), the traditional column of CC-CEDICT (CC BY-SA 4.0, https://www.mdbg.net/chinese/dictionary?page=cc-cedict)
+· Word frequencies: the general word frequency list of Taiwan's National Academy for Educational Research, Ministry of Education (CC BY 4.0, https://creativecommons.org/licenses/by/4.0/), converted into this app's counts
+· How common each reading of a character is: Rime luna-pinyin (LGPL-3.0); emoji for words: rime-emoji (LGPL-3.0)
+· Common words collected by hand
+· All of it from traditional originals, nothing converted from simplified
+
+Anime and games dictionary moe.bin (CC BY-NC-SA 3.0 CN, non-commercial use only)
+· Titles from Moegirlpedia, by way of fcitx5-pinyin-moegirl / mw2fcitx, converted to simplified characters and to this app's format
+
+Chinese to Japanese jp.bin (GPL-3.0)
+· Shops, places, people, works and common words collected by hand
+· Japanese and Chinese names from Wikidata (CC0), with readings from Mozc (BSD-3-Clause)
+
+Japanese dictionary ja.bin
+· Mozc (BSD-3-Clause) and the data it contains, such as IPAdic and the Okinawa dictionary
+
+English words en.bin
+· Android Open Source Project (Apache-2.0), rime-ice (GPL-3.0)
+
+The built-in link cleaning rules draw on Untracker (Apache-2.0) and the Tarnhelm rule collection (GPL-3.0), rewritten in this app's format
+
+Icons: Material Symbols (Apache-2.0)
+Emoji data: Unicode (Unicode License v3)
+
+Corpora used for word counts: LCCC, OpenSubtitles 2018, Zhihu-KOL, Chinese Wikipedia, Moegirlpedia; for traditional Chinese: PTT replies (Gossiping-Chinese-Corpus), DRCD (CC BY-SA 3.0), Taiwanese laws, Taiwanese news (icorpus). Only the counts were taken, none of the text.
+
+For commercial use, remove moe.bin first. The app works without it.

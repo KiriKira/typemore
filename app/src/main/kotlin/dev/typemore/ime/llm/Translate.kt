@@ -5,6 +5,8 @@ import android.os.Handler
 import android.os.Looper
 import android.widget.Toast
 import dev.typemore.ime.Prefs
+import dev.typemore.ime.R.string as S
+import dev.typemore.ime.str
 
 object Prompt {
     fun system(target: String, fallback: String?, live: Boolean, from: String? = null) = buildString {
@@ -53,7 +55,7 @@ object Incoming {
         val p = Profiles.active().ifEmpty { l.onError(NO_PROFILE); return null }
         return Llm.start(p, Prompt.system(w.to, w.back, false, w.from), Prompt.user(text), l)
     }
-    const val NO_PROFILE = "没有可用的翻译服务商，请在设置中添加或启用"
+    val NO_PROFILE get() = str(S.llm_no_provider)
     fun notice(ctx: Context, note: String) { val c = ctx.applicationContext; Handler(Looper.getMainLooper()).post { Toast.makeText(c, note, Toast.LENGTH_LONG).show() } }
 }
 

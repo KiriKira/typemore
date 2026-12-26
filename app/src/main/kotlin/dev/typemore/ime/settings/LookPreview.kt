@@ -20,6 +20,8 @@ import dev.typemore.ime.layout.Key
 import dev.typemore.ime.layout.Layout
 import dev.typemore.ime.layout.Layouts
 import dev.typemore.ime.layout.Screen
+import dev.typemore.ime.R.string as S
+import dev.typemore.ime.str
 import dev.typemore.ime.ui.Icons
 import dev.typemore.ime.ui.KeyboardView
 import dev.typemore.ime.ui.Overlay
@@ -41,7 +43,7 @@ class LookPreview(ctx: Context, first: Theme, private var second: Theme? = null,
     /** What is being coloured, marked with a ring. */
     var part: Part? = null; set(v) { field = v; if (touched != null && v != null && places(v).none { it === touched }) touched = null; invalidate() }
     private var touched: Cell? = null
-    init { clipToOutline = true; outlineProvider = object : ViewOutlineProvider() { override fun getOutline(v: View, o: Outline) = o.setRoundRect(0, 0, v.width, v.height, dp(14f)) }; contentDescription = "键盘预览" }
+    init { clipToOutline = true; outlineProvider = object : ViewOutlineProvider() { override fun getOutline(v: View, o: Outline) = o.setRoundRect(0, 0, v.width, v.height, dp(14f)) }; contentDescription = str(S.look_preview) }
 
     fun set(a: Theme, b: Theme? = second) { theme = a; second = b; invalidate() }
     private val h get() = STRIP + arr.height(screen)

@@ -68,7 +68,7 @@
 
 ## 致谢
 
-词库和词典来自[雾凇拼音](https://github.com/iDvel/rime-ice)、[萌娘百科](https://zh.moegirl.org.cn/)、[Mozc](https://github.com/google/mozc)、[Wikidata](https://www.wikidata.org/) 等项目，完整名单见 [NOTICE](app/src/main/assets/NOTICE.txt)。
+词库和词典来自[雾凇拼音](https://github.com/iDvel/rime-ice)、[萌娘百科](https://zh.moegirl.org.cn/)、[Mozc](https://github.com/google/mozc)、[Wikidata](https://www.wikidata.org/) 等项目，完整名单见 [NOTICE](app/src/main/res/raw-zh/notice.txt)。
 
 ## 许可证
 

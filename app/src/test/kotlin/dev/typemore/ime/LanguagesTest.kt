@@ -64,7 +64,7 @@ class LanguagesTest {
 
     @Test fun draggedInTheSettings() {
         val a = open(); assertEquals(listOf("简体中文", "English", "日本語", "繁體中文"), a.seen()); assertEquals("简体中文", a.default()); shot(a, "languages")
-        a.drag("日本語", -2f) { shot(a, "languages_drag"); assertEquals("only kept once let go", listOf(0, 1, 2, 3), Prefs.order) }; assertEquals(listOf("日本語", "简体中文", "English", "繁體中文"), a.seen()); assertEquals(listOf(2, 0, 1, 3), Prefs.order); assertEquals("日本語", a.default())
+        a.drag("日本語", -2f) { shot(a, "languages_drag"); assertEquals("whoever is first at the moment", "日本語", a.default()); assertEquals("only kept once let go", listOf(0, 1, 2, 3), Prefs.order) }; assertEquals(listOf("日本語", "简体中文", "English", "繁體中文"), a.seen()); assertEquals(listOf(2, 0, 1, 3), Prefs.order); assertEquals("日本語", a.default())
         a.drag("日本語", 9f); assertEquals(listOf(0, 1, 3, 2), Prefs.order); assertEquals("简体中文", a.default()); a.drag("English", .2f); assertEquals(listOf(0, 1, 3, 2), Prefs.order)
         // One that is off may stand first; the first that is on counts.
         a.drag("繁體中文", -5f); assertEquals(listOf(3, 0, 1, 2), Prefs.order); assertEquals("简体中文", a.default()); a.flip("繁體中文"); assertEquals(15, Prefs.langs); assertEquals("繁體中文", a.default()); shot(a, "languages_hant")

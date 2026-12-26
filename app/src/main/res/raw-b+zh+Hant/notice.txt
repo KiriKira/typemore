@@ -1,0 +1,37 @@
+文乃（Typemore）是自由軟體，以 GPL-3.0-or-later 發布，不提供任何擔保。
+
+各資料檔彼此獨立，按各自的授權條款散布：
+
+簡體中文主詞庫 zh.bin（GPL-3.0）
+· 霧凇拼音 rime-ice（GPL-3.0）
+· 日本地名、店名、人名、作品名：Wikidata（CC0）
+· 網路用語：中文維基百科條目，來自 fcitx5-pinyin-zhwiki（CC BY-SA 4.0）
+
+繁體中文詞庫 hant.bin（GPL-3.0）
+· 詞和讀音：新酷音 libchewing-data（LGPL-2.1-or-later）、小麥注音 McBopomofo（MIT）、CC-CEDICT 的繁體欄位（CC BY-SA 4.0，https://www.mdbg.net/chinese/dictionary?page=cc-cedict）
+· 詞頻：臺灣教育部國家教育研究院的通用詞頻表（CC BY 4.0，https://creativecommons.org/licenses/by/4.0/），已換算成本應用程式的次數
+· 多音字各讀音的比例：Rime 朙月拼音（LGPL-3.0）；詞語對應的表情符號：rime-emoji（LGPL-3.0）
+· 手工整理的常用詞
+· 全部來自繁體原文，沒有用簡體轉換
+
+二次元詞庫 moe.bin（CC BY-NC-SA 3.0 CN，僅限非商業使用）
+· 萌娘百科條目，來自 fcitx5-pinyin-moegirl / mw2fcitx。已轉成簡體和本應用程式的格式
+
+中日對照 jp.bin（GPL-3.0）
+· 手工整理的店名、地名、人名、作品名和常用詞
+· Wikidata（CC0）的日中對照，讀音來自 Mozc（BSD-3-Clause）
+
+日文詞典 ja.bin
+· Mozc（BSD-3-Clause）及其所含的 IPAdic、沖繩詞典等資料
+
+英文詞表 en.bin
+· Android Open Source Project（Apache-2.0）、rime-ice（GPL-3.0）
+
+連結淨化的內建規則參考了 Untracker（Apache-2.0）和 Tarnhelm 規則庫（GPL-3.0），按本應用程式的格式重寫
+
+圖示：Material Symbols（Apache-2.0）
+表情符號資料：Unicode（Unicode License v3）
+
+詞頻統計用到的語料：LCCC、OpenSubtitles 2018、Zhihu-KOL、中文維基百科、萌娘百科；繁體：PTT 回文（Gossiping-Chinese-Corpus）、DRCD（CC BY-SA 3.0）、臺灣法規、臺灣新聞（icorpus）。只取統計數字，不含原文。
+
+要作商業使用，請先移除 moe.bin（沒有它也能正常運作）。

@@ -5,11 +5,14 @@ import android.content.SharedPreferences
 import android.content.pm.PackageManager
 import android.content.res.Configuration
 import kotlin.reflect.KProperty
+import dev.typemore.ime.R.string as S
 
 /** Which screen the keyboard is on. Every screen remembers its own mode, height and layout. */
-enum class Posture(val id: String, val inner: Boolean, val land: Boolean, val title: String) {
-    OUTER_PORT("op", false, false, "外屏 / 手机竖屏"), OUTER_LAND("ol", false, true, "外屏 / 手机横屏"),
-    INNER_PORT("ip", true, false, "内屏竖屏"), INNER_LAND("il", true, true, "内屏横屏");
+enum class Posture(val id: String, val inner: Boolean, val land: Boolean, private val label: Int) {
+    OUTER_PORT("op", false, false, S.posture_op), OUTER_LAND("ol", false, true, S.posture_ol),
+    INNER_PORT("ip", true, false, S.posture_ip), INNER_LAND("il", true, true, S.posture_il);
+
+    val title get() = str(label)
 
     companion object {
         fun of(c: Configuration): Posture {
@@ -20,7 +23,7 @@ enum class Posture(val id: String, val inner: Boolean, val land: Boolean, val ti
 }
 
 object Mode { const val FULL = 0; const val SPLIT = 1; const val LEFT = 2; const val RIGHT = 3; const val FLOAT = 4
-    val names = arrayOf("标准", "左右分体", "单手 · 靠左", "单手 · 靠右", "悬浮") }
+    private val labels = intArrayOf(S.mode_full, S.mode_split, S.mode_left, S.mode_right, S.mode_float); val names get() = labels.map { str(it) } }
 
 object Lang { const val ZH = 0; const val EN = 1; const val JA = 2; const val HANT = 3; val names = arrayOf("中文", "English", "日本語", "繁體中文"); val short = arrayOf("中", "En", "あ", "繁")
     fun han(l: Int) = l == ZH || l == HANT

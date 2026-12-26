@@ -2,24 +2,26 @@ package dev.typemore.ime.llm
 
 import org.json.JSONObject
 import java.net.URL
+import dev.typemore.ime.R.string as S
+import dev.typemore.ime.str
 
 /** A provider the settings page knows. [model] is the quick one its documentation named in December 2026: only a first suggestion. */
-class Preset(val name: String, val anthropic: Boolean, val url: String, val model: String, val console: String) { val local get() = url.startsWith("http://"); val custom get() = url == "https://" }
+class Preset(private val label: Int, val anthropic: Boolean, val url: String, val model: String, val console: String) { val name get() = str(label); val local get() = url.startsWith("http://"); val custom get() = url == "https://" }
 
 object Providers {
     val all = listOf(
-        Preset("DeepSeek", false, "https://api.deepseek.com", "deepseek-flash", "https://platform.deepseek.com"),
-        Preset("通义千问（阿里云百炼）", false, "https://dashscope.aliyuncs.com/compatible-mode/v1", "qwen3.8-flash", "https://bailian.console.aliyun.com"),
-        Preset("智谱 GLM", false, "https://open.bigmodel.cn/api/paas/v4", "glm-4.7-flash", "https://open.bigmodel.cn"),
-        Preset("Kimi（月之暗面）", false, "https://api.moonshot.cn/v1", "kimi-k3.1-pro-highspeed", "https://platform.kimi.com"),
-        Preset("豆包（火山方舟）", false, "https://ark.cn-beijing.volces.com/api/v3", "doubao-seed-2-1-lite-260915", "https://console.volcengine.com/ark"),
-        Preset("硅基流动", false, "https://api.siliconflow.cn/v1", "", "https://cloud.siliconflow.cn"),
-        Preset("Claude", true, "https://api.anthropic.com", "claude-opus-5-6", "https://platform.claude.com"),
-        Preset("OpenAI", false, "https://api.openai.com/v1", "gpt-6-luna", "https://platform.openai.com/api-keys"),
-        Preset("Gemini", false, "https://generativelanguage.googleapis.com/v1beta/openai", "gemini-3.5-flash-lite", "https://aistudio.google.com/apikey"),
-        Preset("OpenRouter", false, "https://openrouter.ai/api/v1", "deepseek/deepseek-v4.1-flash", "https://openrouter.ai/keys"),
-        Preset("本地 Ollama / LM Studio", false, "http://192.168.1.2:11434/v1", "", ""),
-        Preset("自定义（OpenAI 兼容）", false, "https://", "", ""), Preset("自定义（Anthropic 兼容）", true, "https://", "", ""))
+        Preset(S.preset_deepseek, false, "https://api.deepseek.com", "deepseek-flash", "https://platform.deepseek.com"),
+        Preset(S.preset_qwen, false, "https://dashscope.aliyuncs.com/compatible-mode/v1", "qwen3.8-flash", "https://bailian.console.aliyun.com"),
+        Preset(S.preset_glm, false, "https://open.bigmodel.cn/api/paas/v4", "glm-4.7-flash", "https://open.bigmodel.cn"),
+        Preset(S.preset_kimi, false, "https://api.moonshot.cn/v1", "kimi-k3.1-pro-highspeed", "https://platform.kimi.com"),
+        Preset(S.preset_doubao, false, "https://ark.cn-beijing.volces.com/api/v3", "doubao-seed-2-1-lite-260915", "https://console.volcengine.com/ark"),
+        Preset(S.preset_silicon, false, "https://api.siliconflow.cn/v1", "", "https://cloud.siliconflow.cn"),
+        Preset(S.preset_claude, true, "https://api.anthropic.com", "claude-opus-5-6", "https://platform.claude.com"),
+        Preset(S.preset_gpt, false, "https://api.openai.com/v1", "gpt-6-luna", "https://platform.openai.com/api-keys"),
+        Preset(S.preset_gemini, false, "https://generativelanguage.googleapis.com/v1beta/openai", "gemini-3.5-flash-lite", "https://aistudio.google.com/apikey"),
+        Preset(S.preset_openrouter, false, "https://openrouter.ai/api/v1", "deepseek/deepseek-v4.1-flash", "https://openrouter.ai/keys"),
+        Preset(S.preset_local, false, "http://192.168.1.2:11434/v1", "", ""),
+        Preset(S.preset_openai, false, "https://", "", ""), Preset(S.preset_anthropic, true, "https://", "", ""))
 
     private fun host(u: String) = runCatching { URL(u.trim()).host.lowercase() }.getOrDefault("")
     fun of(url: String): Preset? { val h = host(url); return if (h.isEmpty()) null else all.firstOrNull { !it.local && host(it.url) == h } }

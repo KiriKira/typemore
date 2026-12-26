@@ -164,7 +164,7 @@ class KeyboardView(ctx: Context, var theme: Theme, private val overlay: Overlay,
             val fit = (w - ix * 2 - dp(5f)) / (a + b); if (fit < 1f) { fn.textSize *= fit; small.textSize *= fit; a *= fit; b *= fit }; val x = cx - (a + b) / 2
             cv.drawText(Lang.short[lang], x + a / 2, fn.baseline(cy), fn); if (b > 0) cv.drawText(Lang.short[nx], x + a + b / 2, small.baseline(cy + dp(5f)), small); return }
         if (k.code == K.SPACE) { fn.color = theme.onSpace; fn.textSize = type(14f, room * .7f); lines(cv, k.label.ifEmpty { if (w > dp(70f)) Lang.names[lang] else "␣" }, cx, cy, fn, w - ix * 2 - dp(4f)); return }
-        val s = if (k.code == K.ENTER) enterText else if (shift != 0 && k.letter != 0) k.label.uppercase() else k.label.ifEmpty { K.names[k.code] ?: "" }
+        val s = if (k.code == K.ENTER) enterText else if (shift != 0 && k.letter != 0) k.label.uppercase() else k.label.ifEmpty { K.name(k.code) }
         if (k.code != K.TEXT) { fn.color = fg; fn.textSize = type(16f, room * .7f); lines(cv, s, cx, cy, fn, w - ix * 2 - dp(4f)) }
         else { text.color = fg; val big = layout?.kind; val hs = Prefs.hints && k.hint.isNotEmpty(); val corner = big != Layout.Kind.T9; val y = cy + lower(k); val rose = big == Layout.Kind.KANA && k.flick.size >= 4 && Prefs.hints; text.textSize = letter(k, s, room, rose)
             lines(cv, s, cx, y, text, w - ix * 2 - dp(if (rose) 26f else 2f))

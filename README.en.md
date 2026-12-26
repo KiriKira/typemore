@@ -70,7 +70,7 @@ Found a bug or have an idea? Open an [issue](https://github.com/KiriKira/typemor
 
 ## Credits
 
-The dictionaries build on [rime-ice](https://github.com/iDvel/rime-ice), [Moegirlpedia](https://zh.moegirl.org.cn/), [Mozc](https://github.com/google/mozc), [Wikidata](https://www.wikidata.org/) and others. The full list is in [NOTICE](app/src/main/assets/NOTICE.txt).
+The dictionaries build on [rime-ice](https://github.com/iDvel/rime-ice), [Moegirlpedia](https://zh.moegirl.org.cn/), [Mozc](https://github.com/google/mozc), [Wikidata](https://www.wikidata.org/) and others. The full list is in [NOTICE](app/src/main/res/raw/notice.txt).
 
 ## License
 

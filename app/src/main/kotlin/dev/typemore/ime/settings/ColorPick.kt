@@ -11,6 +11,8 @@ import android.graphics.Shader
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
+import dev.typemore.ime.R.string as S
+import dev.typemore.ime.str
 import dev.typemore.ime.ui.dp
 
 /** A field of all shades of one hue, and a bar of all hues below it. [live] while the finger moves, [done] when it is lifted. */
@@ -19,7 +21,7 @@ class ColorPick(ctx: Context, private val line: Int, private val live: (Int) -> 
     private val hsv = floatArrayOf(0f, 0f, 1f); private val field = RectF(); private val bar = RectF(); private var grab = 0
     private val a = Paint(); private val b = Paint(); private val h = Paint(Paint.ANTI_ALIAS_FLAG); private val p = Paint(Paint.ANTI_ALIAS_FLAG); private var hue = -1f
     val color get() = Color.HSVToColor(hsv)
-    init { isFocusable = true; contentDescription = "颜色" }
+    init { isFocusable = true; contentDescription = str(S.look_color) }
 
     /** Greys have no hue and black has no strength: keep what was there, or the handles would jump. */
     fun set(c: Int) { if (c == color) return; val n = FloatArray(3); Color.colorToHSV(c, n); if (n[2] == 0f) n[1] = hsv[1]; if (n[1] == 0f || n[2] == 0f) n[0] = hsv[0]; n.copyInto(hsv); invalidate() }

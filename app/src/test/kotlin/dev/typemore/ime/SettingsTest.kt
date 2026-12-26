@@ -83,7 +83,7 @@ class SettingsTest {
     @Test fun textForTheTouchpad() {
         val c = Robolectric.buildActivity(SettingsScreen::class.java, Intent()).setup(); val a = c.get(); fun says(s: String) = texts(a.window.decorView).any { s in it.text }
         fun field() = texts(a.window.decorView).first { it is android.widget.EditText } as android.widget.EditText
-        Prefs.setMode(Posture.OUTER_PORT, Mode.FULL); go(a, "hands"); row(a, "试用触摸板").performClick(); idle(); row(a, "打开触摸板").performClick(); idle(); assertTrue(Prefs.pad && !says("还没有打开"))
+        Prefs.setMode(Posture.OUTER_PORT, Mode.FULL); go(a, "hands"); row(a, "试用触摸板").performClick(); idle(); row(a, "打开触摸板").performClick(); idle(); assertTrue(Prefs.pad && !says("打开触摸板"))
         texts(a.window.decorView).first { it.text.startsWith("${Posture.OUTER_PORT.title}改用") }.performClick(); idle(); assertEquals(Mode.SPLIT, Prefs.mode(Posture.OUTER_PORT)); assertTrue(!says("改用")); shot(a, "settings_pad_ready")
         fun titles() = field().text.split("\n\n\n").map { it.lines().first() }
         val all = HashSet<String>()
@@ -98,7 +98,7 @@ class SettingsTest {
         field("API 密钥").setText("secret-key"); field("地址").apply { requestFocus(); setText("http://127.0.0.1:${server.localPort}") }; RuntimeEnvironment.setQualifiers(INNER); c.configurationChange(); org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(2)); Thread.sleep(500)
         assertEquals("secret-key", field("API 密钥").text.toString()); assertTrue(field("地址").hasFocus()); assertEquals(0, asked.get()); c.pause().stop().destroy(); server.close()
     }
-    @Test @Config(sdk = [34], qualifiers = "w891dp-h411dp-land-xhdpi") fun editorOnItsSide() { val b = Layouts.builtin[0]; Layouts.save(app, Layout("c1", "我的", b.kind, b.rows, b.units, true)); val c = Robolectric.buildActivity(LayoutEditorActivity::class.java, Intent().putExtra("id", "c1")).setup(); val at = IntArray(2); texts(c.get().window.decorView).first { it.text == "选中的键" }.getLocationInWindow(at); assertTrue("beside the keys", at[0] >= c.get().window.decorView.width / 2); shot(c.get(), "editor_land"); RuntimeEnvironment.setQualifiers(OUTER); c.configurationChange(); idle(); texts(c.get().window.decorView).first { it.text == "选中的键" }.getLocationInWindow(at); assertTrue("below them", at[0] < c.get().window.decorView.width / 4); c.pause().stop().destroy() }
+    @Test @Config(sdk = [34], qualifiers = "zh-rCN-w891dp-h411dp-land-xhdpi") fun editorOnItsSide() { val b = Layouts.builtin[0]; Layouts.save(app, Layout("c1", "我的", b.kind, b.rows, b.units, true)); val c = Robolectric.buildActivity(LayoutEditorActivity::class.java, Intent().putExtra("id", "c1")).setup(); val at = IntArray(2); texts(c.get().window.decorView).first { it.text == "选中的键" }.getLocationInWindow(at); assertTrue("beside the keys", at[0] >= c.get().window.decorView.width / 2); shot(c.get(), "editor_land"); RuntimeEnvironment.setQualifiers(OUTER); c.configurationChange(); idle(); texts(c.get().window.decorView).first { it.text == "选中的键" }.getLocationInWindow(at); assertTrue("below them", at[0] < c.get().window.decorView.width / 4); c.pause().stop().destroy() }
     /** One tap changes who is in the space bar and on the launcher icon, and there is always exactly one icon. */
     @Test fun girls() {
         val pm = app.packageManager; val main = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setPackage(app.packageName)

@@ -11,11 +11,13 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.accessibility.AccessibilityNodeInfo
+import dev.typemore.ime.R.string as S
+import dev.typemore.ime.str
 import dev.typemore.ime.ui.Theme
 import dev.typemore.ime.ui.dp
 
 /** Rows that change places by dragging them at a handle. A screen reader moves them by actions of the handle instead. */
-class Sorter(ctx: Context, private val theme: Theme, private val moved: () -> Unit) : ViewGroup(ctx) {
+class Sorter(ctx: Context, private val theme: Theme, /** Called with every place it passes. */ private val passed: () -> Unit, /** Called when it has been put down. */ private val moved: () -> Unit) : ViewGroup(ctx) {
     private val rows = ArrayList<View>(); private val tops = HashMap<View, Int>(); private val line = Paint().apply { color = theme.divider }
     private var held: View? = null; private var grip = 0f
     /** The rows from top to bottom, by what they were added with. */
@@ -25,7 +27,7 @@ class Sorter(ctx: Context, private val theme: Theme, private val moved: () -> Un
     fun row(key: Any, v: View, handle: View) {
         v.tag = key; rows += v; addView(v); handle.setOnTouchListener { h, e -> drag(v, h, e) }
         handle.accessibilityDelegate = object : View.AccessibilityDelegate() {
-            override fun onInitializeAccessibilityNodeInfo(host: View, i: AccessibilityNodeInfo) { super.onInitializeAccessibilityNodeInfo(host, i); val at = rows.indexOf(v); if (at > 0) i.addAction(AccessibilityNodeInfo.AccessibilityAction(UP, "上移")); if (at < rows.size - 1) i.addAction(AccessibilityNodeInfo.AccessibilityAction(DOWN, "下移")) }
+            override fun onInitializeAccessibilityNodeInfo(host: View, i: AccessibilityNodeInfo) { super.onInitializeAccessibilityNodeInfo(host, i); val at = rows.indexOf(v); if (at > 0) i.addAction(AccessibilityNodeInfo.AccessibilityAction(UP, str(S.move_up))); if (at < rows.size - 1) i.addAction(AccessibilityNodeInfo.AccessibilityAction(DOWN, str(S.move_down))) }
             override fun performAccessibilityAction(host: View, action: Int, args: Bundle?): Boolean { val at = rows.indexOf(v); val to = when (action) { UP -> at - 1; DOWN -> at + 1; else -> return super.performAccessibilityAction(host, action, args) }; if (to !in rows.indices) return false; swap(at, to); moved(); return true }
         }
     }
@@ -45,7 +47,7 @@ class Sorter(ctx: Context, private val theme: Theme, private val moved: () -> Un
         }
         return true
     }
-    private fun swap(a: Int, b: Int) { val other = rows[b]; val was = tops[other] ?: 0; java.util.Collections.swap(rows, a, b); place(); if (other !== held) { other.translationY += was - tops.getValue(other); other.animate().translationY(0f).setDuration(MS).start() } }
+    private fun swap(a: Int, b: Int) { val other = rows[b]; val was = tops[other] ?: 0; java.util.Collections.swap(rows, a, b); place(); passed(); if (other !== held) { other.translationY += was - tops.getValue(other); other.animate().translationY(0f).setDuration(MS).start() } }
 
     private fun place() { var y = 0; for (v in rows) { tops[v] = y; v.layout(0, y, v.measuredWidth, y + v.measuredHeight); y += v.measuredHeight }; invalidate() }
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) = place()
