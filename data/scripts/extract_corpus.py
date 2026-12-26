@@ -51,5 +51,38 @@ def moe():
             s = link.sub(r'\1', file_.sub('', s)); s = tag.sub('', ext.sub('', tbl.sub('', s)))
             out.write('\n'.join(l for l in s.split('\n') if len(l) > 4) + '\n')
 
-{'lccc': lccc, 'subs': subs, 'parquet': parquet, 'moe': moe}[kind]()
+# ---- written in traditional characters by people in Taiwan. SRC is the checkout of the repository.
+def ptt():
+    import glob, os
+    for f in sorted(glob.glob(f'{src}/*.json'), key=lambda f: int(os.path.basename(f)[:-5])):
+        with open(f, encoding='utf-8') as g:
+            for article in json.load(g):
+                for r in article: out.write(r['Content'].replace('\n', ' ').strip() + '\n')
+
+def gossip():
+    import csv
+    seen = set()
+    with open(f'{src}/data/Gossiping-QA-Dataset-2_0.csv', encoding='utf-8') as f:
+        for row in csv.reader(f):
+            for t in row:
+                if t not in seen: seen.add(t); out.write(t.replace('\n', ' ') + '\n')
+
+def drcd():
+    for name in ('training', 'dev', 'test'):
+        with open(f'{src}/DRCD_{name}.json', encoding='utf-8') as f:
+            for d in json.load(f)['data']:
+                for p in d['paragraphs']: out.write('\n'.join([p['context'].replace('\n', '')] + [q['question'] for q in p['qas']]) + '\n')
+
+def law():
+    import glob
+    def walk(x, key=''):
+        if isinstance(x, dict):
+            for k, v in x.items(): walk(v, k)
+        elif isinstance(x, list):
+            for v in x: walk(v, key)
+        elif key in ('條文內容', '前言') and isinstance(x, str): out.write(x.replace('\r', '') + '\n')
+    for f in sorted(glob.glob(f'{src}/FalVMingLing/*.json')):
+        with open(f, encoding='utf-8-sig') as g: walk(json.load(g))
+
+{'lccc': lccc, 'subs': subs, 'parquet': parquet, 'moe': moe, 'ptt': ptt, 'gossip': gossip, 'drcd': drcd, 'law': law}[kind]()
 out.close()
