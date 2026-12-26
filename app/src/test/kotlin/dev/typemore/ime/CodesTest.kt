@@ -1,0 +1,127 @@
+package dev.typemore.ime
+
+import android.app.Notification
+import android.app.NotificationManager
+import android.app.Person
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.ComponentName
+import android.content.Intent
+import android.content.IntentFilter
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.os.Looper
+import android.provider.Settings
+import android.view.View
+import android.view.ViewGroup
+import android.view.accessibility.AccessibilityEvent
+import android.widget.TextView
+import dev.typemore.ime.clip.ClipStore
+import dev.typemore.ime.code.AccessReader
+import dev.typemore.ime.code.Codes
+import dev.typemore.ime.code.NotificationReader
+import dev.typemore.ime.settings.SettingsScreen
+import dev.typemore.ime.ui.StripView
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowAlertDialog
+import java.io.File
+
+/** From a notification to the text field. */
+@RunWith(RobolectricTestRunner::class) @Config(sdk = [34], qualifiers = OUTER)
+class CodesTest {
+    private val app get() = RuntimeEnvironment.getApplication(); private val cm get() = app.getSystemService(ClipboardManager::class.java)
+    @Before fun fresh() { ClipStore::class.java.getDeclaredField("it").apply { isAccessible = true }.set(null, null); Codes.forget()
+        // A mail app, and one for text messages.
+        mailer(); org.robolectric.shadows.ShadowTelephony.ShadowSms.setDefaultSmsPackage(SMS) }
+    private fun mailer() { val m = ComponentName(MAIL, "$MAIL.Write"); shadowOf(app.packageManager).run { addActivityIfNotPresent(m); addIntentFilterForActivity(m, IntentFilter(Intent.ACTION_SENDTO).apply { addDataScheme("mailto"); addCategory(Intent.CATEGORY_DEFAULT) }) } }
+    @After fun clock() { ClipStore.skew = 0; Codes.forget() }
+    private fun later(minutes: Long) { ClipStore.skew += minutes * 60_000; shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMinutes(minutes)) }
+    private fun Harness.offer() = (StripView::class.java.getDeclaredField("prompt").apply { isAccessible = true }.get(stage.strip) as? StripView.Offer)?.text
+    private fun note(f: Notification.Builder.() -> Unit) = Notification.Builder(app, "c").setSmallIcon(R.drawable.ic_key).apply(f).build()
+    private fun sms(vararg said: String) = note { setStyle(Notification.MessagingStyle(Person.Builder().setName("我").build()).also { s -> for ((i, t) in said.withIndex()) s.addMessage(t, i.toLong(), Person.Builder().setName("10690000").build()) }) }
+    private fun mail(subject: String, body: String) = note { setContentTitle("Example"); setContentText(subject); setStyle(Notification.BigTextStyle().bigText("$subject\n$body")) }
+    /** As the system hands it to an accessibility service. */
+    private fun Harness.post(from: String, n: Notification) {
+        val e = AccessibilityEvent.obtain(AccessibilityEvent.TYPE_NOTIFICATION_STATE_CHANGED); e.packageName = from; e.className = Notification::class.java.name; e.parcelableData = n
+        Robolectric.buildService(AccessReader::class.java).create().get().onAccessibilityEvent(e); Codes.worker.submit {}.get(); settle(20) }
+
+    @Test fun oneTapFillsItIn() {
+        val h = Harness(); h.post(SMS, sms("【某某】验证码 483920，5 分钟内有效")); assertEquals("验证码 483920", h.offer()); h.shot("code_offer"); h.stripTap(h.stage.strip.width / 2f); h.settle(20); assertEquals("483920", h.text); assertEquals(null, h.offer())
+        h.focus(android.widget.EditText(app)); assertEquals("used up", null, h.offer())
+        // Another message in the same conversation.
+        h.post(SMS, sms("【某某】验证码 483920，5 分钟内有效", "【某某】验证码 771203，5 分钟内有效")); assertEquals("验证码 771203", h.offer()); h.close()
+    }
+    @Test fun mails() {
+        val h = Harness(); h.post(MAIL, mail("Sign in to Example", "Enter this code to continue:\n447120")); assertEquals("验证码 447120", h.offer()); h.stripTap(h.stage.strip.width / 2f); h.settle(20); assertEquals("447120", h.text)
+        // The same mail again, in the notification for all of them.
+        h.post(MAIL, note { setContentTitle("2 封新邮件"); setStyle(Notification.InboxStyle().addLine("Example  Verification code 447120").addLine("Someone  Lunch?")) }); assertEquals(null, h.offer())
+        h.post(MAIL, note { setContentTitle("Your verification code"); setContentText("Example: 60218843") }); assertEquals("the subject is the title here", "验证码 60218843", h.offer()); h.close()
+    }
+    /** Nothing is read of other apps, and nothing at all while it is off. */
+    @Test fun onlyMessagesAndMail() {
+        val h = Harness(); h.post("org.example.chat", sms("验证码 111222")); assertEquals(null, h.offer()); assertEquals(null, Codes.now())
+        // Added by hand, and one of the usual ones taken out.
+        val usual = Codes.usual(app); assertEquals(setOf(SMS, MAIL), usual); Codes.choose("org.example.chat", true, usual); h.post("org.example.chat", sms("验证码 333444")); assertEquals("验证码 333444", h.offer()); Codes.done(Codes.now()!!)
+        Codes.choose(MAIL, false, usual); h.post(MAIL, mail("Verification code", "555666")); assertEquals(null, Codes.now()); assertEquals(setOf(SMS, "org.example.chat"), Codes.chosen(usual))
+        Codes.choose("org.example.chat", false, usual); Codes.choose(MAIL, true, usual); assertEquals("nothing left to remember", "|", Prefs.codesAlso + "|" + Prefs.codesNot)
+        Prefs.codes = false; h.post(SMS, sms("验证码 222333")); assertEquals(null, Codes.now()); h.close()
+    }
+    @Test fun waitsForTheKeyboardAndGoesStale() {
+        val h = Harness(); h.service.onFinishInputView(false); h.settle(); h.post(SMS, sms("验证码 483920")); h.start(); assertEquals("验证码 483920", h.offer())
+        h.service.onFinishInputView(false); later(6); h.start(); assertEquals(null, h.offer())
+        h.post(SMS, sms("验证码 118204")); val s = h.stage.strip; h.stripTap(s.width - 10f); assertEquals("waved away", null, h.offer()); h.focus(android.widget.EditText(app)); assertEquals(null, h.offer()); h.close()
+    }
+    /** Candidates stay where they are until the word is finished. */
+    @Test fun doesNotCoverCandidates() {
+        val h = Harness(); h.type("nihao"); h.post(SMS, sms("验证码 483920")); assertEquals(null, h.offer()); assertTrue(h.stage.strip.showingCands); h.type(" "); h.settle(20); assertEquals("你好", h.text); assertEquals("验证码 483920", h.offer()); h.close()
+    }
+    /** What came last is offered, and never the same thing twice. */
+    @Test fun besideTheClipboard() {
+        val h = Harness(); fun copy(s: String) { cm.setPrimaryClip(ClipData.newPlainText("a", s)); val l = java.util.concurrent.CountDownLatch(1); (ClipStore::class.java.getDeclaredField("io").apply { isAccessible = true }.get(ClipStore.get(app)) as android.os.Handler).post { l.countDown() }; l.await(); h.settle(20) }
+        copy("早先复制的"); assertEquals("早先复制的", h.offer()); later(1); h.post(SMS, sms("验证码 483920")); assertEquals("验证码 483920", h.offer())
+        later(1); copy("后来复制的"); assertEquals("后来复制的", h.offer()); later(1); h.post(SMS, sms("验证码 118204")); later(1); copy("118204"); assertEquals("118204", h.offer()); assertEquals(null, Codes.now()); h.close()
+    }
+    /** Not on the lock screen, not in the history, and not in the log for finding mistakes. */
+    @Test fun keptSecret() {
+        val h = Harness { debug = true }; dev.typemore.ime.ime.Diary.init(app); h.post(SMS, sms("验证码 483920")); h.stripTap(h.stage.strip.width / 2f); h.settle(20); assertEquals("483920", h.text); h.close(); h.app.filesDir.walk().filter { it.isFile && it.length() < 1_000_000 }.forEach { assertTrue(it.name, "483920" !in it.readText()) }
+        val k = Harness(); shadowOf(app.getSystemService(android.app.KeyguardManager::class.java)).setKeyguardLocked(true); k.post(SMS, sms("验证码 118204")); assertEquals(null, k.offer()); k.close()
+    }
+    @Test @Config(sdk = [34], qualifiers = INNER) fun splitKeyboard() {
+        val h = Harness { setMode(Posture.INNER_PORT, Mode.SPLIT); setMode(Posture.INNER_LAND, Mode.SPLIT); twin = true }; h.post(SMS, sms("验证码 483920")); h.shot("code_split"); h.stripTap(h.stage.strip.width / 2f); assertEquals("nothing in the middle", "", h.text); h.stripTap(h.stage.strip.width * .8f); h.settle(20); assertEquals("483920", h.text); h.close()
+    }
+
+    private fun all(v: View): List<View> = listOf(v) + if (v is ViewGroup) (0 until v.childCount).flatMap { all(v.getChildAt(it)) } else emptyList()
+    /** Something to start from the launcher. */
+    private fun install(id: String, name: String, color: Int) { val pm = shadowOf(app.packageManager); val i = android.content.pm.PackageInfo().apply { packageName = id; applicationInfo = android.content.pm.ApplicationInfo().apply { packageName = id; nonLocalizedLabel = name; flags = android.content.pm.ApplicationInfo.FLAG_INSTALLED } }
+        pm.installPackage(i); pm.setApplicationIcon(id, android.graphics.drawable.ColorDrawable(color)); val m = ComponentName(id, "$id.Main"); pm.addActivityIfNotPresent(m); pm.addIntentFilterForActivity(m, IntentFilter(Intent.ACTION_MAIN).apply { addCategory(Intent.CATEGORY_LAUNCHER) }) }
+    /** First the permission, then the apps, with those for text messages and mail chosen and on top. */
+    @Test fun permissionAndApps() {
+        install("org.example.chat", "聊天", 0xFF55AA66.toInt()); install("org.example.map", "地图", 0xFFCC8844.toInt()); install(SMS, "信息", 0xFF4477CC.toInt()); install(MAIL, "邮件", 0xFFCC5555.toInt()); mailer()
+        // A browser that writes mails is none of them.
+        val web = "org.example.web"; install(web, "浏览器", 0xFF8866BB.toInt()); val w = ComponentName(web, "$web.Main"); shadowOf(app.packageManager).run { addIntentFilterForActivity(w, IntentFilter(Intent.ACTION_SENDTO).apply { addDataScheme("mailto"); addCategory(Intent.CATEGORY_DEFAULT) }); addIntentFilterForActivity(w, IntentFilter(Intent.ACTION_VIEW).apply { addDataScheme("http"); addCategory(Intent.CATEGORY_BROWSABLE); addCategory(Intent.CATEGORY_DEFAULT) }) }
+        Prefs.init(app); Prefs.sp.edit().clear().commit(); val c = Robolectric.buildActivity(SettingsScreen::class.java, Intent().putExtra("section", "codes")).setup(); val a = c.get()
+        fun names() = all(a.window.decorView).filterIsInstance<TextView>().map { it.text.toString() }
+        fun row(s: String): View { var v: View = all(a.window.decorView).first { (it as? TextView)?.text == s }; while (!v.hasOnClickListeners()) v = v.parent as View; return v }
+        fun on(s: String) = all(row(s)).filterIsInstance<android.widget.Switch>().single().isChecked
+        val all = setOf("聊天", "地图", "信息", "邮件", "浏览器"); fun apps(): List<String> { val end = System.nanoTime() + 8_000_000_000; while (!names().containsAll(all)) { check(System.nanoTime() < end) { "${names()}" }; Thread.sleep(5); shadowOf(Looper.getMainLooper()).idle() }; return names().filter { it in all } }
+        val top = "在候选栏提示验证码"; assertTrue(!on(top)); assertTrue(names().none { it in all }); row(top).performClick(); val d = shadowOf(ShadowAlertDialog.getLatestAlertDialog()); assertTrue(d.message.toString(), "通知使用权" in d.message && "允许受限制的设置" in d.message); assertTrue("not yet", !on(top))
+        ShadowAlertDialog.getLatestAlertDialog().getButton(android.app.AlertDialog.BUTTON_POSITIVE).performClick(); shadowOf(Looper.getMainLooper()).idle(); val i = shadowOf(a).nextStartedActivity; assertEquals(Settings.ACTION_NOTIFICATION_LISTENER_DETAIL_SETTINGS, i.action); assertTrue(NotificationReader::class.java.name in i.getStringExtra(Settings.EXTRA_NOTIFICATION_LISTENER_COMPONENT_NAME)!!)
+        shadowOf(app.getSystemService(NotificationManager::class.java)).setNotificationListenerAccessGranted(ComponentName(app, NotificationReader::class.java), true); c.pause().resume(); assertTrue(on(top))
+        val first = apps(); assertEquals(setOf("信息", "邮件"), first.take(2).toSet()); assertEquals(setOf("信息", "邮件"), all.filter(::on).toSet())
+        row("聊天").performClick(); row("邮件").performClick(); assertEquals("stays where it was tapped", first, apps()); assertEquals("org.example.chat|$MAIL", Prefs.codesAlso + "|" + Prefs.codesNot)
+        c.pause().resume(); assertEquals("on top the next time", setOf("信息", "聊天"), apps().take(2).toSet()); assertTrue(on("聊天") && !on("邮件"))
+        System.getProperty("typemore.shots").orEmpty().takeIf { it.isNotEmpty() }?.let { dir -> val v = a.window.decorView; v.measure(View.MeasureSpec.makeMeasureSpec(v.width, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(v.height, View.MeasureSpec.EXACTLY)); v.layout(0, 0, v.width, v.height); val b = Bitmap.createBitmap(v.width, v.height, Bitmap.Config.ARGB_8888); v.draw(Canvas(b)); File(dir, "code_settings.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) } }
+        row(top).performClick(); assertTrue(!Prefs.codes); assertTrue(names().none { it in all }); c.pause().stop().destroy()
+    }
+    private companion object { const val SMS = "org.example.sms"; const val MAIL = "org.example.mail" }
+}

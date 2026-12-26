@@ -70,6 +70,7 @@
     <string name="page_licenses">Full license texts</string>
     <string name="page_looks">Colors</string>
     <string name="page_links">Link cleaning</string>
+    <string name="page_codes">Code suggestions</string>
     <string name="page_rules">Manage rules</string>
     <string name="page_rule">Link rule</string>
 
@@ -106,6 +107,16 @@
     <string name="inline_preedit">Show spelling in the text field</string>
     <string name="autofill">Autofill</string>
     <string name="fills">Show password manager entries</string>
+    <string name="codes">Suggest verification codes</string>
+    <string name="codes_apps">Read notifications from</string>
+    <string name="codes_loading">Loading apps</string>
+    <string name="codes_sub_access">Read from notifications, never saved or uploaded. Needs accessibility access</string>
+    <string name="codes_sub_listen">Read from notifications, never saved or uploaded. Needs notification access</string>
+    <string name="codes_ask_access">Find %1$s in the accessibility settings and turn it on.\n\nSince Android 15 the system hides codes in notifications, and only an accessibility service can still read them. Typemore only looks at notifications from the apps you choose, and can’t see the screen.\n\nSome banking apps warn you or refuse to run while an accessibility service is on. Codes that arrive while the phone is locked may be missed.</string>
+    <string name="codes_ask_listen">Allow notification access for %1$s. It only looks at notifications from the apps you choose.</string>
+    <string name="codes_grey">If the switch won’t turn on: tap it once, open the App info page, choose “Allow restricted settings” in the top right menu, then come back and try again.</string>
+    <string name="app_info">App info</string>
+    <string name="codes_about">Finds verification codes in notifications from the apps you choose and shows them above the keyboard, one tap away. It only receives notifications and can’t see the screen. Codes are never saved or uploaded.</string>
     <string name="personal">Personalization</string>
     <string name="learn">Learn from what I type</string>
     <string name="forget">Clear learned data</string>
@@ -656,6 +667,7 @@
     <string name="unsent">This field didn’t react to Send</string>
     <string name="clip_locked">Unlock the phone to see the clipboard</string>
     <string name="paste_password">Paste password</string>
+    <string name="code_offer">Code %1$s</string>
     <string name="no_images">This field doesn’t take images. Copied to the system clipboard</string>
     <string name="image_broken">The image can’t be opened</string>
     <string name="float_denied">The system didn’t allow a floating window</string>

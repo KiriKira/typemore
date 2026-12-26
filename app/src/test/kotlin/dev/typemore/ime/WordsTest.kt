@@ -41,7 +41,7 @@ class WordsTest {
             for ((k, v) in t) { assertTrue("$dir $k", v.isNotBlank()); assertEquals("$dir $k", slot.findAll(en.getValue(k)).map { it.value }.toSet(), slot.findAll(v).map { it.value }.toSet()) } }
     }
 
-    private val pages = listOf(null, "input", "feel", "girl", "hands", "adjust", "pad", "clip", "links", "rules", "rule", "words", "translate", "profile", "layouts", "debug", "about", "looks")
+    private val pages = listOf(null, "input", "feel", "girl", "hands", "adjust", "pad", "clip", "codes", "links", "rules", "rule", "words", "translate", "profile", "layouts", "debug", "about", "looks")
     private fun page(p: String?): Activity { val a = Robolectric.buildActivity(SettingsScreen::class.java, Intent().putExtra("section", if (p == "profile") "translate" else p)).setup().get()
         if (p == "profile") { SettingsScreen::class.java.getDeclaredField("editing").apply { isAccessible = true }.set(a, dev.typemore.ime.llm.Profile(1, "Claude", true, "https://api.anthropic.com", "claude-opus-5-6", "", "")); SettingsScreen::class.java.getDeclaredMethod("go", String::class.java, Boolean::class.java).invoke(a, p, false) }
         org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle(); return a }

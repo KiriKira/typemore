@@ -16,6 +16,7 @@ import android.view.View
 import android.view.ViewGroup
 import dev.typemore.ime.R.string as S
 import dev.typemore.ime.clip.ClipStore
+import dev.typemore.ime.code.Codes
 import dev.typemore.ime.layout.K
 import dev.typemore.ime.layout.Layouts
 import dev.typemore.ime.llm.Profile
@@ -77,6 +78,7 @@ class KeyboardWordsTest {
 
         h.service.onTool(StripView.Tool.MODES); note("modes"); h.service.closePanel()
         h.service.onCandHold(0, "hello"); note("forget"); h.stage.strip.prompt(null)
+        Codes.forget(); Prefs.codesAlso = "org.example.mail"; Codes.read(app, "org.example.mail", android.app.Notification.Builder(app, "c").setContentText("Your code is 483920").build()); Codes.worker.submit {}.get(); note("code"); h.stage.strip.prompt(null); Codes.forget()
         if (split) { h.keys.let { k -> repeat(2) { h.touch(MotionEvent.ACTION_DOWN, k.width / 2f, k.geometry!!.rowH * 1.4f); h.touch(MotionEvent.ACTION_UP, k.width / 2f, k.geometry!!.rowH * 1.4f); h.settle(60) } }; h.settle(400); out += Page("pad", read(h.stage)); h.shot("kb_${tag}_pad", 0); h.stage.dropPad(); h.settle(400) }
 
         // The clipboard, with one of each kind in it.

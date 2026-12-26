@@ -28,6 +28,8 @@ import dev.typemore.ime.R
 import dev.typemore.ime.R.string as S
 import dev.typemore.ime.clip.Clip
 import dev.typemore.ime.clip.ClipStore
+import dev.typemore.ime.code.Code
+import dev.typemore.ime.code.Codes
 import dev.typemore.ime.layout.Arrange
 import dev.typemore.ime.layout.Arranges
 import dev.typemore.ime.layout.Bare
@@ -79,10 +81,10 @@ class TypemoreService : InputMethodService(), KeyboardView.Host, StripView.Host,
 
     override fun onCreate() {
         super.onCreate(); live = this; Prefs.init(this); posture = Posture.of(resources.configuration); first = Prefs.languages[0]; lang = first; theme = Theme(this)
-        dev.typemore.ime.engine.Dicts.prepare(this); ctl = Controller(this, this); store = ClipStore.get(this); store.onCopied = ::copied; store.onEdited = ::edited; store.onWritten = ::written; store.onChanged = { if (stage?.panel === clips) clips?.load(true); fresh?.let { f -> store.has(f.id) { if (!it && fresh === f) { fresh = null; retract.run() } } } }; store.listen()
+        dev.typemore.ime.engine.Dicts.prepare(this); ctl = Controller(this, this); store = ClipStore.get(this); store.onCopied = ::copied; store.onEdited = ::edited; store.onWritten = ::written; store.onChanged = { if (stage?.panel === clips) clips?.load(true); fresh?.let { f -> store.has(f.id) { if (!it && fresh === f) { fresh = null; retract.run() } } } }; store.listen(); Codes.onFound = ::found
         hands = HandDetector(this, { Prefs.flickLevel / 100f }, { stage?.display?.rotation ?: 0 }, ::flicked) { w -> stage?.keyboard?.walking = w }; Prefs.sp.registerOnSharedPreferenceChangeListener(this)
     }
-    override fun onDestroy() { live = null; Prefs.sp.unregisterOnSharedPreferenceChangeListener(this); hands.set(false, false); store.unlisten(); store.onCopied = null; store.onEdited = null; store.onWritten = null; floats?.clear(); store.onChanged = null; ctl.shutdown(); super.onDestroy() }
+    override fun onDestroy() { live = null; Prefs.sp.unregisterOnSharedPreferenceChangeListener(this); hands.set(false, false); store.unlisten(); store.onCopied = null; store.onEdited = null; store.onWritten = null; floats?.clear(); store.onChanged = null; Codes.onFound = null; ctl.shutdown(); super.onDestroy() }
 
     override fun onCreateInputView(): View {
         window?.window?.let { w ->
@@ -100,7 +102,7 @@ class TypemoreService : InputMethodService(), KeyboardView.Host, StripView.Host,
         super.onStartInputView(info, restarting); visible = true; val f = Field(currentInputConnection, info).also { field = it }
         if (Layouts.version != layoutVersion) layoutVersion = Layouts.version
         if (!restarting) { page = if (f.numeric) Page.NUM else Page.MAIN; stage?.closePanel(); if (translating) translate(false) }
-        val l = if (f.latin && lang != Lang.EN) Lang.EN else lang; debug(); ctl.begin(f, l, restarting); shownLang = l; posture = Posture.of(resources.configuration); arrange(false); enterKey(f); if (adjustNext) { adjustNext = false; ui.post { adjust() } }; stage?.keyboard?.canGlide = f.compose; stage?.hushed = locked(); sense(); floatAsked(); if (!restarting) { store.catchUp(); offer(); again(f) }
+        val l = if (f.latin && lang != Lang.EN) Lang.EN else lang; debug(); ctl.begin(f, l, restarting); shownLang = l; posture = Posture.of(resources.configuration); arrange(false); enterKey(f); if (adjustNext) { adjustNext = false; ui.post { adjust() } }; stage?.keyboard?.canGlide = f.compose; stage?.hushed = locked(); sense(); floatAsked(); if (!restarting) { late = false; store.catchUp(); offer(); again(f) }
     }
     private var shownLang = 0
     private fun debug() { val k = stage?.keyboard ?: return; if (Prefs.debug) { Diary.init(this); if (k.times == null) k.times = IntArray(KeyboardView.POINTS) } else k.times = null }
@@ -216,7 +218,7 @@ class TypemoreService : InputMethodService(), KeyboardView.Host, StripView.Host,
 
     @Volatile private var latest: Snap? = null
     private val showLatest = Runnable { val s = latest ?: return@Runnable; val st = stage ?: return@Runnable; st.strip.show(s); st.keyboard.side = if (page == Page.MAIN && st.keyboard.current?.kind == Layout.Kind.T9) s.side else emptyArray()
-        if (st.panel === cands && cands != null) { if (s.total == 0 || !s.composing && s.cands.isEmpty()) closePanel() else cands!!.run { firsts(s.side, s.picked); set(s.total) } } else if (listing) { listing = false; ctl.firsts(false) } }
+        if (st.panel === cands && cands != null) { if (s.total == 0 || !s.composing && s.cands.isEmpty()) closePanel() else cands!!.run { firsts(s.side, s.picked); set(s.total) } } else if (listing) { listing = false; ctl.firsts(false) }; if (late && !s.composing) { late = false; offer() } }
     /** The engine was told to say what the characters may be read as. */
     private var listing = false
     override fun publish(s: Snap) { latest = s; ui.removeCallbacks(showLatest); ui.post(showLatest) }
@@ -256,6 +258,7 @@ class TypemoreService : InputMethodService(), KeyboardView.Host, StripView.Host,
     private var fresh: Clip? = null
     private var latestCopy: String? = null
     private fun copied(c: Clip) {
+        Codes.now()?.let { if (it.text == c.text.trim()) Codes.done(it) }
         latestCopy = if (c.image || c.secret) null else c.text; fresh = c; if (!visible) return
         // A secret never leaves for a translator.
         if (!c.image && !c.secret && Prefs.trAutoClip && stage != null && !locked()) { fresh = null; translateIncoming(c.text) } else offer()
@@ -267,7 +270,9 @@ class TypemoreService : InputMethodService(), KeyboardView.Host, StripView.Host,
     private fun locked() = getSystemService(android.app.KeyguardManager::class.java)?.isKeyguardLocked == true
     private val retract = Runnable { stage?.fills?.unlead(); stage?.strip?.let { if (it.offering) it.prompt(null) } }
     private fun offer() {
-        val c = fresh ?: return; val s = stage?.strip ?: return; if (!visible || !Prefs.clip || !Prefs.clipSuggest || s.asking || stage?.adjust != null || clips != null && stage?.panel === clips || locked()) return
+        val s = stage?.strip ?: return; if (!visible || s.asking || stage?.adjust != null || clips != null && stage?.panel === clips || locked()) return
+        val k = Codes.now(); if (k != null && k.time >= (fresh?.time ?: 0L)) { offer(k, s); return }
+        val c = fresh ?: return; if (!Prefs.clip || !Prefs.clipSuggest) return
         if (ClipStore.now() - c.time > ClipStore.FRESH) { fresh = null; return }
         val icon = if (c.secret) R.drawable.ic_key else if (c.image) R.drawable.ic_image else R.drawable.ic_content_paste
         // Next to what a password manager offers there is only room for a button.
@@ -275,6 +280,14 @@ class TypemoreService : InputMethodService(), KeyboardView.Host, StripView.Host,
         val o = StripView.Offer(icon, if (c.secret) ClipPanel.DOTS else if (c.image) c.name else c.text.trim().take(120).replace(Regex("\\s+"), " "),
             { fresh = null; paste(c, false) }, if (c.image || c.secret) null else R.drawable.ic_translate to { fresh = null; translateIncoming(c.text) }) { fresh = null }
         s.prompt(o); if (c.image) store.thumb(c, dp(28)) { o.thumb = it; s.invalidate() }; ui.removeCallbacks(retract); ui.postDelayed(retract, 60_000)
+    }
+    /** A code came while something was being typed. It must not take the place of the candidates just as one of them is tapped. */
+    private var late = false
+    private fun found() { if (!visible) return; if (latest?.composing == true) late = true else offer() }
+    /** Whatever came last is offered, a copy or a code. A code is a secret like a password: neither translated nor written down. */
+    private fun offer(k: Code, s: StripView) {
+        val text = str(S.code_offer, k.text); val take: () -> Unit = { Codes.done(k); if (translating) translate(false); ctl.paste(k.text, true) }
+        stage?.fills?.lead(R.drawable.ic_key, text, theme, take) ?: s.prompt(StripView.Offer(R.drawable.ic_key, text, take, null) { Codes.done(k) }); ui.removeCallbacks(retract); ui.postDelayed(retract, 60_000)
     }
     override fun paste(c: Clip, plain: Boolean) { store.full(c.id) { all -> val x = if (plain) all else all.piece()
         if (x.secret) { if (translating) translate(false); ctl.paste(x.text, true) }

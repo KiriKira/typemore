@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Which of the two services in code/Readers there is. From Android 15 on the system hides codes from notification listeners. -->
+    <bool name="codes_listen">true</bool>
+    <bool name="codes_access">false</bool>
+</resources>

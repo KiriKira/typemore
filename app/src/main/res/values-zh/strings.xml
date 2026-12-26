@@ -69,6 +69,7 @@
     <string name="page_licenses">许可证全文</string>
     <string name="page_looks">配色</string>
     <string name="page_links">链接净化</string>
+    <string name="page_codes">验证码提示</string>
     <string name="page_rules">管理规则</string>
     <string name="page_rule">链接规则</string>
 
@@ -105,6 +106,16 @@
     <string name="inline_preedit">在输入框中显示拼写</string>
     <string name="autofill">自动填充</string>
     <string name="fills">显示密码管理器的条目</string>
+    <string name="codes">在候选栏提示验证码</string>
+    <string name="codes_apps">读取这些应用的通知</string>
+    <string name="codes_loading">正在读取应用列表</string>
+    <string name="codes_sub_access">从通知里读取，不保存也不上传。需要无障碍权限</string>
+    <string name="codes_sub_listen">从通知里读取，不保存也不上传。需要通知使用权</string>
+    <string name="codes_ask_access">在无障碍设置里找到%1$s，打开开关。\n\nAndroid 15 起，系统会隐藏通知里的验证码，只有无障碍服务还能读到。文乃只查看你选中的应用的通知，读不到屏幕内容。\n\n有些银行应用发现开着无障碍服务，会提示风险或拒绝运行。锁屏时收到的验证码可能读不到。</string>
+    <string name="codes_ask_listen">在通知使用权里允许%1$s。文乃只查看你选中的应用的通知。</string>
+    <string name="codes_grey">开关点不动时：先点它一次，再到“应用信息”页，在右上角菜单里选“允许受限制的设置”，然后回来打开。</string>
+    <string name="app_info">应用信息</string>
+    <string name="codes_about">从你选中的应用的通知里找出验证码，显示在键盘上方，点一下就填入。只接收通知，不读取屏幕内容。验证码不保存，也不上传。</string>
     <string name="personal">个性化</string>
     <string name="learn">学习用词习惯</string>
     <string name="forget">清除学习记录</string>
@@ -655,6 +666,7 @@
     <string name="unsent">这个输入框没有响应发送</string>
     <string name="clip_locked">解锁后才能查看剪贴板</string>
     <string name="paste_password">粘贴密码</string>
+    <string name="code_offer">验证码 %1$s</string>
     <string name="no_images">此输入框不支持图片，已复制到系统剪贴板</string>
     <string name="image_broken">图片打不开</string>
     <string name="float_denied">系统没有允许显示悬浮窗</string>
