@@ -64,6 +64,40 @@ class ClipTest {
         val old = list(s).first { it.text == code }; val again = Web(); h.focus(again); h.service.paste(old, false); h.sync(); h.sync(); assertEquals(paste, again.asked.toList()); assertEquals("typemore-clip", cm.primaryClipDescription!!.label); assertEquals(code, cm.primaryClip!!.getItemAt(0).text.toString())
         val plain = Web(); h.focus(plain); h.service.paste(old, true); h.sync(); h.sync(); assertEquals(0, plain.asked.size); assertEquals(code, h.text); h.close()
     }
+    /** A part of a line out of a list is only that: no bullet comes along. A whole line and several are a list, without empty lines. */
+    @Test fun piecesOfAList() {
+        val h = Harness(); val s = ClipStore.get(app); val bullet = android.text.style.BulletSpan::class.java
+        fun paste(c: ClipData): android.text.Spanned { ClipDescription::class.java.getDeclaredMethod("setTimestamp", Long::class.javaPrimitiveType).invoke(c.description, ClipStore.now()); val e = android.widget.EditText(app); h.focus(e); later(1); cm.setPrimaryClip(c); h.sync(); h.takeOffer(); return e.text }
+        fun html(text: String, html: String) = paste(ClipData.newHtmlText("a", text, html))
+        fun count(t: android.text.Spanned, k: Class<*>) = t.getSpans(0, t.length, k).size
+        fun nested(x: String) = "<ol start=\"2\"><li><ul>\n<li data-x=\"a>b\"><p>$x</p></li>\n</ul></li></ol>"
+        val a = html("号", nested("号")); assertEquals("号", a.toString()); assertEquals(0, count(a, bullet))
+        // As a text view copies it, with its marks on the text itself.
+        val marked = android.text.SpannableString("号"); for (x in listOf(android.text.style.BulletSpan(), android.text.style.BulletSpan(), android.text.style.ForegroundColorSpan(0xFF112233.toInt()))) marked.setSpan(x, 0, 1, 0)
+        val b = paste(ClipData.newPlainText("b", marked)); assertEquals("号", b.toString()); assertEquals(0, count(b, bullet))
+        // What the characters themselves look like stays.
+        val c = html("大雪极易延误", "<ul><li>大雪<b>极易</b>延误</li></ul>"); assertEquals("大雪极易延误", c.toString()); assertEquals(0, count(c, bullet)); assertEquals(1, count(c, android.text.style.StyleSpan::class.java))
+        // A whole line has one bullet, however deep in the list it was.
+        val whole = html("避免占座。", nested("避免占座。")); assertEquals("避免占座。", whole.toString()); assertEquals(1, count(whole, bullet))
+        val several = html("一\n二", "<ul><li>一</li><li>二</li></ul>"); assertEquals("一\n二", several.toString()); assertEquals(2, count(several, bullet))
+        val deep = html("一\n二\n三", "<ul><li>一<ul><li>二</li></ul></li><li>三</li></ul>"); assertEquals("一\n二\n三", deep.toString()); assertEquals(3, count(deep, bullet))
+        val paragraphs = html("一\n\n二", "<p>一</p><p>二</p>"); assertEquals("一\n\n二", paragraphs.toString())
+        // From the history too, which still has all of it. A web page gets it as it was.
+        val old = list(s).first { it.text == "避免占座。" }; val e = android.widget.EditText(app); h.focus(e); h.service.paste(old, false); h.sync(); h.sync(); assertEquals("避免占座。", h.text); assertEquals(1, count(e.text, bullet))
+        val web = Web(); h.focus(web); h.service.paste(old, false); h.sync(); h.sync(); assertEquals(listOf(android.R.id.paste), web.asked.toList()); assertEquals(nested("避免占座。"), cm.primaryClip!!.getItemAt(0).htmlText); h.close()
+    }
+    @Test fun wholeOrNot() {
+        fun piece(text: String, html: String) = Clip(1, text, html, null, null, 0, false, 0, 0).piece().let { it.text to it.html }
+        fun stays(text: String, html: String) = assertEquals(text to html, piece(text, html))
+        assertEquals("a b" to null, piece("a b", "<meta charset='utf-8'><html><body><!--StartFragment--><p dir=\"ltr\">a b</p><!--EndFragment--></body></html>"))
+        assertEquals("a" to null, piece("a\n\n", "<UL><LI>a</LI></UL>")); stays("a\n", "<b>a</b>")
+        assertEquals("a" to "<span style=\"color:red\">a</span>", piece("a", "<ul><li><span style=\"color:red\">a</span></li></ul>"))
+        stays("a();", "<pre><code>a();</code></pre>"); stays("a", "<a href=\"https://x.y/<p>\">a</a>"); stays("a\nb", "<p>a</p><p>b</p>")
+        // Complete, as far as one can tell.
+        for (x in listOf("到站。", "Done.", "（避免占座。）", "如下：", "真的？\n")) stays(x, "<ul><li>$x</li></ul>"); for (x in listOf("到站", "（到站）", "。站", "”")) assertEquals(x to null, piece(x, "<ul><li>$x</li></ul>"))
+        // Chromium leaves the list out itself if it was only a part, but not the heading.
+        val style = "style=\"orphans: 2; -webkit-text-stroke-width: 0px;\""; stays("到站", "<ul $style><li>到站</li></ul>"); assertEquals("标题" to null, piece("标题", "<h2 $style>标题</h2>"))
+    }
     /** Firefox only types what an input method pastes, and does not say that its fields are on a web page. */
     @Test fun pasteInFirefox() {
         fun installed(name: String, service: String) = shadowOf(app.packageManager).installPackage(android.content.pm.PackageInfo().apply { packageName = name; applicationInfo = android.content.pm.ApplicationInfo().apply { packageName = name }; services = arrayOf(android.content.pm.ServiceInfo().apply { packageName = name; this.name = service }) })
