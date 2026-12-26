@@ -4,16 +4,17 @@ use crate::{bin::Container, book::{self, index::{self, Letters}, Kind}, en::{En,
 use std::{io, path::{Path, PathBuf}, sync::Arc, time::{SystemTime, UNIX_EPOCH}};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum Lang { Zh, En, Ja }
-impl Lang { pub fn from_u8(v: u8) -> Self { match v { 1 => Self::En, 2 => Self::Ja, _ => Self::Zh } } }
+pub enum Lang { Zh, En, Ja, /** Chinese again, with words written in traditional characters. */ Hant }
+impl Lang { pub fn from_u8(v: u8) -> Self { match v { 1 => Self::En, 2 => Self::Ja, 3 => Self::Hant, _ => Self::Zh } } }
 
-/// Where the words learned are kept: Chinese, English, Japanese.
-const FILES: [&str; 3] = ["zh.user", "en.user", "ja.user"];
-/// Which names are wanted the Japanese way.
-const TASTE: &str = "zh.jp";
+/// Where the words learned are kept: Chinese, English, Japanese, traditional Chinese.
+const FILES: [&str; 4] = ["zh.user", "en.user", "ja.user", "hant.user"];
+/// Which names are wanted the Japanese way, in either Chinese.
+const TASTE: [&str; 2] = ["zh.jp", "hant.jp"];
 
 pub struct Session {
-    pub zh: Option<Zh>, pub en: Option<En>, pub ja: Option<Ja>, lang: Lang, dir: PathBuf,
+    /// The Chinese that is typed now, or was last. The other one, if it was ever used, waits in `spare`; `hant` says which is which.
+    pub zh: Option<Zh>, spare: Option<Zh>, hant: bool, pub en: Option<En>, pub ja: Option<Ja>, lang: Lang, dir: PathBuf,
     pub tz_minutes: i32, pub mix_english: bool, commit: String, now: Option<i64>, pack: Option<Container>, japan: Option<Arc<Japan>>, letters: Option<Arc<Letters>>, pub keys: crate::glide::Keys, store: Store,
     /// Tell the host what the characters may be read as, one after the other; only looked up while somebody is looking at it.
     pub firsts: bool,
@@ -22,15 +23,20 @@ pub struct Session {
 fn civil(days: i64) -> (i64, u32, u32) { let z = days + 719468; let era = z.div_euclid(146097); let doe = z.rem_euclid(146097); let yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365; let doy = doe - (365 * yoe + yoe / 4 - yoe / 100); let mp = (5 * doy + 2) / 153; let m = if mp < 10 { mp + 3 } else { mp - 9 }; (yoe + era * 400 + (m <= 2) as i64, m as u32, (doy - (153 * mp + 2) / 5 + 1) as u32) }
 
 impl Session {
-    pub fn new(dir: &Path) -> Self { Self { zh: None, en: None, ja: None, lang: Lang::Zh, dir: dir.to_path_buf(), tz_minutes: 0, mix_english: true, commit: String::new(), now: None, pack: None, japan: None, letters: None, keys: crate::glide::qwerty(), store: Store::default(), firsts: false } }
+    pub fn new(dir: &Path) -> Self { Self { zh: None, spare: None, hant: false, en: None, ja: None, lang: Lang::Zh, dir: dir.to_path_buf(), tz_minutes: 0, mix_english: true, commit: String::new(), now: None, pack: None, japan: None, letters: None, keys: crate::glide::qwerty(), store: Store::default(), firsts: false } }
     fn path(&self, n: &str) -> PathBuf { self.dir.join(n) }
     /// Extra Chinese words from a file of their own. Takes effect when Chinese is loaded, so call it first.
     pub fn add_pack(&mut self, c: Container) { self.pack = Some(c); }
     /// Names as they are written in Japan, offered while typing Chinese. Without them everything else still works.
-    pub fn add_japan(&mut self, c: Container) -> io::Result<()> { let j = Arc::new(Japan::new(c)?); if let Some(z) = &mut self.zh { z.clear(); z.japan = Some(j.clone()); } self.japan = Some(j); Ok(()) }
+    pub fn add_japan(&mut self, c: Container) -> io::Result<()> { let j = Arc::new(Japan::new(c)?); for z in self.chinese() { z.clear(); z.japan = Some(j.clone()); } self.japan = Some(j); Ok(()) }
+    /// Every Chinese there is.
+    pub fn chinese(&mut self) -> impl Iterator<Item = &mut Zh> { self.zh.iter_mut().chain(self.spare.iter_mut()) }
+    pub fn chinese_of(&self, l: Lang) -> Option<&Zh> { if self.hant == (l == Lang::Hant) { self.zh.as_ref() } else { self.spare.as_ref() } }
+    /// The simplified and the traditional one.
+    fn both(&mut self) -> [&mut Option<Zh>; 2] { if self.hant { [&mut self.spare, &mut self.zh] } else { [&mut self.zh, &mut self.spare] } }
     pub fn load(&mut self, lang: Lang, c: Container) -> io::Result<()> {
         match lang {
-            Lang::Zh => { let mut d = ZhDict::new(c)?; if let Some(p) = self.pack.take() { let _ = d.set_pack(p); } let b = index::chinese(&self.dir, &d); d.set_book(b); let d = Arc::new(d); let u = store::load(&self.path(FILES[0]), d.build_id(), |k, t| d.find(k, t).unwrap_or(NONE)); let mut z = Zh::new(d, u); z.japan = self.japan.clone(); z.taste = Taste::load(&store::current(&self.path(TASTE))); self.zh = Some(z); }
+            Lang::Zh | Lang::Hant => { let n = (lang == Lang::Hant) as usize; let mut d = ZhDict::new(c)?; if let Some(p) = self.pack.take_if(|_| n == 0) { let _ = d.set_pack(p); } let b = index::chinese(&self.dir, &d); d.set_book(b); let d = Arc::new(d); let u = store::load(&self.path(FILES[n * 3]), d.build_id(), |k, t| d.find(k, t).unwrap_or(NONE)); let mut z = Zh::new(d, u); z.japan = self.japan.clone(); z.taste = Taste::load(&store::current(&self.path(TASTE[n]))); *self.both()[n] = Some(z); }
             Lang::En => { let d = Arc::new(EnDict::new(c)?); let u = store::load(&self.path(FILES[1]), d.build_id(), |_, t| d.find(t).unwrap_or(NONE)); self.en = Some(En::new(d, u)); }
             Lang::Ja => { let mut d = JaDict::new(c)?; let b = index::japanese(&self.dir, &d); d.set_book(b); let d = Arc::new(d); let u = store::load(&self.path(FILES[2]), d.build_id(), |k, t| { let k: Vec<char> = k.iter().map(|&x| crate::ja::unit_char(x)).collect(); d.find(&k, t).unwrap_or(NONE) }); self.ja = Some(Ja::new(d, u)); }
         }
@@ -39,44 +45,50 @@ impl Session {
     }
     /// Give words their place that were imported since: those with a count among the learned ones, where they wait for their language to be loaded.
     fn take_in(&mut self) {
-        if let Some(z) = &mut self.zh { let q = book::take_queue(&self.dir, Kind::Zh); if !q.is_empty() { let d = z.dict().clone(); z.user.merge(q.into_iter().filter_map(|e| { let k = book::units(Kind::Zh, &e.key)?; let id = d.find(&k, &e.text).unwrap_or(NONE); Some((k, e.text, id, e.weight)) }).collect()); } }
+        let dir = self.dir.clone(); for (n, z) in self.both().into_iter().enumerate() { let Some(z) = z else { continue }; let q = if n == 0 { book::take_queue(&dir, Kind::Zh) } else { book::take_hant(&dir) }; if !q.is_empty() { let d = z.dict().clone(); let writes = d.writes(); z.user.merge(q.into_iter().filter(|e| writes(&e.text)).filter_map(|e| { let k = book::units(Kind::Zh, &e.key)?; let id = d.find(&k, &e.text).unwrap_or(NONE); Some((k, e.text, id, e.weight)) }).collect()); } }
         if let Some(j) = &mut self.ja { let q = book::take_queue(&self.dir, Kind::Ja); if !q.is_empty() { let d = j.dict().clone(); j.user.merge(q.into_iter().filter_map(|e| { let id = d.find(&e.key.chars().collect::<Vec<_>>(), &e.text).unwrap_or(NONE); Some((book::units(Kind::Ja, &e.key)?, e.text, id, e.weight)) }).collect()); } }
         if let Some(n) = &mut self.en { n.book = self.letters.clone(); let q = book::take_queue(&self.dir, Kind::Raw); if !q.is_empty() { let d = n.dict().clone(); n.user.merge(q.into_iter().filter_map(|e| { let id = d.find(&e.text).unwrap_or(NONE); Some((book::units(Kind::Raw, &e.text.to_lowercase())?, e.text, id, e.weight)) }).collect()); } }
     }
     /// Files were imported or deleted.
     pub fn books_changed(&mut self) {
-        self.reset(); let dir = self.dir.clone(); if let Some(z) = &mut self.zh { z.set_book(|d| index::chinese(&dir, d)); } if let Some(j) = &mut self.ja { j.set_book(|d| index::japanese(&dir, d)); }
+        self.reset(); let dir = self.dir.clone(); for z in self.chinese() { z.set_book(|d| index::chinese(&dir, d)); } if let Some(j) = &mut self.ja { j.set_book(|d| index::japanese(&dir, d)); }
         self.letters = Letters::load(&dir).map(Arc::new); self.take_in(); self.reset();
     }
-    pub fn loaded(&self, l: Lang) -> bool { match l { Lang::Zh => self.zh.is_some(), Lang::En => self.en.is_some(), Lang::Ja => self.ja.is_some() } }
+    pub fn loaded(&self, l: Lang) -> bool { match l { Lang::En => self.en.is_some(), Lang::Ja => self.ja.is_some(), _ => self.chinese_of(l).is_some() } }
     /// Everything learned, with the id of the dictionary it refers to, in the order of `FILES`.
-    fn learned(&mut self) -> [Option<(&mut User, u32)>; 3] {
-        [self.zh.as_mut().map(|z| { let id = z.dict().build_id(); (&mut z.user, id) }), self.en.as_mut().map(|z| { let id = z.dict().build_id(); (&mut z.user, id) }), self.ja.as_mut().map(|z| { let id = z.dict().build_id(); (&mut z.user, id) })]
+    fn learned(&mut self) -> [Option<(&mut User, u32)>; 4] {
+        let [zh, hant] = if self.hant { [&mut self.spare, &mut self.zh] } else { [&mut self.zh, &mut self.spare] }.map(|z| z.as_mut().map(|z| { let id = z.dict().build_id(); (&mut z.user, id) }));
+        [zh, self.en.as_mut().map(|z| { let id = z.dict().build_id(); (&mut z.user, id) }), self.ja.as_mut().map(|z| { let id = z.dict().build_id(); (&mut z.user, id) }), hant]
     }
     /// What could not be written is still to be saved.
-    fn retry(&mut self) -> io::Result<()> { let mut r = Ok(()); for (n, e) in self.store.failed() { if n == FILES.len() { if let Some(z) = &mut self.zh { z.taste.touch(); } } else if let Some((u, _)) = &mut self.learned()[n] { u.touch(); } r = Err(e); } r }
+    fn retry(&mut self) -> io::Result<()> { let mut r = Ok(()); for (n, e) in self.store.failed() { if n >= FILES.len() { if let Some(z) = self.both()[n - FILES.len()] { z.taste.touch(); } } else if let Some((u, _)) = &mut self.learned()[n] { u.touch(); } r = Err(e); } r }
     /// Have everything new written while typing goes on.
     pub fn save_soon(&mut self) {
         let _ = self.retry(); let p = FILES.map(|n| self.path(n)); let b = self.learned().map(|u| u.filter(|u| u.0.is_dirty()).map(|(u, id)| u.image(id)));
         for (n, (p, b)) in p.into_iter().zip(b).enumerate() { if let Some(b) = b { self.store.write(n, p, b, true); } }
-        let p = self.path(TASTE); if let Some(z) = self.zh.as_mut().filter(|z| z.taste.is_dirty()) { self.store.write(FILES.len(), p, z.taste.image(), false); }
+        let p = TASTE.map(|n| self.path(n)); let b = self.both().map(|z| z.as_mut().filter(|z| z.taste.is_dirty()).map(|z| z.taste.image()));
+        for (n, (p, b)) in p.into_iter().zip(b).enumerate() { if let Some(b) = b { self.store.write(FILES.len() + n, p, b, false); } }
     }
     /// Everything is on disk once this returns.
     pub fn save(&mut self) -> io::Result<()> { self.save_soon(); self.store.wait(); self.retry() }
-    pub fn clear_learned(&mut self) { self.store.wait(); for n in FILES.into_iter().chain([TASTE]) { store::erase(&self.path(n)); } for k in Kind::ALL { book::take_queue(&self.dir, k); } if let Some(z) = &mut self.zh { z.clear(); z.user.clear(); z.taste.clear(); z.forget_context(); } if let Some(e) = &mut self.en { e.committed_other(); e.user.clear(); } if let Some(j) = &mut self.ja { j.clear(); j.user.clear(); j.forget_context(); } }
-    pub fn set_learning(&mut self, on: bool) { if let Some(z) = &mut self.zh { z.learn = on; } if let Some(z) = &mut self.en { z.learn = on; } if let Some(z) = &mut self.ja { z.learn = on; } }
-    pub fn set_predict(&mut self, on: bool) { if let Some(z) = &mut self.zh { z.predict = on; } if let Some(z) = &mut self.en { z.predict = on; } if let Some(z) = &mut self.ja { z.predict = on; } }
-    pub fn lang(&self) -> Lang { self.lang }
-    pub fn set_lang(&mut self, l: Lang) { self.reset(); self.lang = l; }
+    pub fn clear_learned(&mut self) { self.store.wait(); for n in FILES.into_iter().chain(TASTE) { store::erase(&self.path(n)); } for k in Kind::ALL { book::take_queue(&self.dir, k); } book::take_hant(&self.dir); for z in self.chinese() { z.clear(); z.user.clear(); z.taste.clear(); z.forget_context(); } if let Some(e) = &mut self.en { e.committed_other(); e.user.clear(); } if let Some(j) = &mut self.ja { j.clear(); j.user.clear(); j.forget_context(); } }
+    pub fn set_learning(&mut self, on: bool) { for z in self.chinese() { z.learn = on; } if let Some(z) = &mut self.en { z.learn = on; } if let Some(z) = &mut self.ja { z.learn = on; } }
+    pub fn set_predict(&mut self, on: bool) { for z in self.chinese() { z.predict = on; } if let Some(z) = &mut self.en { z.predict = on; } if let Some(z) = &mut self.ja { z.predict = on; } }
+    pub fn lang(&self) -> Lang { if self.lang == Lang::Zh && self.hant { Lang::Hant } else { self.lang } }
+    /// Everywhere else `self.lang` is `Zh` for either Chinese.
+    pub fn set_lang(&mut self, l: Lang) {
+        self.reset(); let hant = l == Lang::Hant; self.lang = if hant { Lang::Zh } else { l };
+        if self.lang == Lang::Zh && hant != self.hant { std::mem::swap(&mut self.zh, &mut self.spare); self.hant = hant; }
+    }
 
-    pub fn is_composing(&self) -> bool { match self.lang { Lang::Zh => self.zh.as_ref().is_some_and(Zh::is_composing), Lang::En => self.en.as_ref().is_some_and(En::is_composing), Lang::Ja => self.ja.as_ref().is_some_and(Ja::is_composing) } }
+    pub fn is_composing(&self) -> bool { match self.lang { Lang::Zh | Lang::Hant => self.zh.as_ref().is_some_and(Zh::is_composing), Lang::En => self.en.as_ref().is_some_and(En::is_composing), Lang::Ja => self.ja.as_ref().is_some_and(Ja::is_composing) } }
 
     /// The keyboard was hidden: stop occupying memory, keep everything learned.
-    pub fn release(&mut self) { if let Some(z) = &mut self.zh { z.rest(); z.dict().release(); } if let Some(j) = &self.japan { j.release(); } if let Some(e) = &mut self.en { e.rest(); e.dict().release(); } if let Some(j) = &self.ja { j.dict().release(); } }
+    pub fn release(&mut self) { for z in self.chinese() { z.rest(); z.dict().release(); } if let Some(j) = &self.japan { j.release(); } if let Some(e) = &mut self.en { e.rest(); e.dict().release(); } if let Some(j) = &self.ja { j.dict().release(); } }
     /// Returns false when the key is not something the engine composes with.
     pub fn key(&mut self, c: char, near: &[(u8, f32)]) -> bool {
         match self.lang {
-            Lang::Zh => { let Some(z) = &mut self.zh else { return false };
+            Lang::Zh | Lang::Hant => { let Some(z) = &mut self.zh else { return false };
                 let ok = c.is_ascii_lowercase() || (c == '\'' && z.is_composing()) || (c == ';' && z.is_composing() && matches!(z.scheme(), Scheme::Mspy | Scheme::Sogou)) || (z.scheme() == Scheme::T9 && ('2'..='9').contains(&c));
                 if !ok { return false; } z.set_english(self.en.as_ref().filter(|_| self.mix_english).map(|e| e.dict())); z.push(c as u8, near); self.mix(); true }
             Lang::En => { let Some(e) = &mut self.en else { return false }; if !(c.is_alphabetic() || (c == '\'' && e.is_composing())) { return false; } e.push(c, near) }
@@ -84,7 +96,7 @@ impl Session {
         }
     }
     /// Path in key units (1.0 = one key wide / one row high), same space as `keys`.
-    pub fn glide(&mut self, path: &[(f32, f32)], caps: bool) -> bool { let k = self.keys; match self.lang { Lang::Zh => self.zh.as_mut().is_some_and(|z| z.glide(path, &k)), Lang::En => self.en.as_mut().is_some_and(|e| e.glide(path, &k, caps)), Lang::Ja => false } }
+    pub fn glide(&mut self, path: &[(f32, f32)], caps: bool) -> bool { let k = self.keys; match self.lang { Lang::Zh | Lang::Hant => self.zh.as_mut().is_some_and(|z| z.glide(path, &k)), Lang::En => self.en.as_mut().is_some_and(|e| e.glide(path, &k, caps)), Lang::Ja => false } }
     /// Finger lifted: the next stroke is a new word.
     pub fn end_glide(&mut self) { if let Some(z) = &mut self.zh { z.end_glide(); } }
     fn mix(&mut self) {
@@ -107,7 +119,7 @@ impl Session {
     fn mix_words(&mut self) -> Option<String> {
         let z = self.zh.as_mut()?; if z.scheme() == Scheme::T9 { return None; }
         let s: String = z.input().iter().map(|&c| c as char).collect();
-        if let Some(v) = Self::date_words(&s, self.now.unwrap_or_else(|| SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs() as i64)) + self.tz_minutes as i64 * 60, false) { for (i, t) in v.into_iter().enumerate() { z.insert_extra(3 + i, t); } }
+        if let Some(v) = Self::date_words(&s, self.now.unwrap_or_else(|| SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs() as i64)) + self.tz_minutes as i64 * 60, false) { for (i, t) in v.into_iter().enumerate() { z.insert_extra(3 + i, if self.hant { t.replace('点', "點") } else { t }); } }
         let mut own = 0;
         if let Some(l) = self.letters.as_ref().filter(|_| s.len() >= 2 && !s.contains('\'')) {
             // Somebody who has a shortcut for this wants it now; an imported English word waits its turn like the others.
@@ -136,7 +148,7 @@ impl Session {
         let (y, mo, da) = civil(d); let mut v = vec![format!("{mo}月{da}日"), format!("{y}-{mo:02}-{da:02}")]; if ja { v[1] = format!("{y}/{mo:02}/{da:02}"); v.push(format!("{mo}月{da}日({})", ["日", "月", "火", "水", "木", "金", "土"][w])); } else { v.insert(1, format!("{y}年{mo}月{da}日")); } Some(v)
     }
 
-    pub fn backspace(&mut self) -> bool { let r = match self.lang { Lang::Zh => self.zh.as_mut().is_some_and(|z| z.is_composing() && z.backspace()), Lang::En => self.en.as_mut().is_some_and(|z| z.backspace()), Lang::Ja => self.ja.as_mut().is_some_and(|z| z.is_composing() && z.backspace()) }; if r { match self.lang { Lang::Zh => self.mix(), Lang::Ja => self.dates_ja(), _ => {} } } r }
+    pub fn backspace(&mut self) -> bool { let r = match self.lang { Lang::Zh | Lang::Hant => self.zh.as_mut().is_some_and(|z| z.is_composing() && z.backspace()), Lang::En => self.en.as_mut().is_some_and(|z| z.backspace()), Lang::Ja => self.ja.as_mut().is_some_and(|z| z.is_composing() && z.backspace()) }; if r { match self.lang { Lang::Zh | Lang::Hant => self.mix(), Lang::Ja => self.dates_ja(), _ => {} } } r }
     /// The user picked number `i` of the syllables beside the candidates.
     pub fn syllable(&mut self, i: usize) -> bool {
         let Some(z) = &mut self.zh else { return false };
@@ -146,7 +158,7 @@ impl Session {
     pub fn modify(&mut self) -> bool { self.lang == Lang::Ja && self.ja.as_mut().is_some_and(Ja::modify_last) }
     pub fn select(&mut self, i: usize) -> bool {
         let heard = if self.lang == Lang::Zh { self.zh.as_ref().and_then(|z| z.heard(i)) } else { None };
-        let t = match self.lang { Lang::Zh => self.zh.as_mut().and_then(|z| z.select(i)).map(|c| c.text), Lang::En => self.en.as_mut().and_then(|z| z.select(i)), Lang::Ja => self.ja.as_mut().and_then(|z| z.select(i)) };
+        let t = match self.lang { Lang::Zh | Lang::Hant => self.zh.as_mut().and_then(|z| z.select(i)).map(|c| c.text), Lang::En => self.en.as_mut().and_then(|z| z.select(i)), Lang::Ja => self.ja.as_mut().and_then(|z| z.select(i)) };
         if self.lang == Lang::Zh { if let Some(j) = &mut self.ja { match heard { Some(t) => j.heard_right(&t), None if t.is_some() => j.forget_heard(), None => {} } } }
         match t { Some(t) => { self.commit.push_str(&t); true } None => { if self.lang == Lang::Zh { self.mix(); } false } }
     }
@@ -155,7 +167,7 @@ impl Session {
     /// The first `n` pieces of candidate `i` are right; what was typed for the others gets candidates of its own.
     pub fn keep(&mut self, i: usize, n: usize) -> bool { let ok = self.lang == Lang::Zh && self.zh.as_mut().is_some_and(|z| z.keep(i, n)); if ok { self.mix(); } ok }
     /// What was typed and is not in the text yet, letters as letters. Looks at as little as it can: something may be broken.
-    pub fn unfinished(&self) -> String { match self.lang { Lang::Zh => self.zh.as_ref().map(Zh::raw), Lang::En => self.en.as_ref().map(|e| e.typed().to_string()), Lang::Ja => self.ja.as_ref().map(Ja::preedit) }.unwrap_or_default() }
+    pub fn unfinished(&self) -> String { match self.lang { Lang::Zh | Lang::Hant => self.zh.as_ref().map(Zh::raw), Lang::En => self.en.as_ref().map(|e| e.typed().to_string()), Lang::Ja => self.ja.as_ref().map(Ja::preedit) }.unwrap_or_default() }
     /// Goes into the text with the next result, whatever was typed.
     pub fn put(&mut self, t: &str) { self.commit.push_str(t); }
     /// What was committed and has not been handed over.
@@ -164,7 +176,7 @@ impl Session {
     pub fn commit_raw(&mut self) -> bool {
         if !self.is_composing() { return false; }
         match self.lang {
-            Lang::Zh => { let z = self.zh.as_mut().unwrap(); let r = z.raw(); self.commit.push_str(&r); z.committed_other(); }
+            Lang::Zh | Lang::Hant => { let z = self.zh.as_mut().unwrap(); let r = z.raw(); self.commit.push_str(&r); z.committed_other(); }
             Lang::En => { let e = self.en.as_mut().unwrap(); let t = e.typed().to_string(); self.commit.push_str(&t); e.commit_word(&t, 1.0); }
             Lang::Ja => { let j = self.ja.as_mut().unwrap(); let r = j.raw(); self.commit.push_str(&r); j.committed_other(); }
         }
@@ -172,15 +184,15 @@ impl Session {
     }
     pub fn reset(&mut self) { if let Some(z) = &mut self.zh { z.clear(); z.committed_other(); } if let Some(z) = &mut self.en { z.committed_other(); } if let Some(z) = &mut self.ja { z.clear(); z.committed_other(); } }
     /// Punctuation, emoji, pasted text...: context is gone, nothing is composing.
-    pub fn committed_other(&mut self) { match self.lang { Lang::Zh => { if let Some(z) = &mut self.zh { z.committed_other(); } } Lang::En => { if let Some(z) = &mut self.en { z.committed_other(); } } Lang::Ja => { if let Some(z) = &mut self.ja { z.committed_other(); } } } }
+    pub fn committed_other(&mut self) { match self.lang { Lang::Zh | Lang::Hant => { if let Some(z) = &mut self.zh { z.committed_other(); } } Lang::En => { if let Some(z) = &mut self.en { z.committed_other(); } } Lang::Ja => { if let Some(z) = &mut self.ja { z.committed_other(); } } } }
     /// `n` characters in front of the cursor were deleted by hand, spaces not counted. Those that were only just written take back what was learned from them.
-    pub fn erased(&mut self, n: usize) { match self.lang { Lang::Zh => { if let Some(z) = &mut self.zh { z.erased(n); } } Lang::Ja => { if let Some(z) = &mut self.ja { z.erased(n); } } Lang::En => self.committed_other() } }
+    pub fn erased(&mut self, n: usize) { match self.lang { Lang::Zh | Lang::Hant => { if let Some(z) = &mut self.zh { z.erased(n); } } Lang::Ja => { if let Some(z) = &mut self.ja { z.erased(n); } } Lang::En => self.committed_other() } }
     /// What stands before the cursor when that is not simply what was committed last: the previous word in English, any text in Chinese.
-    pub fn set_context(&mut self, before: Option<&str>) { match self.lang { Lang::En => { if let Some(e) = &mut self.en { e.set_context(before); } } Lang::Zh => { if let Some(z) = &mut self.zh { z.set_context(before.unwrap_or("")); } } Lang::Ja => {} } }
-    pub fn forget(&mut self, i: usize) { match self.lang { Lang::Zh => { if let Some(z) = &mut self.zh { z.forget(i); } } Lang::En => { if let Some(z) = &mut self.en { z.forget(i); } } Lang::Ja => { if let Some(z) = &mut self.ja { z.forget(i); } } } }
-    pub fn count(&self) -> usize { match self.lang { Lang::Zh => self.zh.as_ref().map_or(0, Zh::count), Lang::En => self.en.as_ref().map_or(0, En::count), Lang::Ja => self.ja.as_ref().map_or(0, Ja::count) } }
-    pub fn text(&self, i: usize) -> Option<String> { match self.lang { Lang::Zh => self.zh.as_ref()?.text(i), Lang::En => self.en.as_ref()?.text(i).map(str::to_string), Lang::Ja => self.ja.as_ref()?.text(i) } }
-    pub fn preedit(&self) -> String { match self.lang { Lang::Zh => self.zh.as_ref().map_or(String::new(), Zh::preedit), Lang::En => self.en.as_ref().map_or(String::new(), |e| e.typed().to_string()), Lang::Ja => self.ja.as_ref().map_or(String::new(), Ja::preedit) } }
+    pub fn set_context(&mut self, before: Option<&str>) { match self.lang { Lang::En => { if let Some(e) = &mut self.en { e.set_context(before); } } Lang::Zh | Lang::Hant => { if let Some(z) = &mut self.zh { z.set_context(before.unwrap_or("")); } } Lang::Ja => {} } }
+    pub fn forget(&mut self, i: usize) { match self.lang { Lang::Zh | Lang::Hant => { if let Some(z) = &mut self.zh { z.forget(i); } } Lang::En => { if let Some(z) = &mut self.en { z.forget(i); } } Lang::Ja => { if let Some(z) = &mut self.ja { z.forget(i); } } } }
+    pub fn count(&self) -> usize { match self.lang { Lang::Zh | Lang::Hant => self.zh.as_ref().map_or(0, Zh::count), Lang::En => self.en.as_ref().map_or(0, En::count), Lang::Ja => self.ja.as_ref().map_or(0, Ja::count) } }
+    pub fn text(&self, i: usize) -> Option<String> { match self.lang { Lang::Zh | Lang::Hant => self.zh.as_ref()?.text(i), Lang::En => self.en.as_ref()?.text(i).map(str::to_string), Lang::Ja => self.ja.as_ref()?.text(i) } }
+    pub fn preedit(&self) -> String { match self.lang { Lang::Zh | Lang::Hant => self.zh.as_ref().map_or(String::new(), Zh::preedit), Lang::En => self.en.as_ref().map_or(String::new(), |e| e.typed().to_string()), Lang::Ja => self.ja.as_ref().map_or(String::new(), Ja::preedit) } }
     pub fn will_fix(&self) -> bool { self.lang == Lang::En && self.en.as_ref().is_some_and(En::will_fix) }
 
     /// flags | total | commit | preedit | side list | page of candidates. Strings are length-prefixed.

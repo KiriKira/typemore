@@ -31,7 +31,7 @@ class Harness(type: Int = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_
     init {
         Prefs.init(app); Prefs.sp.edit().clear().commit(); Prefs.prefs()
         edit = EditText(app).apply { inputType = type; imeOptions = action }; ic = connect(edit)
-        service = Robolectric.buildService(TypemoreService::class.java).create().get(); stage = service.onCreateInputView() as Stage
+        service = Robolectric.buildService(TypemoreService::class.java).create().get(); stage = service.onCreateInputView() as Stage; if (Prefs.lang != Prefs.languages[0]) service.language(Prefs.lang)
         // Attach to a real window: View.post, layout passes and animations then behave as they do on a device.
         val a = Robolectric.buildActivity(android.app.Activity::class.java).setup().get(); a.setContentView(android.widget.FrameLayout(a).apply { addView(stage, android.widget.FrameLayout.LayoutParams(-1, -2, android.view.Gravity.BOTTOM)) }); settle(); start()
     }
@@ -77,12 +77,14 @@ class Harness(type: Int = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_
     fun cell(label: String): Cell = keys.geometry!!.cells.firstOrNull { it.key.text == label || it.key.label == label } ?: error("no key $label in ${keys.geometry!!.cells.map { it.key.text + it.key.label }}")
     fun code(c: Int): Cell = keys.geometry!!.cells.first { it.key.code == c }
     fun touch(action: Int, x: Float, y: Float) { val t = SystemClock.uptimeMillis(); val e = MotionEvent.obtain(t, t, action, x, y, 0); keys.dispatchTouchEvent(e); e.recycle() }
-    fun tap(c: Cell, dx: Float = 0f, dy: Float = 0f) { touch(MotionEvent.ACTION_DOWN, c.cx + dx * c.w, c.cy + dy * c.h); touch(MotionEvent.ACTION_UP, c.cx + dx * c.w, c.cy + dy * c.h) }
+    /** A point of a key on the screen, [dx] widths and [dy] heights from its middle, also when it is slanted. */
+    fun at(c: Cell, dx: Float = 0f, dy: Float = 0f): Pair<Float, Float> { val a = Math.toRadians(c.rot.toDouble()); val s = kotlin.math.sin(a).toFloat(); val k = kotlin.math.cos(a).toFloat(); return c.x + dx * c.dw * k - dy * c.dh * s to c.y + dx * c.dw * s + dy * c.dh * k }
+    fun tap(c: Cell, dx: Float = 0f, dy: Float = 0f) { val (x, y) = at(c, dx, dy); touch(MotionEvent.ACTION_DOWN, x, y); touch(MotionEvent.ACTION_UP, x, y) }
     fun type(s: String) { for (ch in s) { if (ch == ' ') tap(code(dev.typemore.ime.layout.K.SPACE)) else tap(cell(ch.toString())); settle(1) } }
     fun cands() = (service.javaClass.getDeclaredField("latest").apply { isAccessible = true }.get(service) as dev.typemore.ime.ime.Snap).cands.toList()
     fun swipe(points: List<Pair<Float, Float>>) { touch(MotionEvent.ACTION_DOWN, points[0].first, points[0].second); for (i in 1 until points.size) for (k in 1..6) { val a = points[i - 1]; val b = points[i]; shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(8)); touch(MotionEvent.ACTION_MOVE, a.first + (b.first - a.first) * k / 6, a.second + (b.second - a.second) * k / 6) }; val e = points.last(); touch(MotionEvent.ACTION_UP, e.first, e.second); settle() }
-    fun glide(w: String) = swipe(w.map { c -> cell(c.toString()).let { it.cx to it.cy } })
-    fun flick(c: Cell, dx: Float, dy: Float) { swipe(listOf(c.cx to c.cy, c.cx + dx * c.w to c.cy + dy * c.h)) }
+    fun glide(w: String) = swipe(w.map { c -> at(cell(c.toString())) })
+    fun flick(c: Cell, dx: Float, dy: Float) { swipe(listOf(at(c), at(c, dx, dy))) }
     fun stripTap(x: Float) { val s = stage.strip; for (a in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) { val t = SystemClock.uptimeMillis(); val e = MotionEvent.obtain(t, t, a, x, s.height / 2f, 0); s.dispatchTouchEvent(e); e.recycle() }; settle(5) }
     /** Where [t] is in the strip, which is the first place it has there. */
     fun stripAt(t: String): Float = (0 until stage.strip.width step 4).map { it.toFloat() }.filter { stripText(it) == t }.let { if (it.isEmpty()) error("no $t in the strip") else it[it.size / 2] }

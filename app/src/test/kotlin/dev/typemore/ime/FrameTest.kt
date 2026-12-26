@@ -56,6 +56,9 @@ class FrameTest {
         check("candidate list", list); h.close()
     }
     @Test fun keyPress() { val h = Harness(); val c = h.cell("g"); measure("key press", h) { h.touch(MotionEvent.ACTION_DOWN, c.cx, c.cy); h.touch(MotionEvent.ACTION_UP, c.cx, c.cy) }; h.close() }
+    /** Slanted keys have to be as quick as straight ones. */
+    @Test @Config(sdk = [34], qualifiers = INNER) fun keyPressBent() { val h = Harness(); fun press(name: String) { val (x, y) = h.at(h.cell("g")); measure("key press, $name", h) { h.touch(MotionEvent.ACTION_DOWN, x, y); h.touch(MotionEvent.ACTION_UP, x, y) } }
+        press("straight"); val b = dev.typemore.ime.layout.Bend.NONE.more(90f); h.service.arranged(h.stage.arrange!!.bent(b, b, h.stage.screen)!!, true); h.settle(300); press("bent"); h.close() }
     @Test fun handSwitch() { val h = Harness { setMode(Posture.OUTER_PORT, Mode.LEFT) }; measure("hand switch", h) { h.tap(h.code(dev.typemore.ime.layout.K.HAND)) }; h.close() }
     @Test fun candidates() { val h = Harness(); h.type("shi"); measure("expand candidates", h) { h.service.onExpand() }; h.close() }
     @Test @Config(sdk = [34], qualifiers = INNER) fun mascot() { val h = Harness(); h.type("wwssadadba "); h.settle(1500); val c = h.code(dev.typemore.ime.layout.K.SPACE); measure("mascot hop", h) { h.tap(c) }; h.close() }

@@ -8,7 +8,8 @@ fn env(k: &str, d: f64) -> f64 { std::env::var(k).ok().and_then(|v| v.parse().ok
 
 /// Writes two files: `out`, and `pack` with the words only Moegirlpedia knows. Its licence (CC BY-NC-SA) and that of
 /// rime-ice (GPL) do not allow mixing, so nothing taken from its word list may end up in `out`.
-pub fn build(lex: &str, uni: &str, bi: &str, emoji: &str, out: &str, pack: &str) {
+/// `fold`: a table of traditional characters and their simplified ones, which makes this a traditional dictionary.
+pub fn build(lex: &str, uni: &str, bi: &str, emoji: &str, out: &str, pack: Option<&str>, fold: Option<&str>) {
     let raw = fs::read_to_string(lex).unwrap(); let uni_s = fs::read_to_string(uni).unwrap();
     let count: HashMap<&str, f64> = uni_s.lines().map(|l| { let (w, c) = l.split_once('\t').unwrap(); (w, c.parse().unwrap()) }).collect();
     let mut rows: Vec<(&str, Vec<u16>, f64, &str)> = vec![]; let mut bad = 0;
@@ -19,11 +20,12 @@ pub fn build(lex: &str, uni: &str, bi: &str, emoji: &str, out: &str, pack: &str)
     }
     // Scale rime-ice weights to corpus counts so that they can back up words the corpora rarely contain.
     let mut ratios: Vec<f64> = rows.iter().filter(|r| r.3 == "base" && r.2 >= 200.0).filter_map(|r| count.get(r.0).map(|c| c / r.2)).collect();
-    ratios.sort_by(f64::total_cmp); let k = ratios[ratios.len() / 2];
+    ratios.sort_by(f64::total_cmp); let k = ratios.get(ratios.len() / 2).copied().unwrap_or(1.0);
+    // Those of the traditional lexicon ("tw") are such counts already.
     let mut by_text: HashMap<&str, (f64, f64)> = HashMap::new(); // sum of reading weights, estimated count
     for r in &rows {
-        let floor = match r.3 { "jp" => if r.2 == 60.0 { 2000.0 } else { 6.0 + r.2 * 4.0 }, "moe" | "moet" => 12.0, "tencent" => 0.0, "rare" => 0.02, "char" => 1.0, _ => 4.0 + (r.2.min(1e6) * k * 0.25).min(4000.0) };
-        let e = by_text.entry(r.0).or_insert((0.0, 0.0)); e.0 += r.2 + 0.5; e.1 = e.1.max(floor);
+        let floor = match r.3 { "jp" => if r.2 == 60.0 { 2000.0 } else { 6.0 + r.2 * 4.0 }, "moe" | "moet" => 12.0, "tencent" => 0.0, "rare" => 0.02, "tw" => 0.0, "char" => 1.0, _ => 4.0 + (r.2.min(1e6) * k * 0.25).min(4000.0) };
+        let e = by_text.entry(r.0).or_insert((0.0, 0.0)); e.0 += r.2 + 0.5; e.1 = if r.3 == "tw" { e.1 + r.2 } else { e.1.max(floor) };
     }
     for (t, e) in by_text.iter_mut() { e.1 += count.get(t).copied().unwrap_or(0.0); }
     let min_t = env("MIN_TENCENT", 12.0);
@@ -71,6 +73,8 @@ pub fn build(lex: &str, uni: &str, bi: &str, emoji: &str, out: &str, pack: &str)
         brow.push(big.len() as u32); bbo.push((-bo.ln() / 0.02).round().min(255.0) as u8);
     }
     eprintln!("{} LM words, {} of {} bigrams kept", nlm, big.len(), pairs.len());
-    let (es, astral) = make(false); emit(es, astral, Lm { n: nlm, row: brow, bo: bbo, bi: big }, &fs::read_to_string(emoji).unwrap(), None).write(Path::new(out)).unwrap();
-    let (es, astral) = make(true); emit(es, astral, Lm::none(), "", None).write(Path::new(pack)).unwrap();
+    let (es, astral) = make(false); let mut w = emit(es, astral, Lm { n: nlm, row: brow, bo: bbo, bi: big }, &fs::read_to_string(emoji).unwrap(), None);
+    if let Some(f) = fold { let mut v: Vec<[u16; 2]> = fs::read_to_string(f).unwrap().lines().map(|l| { let c: Vec<u16> = l.encode_utf16().collect(); [c[0], c[2]] }).collect(); v.sort(); w.add(b"FOLD", v.as_flattened()); }
+    w.write(Path::new(out)).unwrap();
+    if let Some(p) = pack { let (es, astral) = make(true); emit(es, astral, Lm::none(), "", None).write(Path::new(p)).unwrap(); }
 }

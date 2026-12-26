@@ -29,7 +29,8 @@ class Engine(private val ctx: Context) {
     /** [soon]: read it ahead, it is about to be used all the time. */
     private fun ensure(l: Int, soon: Boolean = true) {
         if (has(l)) return
-        if (l == Lang.ZH) { read("moe", PACK); read("jp", JAPAN) } // optional
+        if (l == Lang.ZH) read("moe", PACK) // optional, as is the next one
+        if (Lang.han(l) && !has(JAPAN) && read("jp", JAPAN)) loaded = loaded or (1 shl JAPAN)
         if (read(NAMES[l], l)) { loaded = loaded or (1 shl l); if (soon) Native.prefetch(h, l); configure(learning) }
     }
     private fun read(name: String, l: Int) = Dicts.await(ctx, name)?.let { Native.load(h, l, it.path) } ?: false
@@ -38,7 +39,7 @@ class Engine(private val ctx: Context) {
         learning = learn; val f = (if (Prefs.typos) 1 else 0) or (if (Prefs.emojiCands) 2 else 0) or (if (Prefs.mixEnglish) 4 else 0) or (if (learn && Prefs.learn) 8 else 0) or (if (Prefs.predict) 16 else 0) or (if (Prefs.autocorrect) 32 else 0) or (Prefs.japanese shl 6)
         Native.config(h, Prefs.scheme, Prefs.fuzzy, f, TimeZone.getDefault().getOffset(System.currentTimeMillis()) / 60000)
     }
-    fun use(l: Int) { ensure(l); if (l == Lang.ZH && Prefs.mixEnglish) ensure(Lang.EN); if (l == Lang.ZH && Prefs.japanese > 0 && !waits(Lang.JA)) ensure(Lang.JA, false); if (l != lang) { lang = l; Native.lang(h, l) } }
+    fun use(l: Int) { ensure(l); if (Lang.han(l) && Prefs.mixEnglish) ensure(Lang.EN); if (Lang.han(l) && Prefs.japanese > 0 && !waits(Lang.JA)) ensure(Lang.JA, false); if (l != lang) { lang = l; Native.lang(h, l) } }
 
     fun key(c: Int, near: Long) = Native.key(h, c, near)
     fun keys(xy: FloatArray) = Native.keys(h, xy)
@@ -79,5 +80,5 @@ class Engine(private val ctx: Context) {
     private fun u() = chars.get(pos++).code
     private fun s(): String { val n = u(); if (n == 0) return ""; if (n > tmp.size) { val a = CharArray(n); for (i in 0 until n) a[i] = chars.get(pos + i); pos += n; return String(a) }; chars.position(pos); chars.get(tmp, 0, n); pos += n; return String(tmp, 0, n) }
 
-    companion object { private const val PACK = 3; private const val JAPAN = 4; private val NAMES = arrayOf("zh", "en", "ja"); val NONE = emptyArray<String>() }
+    companion object { private const val PACK = 16; private const val JAPAN = 17; private val NAMES = arrayOf("zh", "en", "ja", "hant"); val NONE = emptyArray<String>() }
 }

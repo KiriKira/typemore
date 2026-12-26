@@ -39,6 +39,12 @@ class Field(val ic: InputConnection?, val info: EditorInfo) {
     val visible = cls == InputType.TYPE_CLASS_TEXT && v == InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD
     /** Text on a web page. */
     val web = cls == InputType.TYPE_CLASS_TEXT && v == InputType.TYPE_TEXT_VARIATION_WEB_EDIT_TEXT
+    /** Asks for a person's name. Web pages do not tell the keyboard what a field is for, only whether they want [words]. */
+    val name = cls == InputType.TYPE_CLASS_TEXT && !latin && (v == InputType.TYPE_TEXT_VARIATION_PERSON_NAME || info.hintText?.let { NAME.containsMatchIn(it) } == true)
+    /** Every English word starts with a capital. */
+    val words = name || cls == InputType.TYPE_CLASS_TEXT && !latin && info.inputType and InputType.TYPE_TEXT_FLAG_CAP_WORDS != 0
+    /** Where to start with a capital. Asked for both, Android looks at the sentences only. */
+    val caps = if (words) info.inputType and InputType.TYPE_TEXT_FLAG_CAP_SENTENCES.inv() or InputType.TYPE_TEXT_FLAG_CAP_WORDS else if (cls == InputType.TYPE_CLASS_TEXT) info.inputType or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES else info.inputType
     val compose = !password && !numeric
     val learn = !password && info.imeOptions and EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING == 0
     val fixes = !latin && !raw && info.inputType and InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS == 0
@@ -50,6 +56,11 @@ class Field(val ic: InputConnection?, val info: EditorInfo) {
     /** It has more lines than it says. */ var tall = false
     /** How often in a row they did nothing. */ var deaf = 0
     /** They do nothing at the end of a line. */ var shy = false
+
+    private companion object {
+        /** Hints of fields for names, but not for user names, file names or nicknames. */
+        val NAME = Regex("""\b(first|last|middle|full|given|family|legal|real|maiden|your|contact|passenger|recipient|cardholder)('s)? name\b|\bsurname\b|\bname on (the )?card\b|^[\s*＊]*name[\s*＊:：]*$|姓名|姓氏|真名|(?<!文件|用户|群)名字|收[货貨]人|持卡人|氏名|苗字|^[\s*＊]*(お名前|名前|姓|名)[\s*＊:：]*$""", RegexOption.IGNORE_CASE)
+    }
 }
 
 /** Far places the touchpad sends the cursor to. */
@@ -78,6 +89,8 @@ class Controller(private val ctx: Context, private val out: Out) {
     private class Fix(val typed: String, val fixed: String, val tail: String)
     private var fix: Fix? = null
     private var stroke = false
+    /** The stroke is another word of a name, though shift was off while the word before it was still being written. */
+    private var lift = false
     private val gliding = AtomicBoolean(false)
     private val history = History()
     private var base = ""           // text that was there before the composing text took its place
@@ -115,7 +128,7 @@ class Controller(private val ctx: Context, private val out: Out) {
     /** Tells the engine what stands before the cursor when that is not just what it committed last. */
     private fun wordContext() {
         if (field?.compose != true) return
-        if (engine.lang == Lang.ZH) { val t = before(8); engine.context(t); log?.add("before") { put("s", t.takeLastWhile { it > '\u2E7F' }) } } else if (engine.lang == Lang.EN) { val t = before(48); val m = WORD.find(t.trimEnd(' ')); engine.context(if (t.endsWith(" ") && m != null) m.value else null) }
+        if (Lang.han(engine.lang)) { val t = before(8); engine.context(t); log?.add("before") { put("s", t.takeLastWhile { it > '\u2E7F' }) } } else if (engine.lang == Lang.EN) { val t = before(48); val m = WORD.find(t.trimEnd(' ')); engine.context(if (t.endsWith(" ") && m != null) m.value else null) }
     }
 
     // ---------------------------------------------------------------- editor
@@ -134,9 +147,9 @@ class Controller(private val ctx: Context, private val out: Out) {
         val b = before(4 + shown.length); if (!b.endsWith(shown)) return s; val p = b.dropLast(shown.length); return if (if (h) word(p) else ideograph(p)) " $s" else s
     }
     /** The same within a sentence that came out of the engine with English words in it. What is shorter belongs to a word: T恤, 卡拉OK. */
-    private fun inner(s: String) = if (engine.lang == Lang.ZH && spacing() && s.any { latin(it) }) MIXED.replace(s) { m -> val a = m.range.first; val e = m.range.last + 1; (if (ideograph(s.substring(0, a))) " " else "") + m.value + if (e < s.length && han(s.codePointAt(e))) " " else "" } else s
+    private fun inner(s: String) = if (Lang.han(engine.lang) && spacing() && s.any { latin(it) }) MIXED.replace(s) { m -> val a = m.range.first; val e = m.range.last + 1; (if (ideograph(s.substring(0, a))) " " else "") + m.value + if (e < s.length && han(s.codePointAt(e))) " " else "" } else s
     /** English typed in the middle of Chinese follows the same rule; in the middle of Japanese it does not. */
-    private fun spacing(): Boolean { val f = field ?: return false; return Prefs.pangu && !f.raw && !f.latin && f.compose && (engine.lang == Lang.ZH || engine.lang == Lang.EN && east == Lang.ZH) }
+    private fun spacing(): Boolean { val f = field ?: return false; return Prefs.pangu && !f.raw && !f.latin && f.compose && (Lang.han(engine.lang) || engine.lang == Lang.EN && Lang.han(east)) }
     private var east = -1
     /** Length of the last character of [s], along with the space that is only there because of it. */
     private fun last(s: String): Int { val n = lastCluster(s); if (s.length < n + 2 || s[s.length - n - 1] != ' ' || !spacing()) return n; val p = s.dropLast(n + 1); val c = s.codePointAt(s.length - n); return if (han(c) && word(p) || latin(c.toChar()) && c < 0x10000 && s.last() != '\u20E3' && ideograph(p)) n + 1 else n }
@@ -144,7 +157,7 @@ class Controller(private val ctx: Context, private val out: Out) {
     private fun compose(s: String) {
         val t = tr; if (t != null) { t.compose(s, engine.lang == Lang.EN); shown = s; return }
         if (s == shown) return
-        if (field?.raw == true || !Prefs.inlinePreedit && engine.lang == Lang.ZH) { shown = ""; return }
+        if (field?.raw == true || !Prefs.inlinePreedit && Lang.han(engine.lang)) { shown = ""; return }
         if (shown.isEmpty() && s.isNotEmpty()) { start = if (cursor >= 0) cursor - selection else -1; base = selected() }
         ic?.setComposingText(s, 1); selection = 0; if (start >= 0) cursor = start + s.length; shown = s; if (s.isEmpty()) { if (base.isNotEmpty()) note(base, "", cursor, before(History.CTX)); start = -1; base = "" }
     }
@@ -158,7 +171,7 @@ class Controller(private val ctx: Context, private val out: Out) {
         engine.read(0, PAGE); show(Snap(engine.lang, engine.composing, engine.willFix && field?.fixes == true, engine.preedit, engine.total, engine.cands, engine.side, hl, engine.picked)) }
     /** What the stroke that is still being drawn looks like so far is not worth a note. */
     private fun show(s: Snap) { out.publish(s); if (!stroke) log?.shown(s) }
-    private fun caps() { val f = field ?: return; out.caps(engine.lang == Lang.EN && Prefs.autocap && !f.latin && !engine.composing && (tr?.let { it.text.isEmpty() || END.containsMatchIn(it.text) } ?: ((ic?.getCursorCapsMode(f.info.inputType or if (f.info.inputType and InputType.TYPE_MASK_CLASS == InputType.TYPE_CLASS_TEXT) InputType.TYPE_TEXT_FLAG_CAP_SENTENCES else 0) ?: 0) != 0))) }
+    private fun caps() { val f = field ?: return; out.caps(engine.lang == Lang.EN && Prefs.autocap && !f.latin && !engine.composing && (tr?.let { it.text.isEmpty() || END.containsMatchIn(it.text) } ?: ((ic?.getCursorCapsMode(f.caps) ?: 0) != 0))) }
 
     fun page(from: Int, max: Int, done: (Array<String>) -> Unit) = handler.post { if (engine.lang >= 0) { engine.read(from, max); done(engine.cands) } }
 
@@ -169,7 +182,7 @@ class Controller(private val ctx: Context, private val out: Out) {
         val f = field ?: return@post; log?.key(text, near, x, y); val f0 = fix; fix = null; lastSpace = 0
         if (!f.compose && tr == null) { commit(text); caps(); return@post }
         if (hl >= 0) takeHighlighted()
-        if (text.length == 1 && engine.key(text[0].code, near)) { if (autoSpace) autoSpace = false; flush() } else { fix = null; other(if (text == ";" && engine.lang == Lang.ZH) "；" else text) }
+        if (text.length == 1 && engine.key(text[0].code, near)) { if (autoSpace) autoSpace = false; flush() } else { fix = null; other(if (text == ";" && Lang.han(engine.lang)) "；" else text) }
         if (f0 != null) fix = null
     }
     private fun takeHighlighted() { if (hl >= 0) { val i = hl; hl = -1; engine.select(i); flushCommitOnly() } }
@@ -202,7 +215,7 @@ class Controller(private val ctx: Context, private val out: Out) {
         val f = field ?: return@post; val now = SystemClock.uptimeMillis(); log?.add("space")
         if (!f.compose && tr == null) { commit(" "); return@post }
         when {
-            engine.composing && engine.lang == Lang.ZH -> { engine.select(0); flush() }
+            engine.composing && Lang.han(engine.lang) -> { engine.select(0); flush() }
             engine.composing && engine.lang == Lang.JA -> { hl = (hl + 1) % maxOf(1, engine.total); val t = engineText(hl); batch { compose(t) }; show(Snap(Lang.JA, true, false, t, engine.total, engine.cands, Engine.NONE, hl)) }
             engine.composing -> { batch { val x = finishWord(); commit(" "); fix = x?.let { Fix(it.first, it.second, " ") } }; autoSpace = false; lastSpace = now; publish(); caps() }
             engine.lang == Lang.EN && Prefs.doubleSpace && now - lastSpace < 700 && DOUBLE.containsMatchIn(before(2)) -> { batch { erase(" "); commit(". ") }; lastSpace = 0; engine.other(); publish(); caps() }
@@ -216,13 +229,13 @@ class Controller(private val ctx: Context, private val out: Out) {
         if (field == null) return@post; log?.add("pick") { put("i", i) }; hl = -1; val en = engine.lang == Lang.EN; val typing = engine.composing; engine.select(i)
         if (en) { batch { if (!typing && before(1).let { it.isNotEmpty() && !it[0].isWhitespace() }) commit(" "); flushCommitOnly(); commit(" ") }; autoSpace = true; publish(); caps() } else flush()
     }
-    fun pieces(i: Int, done: (List<String>) -> Unit) = handler.post { done(if (engine.lang == Lang.ZH && engine.composing) engine.pieces(i) else emptyList()) }
+    fun pieces(i: Int, done: (List<String>) -> Unit) = handler.post { done(if (Lang.han(engine.lang) && engine.composing) engine.pieces(i) else emptyList()) }
     /** Of candidate [i] only the first [n] pieces are right. */
     fun keep(i: Int, n: Int) = handler.post { if (field == null) return@post; log?.add("keep") { put("i", i); put("n", n) }; engine.keep(i, n); flush() }
     fun forget(i: Int) = handler.post { log?.add("forget") { put("i", i) }; engine.forget(i); publish(); engine.saveSoon() }
     fun syllable(i: Int) = handler.post { log?.add("syllable") { put("i", i); put("s", engine.side.getOrElse(i) { "" }) }; engine.syllable(i); flush() }
     /** All candidates are on screen, with what their characters may be read as, or no longer. */
-    fun firsts(on: Boolean) = handler.post { engine.firsts(on); if (on && engine.lang == Lang.ZH && engine.composing) publish() }
+    fun firsts(on: Boolean) = handler.post { engine.firsts(on); if (on && Lang.han(engine.lang) && engine.composing) publish() }
     /** Has the password manager asked again, if nothing is in the field yet. Fields of the system know this as the entry "Autofill" of their menu; others ignore it. */
     fun refill(f: Field) = handler.post { if (field === f && f.ic != null && f.ic.getTextBeforeCursor(1, 0)?.isEmpty() == true && f.ic.getTextAfterCursor(1, 0)?.isEmpty() == true) f.ic.performContextMenuAction(android.R.id.autofill) }
     fun modify() = handler.post { if (engine.lang == Lang.JA && engine.modify()) flush() }
@@ -545,9 +558,10 @@ class Controller(private val ctx: Context, private val out: Out) {
         handler.post {
             if (!done) gliding.set(false)
             val f = field ?: return@post; if (!f.compose && tr == null) return@post
-            if (!stroke) { stroke = true; fix = null; if (hl >= 0) takeHighlighted()
-                if (engine.lang == Lang.EN) batch { if (engine.composing) { finishWord(); commit(" ") } else if (!autoSpace && before(1).let { it.isNotEmpty() && (it[0].isLetterOrDigit() || it[0] in ",.!?;:)") }) commit(" "); autoSpace = false } }
-            val t0 = System.nanoTime(); val ok = engine.glide(path, n, caps); if (done) log?.glide(path, n, times, caps, ok, (System.nanoTime() - t0) / 1000); if (done) { engine.endStroke(); stroke = false }
+            if (!stroke) { stroke = true; lift = false; fix = null; if (hl >= 0) takeHighlighted()
+                if (engine.lang == Lang.EN) batch { val next = engine.composing || !autoSpace && before(1).let { it.isNotEmpty() && (it[0].isLetterOrDigit() || it[0] in ",.!?;:)") }; if (engine.composing) finishWord(); if (next) commit(" "); autoSpace = false
+                    lift = next && tr == null && f.words && Prefs.autocap } }
+            val t0 = System.nanoTime(); val up = caps || lift; val ok = engine.glide(path, n, up); if (done) log?.glide(path, n, times, up, ok, (System.nanoTime() - t0) / 1000); if (done) { engine.endStroke(); stroke = false }
             if (ok || done) flush()
         }
     }

@@ -1,0 +1,37 @@
+文乃（Typemore）は自由ソフトウェアです。GPL-3.0-or-later で公開しており、いかなる保証もありません。
+
+各データファイルは互いに独立しており、それぞれのライセンスで配布しています。
+
+簡体字中国語の辞書 zh.bin（GPL-3.0）
+· rime-ice（GPL-3.0）
+· 日本の地名、店名、人名、作品名：Wikidata（CC0）
+· ネット用語：中国語版ウィキペディアの項目名、fcitx5-pinyin-zhwiki より（CC BY-SA 4.0）
+
+繁体字中国語の辞書 hant.bin（GPL-3.0）
+· 単語と読み：libchewing-data（LGPL-2.1-or-later）、McBopomofo（MIT）、CC-CEDICT の繁体字欄（CC BY-SA 4.0、https://www.mdbg.net/chinese/dictionary?page=cc-cedict）
+· 頻度：台湾教育部国家教育研究院の語彙頻度表（CC BY 4.0、https://creativecommons.org/licenses/by/4.0/）を本アプリの回数に換算
+· 多音字の読みの割合：Rime 朙月拼音（LGPL-3.0）、単語に対応する絵文字：rime-emoji（LGPL-3.0）
+· 手作業で整理した常用語
+· すべて繁体字の原文によるもので、簡体字からの変換は使っていません
+
+アニメ・ゲーム用語の辞書 moe.bin（CC BY-NC-SA 3.0 CN、非商用のみ）
+· 萌娘百科の項目名、fcitx5-pinyin-moegirl / mw2fcitx より。簡体字と本アプリの形式に変換
+
+中日対照 jp.bin（GPL-3.0）
+· 手作業で整理した店名、地名、人名、作品名、常用語
+· Wikidata（CC0）の日中対照、読みは Mozc（BSD-3-Clause）より
+
+日本語辞書 ja.bin
+· Mozc（BSD-3-Clause）と、それに含まれる IPAdic、沖縄辞書などのデータ
+
+英単語 en.bin
+· Android Open Source Project（Apache-2.0）、rime-ice（GPL-3.0）
+
+リンクのクリーンアップの内蔵ルールは Untracker（Apache-2.0）と Tarnhelm のルール集（GPL-3.0）を参考に、本アプリの形式で書き直したものです
+
+アイコン：Material Symbols（Apache-2.0）
+絵文字データ：Unicode（Unicode License v3）
+
+頻度の集計に使ったコーパス：LCCC、OpenSubtitles 2018、Zhihu-KOL、中国語版ウィキペディア、萌娘百科。繁体字：PTT の返信（Gossiping-Chinese-Corpus）、DRCD（CC BY-SA 3.0）、台湾の法規、台湾のニュース（icorpus）。集計した数字だけを使い、原文は含みません。
+
+商用で使う場合は、先に moe.bin を取り除いてください（なくても動作します）。

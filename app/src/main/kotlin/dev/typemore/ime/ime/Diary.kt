@@ -13,9 +13,11 @@ import java.io.IOException
 import java.util.concurrent.ScheduledThreadPoolExecutor
 import java.util.concurrent.TimeUnit
 import kotlin.math.roundToInt
+import dev.typemore.ime.R.string as S
+import dev.typemore.ime.str
 
-/** Where the keys are, in the units that strokes and touches are told in: [unit] and [row] are the width and height of a key in px, [xy] the centres of a to z if this keyboard has them. */
-class Board(@JvmField val layout: String, @JvmField val unit: Float, @JvmField val row: Float, @JvmField val width: Float, @JvmField val split: Boolean, @JvmField val xy: FloatArray?)
+/** Where the keys are, in the units that strokes and touches are told in: [unit] and [row] are the width and height of a key in px, [xy] the centres of a to z if this keyboard has them. [bent]: whether its rows are. */
+class Board(@JvmField val layout: String, @JvmField val unit: Float, @JvmField val row: Float, @JvmField val width: Float, @JvmField val split: Boolean, @JvmField val xy: FloatArray?, @JvmField val bent: Boolean = false)
 
 /**
  * What was typed, touched and offered, for finding out later why something was not recognised. Only while it is turned on in the settings, see docs/debug-log.md for the format.
@@ -44,7 +46,7 @@ object Diary {
         add("field") { put("app", app); put("type", type); put("ime", ime); put("lang", lang); put("scheme", Prefs.scheme); put("fuzzy", Prefs.fuzzy); put("japanese", Prefs.japanese)
             put("typos", Prefs.typos); put("english", Prefs.mixEnglish); put("predict", Prefs.predict); put("learn", Prefs.learn); put("correct", Prefs.autocorrect) }
     }
-    fun board(b: Board) = add("board") { put("layout", b.layout); put("unit", b.unit); put("row", b.row); put("width", b.width); put("split", b.split); b.xy?.let { put("xy", it, it.size) } }
+    fun board(b: Board) = add("board") { put("layout", b.layout); put("unit", b.unit); put("row", b.row); put("width", b.width); put("split", b.split); if (b.bent) put("bent", true); b.xy?.let { put("xy", it, it.size) } }
     /** [near]: see KeyboardView.Host.onKey. */
     fun key(text: String, near: Long, x: Float, y: Float) = add("key") {
         put("s", text); if (!x.isNaN()) { put("x", x); put("y", y) }
@@ -94,6 +96,6 @@ object Diary {
         done(f.sumOf { it.length() }, f.firstOrNull()?.let { x -> runCatching { x.bufferedReader().use { JSONObject(it.readLine()).getLong("t") } }.getOrNull() } ?: 0L) }
     /** [done] gets what went wrong, or null; on another thread. */
     fun export(ctx: Context, to: Uri, done: (String?) -> Unit) { val c = ctx.applicationContext; io.execute { drain()
-        done(try { (c.contentResolver.openOutputStream(to, "wt") ?: throw IOException("无法写入文件")).use { o -> for (f in listOf(older, newer)) if (f.exists()) f.inputStream().use { it.copyTo(o) } }; null } catch (e: Exception) { e.message ?: "无法写入文件" }) } }
+        done(try { (c.contentResolver.openOutputStream(to, "wt") ?: throw IOException(str(S.cannot_write))).use { o -> for (f in listOf(older, newer)) if (f.exists()) f.inputStream().use { it.copyTo(o) } }; null } catch (e: Exception) { e.message ?: str(S.cannot_write) }) } }
     fun clear(done: () -> Unit) = io.execute { synchronized(lock) { list = ArrayList() }; older.delete(); newer.delete(); done() }
 }

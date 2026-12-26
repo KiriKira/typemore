@@ -3,13 +3,15 @@
 //! Words at trie depth d are exactly d UTF-16 units long, so their text needs no offsets at all:
 //! position = level_text[d] + (id - level_word[d]) * d.
 use crate::{bin::{Container, Mono, Ranked, Sec}, glide::{Glider, CHAIN, Hit, Lexicon, Next}, pinyin::SYL};
-use std::{io, sync::OnceLock};
+use std::{borrow::Cow, io, sync::OnceLock};
 
 // Characters outside the BMP live in the table ASTR and are stored as private-use units, so that one
 // character is always one unit.
 
 pub const COST_STEP: f32 = 0.085;
 pub const BI_STEP: f32 = 0.005;
+/// A single character that costs more is in the traditional dictionary for the sake of completeness only.
+const RARE: f32 = 20.0;
 pub const LM_NONE: u32 = u32::MAX;
 pub const LM_BOS: u32 = 0;
 pub const MAX_SYL: usize = 16;
@@ -28,6 +30,8 @@ pub struct ZhDict {
     emo_key: Sec<u32>, emo_val: Sec<u16>, astral: Sec<u32>, /** First letters of all words, for `glide`. */ heads: OnceLock<Vec<Next<Spot>>>,
     /// Where words begin in `text`, if they need not be as long as their readings.
     off: Option<Mono>,
+    /// Traditional characters, each with the simplified one next to it. Only a traditional dictionary has them.
+    fold: Option<Sec<u16>>,
     /// More words from files of their own: the pack, so that data under another licence never mixes with this one, and the
     /// words the user imported.
     extra: [Option<Box<ZhDict>>; 2],
@@ -54,13 +58,13 @@ impl ZhDict {
             cost: c.sec(b"WCST")?, text: c.sec(b"WTXT")?, level: c.sec(b"LEVL")?,
             lm_has: Ranked::load(&c, b"LHAS", b"LRNK")?, lm_id: c.sec(b"LMID")?, lm_word: c.sec(b"LMWD")?,
             bi_row: c.sec(b"BROW")?, bi_bo: c.sec(b"BBOF")?, bi: c.sec(b"BIGR")?,
-            emo_key: c.sec(b"EKEY")?, emo_val: c.sec(b"EVAL")?, astral: c.sec(b"ASTR")?, heads: OnceLock::new(), off: Mono::load(&c, b"WOFB", b"WOFD").ok(), c, extra: [None, None],
+            emo_key: c.sec(b"EKEY")?, emo_val: c.sec(b"EVAL")?, astral: c.sec(b"ASTR")?, heads: OnceLock::new(), off: Mono::load(&c, b"WOFB", b"WOFD").ok(), fold: c.sec(b"FOLD").ok(), c, extra: [None, None],
         })
     }
     pub fn set_pack(&mut self, c: Container) -> io::Result<()> { self.extra[0] = Some(Box::new(Self::new(c)?)); Ok(()) }
     pub fn set_book(&mut self, d: Option<ZhDict>) { self.extra[1] = d.map(Box::new); }
     /// For tools and tests: a dictionary file, with the pack lying next to it if there is one.
-    pub fn open(path: &std::path::Path) -> io::Result<Self> { let mut d = Self::new(Container::open(path)?)?; if let Ok(p) = Container::open(&path.with_file_name("moe.bin")) { d.set_pack(p)?; } Ok(d) }
+    pub fn open(path: &std::path::Path) -> io::Result<Self> { let mut d = Self::new(Container::open(path)?)?; if let (false, Ok(p)) = (d.is_hant(), Container::open(&path.with_file_name("moe.bin"))) { d.set_pack(p)?; } Ok(d) }
     pub fn has_pack(&self) -> bool { self.extra[0].is_some() }
     /// Roots of the tries besides the first.
     pub fn roots(&self) -> impl Iterator<Item = u32> + '_ { [PACK, BOOK].into_iter().zip(&self.extra).filter(|x| x.1.is_some()).map(|x| x.0) }
@@ -136,6 +140,17 @@ impl ZhDict {
             let mut n = root; for &s in syl { n = self.step(n, s, s + 1).next()?; }
             self.node_words(n).find(|&w| { buf.clear(); self.push_text(w, &mut buf); buf == text })
         })
+    }
+    pub fn is_hant(&self) -> bool { self.fold.is_some() }
+    /// `text` as a list in simplified characters has it. Only for looking things up: nobody gets to see it.
+    pub fn folded<'a>(&self, text: &'a str) -> Cow<'a, str> {
+        let Some(f) = &self.fold else { return Cow::Borrowed(text) }; let n = f.len() / 2;
+        Cow::Owned(text.encode_utf16().map(|c| { let (mut a, mut b) = (0, n); while a < b { let m = (a + b) / 2; if f[m * 2] < c { a = m + 1 } else { b = m } } if a < n && f[a * 2] == c { f[a * 2 + 1] } else { c } }).map(|c| char::from_u32(c as u32).unwrap_or('\u{fffd}')).collect())
+    }
+    /// Tells whether text from elsewhere is in the characters of this dictionary. Only the traditional one minds: it leaves 国 and 软 alone.
+    pub fn writes(&self) -> impl Fn(&str) -> bool {
+        let known = self.is_hant().then(|| { let (a, b, o) = (self.level[2] as usize, self.level[4] as usize, self.level[3] as usize); let mut k = vec![false; 1 << 16]; for i in 0..b - a { if self.cost[a + i] as f32 * COST_STEP < RARE { k[self.text[o + i] as usize] = true; } } k });
+        move |t| known.as_ref().is_none_or(|k| t.encode_utf16().all(|c| k[c as usize] || !(0x3400..0xA000).contains(&c)))
     }
     /// Every reading of a character, from the words that are just this character.
     pub fn readings(&self, c: u16) -> Vec<u16> {

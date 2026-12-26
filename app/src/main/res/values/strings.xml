@@ -2,5 +2,786 @@
 <resources>
     <string name="app_name">Typemore</string>
     <string name="subtype">中文 · English · 日本語</string>
-    <string name="translate_action">Typemore 翻译</string>
+    <string name="translate_action">Typemore Translate</string>
+
+    <!-- Everywhere -->
+    <string name="sep_list">", "</string>
+    <string name="sep_part">", "</string>
+    <string name="ok">OK</string>
+    <string name="got_it">OK</string>
+    <string name="cancel">Cancel</string>
+    <string name="save">Save</string>
+    <string name="saved">Saved</string>
+    <string name="delete">Delete</string>
+    <string name="delete_ask">Delete “%1$s”?</string>
+    <string name="no_undo">This can’t be undone.</string>
+    <string name="clear">Clear</string>
+    <string name="cleared">Cleared</string>
+    <string name="edit">Edit</string>
+    <string name="import_">Import</string>
+    <string name="import_file">Import from file</string>
+    <string name="imported">Imported “%1$s”</string>
+    <string name="export">Export</string>
+    <string name="exported">Exported</string>
+    <string name="failed">Failed: %1$s</string>
+    <string name="cannot_read">The file can’t be read</string>
+    <string name="cannot_write">The file can’t be written</string>
+    <string name="too_big">The file is too large</string>
+    <string name="off">Off</string>
+    <string name="standard">Default</string>
+    <string name="none">None</string>
+    <string name="name">Name</string>
+    <string name="unnamed">Untitled</string>
+    <string name="search">Search</string>
+    <string name="back">Back</string>
+    <string name="advanced">Advanced</string>
+    <string name="more">More</string>
+    <string name="mine">My %1$s</string>
+    <string name="current">%1$s, in use</string>
+    <string name="try_it">Try it</string>
+    <string name="type_here">Type here</string>
+    <string name="ms">%1$d ms</string>
+    <string name="no_app">No app can do this</string>
+    <plurals name="minutes"><item quantity="one">%1$d minute</item><item quantity="other">%1$d minutes</item></plurals>
+    <plurals name="hours"><item quantity="one">%1$d hour</item><item quantity="other">%1$d hours</item></plurals>
+    <plurals name="days"><item quantity="one">%1$d day</item><item quantity="other">%1$d days</item></plurals>
+
+    <!-- The first page -->
+    <string name="home_enable">Turn on “%1$s” in the system settings. Android will warn that it may collect what you type, as it does for every third-party keyboard. It only goes online to translate and to expand short links.</string>
+    <string name="enable_ime">Turn on %1$s</string>
+    <string name="switch_ime">Switch to %1$s</string>
+    <string name="switch_first">Switch to %1$s first</string>
+    <string name="enable_by_hand">Turn on “%1$s” in the system settings</string>
+    <string name="settings">Settings</string>
+    <string name="recording">Recording</string>
+    <string name="page_input">Languages &amp; input</string>
+    <string name="page_words">Dictionaries</string>
+    <string name="page_feel">Look &amp; feel</string>
+    <string name="page_hands">Foldables &amp; one hand</string>
+    <string name="page_clip">Clipboard</string>
+    <string name="page_translate">Translation</string>
+    <string name="page_girl">Mascot</string>
+    <string name="page_layouts">Custom layouts</string>
+    <string name="page_debug">Debug log</string>
+    <string name="page_about">About &amp; licenses</string>
+    <string name="page_adjust">Adjust keyboard</string>
+    <string name="page_pad">Try the touchpad</string>
+    <string name="page_profile">Translation provider</string>
+    <string name="page_licenses">Full license texts</string>
+    <string name="page_looks">Colors</string>
+    <string name="page_links">Link cleaning</string>
+    <string name="page_rules">Manage rules</string>
+    <string name="page_rule">Link rule</string>
+
+    <!-- Languages and input -->
+    <string name="languages">Enabled languages</string>
+    <string name="one_language">Keep at least one language on</string>
+    <string name="reorder">Reorder %1$s</string>
+    <string name="move_up">Move up</string>
+    <string name="move_down">Move down</string>
+    <string name="scheme">Input scheme</string>
+    <string name="scheme_full">Full Pinyin</string>
+    <string name="scheme_flypy">Xiaohe Double Pinyin</string>
+    <string name="scheme_natural">Ziranma Double Pinyin</string>
+    <string name="scheme_ms">Microsoft Double Pinyin</string>
+    <string name="scheme_sogou">Sogou Double Pinyin</string>
+    <string name="scheme_t9">9-key</string>
+    <string name="fuzzy">Fuzzy Pinyin</string>
+    <string name="typos">Fix mistyped keys</string>
+    <string name="mix_english">English words in Pinyin</string>
+    <string name="pangu">Space between Chinese and English</string>
+    <string name="japanese">Japanese words from Pinyin</string>
+    <string name="japanese_sub">Type the Chinese name or romaji: tangjihede → ドンキ, qianye → 千葉, kawaii → 可愛い</string>
+    <string name="japanese_alone">First when typed alone</string>
+    <string name="japanese_always">Preferred in sentences too</string>
+    <string name="ja_input">Input method</string>
+    <string name="ja_romaji">Romaji</string>
+    <string name="ja_kana">Kana flick</string>
+    <string name="autocorrect">Autocorrect on space</string>
+    <string name="autocap">Capitalize sentences</string>
+    <string name="general">General</string>
+    <string name="predict">Predict the next word</string>
+    <string name="emoji_cands">Emoji among suggestions</string>
+    <string name="double_space">Double space for a period</string>
+    <string name="inline_preedit">Show spelling in the text field</string>
+    <string name="autofill">Autofill</string>
+    <string name="fills">Show password manager entries</string>
+    <string name="personal">Personalization</string>
+    <string name="learn">Learn from what I type</string>
+    <string name="forget">Clear learned data</string>
+    <string name="forget_ask">Clear learned data?</string>
+    <string name="forget_msg">Learned words, word frequencies and touch habits will be deleted. This can’t be undone.</string>
+    <string name="forget_yes">Clear</string>
+    <string name="forgotten">Cleared</string>
+
+    <!-- Look and feel -->
+    <string name="appearance">Appearance</string>
+    <string name="theme">Theme</string>
+    <string name="theme_system">Follow system</string>
+    <string name="theme_light">Light</string>
+    <string name="theme_dark">Dark</string>
+    <string name="theme_black">Black</string>
+    <string name="key_borders">Key borders</string>
+    <string name="hints">Show long-press hints</string>
+    <string name="number_row">Number row</string>
+    <string name="size">Size &amp; position</string>
+    <string name="adjust_sub">Drag directly on the keyboard. A split one can bend to the arc of your thumbs</string>
+    <string name="touch">Touch</string>
+    <string name="glide">Glide typing</string>
+    <string name="trail">Show glide trail</string>
+    <string name="preview">Key popup</string>
+    <string name="haptic">Vibration</string>
+    <string name="haptic_light">Light</string>
+    <string name="haptic_strong">Strong</string>
+    <string name="sound">Key sounds</string>
+    <string name="long_press">Long-press delay</string>
+
+    <!-- Mascot -->
+    <string name="girl_pick">Pick one</string>
+    <string name="girl_gold">Golden Ayano</string>
+    <string name="girl_gold_note">Pointed hat, bow</string>
+    <string name="girl_silver">Silver Ayano</string>
+    <string name="girl_silver_note">Tasseled hat, looped braids</string>
+    <string name="girl_now">Now with %1$s</string>
+    <string name="girl_failed">The launcher icon couldn’t be changed: %1$s</string>
+    <string name="girl_note">The launcher icon changes too. If it disappears from your home screen, drag it back from the app list.</string>
+
+    <!-- Foldables and one hand -->
+    <string name="mode_default">Default keyboard</string>
+    <string name="posture_op">Outer screen / phone, portrait</string>
+    <string name="posture_ol">Outer screen / phone, landscape</string>
+    <string name="posture_ip">Inner screen, portrait</string>
+    <string name="posture_il">Inner screen, landscape</string>
+    <string name="mode_full">Standard</string>
+    <string name="mode_split">Split</string>
+    <string name="mode_left">One hand · left</string>
+    <string name="mode_right">One hand · right</string>
+    <string name="mode_float">Floating</string>
+    <string name="split">Split keyboard</string>
+    <string name="dup_keys">Middle keys on both sides</string>
+    <string name="split_space">Split the space bar</string>
+    <string name="split_bar">Toolbar</string>
+    <string name="split_bar_all">Everything on both sides</string>
+    <string name="split_bar_words">Only suggestions on both sides</string>
+    <string name="twin">Paste and passwords in reach of both thumbs</string>
+    <string name="pad">Cursor touchpad (experimental)</string>
+    <string name="pad_sub">Double-tap the gap between the halves to open it. Slide to move the cursor, slide and hold to keep going. Tap an edge for one step, double-tap the middle to select the sentence, the left or right edge for the start or end of the line, the top left or bottom right corner for the start or end of the text</string>
+    <string name="one_hand">One-handed keyboard</string>
+    <string name="flick">Flick to switch sides</string>
+    <string name="flick_sub">Flick the phone left or right and the keyboard moves to that side</string>
+    <string name="flick_level">Flick strength</string>
+    <string name="flick_low">Light</string>
+    <string name="flick_high">Hard</string>
+    <string name="flick_note">Flick the phone to see its strength on the bar</string>
+    <string name="flicked_left">Flicked left, hard enough</string>
+    <string name="flicked_right">Flicked right, hard enough</string>
+    <string name="flicked_left_weak">Flicked left, too weak</string>
+    <string name="flicked_right_weak">Flicked right, too weak</string>
+    <string name="walking">Typing while walking</string>
+    <string name="walk">Steady while walking</string>
+    <string name="walk_sub">Allows for less precise taps while you walk</string>
+
+    <!-- Trying the touchpad -->
+    <string name="pad_on">Turn on the touchpad</string>
+    <string name="pad_split">The touchpad needs the split keyboard.</string>
+    <string name="pad_use_split">%1$s: use %2$s</string>
+    <string name="pad_how">Tap the text, then double-tap the gap in the keyboard.</string>
+    <string name="pad_again">Other texts</string>
+    <string name="pad_text">From the classics</string>
+
+    <!-- Adjusting the keyboard -->
+    <string name="adjust_start">Start adjusting</string>
+    <string name="adjust_how">How it works</string>
+    <string name="adjust_note">Drag the frame to change height and margins, the dotted key corner for the gaps between keys, and the dot beside a letter for the text size.\nThumb arc (split keyboard): draw a comfortable arc with each thumb and the rows bend to match.\nDrag any key to an empty spot to add another one, or tap the spot to add a function key. Drag it back onto the keyboard to remove it.\nEvery screen and keyboard mode keeps its own settings.</string>
+    <string name="adjust_reset_section">Reset</string>
+    <string name="adjust_reset">Reset everything</string>
+    <string name="adjust_reset_ask">Reset everything?</string>
+    <string name="adjust_reset_msg">Sizes, margins, text sizes and added keys will be cleared for every screen and mode. This can’t be undone.</string>
+    <string name="adjust_reset_yes">Reset</string>
+    <string name="adjust_reset_done">Reset</string>
+
+    <!-- Clipboard -->
+    <string name="clip_history">History</string>
+    <string name="clip_keep">Keep clipboard history</string>
+    <string name="clip_images">Keep images</string>
+    <string name="clip_shots">Add screenshots</string>
+    <string name="clip_shots_sub">Needs access to photos; only new screenshots are read</string>
+    <string name="clip_suggest">Offer to paste after copying</string>
+    <string name="clip_sensitive">Include passwords</string>
+    <string name="clip_sensitive_sub">Shown as dots, never written to storage</string>
+    <string name="clip_links">Links</string>
+    <string name="clip_links_sub">Removes tracking and expands short links</string>
+    <string name="state_on">On</string>
+    <string name="state_off">Off</string>
+    <string name="clip_time">Keep for</string>
+    <string name="clip_text">Text</string>
+    <string name="clip_forever">Forever</string>
+    <string name="clip_brief">Passwords and images</string>
+    <string name="clip_clear">Clear unpinned items</string>
+    <string name="clip_clear_ask">Clear clipboard history?</string>
+    <string name="clip_clear_msg">Pinned items stay. Everything else will be deleted. This can’t be undone.</string>
+    <string name="shots_on">Screenshots will be added to the clipboard</string>
+    <string name="shots_denied">Screenshots can’t be added without permission</string>
+    <string name="shots_title">Photo access needed</string>
+    <string name="shots_partly">With access to selected photos only, new screenshots can’t be seen. In the system settings, under Permissions → Photos and videos, choose “Always allow all”.</string>
+    <string name="shots_never">Allow access in the system settings under Permissions → Photos and videos, then turn this on again.</string>
+    <string name="open_settings">Open settings</string>
+
+    <!-- Dictionaries -->
+    <string name="books_background">Continues if you leave this page</string>
+    <string name="books_formats">Supported formats:\n· Sogou .scel, QQ .qcel .qpyd, Baidu .bdict .bcd, and text exported by any of them\n· Rime dictionaries .dict.yaml and user dictionaries .userdb.txt\n· Gboard personal dictionary .zip, Apple text replacements .plist\n· Google Japanese Input, Microsoft Japanese IME, ATOK and SKK dictionaries\n· Microsoft Pinyin .dat, custom phrases, plain text with one word per line\nWords without Pinyin get theirs automatically.</string>
+    <string name="books_mine">Imported</string>
+    <plurals name="n_words"><item quantity="one">%1$d word</item><item quantity="other">%1$d words</item></plurals>
+    <string name="books_delete_msg">Words you have already used stay among your own.</string>
+    <string name="books_export_own">Export my words</string>
+    <string name="books_export_all">Export everything</string>
+    <string name="books_file_own">Typemore words</string>
+    <string name="books_file_all">Typemore dictionaries</string>
+    <string name="books_own_note">Moving to another phone? The “%1$s” format also keeps how often you use each word.</string>
+    <string name="books_format">Export format</string>
+    <string name="books_only_zh">%1$s · Chinese only</string>
+    <string name="books_only_ja">%1$s · Japanese only</string>
+    <string name="format_rime">Rime (Weasel, Squirrel, Trime)</string>
+    <string name="format_sogou">Sogou Pinyin</string>
+    <string name="format_qq">QQ Pinyin</string>
+    <string name="format_baidu">Baidu Pinyin</string>
+    <string name="format_mozc">Google Japanese Input, Mozc</string>
+    <string name="format_msime">Microsoft Japanese IME</string>
+    <string name="format_plain">Plain text, one word per line</string>
+    <string name="book_plist">Apple text replacements</string>
+    <string name="book_dctx">Microsoft IME extended dictionary</string>
+    <string name="book_rime_user">Rime user dictionary</string>
+    <string name="book_rime">Rime dictionary</string>
+    <string name="book_gboard">Gboard personal dictionary</string>
+    <string name="book_msime">Microsoft Japanese IME dictionary</string>
+    <string name="book_atok">ATOK word list</string>
+    <string name="book_sogou_text">Sogou Pinyin text</string>
+    <string name="book_text">Word list</string>
+    <string name="book_skk">SKK dictionary</string>
+    <string name="book_scel">Sogou cell dictionary</string>
+    <string name="book_bdict">Baidu topic dictionary</string>
+    <string name="book_qcel">QQ Pinyin topic dictionary</string>
+    <string name="book_ms_phrases">Microsoft custom phrases</string>
+    <string name="book_ms_learned">Microsoft Pinyin learned words</string>
+    <string name="book_named">Dictionary</string>
+    <string name="books_importing">Importing…</string>
+    <string name="books_deleting">Deleting…</string>
+    <string name="books_exporting">Exporting…</string>
+    <string name="books_failed">Not finished</string>
+    <string name="books_import_done">Import finished</string>
+    <string name="books_import_none">Nothing imported</string>
+    <string name="books_locked">Encrypted or private backups, such as Sogou’s .bin, can’t be read. Export them as text from the original keyboard first.</string>
+    <string name="books_big">The file is larger than 128 MB.</string>
+    <string name="books_unknown">Unknown format.</string>
+    <string name="books_empty">There are no words in it.</string>
+    <string name="books_io">It couldn’t be saved. Check your storage space.</string>
+    <string name="books_read">The file can’t be read.</string>
+    <string name="books_refers">This dictionary only refers to other files: %1$s. Import those instead.</string>
+    <string name="books_and_more">%1$s and others (%2$d in total)</string>
+    <string name="books_got">%1$s: %2$s.</string>
+    <string name="books_got_all_known">%1$s, all already built in</string>
+    <string name="books_got_known">%1$s, %2$d of them already built in</string>
+    <string name="books_learned_too">%1$s; %2$d frequent ones added to your own words</string>
+    <string name="books_learned">%1$d added to your own words with their use counts</string>
+    <string name="books_bad">Unreadable lines skipped: %1$d.</string>
+    <string name="books_cut">Only the first million words were imported.</string>
+    <string name="books_export_none">Nothing to export</string>
+    <string name="books_export_none_msg">It has no words yet that suit “%1$s”.</string>
+    <string name="books_export_done">Export finished</string>
+
+    <!-- Translation -->
+    <string name="tr_providers">Providers</string>
+    <string name="tr_no_model">No model chosen</string>
+    <string name="tr_no_key">No API key</string>
+    <string name="tr_enable">Enable %1$s</string>
+    <string name="tr_up">Move %1$s up</string>
+    <string name="tr_add">Add a provider</string>
+    <string name="tr_pick">Choose a provider</string>
+    <string name="tr_own_key">Translation uses your own API key.</string>
+    <string name="tr_order">Used in this order. If one fails, the next takes over.</string>
+    <string name="tr_live">Translate as you type</string>
+    <string name="tr_live_sub">The translation goes straight into the text field</string>
+    <string name="tr_target">Translate into</string>
+    <string name="tr_delay">Start after a pause of</string>
+    <string name="tr_clip">Clipboard translation</string>
+    <string name="tr_clip_sub">Text already in this language is translated into the one above</string>
+    <string name="tr_auto">Translate when copying</string>
+    <string name="tr_prefs">Preferences</string>
+    <string name="tr_style">Extra instructions</string>
+    <string name="tr_style_hint">e.g. casual tone, keep technical terms</string>
+    <string name="tr_menu">“%1$s” is also in the menu when you select text in other apps.</string>
+    <string name="tr_other">Other…</string>
+    <string name="tr_other_title">Name of the language</string>
+    <string name="preset_qwen">Qwen (Alibaba Cloud)</string>
+    <string name="preset_glm">Zhipu GLM</string>
+    <string name="preset_kimi">Kimi (Moonshot AI)</string>
+    <string name="preset_doubao">Doubao (Volcengine Ark)</string>
+    <string name="preset_silicon">SiliconFlow</string>
+    <string name="preset_local">Local Ollama / LM Studio</string>
+    <string name="preset_openai">Custom (OpenAI-compatible)</string>
+    <string name="preset_anthropic">Custom (Anthropic-compatible)</string>
+    <string name="api_openai">OpenAI-compatible API</string>
+    <string name="api_anthropic">Anthropic-compatible API</string>
+    <string name="api_url">Address</string>
+    <string name="api_key">API key</string>
+    <string name="api_key_local">Not needed for local models</string>
+    <string name="api_key_get">Get an API key</string>
+    <string name="api_model">Model</string>
+    <string name="api_model_hint">Model name</string>
+    <string name="api_model_pick">Choose a model</string>
+    <string name="api_model_wait">Loads once the key is filled in</string>
+    <string name="api_extra">Extra request parameters (optional)</string>
+    <string name="api_extra_hint">JSON, e.g. {\"temperature\": 0.3}</string>
+    <string name="api_need_url">Fill in the address first</string>
+    <string name="api_need_key">Fill in the API key first</string>
+    <string name="api_need_all">Fill in key, address and model first</string>
+    <string name="api_models_loading">Loading models…</string>
+    <string name="api_models_failed">Couldn’t load</string>
+    <string name="api_models_none">Models couldn’t be loaded; the current one still works (%1$s)</string>
+    <string name="api_models">Available models: %1$d</string>
+    <string name="api_models_pick">Available models: %1$d. Choose one</string>
+    <string name="api_model_gone">%1$s isn’t among the available models and may be retired</string>
+    <string name="api_unnamed">API</string>
+    <string name="api_bad_url">The address must start with http:// or https://</string>
+    <string name="api_bad_extra">The extra parameters aren’t valid JSON</string>
+    <string name="api_test">Test</string>
+    <string name="api_testing">Asking…</string>
+    <string name="api_timing">First words after %1$d ms, done after %2$d ms</string>
+    <string name="api_plain">http:// connections aren’t encrypted. Use them only on your local network.</string>
+    <string name="api_claude">claude-haiku-5-5 answers faster, which suits translating as you type. Opus 5.6 requires an account that allows 30-day data retention.</string>
+    <string name="api_safe">The key is stored encrypted on this phone and sent only to the address above.</string>
+    <string name="api_no_store">The system keystore isn’t available. The key wasn’t saved and is needed again after a restart</string>
+    <string name="api_delete_msg">Its saved key will be deleted too.</string>
+    <string name="llm_offline">can’t connect</string>
+    <string name="llm_garbled">unreadable reply</string>
+    <string name="llm_gone">model %1$s may be retired</string>
+    <string name="llm_denied">invalid key or no permission</string>
+    <string name="llm_broke">out of credit</string>
+    <string name="llm_busy">too many requests or quota used up</string>
+    <string name="llm_down">server error</string>
+    <string name="llm_failed">translation failed (%1$d)</string>
+    <string name="llm_from">%1$s: %2$s</string>
+    <string name="llm_sep">"; "</string>
+    <string name="llm_switched">%1$s. Switched to %2$s</string>
+    <string name="llm_no_host">The server can’t be reached. Check your connection or the address</string>
+    <string name="llm_timeout">The server took too long to answer</string>
+    <string name="llm_ssl">Secure connection failed: %1$s</string>
+    <string name="llm_bad_url">The address isn’t valid</string>
+    <string name="llm_bad_extra">The extra parameters aren’t valid JSON</string>
+    <string name="llm_code_gone">The model may be retired, or the address is wrong (%1$d)</string>
+    <string name="llm_code_denied">Invalid key or no permission (%1$d)</string>
+    <string name="llm_code_broke">Out of credit (%1$d)</string>
+    <string name="llm_code_busy">Too many requests or quota used up (%1$d)</string>
+    <string name="llm_code_moved">The address redirects elsewhere (%1$d). Use the final one</string>
+    <string name="llm_code_down">Server error %1$d</string>
+    <string name="llm_broken_off">The server broke off its reply</string>
+    <string name="llm_refused">The model refused to translate this</string>
+    <string name="llm_cut">The translation was too long and got cut off</string>
+    <string name="llm_empty">The model returned no translation</string>
+    <string name="llm_unreadable">The server’s reply can’t be read</string>
+    <string name="llm_no_list">This API has no list of models</string>
+    <string name="llm_no_provider">No translation provider. Add or enable one in the settings</string>
+
+    <!-- Custom layouts -->
+    <string name="layout_inner">Inner screen</string>
+    <string name="layout_outer">Outer screen / phone</string>
+    <string name="layouts_mine">My layouts</string>
+    <string name="layout_size">Rows: %1$d · Keys: %2$d</string>
+    <string name="layout_delete_msg">Languages using it go back to the default layout.</string>
+    <string name="layout_new">New layout</string>
+    <string name="layout_base">Start from</string>
+    <string name="layout_zh_qwerty">Chinese QWERTY</string>
+    <string name="layout_zh_t9">Chinese 9-key</string>
+    <string name="layout_en_qwerty">English QWERTY</string>
+    <string name="layout_ja_romaji">Japanese romaji QWERTY</string>
+    <string name="layout_ja_kana">Japanese 12-key</string>
+    <string name="layout_custom">Custom</string>
+    <string name="layout_bad">This layout isn’t valid</string>
+    <string name="layout_bad_range">%1$s is out of range</string>
+    <string name="layout_bad_key">Unknown function key %1$d</string>
+    <string name="layout_bad_rows">A layout has 1–8 rows</string>
+    <string name="layout_bad_keys">A row has 1–20 keys</string>
+    <string name="layout_bad_missing">It needs backspace, enter, and one of language, symbols or settings</string>
+    <string name="editor_keep">Save changes?</string>
+    <string name="editor_drop">Discard</string>
+    <string name="editor_stay">Keep editing</string>
+    <string name="editor_key">Selected key</string>
+    <string name="editor_does">Function</string>
+    <string name="editor_text">Text it types</string>
+    <string name="editor_label">Label</string>
+    <string name="editor_label_none">Default icon</string>
+    <string name="editor_label_hint">Empty for the default</string>
+    <string name="editor_more">Long-press menu</string>
+    <string name="editor_more_hint">e.g. 1 ! ①</string>
+    <string name="editor_flick">Flicks (left, up, right, down)</string>
+    <string name="editor_flick_title">Left up right down, _ for none</string>
+    <string name="editor_width">Width</string>
+    <string name="editor_dup">On both sides when split</string>
+    <string name="editor_dup_sub">Only for keys next to the split</string>
+    <string name="editor_stretch">Fill the remaining width</string>
+    <string name="editor_place">Position</string>
+    <string name="editor_add_left">Add a key to the left</string>
+    <string name="editor_add_right">Add a key to the right</string>
+    <string name="editor_remove">Delete this key</string>
+    <string name="editor_row">This row</string>
+    <string name="editor_split">Keys in the left half</string>
+    <string name="editor_height">Row height</string>
+    <string name="editor_row_add">Add a row below</string>
+    <string name="editor_row_up">Move up</string>
+    <string name="editor_row_remove">Delete this row</string>
+    <string name="editor_whole">Whole layout</string>
+    <string name="editor_split_view">Preview split</string>
+    <string name="editor_units">Standard row width</string>
+    <string name="editor_undo">Undo last step</string>
+
+    <!-- What keys do; also written on keys that have no icon -->
+    <string name="key_text">Type text</string>
+    <string name="key_shift">Shift</string>
+    <string name="key_del">Backspace</string>
+    <string name="key_enter">Enter</string>
+    <string name="key_send">Send</string>
+    <string name="key_space">Space</string>
+    <string name="key_sym">Symbols</string>
+    <string name="key_sym2">More symbols</string>
+    <string name="key_abc">Letters</string>
+    <string name="key_lang">Language</string>
+    <string name="key_emoji">Emoji</string>
+    <string name="key_clip">Clipboard</string>
+    <string name="key_translate">Translate</string>
+    <string name="key_num">Number pad</string>
+    <string name="key_kana">゛゜小</string>
+    <string name="key_clear">Clear</string>
+    <string name="key_sep">Separator</string>
+    <string name="key_left">Cursor ←</string>
+    <string name="key_right">Cursor →</string>
+    <string name="key_up">Cursor ↑</string>
+    <string name="key_down">Cursor ↓</string>
+    <string name="key_home">Home</string>
+    <string name="key_end">End</string>
+    <string name="key_all">Select all</string>
+    <string name="key_copy">Copy</string>
+    <string name="key_cut">Cut</string>
+    <string name="key_paste">Paste</string>
+    <string name="key_undo">Undo</string>
+    <string name="key_redo">Redo</string>
+    <string name="key_tab">Tab</string>
+    <string name="key_esc">Esc</string>
+    <string name="key_hand">Switch hands</string>
+    <string name="key_full">Exit one hand</string>
+    <string name="key_settings">Settings</string>
+    <string name="key_hide">Hide keyboard</string>
+    <string name="key_side">Pinyin column</string>
+    <string name="key_hole">Empty</string>
+
+    <!-- Debug log -->
+    <string name="debug_record">Recording</string>
+    <string name="debug_on">Record what I type</string>
+    <string name="debug_file">File</string>
+    <string name="debug_reading">Reading…</string>
+    <string name="debug_empty">Nothing recorded yet</string>
+    <string name="debug_since">%1$s, since %2$s</string>
+    <string name="debug_clear_ask">Clear the debug log?</string>
+    <string name="debug_clear_msg">Everything recorded will be deleted. This can’t be undone.</string>
+    <string name="debug_note">Recorded: keys, touch positions, glide paths, suggestions, the text you enter, a few characters before the cursor, and which app it was.\nNot recorded: password and number fields, terminals, incognito mode and fields that ask not to be learned from. Of pasted text, only the length.\nThe log stays on this phone. An exported file contains what you typed, so don’t make it public.</string>
+
+    <!-- About -->
+    <string name="version">Version</string>
+    <string name="source">Source code</string>
+    <string name="no_browser">No app can open web pages</string>
+    <string name="engine_errors">Engine errors</string>
+    <string name="engine_errors_sub">Recovered automatically. Tap to copy them for a bug report. Nothing you typed is in there</string>
+    <string name="about_data">Dictionaries &amp; data</string>
+
+    <!-- Link cleaning -->
+    <string name="links_copying">When copying</string>
+    <string name="links_on">Clean links automatically</string>
+    <string name="links_on_sub">Copied links lose their tracking parameters. Long-press an entry to paste the original</string>
+    <string name="links_expand">Expand short links</string>
+    <string name="links_expand_sub">Asks the short link’s site where it leads, without opening that page</string>
+    <string name="links_rules">Rules</string>
+    <string name="links_in_use">%1$d in use</string>
+    <string name="links_try">A link or some text</string>
+    <string name="links_try_link">Link</string>
+    <string name="links_result">The result appears here</string>
+    <string name="links_expanding">Expanding the short link…</string>
+    <string name="links_dead">The short link couldn’t be expanded. You may be offline, or it no longer works</string>
+    <string name="links_same">No change</string>
+    <string name="links_used">Used: %1$s</string>
+    <string name="links_some_left">Some short links weren’t expanded</string>
+    <string name="rules_own">My rules</string>
+    <string name="rules_new">New rule</string>
+    <string name="rules_import">Import rules</string>
+    <string name="rules_import_sub">Rule links from Tarnhelm, or rules exported here</string>
+    <string name="rules_import_msg">You can paste several at once.</string>
+    <string name="rules_import_none">No usable rules found</string>
+    <string name="rules_import_same">You already have these rules</string>
+    <string name="rules_imported">Rules imported: %1$d</string>
+    <string name="rules_export">Export my rules</string>
+    <string name="copied">Copied</string>
+    <string name="rules_social">Social</string>
+    <string name="rules_media">Video &amp; music</string>
+    <string name="rules_shop">Shopping</string>
+    <string name="rules_read">Reading &amp; search</string>
+    <string name="rule_built">Saving makes this a rule of your own and turns the built-in one off.</string>
+    <string name="rule_where_section">Which links</string>
+    <string name="rule_name_hint">e.g. Some site</string>
+    <string name="rule_where">Sites</string>
+    <string name="rule_short">Short links</string>
+    <string name="rule_short_hint">The site’s short domain</string>
+    <string name="rule_jump">Redirect pages</string>
+    <string name="rule_jump_hint">link.example.com?url (the parameter with the real address)</string>
+    <string name="rule_where_note">One per line, subdomains included. The start of a path may follow, with * for any one part: x.com/*/status. amazon.* covers every country. A leading ! excludes.</string>
+    <string name="rule_do_section">What to change</string>
+    <string name="rule_params">Parameters in the link</string>
+    <string name="rule_params_all">Keep all</string>
+    <string name="rule_params_keep">Keep only these</string>
+    <string name="rule_params_drop">Remove these</string>
+    <string name="rule_names">Parameter names</string>
+    <string name="rule_names_hint">id, utm_* (keep only + empty: none stay)</string>
+    <string name="rule_host">Replace the domain with</string>
+    <string name="rule_swap">Regex replacement</string>
+    <string name="rule_swap_hint">One per line: regex => replacement</string>
+    <string name="rule_bad_host">“%1$s” isn’t a valid domain</string>
+    <string name="rule_bad_jump">“%1$s” needs a parameter name, as in %1$s?url</string>
+    <string name="rule_bad_empty">The rule doesn’t do anything yet</string>
+    <string name="rule_bad_where">Fill in a site</string>
+    <string name="rule_bad_regex">The regex “%1$s” has an error</string>
+    <string name="rule_bad_group">“%1$s” uses a group the regex doesn’t have</string>
+    <string name="rule_does_short">expand short links</string>
+    <string name="rule_does_jump">skip redirect pages</string>
+    <string name="rule_does_bare">remove all parameters</string>
+    <string name="rule_does_keep">keep only %1$s</string>
+    <string name="rule_does_drop">remove %1$s</string>
+    <string name="rule_does_host">replace with %1$s</string>
+    <string name="rule_does_swap">regex: %1$d</string>
+    <string name="site_fixupx">X posts to fixupx</string>
+    <string name="site_x">X (Twitter)</string>
+    <string name="site_xhs">Xiaohongshu (RedNote)</string>
+    <string name="site_weibo">Weibo</string>
+    <string name="site_zhihu">Zhihu</string>
+    <string name="site_douban">Douban</string>
+    <string name="site_tieba">Baidu Tieba</string>
+    <string name="site_jike">Jike</string>
+    <string name="site_coolapk">Coolapk</string>
+    <string name="site_qq">QQ Zone and channels</string>
+    <string name="site_bilibili">Bilibili</string>
+    <string name="site_douyin">Douyin</string>
+    <string name="site_kuaishou">Kuaishou</string>
+    <string name="site_netease">NetEase Cloud Music</string>
+    <string name="site_qqvideo">Tencent Video</string>
+    <string name="site_kg">WeSing (Quanmin K Ge)</string>
+    <string name="site_taobao">Taobao, Tmall and Xianyu</string>
+    <string name="site_jd">JD.com</string>
+    <string name="site_amazon">Amazon</string>
+    <string name="site_smzdm">SMZDM</string>
+    <string name="site_weidian">Weidian</string>
+    <string name="site_wechat">WeChat articles</string>
+    <string name="site_weread">WeRead</string>
+    <string name="site_google">Google Search</string>
+    <string name="site_dwz">Baidu short links</string>
+    <string name="site_enshan">Enshan forum</string>
+
+    <!-- Colors -->
+    <string name="look_wall">Wallpaper colors</string>
+    <string name="look_mine">My colors</string>
+    <string name="look_first">Pick one color and the rest follows, for light and dark alike.</string>
+    <string name="look_new">New colors</string>
+    <string name="look_built">Built in</string>
+    <string name="look_edit">Edit %1$s</string>
+    <string name="look_base">Make your own from %1$s</string>
+    <string name="look_undo">Undo</string>
+    <string name="look_auto">Automatic</string>
+    <string name="look_code">Color code</string>
+    <string name="look_detail">Every part separately</string>
+    <string name="look_whole">Everything at once</string>
+    <string name="look_shade">Brightness</string>
+    <string name="look_round">Rounded keys</string>
+    <string name="look_square">Square</string>
+    <string name="look_again">Generate this half again</string>
+    <string name="look_again_sub">Drops the colors changed only here</string>
+    <string name="look_lead">Lead with this half</string>
+    <string name="look_lead_sub">The other half is generated from it</string>
+    <string name="look_simple">Use a single color</string>
+    <string name="look_simple_sub">Keeps the background; the rest is matched again</string>
+    <string name="look_this">These colors</string>
+    <string name="look_use">Use these colors</string>
+    <string name="look_used">Now using “%1$s”</string>
+    <string name="look_copy">Duplicate</string>
+    <string name="look_export">Export to file</string>
+    <string name="look_delete_used">These colors are in use. Deleting them switches back to %1$s.</string>
+    <string name="look_theme">Theme color</string>
+    <string name="look_is_bg">The background; the rest is matched to it</string>
+    <string name="look_other_follows">Colors picked here also regenerate the other half</string>
+    <string name="look_own">Chosen by you</string>
+    <string name="look_matched">Matched automatically</string>
+    <string name="look_made">Generated</string>
+    <string name="look_made_changed">Generated, %1$d changed</string>
+    <string name="look_designed">Your design</string>
+    <string name="look_quoted">“%1$s”</string>
+    <string name="look_unclear">Hard to read, too close to the color behind: %1$s.</string>
+    <string name="look_part_auto">%1$s, automatic</string>
+    <string name="look_code_of">Color code: %1$s</string>
+    <string name="look_code_bad">Enter a six-digit color code such as #3F6FD8</string>
+    <string name="look_not_file">This isn’t a color file</string>
+    <string name="look_bad_color">%1$s isn’t a valid color</string>
+    <string name="look_color">Color</string>
+    <string name="look_preview">Keyboard preview</string>
+    <string name="part_bg">Background</string>
+    <string name="part_key">Letters</string>
+    <string name="part_fn">Functions</string>
+    <string name="part_space">Space bar</string>
+    <string name="part_accent">Enter</string>
+    <string name="part_chip">Highlight</string>
+    <string name="part_pop">Popup</string>
+    <string name="part_trail">Trail</string>
+    <string name="part_ink">Suggestions</string>
+    <string name="part_text">Letter text</string>
+    <string name="part_hint">Hints</string>
+    <string name="part_fntext">Fn text</string>
+    <string name="part_enter">Enter icon</string>
+    <string name="look_snow">Snow</string>
+    <string name="look_sakura">Sakura</string>
+    <string name="look_matcha">Matcha</string>
+    <string name="look_mikan">Mikan</string>
+    <string name="look_ajisai">Hydrangea</string>
+    <string name="look_sumi">Ink</string>
+
+    <!-- On the keyboard: the line above the keys, and what is said in passing -->
+    <string name="strip_retry">%1$s (tap to retry)</string>
+    <string name="strip_translate">Type something to translate</string>
+    <string name="retry">Retry</string>
+    <string name="dicts_wait">Preparing dictionaries for first use…</string>
+    <string name="dicts_full">Not enough space for dictionaries</string>
+    <string name="forget_word">Stop suggesting “%1$s”?</string>
+    <string name="remove">Remove</string>
+    <string name="divide_hint">Tap the last correct character to keep up to there</string>
+    <string name="unsent">This field didn’t react to Send</string>
+    <string name="clip_locked">Unlock the phone to see the clipboard</string>
+    <string name="paste_password">Paste password</string>
+    <string name="no_images">This field doesn’t take images. Copied to the system clipboard</string>
+    <string name="image_broken">The image can’t be opened</string>
+    <string name="float_denied">The system didn’t allow a floating window</string>
+    <string name="float_ask">Needs “Display over other apps”</string>
+    <string name="float_allow">Allow</string>
+    <string name="float_find">Find %1$s in the list and turn it on</string>
+    <string name="no_setting">This phone doesn’t have that setting</string>
+    <string name="fills_move">Move here</string>
+    <string name="fills_move_all">Move the passwords to this side</string>
+
+    <!-- On the keyboard: the clipboard -->
+    <string name="clip_shot">Screenshot</string>
+    <string name="clip_image">Image</string>
+    <string name="clip_hidden">Hidden</string>
+    <string name="clip_left_min">clears in %1$d min</string>
+    <string name="clip_left_h">clears in %1$d h</string>
+    <string name="ago_now">Just now</string>
+    <string name="ago_min">%1$d min ago</string>
+    <string name="ago_h">%1$d h ago</string>
+    <plurals name="ago_days"><item quantity="one">%1$d day ago</item><item quantity="other">%1$d days ago</item></plurals>
+    <string name="clip_rich">Formatted</string>
+    <string name="clip_cleaned">Cleaned</string>
+    <string name="clip_empty">Copied text and images appear here</string>
+    <string name="clip_is_off">Clipboard history is off</string>
+    <string name="clip_shots_ask">Add screenshots automatically</string>
+    <string name="turn_on">Allow</string>
+    <string name="pin">Pin</string>
+    <string name="unpin">Unpin</string>
+    <string name="clip_float">Floating window</string>
+    <string name="clip_between">Show in the middle</string>
+    <string name="clip_plain">Plain text</string>
+    <string name="clip_original">Original</string>
+    <string name="clip_clear_short">Clear unpinned items?</string>
+    <string name="done">Done</string>
+    <string name="keyboard">Keyboard</string>
+    <string name="close">Close</string>
+    <string name="sheet_cut">(Too long; the rest isn’t shown)</string>
+    <string name="sheet_what">Shown content</string>
+    <string name="clip_edit_plain">Its formatting (such as a table) can’t be shown here. Saving makes it plain text</string>
+    <string name="clip_save_plain">Save as plain text</string>
+    <string name="clip_edit_what">Clipboard text</string>
+    <string name="drop_ask">Discard changes?</string>
+    <string name="drop">Discard</string>
+
+    <!-- On the keyboard: translation -->
+    <string name="insert">Insert</string>
+    <string name="tr_detect">Detect language</string>
+    <string name="tr_found">Auto · %1$s</string>
+    <string name="tr_busy">Translating…</string>
+    <string name="tr_replace">Replace</string>
+    <string name="tr_result">Translation</string>
+
+    <!-- On the keyboard: the switches -->
+    <string name="tile_left">Left hand</string>
+    <string name="tile_right">Right hand</string>
+    <string name="tile_adjust">Adjust</string>
+    <string name="tile_flick">Flick to switch</string>
+    <string name="tile_incognito">Incognito</string>
+
+    <!-- On the keyboard: the touchpad -->
+    <string name="pad_what">Cursor touchpad</string>
+    <string name="pad_hint_move">Slide to move the cursor</string>
+    <string name="pad_hint_pick">Double-tap for the sentence</string>
+
+    <!-- On the keyboard: adjusting it -->
+    <string name="pick_key">Pick a key</string>
+    <string name="pick_common">Common</string>
+    <string name="pick_cursor">Cursor &amp; editing</string>
+    <string name="pick_copied">Just copied</string>
+    <string name="pick_own">Keys of this keyboard</string>
+    <string name="arr_straight">Straight rows</string>
+    <string name="arr_swap">Change key</string>
+    <string name="arr_reset">Reset</string>
+    <string name="arr_arcs">Thumb arcs</string>
+    <string name="arr_drawn">Done</string>
+    <string name="arr_split">Split</string>
+    <string name="arr_hand">One hand</string>
+    <string name="arr_tip">Drag the frame to resize and the dots for gaps and text size. Keys can go into empty space</string>
+    <string name="arr_sweep">Hold the phone as usual and draw a comfortable arc with each thumb. The keys will follow it</string>
+    <string name="arr_blocked">A key in the empty space is in the way</string>
+    <string name="arr_full">No room here. Drag the frame to make some</string>
+    <string name="arr_short">Too short. Draw a longer arc from the top toward the middle</string>
+    <string name="arr_wrong">It bends the wrong way. Draw from the top toward the middle, as when reaching for keys</string>
+    <string name="arr_flat">That arc is almost straight, so this side stays straight</string>
+    <string name="arr_left">Left</string>
+    <string name="arr_right">Right</string>
+    <string name="arr_again">%1$s. Draw again if it doesn’t fit</string>
+    <string name="arr_mode">%1$s: %2$s</string>
+    <string name="arr_row">Key height %1$s</string>
+    <string name="arr_below">Bottom margin %1$s</string>
+    <string name="arr_wide">Width %1$s</string>
+    <string name="arr_sides">Side margins %1$s</string>
+    <string name="arr_edge">Edge margin %1$s</string>
+    <string name="arr_middle">Gap %1$s</string>
+    <string name="arr_board">Keyboard width %1$s</string>
+    <string name="arr_flat_now">Straight</string>
+    <string name="arr_bend">Curve %1$d°</string>
+    <string name="arr_gaps">Gaps %1$s across, %2$s down</string>
+    <string name="arr_font">Text size %1$d%%</string>
+    <string name="arr_not_here">No room here</string>
+    <string name="arr_let_go">Let go to remove this key</string>
+    <string name="arr_to_space">Drag it into empty space to add another</string>
+    <string name="arr_hold">Press it and drag into empty space to add another</string>
+
+    <!-- Names that are the same everywhere -->
+    <string name="site_instagram" translatable="false">Instagram</string>
+    <string name="site_threads" translatable="false">Threads</string>
+    <string name="site_reddit" translatable="false">Reddit</string>
+    <string name="site_pinterest" translatable="false">Pinterest</string>
+    <string name="site_pixiv" translatable="false">Pixiv</string>
+    <string name="site_fanbox" translatable="false">Fanbox</string>
+    <string name="site_youtube" translatable="false">YouTube</string>
+    <string name="site_tiktok" translatable="false">TikTok</string>
+    <string name="site_spotify" translatable="false">Spotify</string>
+    <string name="site_apple" translatable="false">Apple Music</string>
+    <string name="site_netflix" translatable="false">Netflix</string>
+    <string name="site_disney" translatable="false">Disney+</string>
+    <string name="site_dlsite" translatable="false">DLsite</string>
+    <string name="site_stack" translatable="false">Stack Exchange</string>
+    <string name="format_fcitx" translatable="false">Fcitx 5</string>
+    <string name="format_gboard" translatable="false">Gboard</string>
+    <string name="preset_deepseek" translatable="false">DeepSeek</string>
+    <string name="preset_claude" translatable="false">Claude</string>
+    <string name="preset_gpt" translatable="false">OpenAI</string>
+    <string name="preset_gemini" translatable="false">Gemini</string>
+    <string name="preset_openrouter" translatable="false">OpenRouter</string>
 </resources>

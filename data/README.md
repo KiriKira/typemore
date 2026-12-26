@@ -3,7 +3,7 @@
 词典压缩后放在 `app/src/main/assets/dict/`：每个切成 26 MB 一段再用 xz 压，手机上可以几段一起解。`index` 记着原始大小和校验值，内容没变的词典在应用更新后不会重新解压。
 
 ```bash
-scripts/dict.sh unpack 目录   # 得到 zh.bin moe.bin jp.bin en.bin ja.bin
+scripts/dict.sh unpack 目录   # 得到 zh.bin moe.bin jp.bin en.bin ja.bin hant.bin
 scripts/dict.sh pack 目录     # 重新生成之后压回应用里，没变的不会重压
 ```
 
@@ -48,7 +48,35 @@ MIN_TENCENT=0 PRUNE=24 $T build-zh $W/zh_lex.tsv $W/lm/zh.uni.tsv $W/lm/zh.bi.bi
 
 `lm` 会把约三千分之一的句子留出来不参与统计（`zh.held.txt`），`data/scripts/make_eval.py` 用它们生成评测集。
 
-## 3. 英文和日文
+## 3. 繁体中文
+
+全部来自原本就用繁体写的资料，不从简体转换：转换会把“软件”变成“軟件”而不是“軟體”，一对多的字也会错。
+
+| 放到 | 来源 | 许可证 | 用途 |
+|---|---|---|---|
+| `$H/raw/libchewing-data/` | https://github.com/chewing/libchewing-data | LGPL-2.1-or-later | 词、注音读音 |
+| `$H/raw/mcbopomofo/` | https://github.com/openvanilla/McBopomofo | MIT | 词、注音读音 |
+| `$H/raw/cc-cedict.dict.dz` | Debian 的 `dict-cc-cedict` 包 | CC BY-SA 4.0 | 繁体一栏的词；大陆读音 |
+| `$H/raw/naer.tsv` | https://github.com/chiakich/ChiaKey-Lexicon 的 `sources/naer-word-frequency/frequency.tsv`，原表出自台湾教育部国家教育研究院 | CC BY 4.0 | 词频 |
+| `$H/raw/luna_pinyin.dict.yaml` | Debian 的 `rime-data-luna-pinyin` 包 | LGPL-3.0 | 多音字各读音的比例 |
+| `$H/raw/emoji_word.txt` | Debian 的 `rime-data-emoji` 包里的 `opencc/emoji_word.txt` | LGPL-3.0 | 词语对应的表情 |
+| `data/curated/hant.txt` | 手工整理（在本仓库里） | GPL-3.0-or-later | 招呼、日常、网络、科技、在日本生活、动画游戏 |
+
+语料同样只用来统计：PTT 回文（[Gossiping-Chinese-Corpus](https://github.com/zake7749/Gossiping-Chinese-Corpus) 的 `reply.7z` 和问答）、[DRCD](https://github.com/DRCKnowledgeTeam/DRCD)、台湾法规（[mojLawSplitJSON](https://github.com/kong0107/mojLawSplitJSON)）、台湾新闻（[icorpus](https://github.com/Taiwanese-Corpus/icorpus_ka1_han3-ji7) 的 `語料/原始華語.txt`，每行一句，直接用）。`extract_corpus.py` 的 `ptt`、`gossip`、`drcd`、`law` 把前几种变成每行一句。
+
+```bash
+data/scripts/prep_hant.py $H/raw data/curated engine/crates/core/src/syllables.rs $H/hant.tsv $H/variants.tsv $H/fold.tsv
+(cd $H/txt && $T lm $H/hant.tsv $H/variants.tsv $H/h ptt.txt:3 gossip.txt:3 drcd.txt:8 news.txt:12 law.txt:1)
+PRUNE=12 $T build-hant $H/hant.tsv $H/h.uni.tsv $H/h.bi.bin $H/raw/emoji_word.txt $H/fold.tsv hant.bin
+```
+
+没有用的：rime-essay 和 libzhuyin 的词频（是把大陆文字用 OpenCC 转成繁体统计的，“軟件”远多于“軟體”）、ChiaKey 的相邻词频（非商用）。
+
+`variants.tsv` 把台湾不用的异体字（裏、爲）算到通用的写法上。`fold.tsv` 是每个繁体字对应的简体字，只用来在 `jp.bin` 里找日文说法，不影响打出来的字。
+
+评测用了没有参与统计的 moztw/cc0-sentences 和 UD_Chinese-GSD：全拼首选整句全对，日常句 61%、g0v 句 67%、公文 56%、维基句 39%。`eval-zh hant.bin …` 用法和简体一样。
+
+## 4. 英文和日文
 
 ```bash
 data/scripts/extract_corpus.py subs $W/raw/corpus/subs_en.txt.gz $W/txt/subs_en.txt
@@ -56,7 +84,7 @@ $T build-en $W/raw/en/aosp.txt $W/txt/subs_en.txt en.bin $W/raw/rime-ice/en_dict
 $T build-ja $W/raw/mozc ja.bin
 ```
 
-## 4. 打中文时出日文
+## 5. 打中文时出日文
 
 ```bash
 data/scripts/check_ja.py                                   # 检查手工整理的表：格式、重复、繁简、缺读音
@@ -69,7 +97,7 @@ engine/target/release/examples/misfire 词典目录 评测.tsv   # 开和关各�
 中文说法前面的记号：不加 = 日文排在这个词前面；`~` = 这个词平时另有意思，日文排在它后面；`-` = 一般的词，打拼音不出日文，只能打罗马字（打 keai 的人要的是可爱）。
 罗马字前面的 `~` = 正好也是常见拼音，中文在前；`!` = 即使如此日文也在前。没有标的，生成时会对照 `zh.bin` 自动让开常用词。
 
-## 5. 评测
+## 6. 评测
 
 评测句有两份：`make_eval.py` 从留出来的训练语料里取，`review_eval.py` 从 snownlp 自带的商品评论里取（句子不进仓库，用法写在脚本开头，同样的输入总是得到同样的 6000 句）。改权重或解码之前和之后各跑一遍，后者更能看出对没见过的文字是变好还是变坏。
 

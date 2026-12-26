@@ -93,13 +93,13 @@ class KeyboardView(ctx: Context, var theme: Theme, private val overlay: Overlay,
         // The view decides the width: rounding must not leave the last key short of the edge.
         val end = w - dp(a.width(s) - f.last().r); val from = if (s.mirror) w - end else dp(f[0].l); val to = if (s.mirror) w - dp(f[0].l) else end
         val extras = a.placed(s).mapNotNull { (k, r) -> Layouts.extra(k, l, lang)?.let { val x = if (s.mirror) w - dp(r.r) else dp(r.l); Cell(it, x, dp(r.t), x + dp(r.w), dp(r.b), Cell.EXTRA) } }
-        val g = Geometry.build(l, w, dp(a.keysH(s)), from, to, if (s.split) dp(a.gap) else 0f, Prefs.dupKeys, Prefs.splitSpace, extras); geo = g; for (c in g.cells) record(c)
+        val g = Geometry.build(l, w, dp(a.flatH(s)), from, to, if (s.split) dp(a.gap) else 0f, Prefs.dupKeys, Prefs.splitSpace, extras, a.arches(s)?.map { it.scaled(density) }); geo = g; for (c in g.cells) record(c)
         old = null; morph = 1f; fade = 1f
         if (animate && prev != null) {
             if (prev.layout === l || prev.layout.id == l.id) { // same keys, new places: every key travels
                 val used = BooleanArray(prev.cells.size)
-                for (c in g.cells) { var bi = -1; var bd = Float.MAX_VALUE; for ((i, p) in prev.cells.withIndex()) if (p.key.code == c.key.code && p.key.text == c.key.text) { val d = abs(p.cx - c.cx) + if (used[i]) 1f else 0f; if (d < bd) { bd = d; bi = i } }
-                    if (bi >= 0) { used[bi] = true; val p = prev.cells[bi]; c.fx = p.l - c.l; c.fy = p.t - c.t; c.fsx = p.w / c.w; c.fsy = p.h / c.h } else { c.fx = 0f; c.fy = 0f; c.fsx = 1f; c.fsy = 1f } }
+                for (c in g.cells) { var bi = -1; var bd = Float.MAX_VALUE; for ((i, p) in prev.cells.withIndex()) if (p.key.code == c.key.code && p.key.text == c.key.text) { val d = abs(p.x - c.x) + if (used[i]) 1f else 0f; if (d < bd) { bd = d; bi = i } }
+                    if (bi >= 0) { used[bi] = true; val p = prev.cells[bi]; c.fx = p.nx - c.nx; c.fy = p.ny - c.ny; c.fsx = p.dw / c.dw; c.fsy = p.dh / c.dh; c.frot = p.rot - c.rot } else { c.fx = 0f; c.fy = 0f; c.fsx = 1f; c.fsy = 1f; c.frot = 0f } }
                 morph = 0f; mv = 0f
             } else { old = prev; fade = 0f }
             Ticker.start(this)
@@ -114,43 +114,45 @@ class KeyboardView(ctx: Context, var theme: Theme, private val overlay: Overlay,
         for (p in presses) if (!p.down && p.a > 0f) { p.a = maxOf(0f, p.a - dt * 7f); if (p.a > 0f) live = true else p.cell = null }
         invalidate(); return live
     }
-    private fun place() { geo?.cells?.forEach { it.node.scaleX = 1f; it.node.scaleY = 1f; it.node.translationX = it.l; it.node.translationY = it.t } }
+    private fun place() { geo?.cells?.forEach { it.node.scaleX = 1f; it.node.scaleY = 1f; it.node.translationX = it.nx; it.node.translationY = it.ny; it.node.rotationZ = it.rot } }
 
     // ---------------------------------------------------------------- drawing
 
     private fun relabel(all: Boolean) { geo?.cells?.forEach { if (all || it.key.letter != 0 || it.key.code == K.SHIFT) record(it) }; invalidate() }
 
     private fun record(c: Cell) {
-        val n = c.node; val w = c.w.toInt(); val h = c.h.toInt(); n.setPosition(0, 0, w, h); n.pivotX = 0f; n.pivotY = 0f; n.translationX = c.l; n.translationY = c.t
+        val n = c.node; val w = c.dw.toInt(); val h = c.dh.toInt(); seat(n, c, w, h)
         val cv = n.beginRecording(w, h); try { drawCell(cv, c) } finally { n.endRecording() }
     }
+    /** A turned key is not clipped: it draws nothing outside of itself, and a slanted clip costs the GPU more than the key. */
+    private fun seat(n: RenderNode, c: Cell, w: Int, h: Int) { n.setPosition(0, 0, w, h); n.pivotX = 0f; n.pivotY = 0f; n.translationX = c.nx; n.translationY = c.ny; n.rotationZ = c.rot; n.clipToBounds = c.rot == 0f }
     /** Empty space around a key's face, on each side. */
-    private fun padX(c: Cell) = minOf(dp(arr?.padX ?: 3f), c.w * .25f)
-    private fun padY(c: Cell) = minOf(dp(arr?.padY ?: 5f), c.h * .25f)
-    /** The visible part of a key. */
-    fun face(c: Cell) = RectF(c.l + padX(c), c.t + padY(c), c.r - padX(c), c.b - padY(c))
+    private fun padX(c: Cell) = minOf(dp(arr?.padX ?: 3f), c.dw * .25f)
+    private fun padY(c: Cell) = minOf(dp(arr?.padY ?: 5f), c.dh * .25f)
+    /** The visible part of a key, before it is turned around its middle. */
+    fun face(c: Cell): RectF { val w = c.dw / 2 - padX(c); val h = c.dh / 2 - padY(c); return RectF(c.x - w, c.y - h, c.x + w, c.y + h) }
     /** Draws one key anywhere. */
     fun paint(cv: Canvas, k: Key, r: RectF) { cv.save(); cv.translate(r.left, r.top); drawCell(cv, Cell(k, 0f, 0f, r.width(), r.height(), Cell.EXTRA)); cv.restore() }
     /** Draws all keys of [g] anywhere, as they would look on this keyboard. */
-    fun paint(cv: Canvas, g: Geometry) { for (c in g.cells) { cv.save(); cv.translate(c.l, c.t); drawCell(cv, c); cv.restore() } }
+    fun paint(cv: Canvas, g: Geometry) { for (c in g.cells) { cv.save(); cv.translate(c.nx, c.ny); cv.rotate(c.rot); drawCell(cv, c); cv.restore() } }
     private val glyph = Rect()
     /** Characters of [base] dp at the size chosen for this arrangement, as long as they fit into [room]. */
     private fun type(base: Float, room: Float) = minOf(dp(base * (arr?.font ?: 1f)), room)
     private fun plain(k: Key) = k.label.length == 1 && k.flick.size < 4
     /** How large the character of a letter key is drawn on a face [room] high. */
     private fun letter(k: Key, s: String, room: Float, rose: Boolean) = if (rose) type(23f, room * .47f) else type(if (s.length > 1) 20f else when (layout?.kind) { Layout.Kind.NUMBER -> 27.5f; Layout.Kind.KANA -> 26f; else -> 25.5f }, room * if (Prefs.hints && k.hint.isNotEmpty()) .78f else .86f)
-    /** What the character on [c] covers, for a frame around it. Null for keys that show more than one. */
-    fun ink(c: Cell): RectF? { val k = c.key; if (k.code != K.TEXT || !plain(k)) return null; val room = c.h - padY(c) * 2; text.textSize = letter(k, k.label, room, false); text.getTextBounds(k.label, 0, 1, glyph); val y = text.baseline(c.cy + lower(k)); val w = glyph.width() / 2f; return RectF(c.cx - w, y + glyph.top, c.cx + w, y + glyph.bottom) }
+    /** What the character on [c] covers before it is turned, for a frame around it. Null for keys that show more than one. */
+    fun ink(c: Cell): RectF? { val k = c.key; if (k.code != K.TEXT || !plain(k)) return null; val room = c.dh - padY(c) * 2; text.textSize = letter(k, k.label, room, false); text.getTextBounds(k.label, 0, 1, glyph); val y = text.baseline(c.y + lower(k)); val w = glyph.width() / 2f; return RectF(c.x - w, y + glyph.top, c.x + w, y + glyph.bottom) }
     /** A character moves down a little for the hint above it. */
     private fun lower(k: Key) = if (Prefs.hints && k.hint.isNotEmpty()) dp(if (layout?.kind == Layout.Kind.T9) 4f else 2f) else 0f
     /** Coloured like a function key. With borders the comma and the full stop are too, while the language key and what takes its place among the symbols look like letters. That is how Gboard has it. */
     fun toned(k: Key) = when (k.code) { K.TEXT -> Prefs.keyBorders && layout?.mark(k) == true; K.SPACE, K.SIDE, K.LANG -> false; K.NUM -> layout?.kind != Layout.Kind.SYMBOL; else -> true }
     private fun drawCell(cv: Canvas, c: Cell) {
         val k = c.key; if (k.code == K.HOLE) return
-        val ix = padX(c); val iy = padY(c); val w = c.w; val h = c.h; val r = dp(theme.radius); val room = h - iy * 2; val toned = toned(k)
+        val ix = padX(c); val iy = padY(c); val w = c.dw; val h = c.dh; val r = dp(theme.radius); val room = h - iy * 2; val toned = toned(k)
         val accent = k.code == K.ENTER || k.code == K.SHIFT && shift == 2
         bgPaint.color = if (accent) theme.accent else if (toned) theme.keyFn else if (k.code == K.SPACE) theme.space else theme.key
-        if (!c.ghost && (Prefs.keyBorders || toned || k.code == K.SPACE)) { val rr = if (k.code == K.ENTER && c.h < c.w * 1.3f && theme.radius >= 8f) minOf(w, h) / 2 - iy else minOf(r, room / 2, w / 2 - ix); cv.drawRoundRect(ix, iy, w - ix, h - iy, rr, rr, bgPaint) }
+        if (!c.ghost && (Prefs.keyBorders || toned || k.code == K.SPACE)) { val rr = if (k.code == K.ENTER && h < w * 1.3f && theme.radius >= 8f) minOf(w, h) / 2 - iy else minOf(r, room / 2, w / 2 - ix); cv.drawRoundRect(ix, iy, w - ix, h - iy, rr, rr, bgPaint) }
         val fg = if (accent) theme.onAccent else if (toned) theme.onFn else theme.onKey; val dim = if (toned) theme.fnDim else theme.keyDim; val cx = w / 2; val cy = h / 2
         val icon = when (k.code) {
             K.SHIFT -> if (shift == 2) R.drawable.ic_shift_lock else R.drawable.ic_shift; K.DEL -> R.drawable.ic_backspace; K.ENTER -> if (enterText.isEmpty()) enterIcon else 0; K.EMOJI -> R.drawable.ic_emoji; K.CLIP -> R.drawable.ic_content_paste
@@ -161,8 +163,8 @@ class KeyboardView(ctx: Context, var theme: Theme, private val overlay: Overlay,
             val nx = nextLang(lang); fn.color = fg; fn.textSize = type(16f, room * .7f); small.textSize = type(11.5f, room * .5f); small.color = dim; var a = fn.measureText(Lang.short[lang]); var b = if (nx == lang) 0f else small.measureText(Lang.short[nx])
             val fit = (w - ix * 2 - dp(5f)) / (a + b); if (fit < 1f) { fn.textSize *= fit; small.textSize *= fit; a *= fit; b *= fit }; val x = cx - (a + b) / 2
             cv.drawText(Lang.short[lang], x + a / 2, fn.baseline(cy), fn); if (b > 0) cv.drawText(Lang.short[nx], x + a + b / 2, small.baseline(cy + dp(5f)), small); return }
-        if (k.code == K.SPACE) { fn.color = theme.onSpace; fn.textSize = type(14f, room * .7f); lines(cv, k.label.ifEmpty { if (c.w > dp(70f)) Lang.names[lang] else "␣" }, cx, cy, fn, w - ix * 2 - dp(4f)); return }
-        val s = if (k.code == K.ENTER) enterText else if (shift != 0 && k.letter != 0) k.label.uppercase() else k.label.ifEmpty { K.names[k.code] ?: "" }
+        if (k.code == K.SPACE) { fn.color = theme.onSpace; fn.textSize = type(14f, room * .7f); lines(cv, k.label.ifEmpty { if (w > dp(70f)) Lang.names[lang] else "␣" }, cx, cy, fn, w - ix * 2 - dp(4f)); return }
+        val s = if (k.code == K.ENTER) enterText else if (shift != 0 && k.letter != 0) k.label.uppercase() else k.label.ifEmpty { K.name(k.code) }
         if (k.code != K.TEXT) { fn.color = fg; fn.textSize = type(16f, room * .7f); lines(cv, s, cx, cy, fn, w - ix * 2 - dp(4f)) }
         else { text.color = fg; val big = layout?.kind; val hs = Prefs.hints && k.hint.isNotEmpty(); val corner = big != Layout.Kind.T9; val y = cy + lower(k); val rose = big == Layout.Kind.KANA && k.flick.size >= 4 && Prefs.hints; text.textSize = letter(k, s, room, rose)
             lines(cv, s, cx, y, text, w - ix * 2 - dp(if (rose) 26f else 2f))
@@ -175,22 +177,22 @@ class KeyboardView(ctx: Context, var theme: Theme, private val overlay: Overlay,
     }
     private val sideDefault = arrayOf("，", "。", "？", "！", "、")
     private val sideItems get() = if (side.isEmpty()) sideDefault else side
-    private fun sideStep(c: Cell) = (c.h - dp(8f)) / 4.4f
+    private fun sideStep(c: Cell) = (c.dh - dp(8f)) / 4.4f
     private fun drawSide(cv: Canvas, c: Cell, ix: Float, iy: Float) {
-        cv.save(); cv.clipRect(ix, iy, c.w - ix, c.h - iy); val st = sideStep(c); text.color = if (side.isEmpty()) theme.onKey else theme.link
-        for ((i, s) in sideItems.withIndex()) { val y = iy + st * (i + .5f) - sideScroll; if (y < -st || y > c.h + st) continue; text.textSize = type(if (side.isEmpty()) 21.5f else 18.5f, st * .8f); val w = text.measureText(s); if (w > c.w - ix * 2 - dp(4f)) text.textSize *= (c.w - ix * 2 - dp(4f)) / w; cv.drawText(s, c.w / 2 + text.nudge(s), text.baseline(y), text) }
+        cv.save(); cv.clipRect(ix, iy, c.dw - ix, c.dh - iy); val st = sideStep(c); text.color = if (side.isEmpty()) theme.onKey else theme.link
+        for ((i, s) in sideItems.withIndex()) { val y = iy + st * (i + .5f) - sideScroll; if (y < -st || y > c.dh + st) continue; text.textSize = type(if (side.isEmpty()) 21.5f else 18.5f, st * .8f); val w = text.measureText(s); if (w > c.dw - ix * 2 - dp(4f)) text.textSize *= (c.dw - ix * 2 - dp(4f)) / w; cv.drawText(s, c.dw / 2 + text.nudge(s), text.baseline(y), text) }
         cv.restore()
     }
 
     override fun onDraw(c: Canvas) {
         val g = geo ?: return
         val dx = slideX; val apart = 1f - minOf(1f, abs(dx) / dp(50f)) // extra keys do not travel: they fade in on their new side
-        if (!c.isHardwareAccelerated) { for (k in g.cells) { if (k.extra && (apart <= 0f || covered > .5f && under(k))) continue; c.save(); c.translate(k.l + if (k.extra) 0f else dx, k.t); drawCell(c, k); c.restore() }; return }
+        if (!c.isHardwareAccelerated) { for (k in g.cells) { if (k.extra && (apart <= 0f || covered > .5f && under(k))) continue; c.save(); c.translate(k.nx + if (k.extra) 0f else dx, k.ny); c.rotate(k.rot); drawCell(c, k); c.restore() }; return }
         // Hiding the window frees its drawing resources, and what was recorded in these nodes goes with them.
         for (k in g.cells) if (!k.node.hasDisplayList()) record(k)
         val o = old
         if (o != null && fade < 1f) for (k in o.cells) { k.node.alpha = 1f - fade; c.drawRenderNode(k.node) }
-        if (morph != 1f || mv != 0f) for (k in g.cells) { val q = 1f - morph; val n = k.node; n.translationX = k.l + k.fx * q; n.translationY = k.t + k.fy * q; n.scaleX = 1f + (k.fsx - 1f) * q; n.scaleY = 1f + (k.fsy - 1f) * q }
+        if (morph != 1f || mv != 0f) for (k in g.cells) { val q = 1f - morph; val n = k.node; n.translationX = k.nx + k.fx * q; n.translationY = k.ny + k.fy * q; n.rotationZ = k.rot + k.frot * q; n.scaleX = 1f + (k.fsx - 1f) * q; n.scaleY = 1f + (k.fsy - 1f) * q }
         if (dx != 0f) { c.save(); c.translate(dx, 0f) }
         for (k in g.cells) { if (k.extra) break; if (o != null) k.node.alpha = fade else if (k.node.alpha != 1f) k.node.alpha = 1f; c.drawRenderNode(k.node) }
         if (dx != 0f) c.restore()
@@ -200,8 +202,8 @@ class KeyboardView(ctx: Context, var theme: Theme, private val overlay: Overlay,
 
     private fun press(cell: Cell): Press {
         val p = presses.firstOrNull { it.cell === cell } ?: presses.firstOrNull { it.cell == null } ?: presses.first { !it.down || it === presses[9] }
-        p.cell = cell; p.a = 1f; p.down = true; val w = cell.w.toInt(); val h = cell.h.toInt(); val n = p.node; n.setPosition(0, 0, w, h); n.translationX = cell.l; n.translationY = cell.t
-        val cv = n.beginRecording(w, h); val ix = padX(cell); val iy = padY(cell); val r = if (cell.key.code == K.ENTER && cell.h < cell.w * 1.3f && theme.radius >= 8f) minOf(cell.w, cell.h) / 2 - iy else minOf(dp(theme.radius), cell.h / 2 - iy, cell.w / 2 - ix); bgPaint.color = theme.press; if (cell.key.code != K.SIDE) cv.drawRoundRect(ix, iy, w - ix, h - iy, r, r, bgPaint); n.endRecording()
+        p.cell = cell; p.a = 1f; p.down = true; val w = cell.dw.toInt(); val h = cell.dh.toInt(); val n = p.node; seat(n, cell, w, h)
+        val cv = n.beginRecording(w, h); val ix = padX(cell); val iy = padY(cell); val r = if (cell.key.code == K.ENTER && cell.dh < cell.dw * 1.3f && theme.radius >= 8f) minOf(cell.dw, cell.dh) / 2 - iy else minOf(dp(theme.radius), cell.dh / 2 - iy, cell.dw / 2 - ix); bgPaint.color = theme.press; if (cell.key.code != K.SIDE) cv.drawRoundRect(ix, iy, w - ix, h - iy, r, r, bgPaint); n.endRecording()
         invalidate(); return p
     }
     private fun release(p: Press?) { if (p != null && p.down) { p.down = false; Ticker.start(this) } }
@@ -217,7 +219,7 @@ class KeyboardView(ctx: Context, var theme: Theme, private val overlay: Overlay,
             when (mode) {
                 M.TAP -> if (c.key.code == K.DEL) { mode = M.REPEAT; reps = 0; ui.postDelayed(this, 40) } else {
                     val more = c.key.more.let { m -> if (shift != 0 && c.key.letter != 0) m.map { if (it.length == 1) it.uppercase() else it } else m }
-                    if (more.isNotEmpty() && c.key.code == K.TEXT || c.key.code == K.SPACE && more.isNotEmpty() || c.key.code == K.SEP) { overlay.hide(bubble); if (overlay.openMenu(ox + c.cx, oy + c.t, c.w, c.h, more)) { mode = M.MENU; tap(HapticFeedbackConstants.LONG_PRESS) } }
+                    if (more.isNotEmpty() && c.key.code == K.TEXT || c.key.code == K.SPACE && more.isNotEmpty() || c.key.code == K.SEP) { overlay.hide(bubble); if (overlay.openMenu(ox + c.x, oy + c.y - c.dh / 2, c.dw, c.dh, more)) { mode = M.MENU; tap(HapticFeedbackConstants.LONG_PRESS) } }
                     else if (c.key.code != K.TEXT) { mode = M.DEAD; tap(HapticFeedbackConstants.LONG_PRESS); host.onHold(c.key) } }
                 M.REPEAT -> { reps++; host.onRepeat(c.key, reps); if (reps % 2 == 1) tap(HapticFeedbackConstants.TEXT_HANDLE_MOVE); ui.postDelayed(this, if (reps < 12) 60 else 38) }
                 else -> {}
@@ -259,7 +261,7 @@ class KeyboardView(ctx: Context, var theme: Theme, private val overlay: Overlay,
             K.SHIFT -> { t.mode = M.SHIFT; val now = SystemClock.uptimeMillis(); t.steps = shift; shift = if (shift == 0) 1 else if (shift == 1 && now - lastShift < 320) 2 else 0; lastShift = now }
             K.SIDE -> { t.mode = M.SIDE; t.scroll0 = sideScroll }
             K.DEL -> { host.onKey(k, "", 0); ui.postDelayed(t, 340) }
-            else -> { if (k.code == K.TEXT && Prefs.preview) t.bubble = overlay.show(ox + c.cx, oy + c.t, c.w, c.h, shown(k)); ui.postDelayed(t, Prefs.longPressMs.toLong()) }
+            else -> { if (k.code == K.TEXT && Prefs.preview) t.bubble = overlay.show(ox + c.x, oy + c.y - c.dh / 2, c.dw, c.dh, shown(k)); ui.postDelayed(t, Prefs.longPressMs.toLong()) }
         }
     }
     // The touchpad between the halves, see Pad. While it is there, the keys somebody put into that space are gone.
@@ -285,21 +287,23 @@ class KeyboardView(ctx: Context, var theme: Theme, private val overlay: Overlay,
                 val far = hypot(dx, dy); if (far > dp(12f) && k.flick.isEmpty()) ui.removeCallbacks(t)
                 if (k.code == K.SPACE && abs(dx) > dp(14f)) { ui.removeCallbacks(t); t.mode = M.CURSOR; t.x0 = x; t.steps = 0; return }
                 if (k.code == K.DEL && dx < -dp(18f)) { ui.removeCallbacks(t); t.mode = M.DELETE; t.steps = 0; return }
-                if (k.flick.isNotEmpty()) { val f = if (far < minOf(c.w, c.h) * .28f) -1 else if (abs(dx) > abs(dy)) (if (dx < 0) 0 else 2) else if (dy < 0) 1 else 3; if (f != t.flick) { t.flick = f; if (f >= 0) ui.removeCallbacks(t); overlay.retext(t.bubble, if (f < 0) shown(k) else k.flick.getOrElse(f) { "" }.ifEmpty { k.text }) }; return }
+                // Up is where the key has its upper edge.
+                val kx = c.across(dx, dy); val ky = c.down(dx, dy)
+                if (k.flick.isNotEmpty()) { val f = if (far < minOf(c.w, c.h) * .28f) -1 else if (abs(kx) > abs(ky)) (if (kx < 0) 0 else 2) else if (ky < 0) 1 else 3; if (f != t.flick) { t.flick = f; if (f >= 0) ui.removeCallbacks(t); overlay.retext(t.bubble, if (f < 0) shown(k) else k.flick.getOrElse(f) { "" }.ifEmpty { k.text }) }; return }
                 val g = geo ?: return
                 if (Prefs.glide && g.layout.kind == Layout.Kind.QWERTY && k.letter != 0 && !c.extra && glider == null && canGlide) {
                     if (far > g.unit * .62f && g.hit(x, y).let { it !== c && it?.key?.letter != 0 }) { ui.removeCallbacks(t); overlay.hide(t.bubble); release(t.press); t.mode = M.GLIDE; glider = t; points = 0; lastSent = SystemClock.uptimeMillis(); overlay.trailStart(); val now = at; at = t.t0; from = at; add(t.x0, t.y0); at = now; add(x, y) }
                 } else if (k.code == K.TEXT) {
-                    if (!Prefs.glide && dy < -c.h * .45f && abs(dx) < c.w * .8f && k.hint.isNotEmpty()) { if (t.flick != 9) { t.flick = 9; overlay.retext(t.bubble, k.hint) }; return } else if (t.flick == 9) { t.flick = -1; overlay.retext(t.bubble, shown(k)) }
+                    if (!Prefs.glide && ky < -c.h * .45f && abs(kx) < c.w * .8f && k.hint.isNotEmpty()) { if (t.flick != 9) { t.flick = 9; overlay.retext(t.bubble, k.hint) }; return } else if (t.flick == 9) { t.flick = -1; overlay.retext(t.bubble, shown(k)) }
                     // Slid onto the neighbour before letting go: follow the finger.
-                    val n = g.hit(x, y); if (n != null && n !== c && n.key.code == K.TEXT && n.dist(x, y) == 0f && c.dist(x, y) > dp(6f) * dp(6f)) { overlay.hide(t.bubble); release(t.press); t.cell = n; t.x0 = x; t.y0 = y; t.press = press(n); if (Prefs.preview) t.bubble = overlay.show(ox + n.cx, oy + n.t, n.w, n.h, shown(n.key)); ui.removeCallbacks(t); ui.postDelayed(t, Prefs.longPressMs.toLong()) }
+                    val n = g.hit(x, y); if (n != null && n !== c && n.key.code == K.TEXT && n.dist(x, y) == 0f && c.dist(x, y) > dp(6f) * dp(6f)) { overlay.hide(t.bubble); release(t.press); t.cell = n; t.x0 = x; t.y0 = y; t.press = press(n); if (Prefs.preview) t.bubble = overlay.show(ox + n.x, oy + n.y - n.dh / 2, n.dw, n.dh, shown(n.key)); ui.removeCallbacks(t); ui.postDelayed(t, Prefs.longPressMs.toLong()) }
                 }
             }
             M.GLIDE -> { add(x, y); val now = SystemClock.uptimeMillis(); if (now - lastSent > 75 && points > 5) { lastSent = now; host.onGlide(path, points, false) } }
             M.MENU -> if (overlay.moveMenu(ox + x, oy + y)) tap(HapticFeedbackConstants.TEXT_HANDLE_MOVE)
             M.CURSOR -> { val s = (dx / dp(9f)).toInt(); if (s != t.steps) { host.onCursor(s - t.steps); t.steps = s; tap(HapticFeedbackConstants.TEXT_HANDLE_MOVE) } }
             M.DELETE -> { val s = maxOf(0, ((-dx - dp(18f)) / dp(11f)).toInt()); if (s != t.steps) { t.steps = s; host.onDeleteDrag(s, false); tap(HapticFeedbackConstants.TEXT_HANDLE_MOVE) } }
-            M.SIDE -> { val max = maxOf(0f, sideItems.size * sideStep(c) - (c.h - dp(9f))); if (abs(dy) > dp(6f)) t.used = true; val s = (t.scroll0 - dy).coerceIn(0f, max); if (s != sideScroll) { sideScroll = s; record(c); invalidate() } }
+            M.SIDE -> { val max = maxOf(0f, sideItems.size * sideStep(c) - (c.dh - dp(9f))); if (abs(dy) > dp(6f)) t.used = true; val s = (t.scroll0 - dy).coerceIn(0f, max); if (s != sideScroll) { sideScroll = s; record(c); invalidate() } }
             else -> {}
         }
     }
@@ -307,15 +311,15 @@ class KeyboardView(ctx: Context, var theme: Theme, private val overlay: Overlay,
 
     private fun up(t: Touch) {
         val c = t.cell; val k = c?.key; val mode = t.mode
-        if (c != null && k != null) when (mode) {
+        val g = geo; if (c != null && k != null && g != null) when (mode) {
             M.TAP -> if (k.code != K.DEL) { val s = when { t.flick == 9 -> k.hint; t.flick >= 0 -> k.flick.getOrElse(t.flick) { "" }.ifEmpty { k.text }; shift != 0 && k.letter != 0 -> k.text.uppercase(); else -> k.text }
-                val near = if (k.letter != 0 && t.flick < 0 && !c.extra) { touches.saw(k.letter, (t.x - c.cx) / c.w, (t.y - c.cy) / c.h); near(c, t.x, t.y) } else 0L
-                geo?.let { tapX = it.flatX(t.x) / it.unit; tapY = t.y / it.rowH }; host.onKey(k, s, near); tapX = Float.NaN; tapY = Float.NaN; if (shift == 1 && k.code == K.TEXT) shift = 0 }
+                val near = if (k.letter != 0 && t.flick < 0 && !c.extra) { val dx = t.x - c.x; val dy = t.y - c.y; touches.saw(k.letter, c.across(dx, dy) / c.dw, c.down(dx, dy) / c.dh); near(c, t.x, t.y) } else 0L
+                tapX = g.flatX(t.x) / g.unit; tapY = t.y / g.rowH; host.onKey(k, s, near); tapX = Float.NaN; tapY = Float.NaN; if (shift == 1 && k.code == K.TEXT) shift = 0 }
             M.SHIFT -> if (t.used && shift == 1) shift = 0
             M.MENU -> overlay.closeMenu()?.let { host.onPick(it); if (shift == 1) shift = 0 }
             M.GLIDE -> { add(t.x, t.y); overlay.trailEnd(); glider = null; host.onGlide(path, points, true) }
             M.DELETE -> host.onDeleteDrag(t.steps, true)
-            M.SIDE -> if (!t.used) { val i = ((t.y - c.t - dp(4.5f) + sideScroll) / sideStep(c)).toInt(); if (i in sideItems.indices) { if (side.isEmpty()) host.onKey(Key(text = sideItems[i]), sideItems[i], 0) else host.onSide(i) } }
+            M.SIDE -> if (!t.used) { val i = ((c.down(t.x - c.nx, t.y - c.ny) - dp(4.5f) + sideScroll) / sideStep(c)).toInt(); if (i in sideItems.indices) { if (side.isEmpty()) host.onKey(Key(text = sideItems[i]), sideItems[i], 0) else host.onSide(i) } }
             else -> {}
         }
         if (k?.code == K.DEL) touches.undo()
@@ -332,8 +336,8 @@ class KeyboardView(ctx: Context, var theme: Theme, private val overlay: Overlay,
     private fun near(hit: Cell, x: Float, y: Float): Long {
         val g = geo ?: return 0; val inv = 1f / (2 * SPREAD * SPREAD); val d0 = touches.dist(hit, x, y); var out = 0L; var n = 0
         // Chinese weighs every reading of every touch, so standing still it only gets the plausible ones; while walking it gets them all.
-        val tight = lang == Lang.ZH && !walking; val limit = if (tight) 5f else 31f; val cap = if (tight) 2 else 4; val best = FloatArray(4) { 99f }; val who = IntArray(4)
-        for (c in g.cells) { if (c === hit || c.extra || c.key.letter == 0 || c.key.letter == hit.key.letter || abs(c.cx - x) > c.w * 1.6f || abs(c.cy - y) > c.h * 1.6f) continue
+        val tight = Lang.han(lang) && !walking; val limit = if (tight) 5f else 31f; val cap = if (tight) 2 else 4; val best = FloatArray(4) { 99f }; val who = IntArray(4)
+        for (c in g.cells) { if (c === hit || c.extra || c.key.letter == 0 || c.key.letter == hit.key.letter || abs(c.x - x) > c.w * 1.6f || abs(c.y - y) > c.h * 1.6f) continue
             val cost = (.3f + (touches.dist(c, x, y) - d0) * inv).coerceIn(.25f, 31f); if (cost > limit) continue; var i = 3; if (cost >= best[3]) continue; while (i > 0 && best[i - 1] > cost) { best[i] = best[i - 1]; who[i] = who[i - 1]; i-- }; best[i] = cost; who[i] = c.key.letter }
         while (n < cap && who[n] != 0) { out = out or ((who[n].toLong() or ((best[n] * 8).toLong() shl 8)) shl (n * 16)); n++ }
         return out
@@ -351,7 +355,7 @@ class TouchModel {
     /** The user deleted it: that touch was a mistake and teaches nothing. */
     fun undo() { pend = -1 }
     private fun apply() { val i = pend; if (i < 0 || !Prefs.learn) return; pend = -1; dirty = true; o[i * 2] = (o[i * 2] + (px - o[i * 2]) * .03f).coerceIn(-.18f, .18f); o[i * 2 + 1] = (o[i * 2 + 1] + (py - o[i * 2 + 1]) * .03f).coerceIn(-.18f, .18f) }
-    fun dist(c: Cell, x: Float, y: Float): Float { val i = c.key.letter - 'a'.code; val dx = (x - c.cx) / c.w - o[i * 2]; val dy = (y - c.cy) / c.h - o[i * 2 + 1]; return dx * dx + dy * dy }
+    fun dist(c: Cell, x: Float, y: Float): Float { val i = c.key.letter - 'a'.code; val ex = x - c.x; val ey = y - c.y; val dx = c.across(ex, ey) / c.dw - o[i * 2]; val dy = c.down(ex, ey) / c.dh - o[i * 2 + 1]; return dx * dx + dy * dy }
     fun forget() { o.fill(0f); pend = -1; dirty = false }
     fun save() { if (!dirty || bucket.isEmpty()) return; dirty = false; Prefs.sp.edit().putString("touch_$bucket", o.joinToString(",") { "%.3f".format(java.util.Locale.ROOT, it) }).apply() }
 }

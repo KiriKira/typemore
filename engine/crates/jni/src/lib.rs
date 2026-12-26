@@ -33,7 +33,7 @@ pub extern "system" fn Java_dev_typemore_ime_engine_Native_load(mut env: JNIEnv,
 }
 #[no_mangle]
 pub extern "system" fn Java_dev_typemore_ime_engine_Native_prefetch(_: JNIEnv, _: JClass, h: jlong, lang: jint) {
-    unsafe { host(h) }.run((), |s| match Lang::from_u8(lang as u8) { Lang::Zh => if let Some(z) = &s.zh { z.dict().prefetch() }, Lang::En => if let Some(z) = &s.en { z.dict().prefetch() }, Lang::Ja => if let Some(z) = &s.ja { z.dict().prefetch() } });
+    unsafe { host(h) }.run((), |s| match Lang::from_u8(lang as u8) { l @ (Lang::Zh | Lang::Hant) => if let Some(z) = s.chinese_of(l) { z.dict().prefetch() }, Lang::En => if let Some(z) = &s.en { z.dict().prefetch() }, Lang::Ja => if let Some(z) = &s.ja { z.dict().prefetch() } });
 }
 #[no_mangle]
 pub extern "system" fn Java_dev_typemore_ime_engine_Native_config(_: JNIEnv, _: JClass, h: jlong, scheme: jint, fuzzy: jint, flags: jint, tz: jint) {
@@ -98,7 +98,7 @@ pub extern "system" fn Java_dev_typemore_ime_engine_Native_destroy(_: JNIEnv, _:
 
 fn known(dicts: &str) -> book::Known { let p: Vec<&Path> = dicts.split('\n').map(Path::new).collect(); p.try_into().map_or_else(|_| book::Known::default(), book::Known::at) }
 fn fields(r: &book::Report) -> String { format!("{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}", r.id, r.format, r.title, r.zh, r.ja, r.raw, r.known, r.learned, r.bad, r.cut as u8) }
-/// `dicts`: paths of zh, moe, ja and en, one a line. Returns the fields of a report, or `!` and why not.
+/// `dicts`: paths of zh, moe, ja, en and hant, one a line. Returns the fields of a report, or `!` and why not.
 #[no_mangle]
 pub extern "system" fn Java_dev_typemore_ime_engine_Native_importBook<'a>(mut env: JNIEnv<'a>, _: JClass, dir: JString, dicts: JString, file: JString, name: JString) -> JString<'a> {
     let mut get = |s: &JString| env.get_string(s).map(String::from).unwrap_or_default(); let (dir, dicts, file, name) = (get(&dir), get(&dicts), get(&file), get(&name)); use book::Refused::*;

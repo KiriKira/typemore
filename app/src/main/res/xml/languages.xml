@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- What the settings are written in. From Android 13 on, the system lets people choose one of these for this app alone. -->
+<locale-config xmlns:android="http://schemas.android.com/apk/res/android">
+    <locale android:name="zh-Hans"/>
+    <locale android:name="zh-Hant"/>
+    <locale android:name="en"/>
+    <locale android:name="ja"/>
+</locale-config>

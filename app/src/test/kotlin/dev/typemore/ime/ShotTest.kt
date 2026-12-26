@@ -5,7 +5,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
-const val OUTER = "w411dp-h891dp-port-420dpi"; const val INNER = "w840dp-h880dp-land-360dpi"
+const val OUTER = "zh-rCN-w411dp-h891dp-port-420dpi"; const val INNER = "zh-rCN-w840dp-h880dp-land-360dpi"
 
 @RunWith(RobolectricTestRunner::class) @Config(sdk = [34], qualifiers = OUTER)
 class ShotTest {

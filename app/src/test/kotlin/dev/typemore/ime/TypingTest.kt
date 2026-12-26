@@ -34,6 +34,20 @@ class TypingTest {
     @Test fun enterKeepsLetters() { open(Lang.ZH).run { type("nihao"); key(K.ENTER); assertEquals("nihao", text); key(K.ENTER); assertEquals("nihao\n", text) } }
     @Test fun english() { open(Lang.EN) { autocap = true }.run {
         type("helo"); type(" "); assertEquals("hello", text.trim().lowercase()); assertTrue(text, text.startsWith("H")); key(K.DEL); assertEquals("Helo", text.trim()) } }
+    /** Where a name is asked for, every word starts with a capital, whether the app says so by the type, the hint or a flag. Web pages have only the flag. */
+    @Test fun names() {
+        val plain = InputType.TYPE_CLASS_TEXT; val web = plain or InputType.TYPE_TEXT_VARIATION_WEB_EDIT_TEXT
+        fun Harness.field(type: Int, hint: String? = null) = focus(android.widget.EditText(app).apply { inputType = type; this.hint = hint })
+        fun Harness.typed(): String { type("mary ann lee "); return text }
+        open(Lang.EN) { autocap = true; autocorrect = false }.run {
+            for (t in listOf(plain or InputType.TYPE_TEXT_VARIATION_PERSON_NAME, plain or InputType.TYPE_TEXT_FLAG_CAP_WORDS, web or InputType.TYPE_TEXT_FLAG_CAP_WORDS)) { field(t); assertEquals("Mary Ann Lee ", typed()) }
+            for (n in listOf("First name", "Full Name *", "Name", "Name on card", "Surname", "姓名", "请输入您的名字", "收货人", "氏名", "名")) { field(plain, n); assertEquals(n, "Mary Ann Lee ", typed()) }
+            for (n in listOf(null, "Username", "User name", "File name", "用户名", "用户名字", "昵称", "Message", "Rename")) { field(plain, n); assertEquals(n, "Mary ann lee ", typed()) }
+            field(web); assertEquals("Mary ann lee ", typed()); field(plain or InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS, "Your name"); assertEquals("mary ann lee ", typed())
+            Prefs.autocap = false; field(plain, "姓名"); assertEquals("mary ann lee ", typed()) } }
+    @Test fun glidingNames() {
+        open(Lang.EN, InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PERSON_NAME) { autocap = true }.run { glide("keyboard"); glide("hello"); settle(); assertEquals("Keyboard Hello", text.trim()) }; h.close()
+        open(Lang.EN) { autocap = true }.run { glide("keyboard"); glide("hello"); settle(); assertEquals("Keyboard hello", text.trim()) } }
     @Test fun englishDoubleSpace() { open(Lang.EN) { autocap = false }.run { type("good"); type("  "); assertEquals("good. ", text) } }
     @Test fun kana() { open(Lang.JA) { jaRomaji = false }.run {
         flick(cell("か"), -1f, 0f); tap(cell("や")); settle(); key(K.KANA); assertEquals("きゃ", text); key(K.DEL); key(K.DEL); assertEquals("", text)

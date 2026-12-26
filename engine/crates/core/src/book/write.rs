@@ -14,12 +14,14 @@ impl Format {
 /// What the engine has learned, as it was last saved. Words with a reading of one syllable only say how characters are used.
 fn learned(dir: &Path, singles: bool) -> Vec<Entry> {
     let mut out = vec![]; let user = |n: &str| crate::store::peek(&dir.join(n));
-    for (kind, file) in [(Kind::Zh, "zh.user"), (Kind::Ja, "ja.user"), (Kind::Raw, "en.user")] {
+    for (kind, file) in [(Kind::Zh, "zh.user"), (Kind::Zh, "hant.user"), (Kind::Ja, "ja.user"), (Kind::Raw, "en.user")] {
         let u = user(file); let mut v: Vec<Entry> = u.iter().filter(|(_, t, _)| !u.is_blocked(t) && !t.chars().any(char::is_control) && (singles || t.chars().count() > 1)).filter_map(|(k, t, n)| {
             let key = match kind { Kind::Zh => k.iter().map(|&s| SYL.get(s as usize).copied()).collect::<Option<Vec<_>>>()?.join(" "), Kind::Ja => k.iter().map(|&u| unit_char(u)).collect(), Kind::Raw => t.to_lowercase() };
             // Hiragana typed as hiragana is nothing to learn from.
             if kind == Kind::Ja && !singles && key == t { return None; } Some(Entry { kind, key, text: t.into(), weight: n })
         }).collect();
+        // Many words look the same in simplified and traditional characters.
+        if file == "hant.user" { v.retain(|e| match out.iter_mut().find(|o: &&mut Entry| o.key == e.key && o.text == e.text) { Some(o) => { o.weight += e.weight; false } None => true }); }
         v.sort_by(|a, b| b.weight.total_cmp(&a.weight)); out.extend(v);
     }
     out
