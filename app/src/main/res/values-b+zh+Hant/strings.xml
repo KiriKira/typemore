@@ -56,7 +56,7 @@
     <string name="page_input">語言與輸入</string>
     <string name="page_words">詞庫</string>
     <string name="page_feel">外觀與手感</string>
-    <string name="page_hands">摺疊螢幕與單手</string>
+    <string name="page_hands">鍵盤配置</string>
     <string name="page_clip">剪貼簿</string>
     <string name="page_translate">翻譯</string>
     <string name="page_girl">看板娘</string>
@@ -156,7 +156,7 @@
     <string name="girl_failed">桌面圖示更換失敗：%1$s</string>
     <string name="girl_note">桌面圖示會一起更換。如果主畫面上的圖示不見了，請從應用程式列表重新拖出來。</string>
 
-    <!-- Foldables and one hand -->
+    <!-- Keyboard layout -->
     <string name="mode_default">預設鍵盤型態</string>
     <string name="posture_op">外螢幕 / 手機直向</string>
     <string name="posture_ol">外螢幕 / 手機橫向</string>

@@ -11,6 +11,7 @@ import android.view.View
 import android.view.ViewOutlineProvider
 import dev.typemore.ime.Lang
 import dev.typemore.ime.Mode
+import dev.typemore.ime.Posture
 import dev.typemore.ime.R
 import dev.typemore.ime.layout.Arrange
 import dev.typemore.ime.layout.Cell
@@ -35,7 +36,7 @@ import dev.typemore.ime.ui.textPaint
 @SuppressLint("ViewConstructor")
 class LookPreview(ctx: Context, first: Theme, private var second: Theme? = null, private val full: Boolean = false, private val pick: ((Part) -> Unit)? = null) : View(ctx) {
     private var theme = first
-    private val layout = Layouts.main(ctx, Lang.ZH, false).let { if (it.kind == Layout.Kind.QWERTY) it else Layouts.builtin[0] }
+    private val layout = Layouts.main(ctx, Lang.ZH, Posture.of(ctx.resources.configuration)).let { if (it.kind == Layout.Kind.QWERTY) it else Layouts.builtin[0] }
     private val arr = Arrange(52f, 6f, 1.5f, 0f, 0f, 3f, 5.4f); private val screen = Screen(Mode.FULL, W, layout.heightUnits, true, 900f)
     private val keys = KeyboardView(ctx, first, Overlay(ctx, first), Quiet).apply { setKeys(layout, Lang.ZH, arr, screen, false) }
     private val g = Geometry.build(layout, dp(W), dp(arr.keysH(screen)), dp(1.5f), dp(W - 1.5f), 0f, true, false)

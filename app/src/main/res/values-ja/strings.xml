@@ -56,7 +56,7 @@
     <string name="page_input">言語と入力</string>
     <string name="page_words">辞書</string>
     <string name="page_feel">外観と操作感</string>
-    <string name="page_hands">折りたたみと片手</string>
+    <string name="page_hands">キーボードレイアウト</string>
     <string name="page_clip">クリップボード</string>
     <string name="page_translate">翻訳</string>
     <string name="page_girl">看板娘</string>
@@ -156,7 +156,7 @@
     <string name="girl_failed">アイコンを変更できませんでした：%1$s</string>
     <string name="girl_note">ホーム画面のアイコンも変わります。消えてしまったら、アプリ一覧からもう一度置いてください。</string>
 
-    <!-- Foldables and one hand -->
+    <!-- Keyboard layout -->
     <string name="mode_default">標準のキーボード</string>
     <string name="posture_op">外側画面・スマホ（縦）</string>
     <string name="posture_ol">外側画面・スマホ（横）</string>

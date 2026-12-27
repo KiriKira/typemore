@@ -7,7 +7,7 @@ import android.content.res.Configuration
 import kotlin.reflect.KProperty
 import dev.typemore.ime.R.string as S
 
-/** Which screen the keyboard is on. Every screen remembers its own mode, height and layout. */
+/** Which screen the keyboard is on. Every screen remembers its own mode, height, layout and input scheme. */
 enum class Posture(val id: String, val inner: Boolean, val land: Boolean, private val label: Int) {
     OUTER_PORT("op", false, false, S.posture_op), OUTER_LAND("ol", false, true, S.posture_ol),
     INNER_PORT("ip", true, false, S.posture_ip), INNER_LAND("il", true, true, S.posture_il);
@@ -24,6 +24,9 @@ enum class Posture(val id: String, val inner: Boolean, val land: Boolean, privat
 
 object Mode { const val FULL = 0; const val SPLIT = 1; const val LEFT = 2; const val RIGHT = 3; const val FLOAT = 4
     private val labels = intArrayOf(S.mode_full, S.mode_split, S.mode_left, S.mode_right, S.mode_float); val names get() = labels.map { str(it) } }
+
+/** How pinyin is typed, in the order the engine counts them. */
+object Schemes { private val labels = intArrayOf(S.scheme_full, S.scheme_flypy, S.scheme_natural, S.scheme_ms, S.scheme_sogou, S.scheme_t9); val names get() = labels.map { str(it) } }
 
 object Lang { const val ZH = 0; const val EN = 1; const val JA = 2; const val HANT = 3; val names = arrayOf("中文", "English", "日本語", "繁體中文"); val short = arrayOf("中", "En", "あ", "繁")
     fun han(l: Int) = l == ZH || l == HANT
@@ -59,9 +62,11 @@ object Prefs {
     fun enabled(l: Int) = langs shr l and 1 == 1
     /** What the language key goes through. The keyboard starts with the first one. */
     val languages get() = order.filter(::enabled).ifEmpty { listOf(Lang.ZH) }
-    var scheme by I("scheme", 0); var fuzzy by I("fuzzy", 0); var typos by B("typos", true)
-    /** Whether traditional Chinese is typed in zhuyin instead of [scheme]. */ var zhuyin by B("zhuyin", false); fun zhuyin(l: Int) = l == Lang.HANT && zhuyin
-    fun scheme(l: Int) = if (zhuyin(l)) 6 else scheme
+    /** For the screens that none was chosen for: up to version 0.2.0 there was one for all of them. */ var scheme by I("scheme", 0)
+    var fuzzy by I("fuzzy", 0); var typos by B("typos", true)
+    /** Whether traditional Chinese is typed in zhuyin, whatever the scheme. */ var zhuyin by B("zhuyin", false); fun zhuyin(l: Int) = l == Lang.HANT && zhuyin
+    fun scheme(p: Posture) = sp.getInt("scheme_${p.id}", scheme); fun setScheme(p: Posture, v: Int) = sp.edit().putInt("scheme_${p.id}", v).apply()
+    /** What the engine takes the keys for: [scheme], or zhuyin. */ fun scheme(l: Int, p: Posture) = if (zhuyin(l)) 6 else scheme(p)
     var mixEnglish by B("mix_en", true); var pangu by B("pangu", true); var emojiCands by B("emoji_cands", true); var predict by B("predict", true)
     var learn by B("learn", true); var autocorrect by B("autocorrect", true); var autocap by B("autocap", true); var doubleSpace by B("double_space", true)
     var jaRomaji by B("ja_romaji", true); var inlinePreedit by B("inline_preedit", true)
