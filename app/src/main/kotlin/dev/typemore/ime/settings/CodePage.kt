@@ -1,12 +1,9 @@
 package dev.typemore.ime.settings
 
-import android.app.AlertDialog
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Canvas
-import android.os.Build
 import dev.typemore.ime.Prefs
-import dev.typemore.ime.R
 import dev.typemore.ime.R.string as S
 import dev.typemore.ime.code.Codes
 import dev.typemore.ime.str
@@ -30,10 +27,7 @@ class CodePage(private val act: SettingsScreen) {
     }
 
     /** Only the user can allow it, on a page of the system. The switch shows what became of it once they are back. */
-    fun turn(on: Boolean) { Codes.set(act, on); act.show(); if (!on || Codes.allowed(act)) return
-        val grey = Build.VERSION.SDK_INT >= 33; val ask = str(if (Codes.byAccess) S.codes_ask_access else S.codes_ask_listen, act.getString(R.string.app_name)) + if (grey) "\n\n" + str(S.codes_grey) else ""
-        AlertDialog.Builder(act).setTitle(str(S.page_codes)).setMessage(ask).setPositiveButton(str(S.open_settings)) { _, _ -> act.startActivity(Codes.ask(act)) }.setNegativeButton(str(S.cancel), null)
-            .apply { if (grey) setNeutralButton(str(S.app_info)) { _, _ -> act.startActivity(act.appInfo()) } }.show() }
+    fun turn(on: Boolean) { Codes.set(act, on); act.show(); if (on && !Codes.allowed(act)) act.askForCodes() }
 
     /** Names and pictures of a hundred apps take a while. The page is built again only if there is something new. */
     private fun look(p: Page) { val had = apps?.associateBy { it.id } ?: emptyMap(); val was = usual
