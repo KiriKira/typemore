@@ -46,7 +46,7 @@
     <plurals name="days"><item quantity="other">%1$d 日</item></plurals>
 
     <!-- The first page -->
-    <string name="home_enable">システム設定で「%1$s」を有効にしてください。「入力内容を収集する可能性がある」と警告されますが、他社製キーボードには必ず表示されるものです。通信するのは翻訳と短縮リンクの展開のときだけです。</string>
+    <string name="home_enable">システム設定で「%1$s」を有効にしてください。「入力内容を収集する可能性がある」と警告されますが、他社製キーボードには必ず表示されるものです。通信するのは翻訳、短縮リンクの展開、アップデートの確認のときだけです。</string>
     <string name="enable_ime">%1$sを有効にする</string>
     <string name="switch_ime">%1$sに切り替える</string>
     <string name="switch_first">先に%1$sに切り替えてください</string>
@@ -495,6 +495,12 @@
 
     <!-- About -->
     <string name="version">バージョン</string>
+    <string name="update_check">アップデートを確認</string>
+    <string name="update_busy">確認しています…</string>
+    <string name="update_none">最新バージョンです</string>
+    <string name="update_new">新バージョン %1$s</string>
+    <string name="update_failed">GitHub に接続できません</string>
+    <string name="update_get">ダウンロード</string>
     <string name="source">ソースコード</string>
     <string name="no_browser">ウェブページを開けるアプリがありません</string>
     <string name="about_data">辞書とデータ</string>

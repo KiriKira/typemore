@@ -8,9 +8,11 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
+import android.view.View
 import android.view.inputmethod.InputMethodManager
 import android.widget.EditText
 import android.widget.LinearLayout
+import android.widget.TextView
 import android.widget.Toast
 import dev.typemore.ime.Lang
 import dev.typemore.ime.Mode
@@ -305,8 +307,22 @@ class SettingsScreen : Activity() {
         p.note(str(S.debug_note))
     }
 
-    private fun about(p: Page) { p.section(if (name == "Typemore") name else "$name · Typemore"); val v = packageManager.getPackageInfo(packageName, 0).versionName; p.row(str(S.version), null, v) {}; p.row(str(S.source), "github.com/KiriKira/typemore") { try { startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://github.com/KiriKira/typemore"))) } catch (_: android.content.ActivityNotFoundException) { toast(str(S.no_browser)) } }
-        p.section(str(S.about_data)); p.note(resources.openRawResource(R.raw.notice).bufferedReader().use { it.readText() }); p.open("licenses") }
+    private fun about(p: Page) {
+        p.section(if (name == "Typemore") name else "$name · Typemore"); p.row(str(S.version), null, version) {}
+        update = p.row(str(S.update_check), null, "") { look() }.findViewWithTag<TextView>("value").apply { accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE }; found()
+        p.row(str(S.source), Updates.HOME.substringAfter("//")) { web(Updates.HOME) }
+        p.section(str(S.about_data)); p.note(resources.openRawResource(R.raw.notice).bufferedReader().use { it.readText() }); p.open("licenses")
+    }
+    private val version get() = packageManager.getPackageInfo(packageName, 0).versionName ?: "0"
+    /** What came of looking for a new version: here and not on the page, which folding builds again. */
+    private var found: () -> Unit = {}; private var update: TextView? = null; private var looking = false
+    private fun look() {
+        if (looking) return; looking = true; fun say(f: () -> String) { found = { update?.text = f() }; found() }; say { str(S.update_busy) }
+        kotlin.concurrent.thread(name = "update") { val r = runCatching { Updates.latest() }.getOrNull(); runOnUiThread { looking = false; if (isDestroyed) return@runOnUiThread
+            if (r == null) say { str(S.update_failed) } else if (!Updates.newer(r.version, version)) say { str(S.update_none) }
+            else { say { str(S.update_new, r.version) }; if (top == "about") AlertDialog.Builder(this).setTitle(str(S.update_new, r.version)).setMessage(r.notes).setPositiveButton(str(S.update_get)) { _, _ -> web(r.url) }.setNegativeButton(str(S.cancel), null).show() } } }
+    }
+    private fun web(url: String) { try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) } catch (_: android.content.ActivityNotFoundException) { toast(str(S.no_browser)) } }
     private fun licenses(p: Page) { for (s in assets.open("LICENSES.txt").bufferedReader().use { it.readText() }.split("=".repeat(60) + "\n").filter { it.isNotBlank() }) p.note(s.trim()) }
 
     companion object {

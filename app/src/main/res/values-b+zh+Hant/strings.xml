@@ -46,7 +46,7 @@
     <plurals name="days"><item quantity="other">%1$d 天</item></plurals>
 
     <!-- The first page -->
-    <string name="home_enable">請在系統裡啟用「%1$s」。系統會警告「可能會收集輸入內容」，所有第三方輸入法都會出現這則提示。只有翻譯和展開短網址時會連上網路。</string>
+    <string name="home_enable">請在系統裡啟用「%1$s」。系統會警告「可能會收集輸入內容」，所有第三方輸入法都會出現這則提示。只有翻譯、展開短網址和檢查新版本時會連上網路。</string>
     <string name="enable_ime">啟用%1$s</string>
     <string name="switch_ime">切換到%1$s</string>
     <string name="switch_first">請先切換到%1$s</string>
@@ -495,6 +495,12 @@
 
     <!-- About -->
     <string name="version">版本</string>
+    <string name="update_check">檢查新版本</string>
+    <string name="update_busy">正在檢查…</string>
+    <string name="update_none">已是最新版本</string>
+    <string name="update_new">有新版本 %1$s</string>
+    <string name="update_failed">連不上 GitHub</string>
+    <string name="update_get">下載</string>
     <string name="source">原始碼</string>
     <string name="no_browser">找不到可以開啟網頁的應用程式</string>
     <string name="about_data">詞庫與資料</string>
