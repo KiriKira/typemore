@@ -17,9 +17,9 @@
 
 <img src="docs/images/split.png" width="800" alt="折叠屏展开后的分体键盘，文乃站在空格键上">
 
-<a href="docs/video/promo.mp4"><img src="docs/video/promo.webp" width="800" alt="typemore 宣传片：打字、滑动、展开分体、拇指弧度、触摸板、剪贴板、翻译和配色"></a>
+<img src="docs/video/promo.webp" width="800" alt="typemore 宣传片：打字、滑动、展开分体、拇指弧度、触摸板、剪贴板、翻译和配色">
 
-<sub>点开看有声版（1 分钟）</sub>
+<sub>宣传片（无声） · <a href="docs/video/promo.mp4?raw=true">下载有声版</a>（1 分钟，7 MB）</sub>
 
 </div>
 
