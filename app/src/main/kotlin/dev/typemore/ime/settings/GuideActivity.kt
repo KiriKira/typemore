@@ -145,8 +145,6 @@ class GuideActivity : Activity() {
     }
     private var waiting = false
     private val flat = Runnable { waiting = false; if (isDestroyed || inner || angle <= 120f || upwards) return@Runnable; upwards = true
-        // One hand is the first choice for the narrow outside of a phone that opens like a book.
-        if (Prefs.guide == Prefs.GUIDE_DUE && Prefs.mode(Posture.OUTER_PORT) != Mode.FULL && Step.OUTER !in done && step != Step.OUTER) { Prefs.setMode(Posture.OUTER_PORT, Mode.FULL); stage.form(Mode.FULL, Bend.NONE) }
         if (step.folding) { done += step; to(left().first(), 1) } else if (step == Step.OUTER) show(0) else progress() }
 
     private fun codes() { Codes.set(this, true); if (given(Step.CODES)) next() else askForCodes() }
