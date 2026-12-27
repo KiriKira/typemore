@@ -1,7 +1,10 @@
 # Simplified ways of writing that the sources of hant.bin have among the traditional words, next to what is meant.
-# One character: wherever it occurs, except in the words that stand alone on a line, which are written like that in Taiwan or Hong Kong.
+# One character: wherever it occurs, except in the words that stand alone on a line: those are right as they are, in Taiwan (南庄, 碼表) or because they are another word (自制, self-control, next to 自製, home-made).
 # A character and a syllable: it is not read like that.
 # A word: only that word. Its characters have a traditional use of their own: 后 in 皇后, 制 in 制度, 里 in 公里. After a second tab: what the right one costs at most, where it is so rare in the sources that its characters would go before it.
+# With ~: people in Taiwan write both, so both stay, what is usual first. That is what counts here: the form is found at least a tenth as often as the
+# usual one in the word list of 國家教育研究院 (naer.tsv) or on PTT (Gossiping-QA-Dataset-2_0.csv, each place looked at: 報名表 is not 名表), or it is made
+# of such a word. 名表 and 鐘表 are common in Hong Kong as well. An entry in 重編國語辭典 alone is not enough, it has 于是 and 胡子 from old books.
 双	雙
 从	從
 听	聽
@@ -31,6 +34,9 @@
 南庄鄉
 庄
 庄	peng
+昵
+并
+~親昵	親暱
 一准	一準
 一只	一隻
 不寒而栗	不寒而慄
@@ -47,7 +53,7 @@
 付托	付託
 仿制	仿製
 作准	作準
-佣人	傭人
+~佣人	傭人
 佣工	傭工
 保准	保準
 信托	信託
@@ -60,7 +66,7 @@
 僵尸	殭屍
 克扣	剋扣
 內制	內製
-几几	幾幾
+~几几	幾幾
 制件	製件
 制作	製作
 制備	製備
@@ -79,10 +85,10 @@
 制醣	製醣
 制革	製革
 加氫精制	加氫精製
-包准	包準
+~包准	包準
 包干	包乾
 包扎	包紮
-包谷	包穀
+~包谷	包穀
 十只	十隻
 半制品	半製品
 卷入	捲入
@@ -96,19 +102,19 @@
 卷煙	捲煙
 卷筒	捲筒
 卷簾門	捲簾門
-卷紙	捲紙
+卷紙
 卷舌元音	捲舌元音
 卷起	捲起
 卷雲	捲雲
-卷髮	捲髮
+~卷髮	捲髮
 取舍	取捨
 受托	受託
 只言片語	隻言片語
 只身	隻身
 可憐虫	可憐蟲
 可采性	可採性
-名表	名錶
-后座	後座
+~名表	名錶
+后座
 向導	嚮導
 向往	嚮往
 向慕	嚮慕
@@ -124,14 +130,14 @@
 外泄	外洩
 大家伙兒	大傢伙兒
 大曲酒	大麴酒
-大銀絲卷	大銀絲捲
+大銀絲卷
 天機不可泄漏	天機不可洩漏
-天機不可泄露	天機不可洩露
+~天機不可泄露	天機不可洩露
 夸夸其談	誇誇其談
 夸張	誇張
 夸獎	誇獎
-女佣	女傭
-女佣人	女傭人
+~女佣	女傭
+~女佣人	女傭人
 好家伙	好傢伙
 如云	如雲
 委托	委託
@@ -139,7 +145,7 @@
 存款准備金	存款準備金
 安于	安於
 定准	定準
-定制	定製
+~定制	定製
 宣泄	宣洩
 家伙	傢伙
 寄托	寄託
@@ -147,7 +153,7 @@
 密云	密雲
 寶丰	寶豐
 對表	對錶
-小杰	小傑
+小杰
 尸僵	屍僵
 尸斑	屍斑
 尸身	屍身
@@ -169,7 +175,7 @@
 幸免於難	倖免於難
 幸進	倖進
 彷佛	彷彿
-征人	徵人
+征人
 征兵	徵兵
 征地	徵地
 征得	徵得
@@ -181,19 +187,19 @@
 後臺老板	後臺老闆
 御寒	禦寒
 復制	複製
-徼幸	徼倖
+徼幸
 心戰膽栗	心戰膽慄
 忠于	忠於
 愈合	癒合
 戰栗	戰慄
 戰略防御倡議	戰略防禦倡議
-手表	手錶
-扎好	紮好
+~手表	手錶
+~扎好	紮好
 托付	託付
-托管	託管
-托管國	託管國
-托管班	託管班
-托詞	託詞
+~托管	託管
+~托管國	託管國
+~托管班	託管班
+~托詞	託詞
 托辭	託辭
 抗御	抗禦
 抵御	抵禦
@@ -203,8 +209,8 @@
 掌柜	掌櫃
 掛帘	掛簾
 採制	採製
-推托	推託
-推托之詞	推託之詞
+~推托	推託
+~推托之詞	推託之詞
 提制	提製
 攝制	攝製
 斗爭	鬥爭
@@ -226,7 +232,7 @@
 橫征暴歛	橫徵暴斂
 殭尸	殭屍
 殺虫藥	殺蟲藥
-水泄不通	水洩不通
+~水泄不通	水洩不通
 水龍卷	水龍捲
 治愈	治癒
 泄出	洩出
@@ -234,8 +240,8 @@
 泄洪	洩洪
 泄漏	洩漏
 泄漏天機	洩漏天機
-泄露	洩露
-泄露天機	洩露天機
+~泄露	洩露
+~泄露天機	洩露天機
 浪琴表	浪琴錶
 浮夸	浮誇
 游了	遊了
@@ -267,15 +273,15 @@
 獨辟蹊徑	獨闢蹊徑
 玉米面	玉米麵
 生于	生於
-男佣	男傭
-男佣人	男傭人
+~男佣	男傭
+~男佣人	男傭人
 病愈	病癒
 白干兒	白乾兒
 眼帘	眼簾
 研制	研製
-碼表	碼錶
+碼表
 神游	神遊
-秋千	鞦韆
+~秋千	鞦韆
 秒表	秒錶	14.5
 稅捐稽征處	稅捐稽徵處
 稽征	稽徵
@@ -292,13 +298,13 @@
 老家伙	老傢伙
 老板	老闆
 老板娘	老闆娘
-肉卷	肉捲
+~肉卷	肉捲
 胡子	鬍子
 腊味	臘味
 腊筆	蠟筆
 腊肉	臘肉
-膠卷	膠捲
-自制	自製
+~膠卷	膠捲
+自制
 致密	緻密
 舍不得	捨不得
 舍得	捨得
@@ -313,7 +319,7 @@
 舍生取義	捨生取義
 舍生取誼	捨生取誼
 舍身	捨身
-花卷	花捲	14.5
+~花卷	花捲	14.5
 薄幸	薄倖
 虫兒	蟲兒
 虫子	蟲子
@@ -334,7 +340,7 @@
 谷子	穀子
 谷氨酸	穀氨酸
 谷草	穀草
-豆腐干	豆腐乾
+~豆腐干	豆腐乾
 質朴	質樸
 軋制	軋製
 轉托	轉託
@@ -342,18 +348,18 @@
 配制飼料	配製飼料
 采礦場	採礦場
 里屋	裡屋
-重托	重託
-金表	金錶
-銀絲卷	銀絲捲
+~重托	重託
+~金表	金錶
+銀絲卷
 鋪蓋卷兒	鋪蓋捲兒
 鍥而不舍	鍥而不捨
-鐘表	鐘錶
-鐘表店	鐘錶店
+~鐘表	鐘錶
+~鐘表店	鐘錶店
 門帘	門簾
 開采	開採
 關云長	關雲長
 陳谷子爛芝麻	陳穀子爛芝麻
 預制	預製
-馬表	馬錶
+馬表
 馬革裹尸	馬革裹屍
-龍卷	龍捲
+~龍卷	龍捲
