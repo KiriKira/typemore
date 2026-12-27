@@ -69,7 +69,11 @@ class GuideTest : Frames() {
     private fun picture(v: View) = Bitmap.createBitmap(v.width, v.height, Bitmap.Config.ARGB_8888).also { v.draw(Canvas(it)) }
     private fun save(b: Bitmap, name: String) { File(dir, "$name.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) } }
 
-    private fun next(until: Step) { var n = 0; while (step != until) { assertTrue("never came to $until", n++ < 20); tap(if (says("以后再说")) "以后再说" else "下一步") } }
+    /** On without switching anything on, except for the keyboard itself. */
+    private fun on() { when (step) { Step.IME -> if (stage.scene == GuideStage.Scene.ENABLE) enable() else pick(); Step.READY -> tap(a.getString(R.string.guide_more)); else -> tap(a.getString(if (says(a.getString(R.string.guide_later))) R.string.guide_later else R.string.guide_next)) } }
+    private fun next(until: Step) { var n = 0; while (step != until) { assertTrue("never came to $until", n++ < 20); on() } }
+    /** All steps from here to the end; [then] is called at each. */
+    private fun walk(then: (Step) -> Unit = {}): List<Step> { val all = ArrayList<Step>(); while (true) { val now = step; if (all.lastOrNull() != now) all += now; then(now); if (now == Step.END) return all; assertTrue(all.size < 20); if (step == now) on() } }
     private fun started() = shadowOf(a).nextStartedActivity
     private fun goBack() { @Suppress("DEPRECATION") a.onBackPressed(); idle(1) }
 
@@ -84,19 +88,22 @@ class GuideTest : Frames() {
         Prefs.guide = Prefs.GUIDE_DONE; home().let { assertFalse(it.isFinishing); assertFalse(guided(it)) }
     }
     @Test fun order() {
-        val none = emptySet<Step>(); val same = listOf(Step.CODES, Step.SHOTS, Step.TRANSLATE); val end = listOf(Step.IME, Step.DONE); val large = listOf(Step.INNER, Step.PAD, Step.BETWEEN, Step.TWIN)
-        assertEquals(listOf(Step.LANGUAGES, Step.OUTER) + same + end, Step.left(none, false, false, true))
-        assertEquals(listOf(Step.LANGUAGES, Step.OUTER) + same + Step.FOLD + large + end, Step.left(none, false, true, true))
-        assertEquals(listOf(Step.LANGUAGES) + large + same + Step.FOLD + Step.OUTER + end, Step.left(none, true, true, true))
-        // Nothing lies in the middle of keys that are not split.
-        assertEquals(listOf(Step.LANGUAGES, Step.INNER) + same + end, Step.left(none, true, false, false))
-        // Unfolded before it was asked for: the large screen comes now, and folding again for what is left of the small one only if there is something.
-        assertEquals(large + same + Step.FOLD + Step.OUTER + end, Step.left(setOf(Step.LANGUAGES), true, true, true))
-        assertEquals(large + same + end, Step.left(setOf(Step.LANGUAGES, Step.OUTER), true, true, true))
+        val none = emptySet<Step>(); val end = listOf(Step.IME, Step.READY); val same = listOf(Step.CODES, Step.SHOTS, Step.TRANSLATE); val gap = listOf(Step.PAD, Step.BETWEEN, Step.TWIN); val ready = setOf(Step.LANGUAGES, Step.OUTER, Step.INNER, Step.IME, Step.READY)
+        assertEquals(listOf(Step.LANGUAGES, Step.OUTER) + end, Step.left(none, false, false, true))
+        assertEquals(listOf(Step.LANGUAGES, Step.OUTER, Step.FOLD, Step.INNER) + end, Step.left(none, false, true, true))
+        assertEquals(listOf(Step.LANGUAGES, Step.INNER, Step.FOLD, Step.OUTER) + end, Step.left(none, true, true, true))
+        // Unfolded before it was asked for: the large screen comes now, and folding again only for what is left of the small one.
+        assertEquals(listOf(Step.INNER, Step.FOLD, Step.OUTER) + end, Step.left(setOf(Step.LANGUAGES), true, true, true)); assertEquals(listOf(Step.INNER) + end, Step.left(setOf(Step.LANGUAGES, Step.OUTER), true, true, true))
+        // What is special comes after the keyboard is in use: first what this screen can show.
+        assertEquals(gap + same + Step.END, Step.left(ready, true, true, true)); assertEquals(same + Step.UNFOLD + gap + Step.END, Step.left(ready, false, true, true))
+        // Nothing lies in the middle of keys that are not split, or on a phone that does not fold.
+        assertEquals(same + Step.END, Step.left(ready, true, true, false)); assertEquals(same + Step.END, Step.left(ready, false, true, false)); assertEquals(same + Step.END, Step.left(ready - Step.INNER, false, false, true))
         // Not now is not asked again.
-        assertEquals(end, Step.left(setOf(Step.LANGUAGES, Step.OUTER, Step.CODES, Step.SHOTS, Step.TRANSLATE, Step.FOLD), false, true, true))
+        assertEquals(end, Step.left(setOf(Step.LANGUAGES, Step.OUTER, Step.FOLD), false, true, true)); assertEquals(same + Step.END, Step.left(ready - Step.INNER + Step.FOLD, false, true, true)); assertEquals(listOf(Step.END), Step.left(ready + same + Step.UNFOLD - Step.END, false, true, true).filter { it !in gap })
     }
-    @Test fun aPhoneThatDoesNotFold() { open(); val all = ArrayList<Step>(); while (true) { all += step; if (step == Step.IME) break; tap(if (says("以后再说")) "以后再说" else "下一步") }; assertEquals(listOf(Step.LANGUAGES, Step.OUTER, Step.CODES, Step.SHOTS, Step.TRANSLATE, Step.IME), all); assertTrue(says("键盘怎么摆") || says("启用文乃输入法")) }
+    @Test fun aPhoneThatDoesNotFold() { open(); assertEquals(listOf(Step.LANGUAGES, Step.OUTER, Step.IME, Step.READY, Step.CODES, Step.SHOTS, Step.TRANSLATE, Step.END), walk { if (it == Step.READY) assertTrue(says("还可以设置验证码自动填入、截图和翻译。")) }) }
+    /** From one screen to the other for the layout, and what needs the large one while it is still in front of the user. */
+    @Test fun aPhoneThatFolds() { open(true); assertEquals(listOf(Step.LANGUAGES, Step.OUTER, Step.FOLD, Step.INNER, Step.IME, Step.READY, Step.PAD, Step.BETWEEN, Step.TWIN, Step.CODES, Step.SHOTS, Step.TRANSLATE, Step.END), walk { if (it == Step.FOLD) turn(INNER); if (it == Step.READY) assertTrue(says("触摸板")) }) }
 
     // ---- what is chosen
 
@@ -116,8 +123,8 @@ class GuideTest : Frames() {
         open(true); next(Step.INNER); val both = listOf(Posture.INNER_PORT, Posture.INNER_LAND); assertTrue(texts().first { it.text == "左右分体" }.isSelected)
         fun bent(p: Posture): Boolean { val s = if (p.land == Posture.of(a.resources.configuration).land) 840f to 880f else 880f to 840f; return Arranges.get(p, GuideBoard.screen(Layouts.main(a, Lang.ZH, p), Mode.SPLIT, s.first, s.second * .62f), 0f).let { !it.left.flat && !it.right.flat } }
         assertTrue(both.none(::bent)); tap("分体 · 拇指弧度"); for (p in both) { assertEquals(Mode.SPLIT, Prefs.mode(p)); assertTrue("$p", bent(p)) }; idle(3000)
-        tap("左右分体"); assertTrue(both.none(::bent)); tap("分体 · 拇指弧度"); next(Step.PAD); goBack(); assertEquals(Step.INNER, step); assertTrue(texts().first { it.text == "分体 · 拇指弧度" }.isSelected)
-        tap("标准"); for (p in both) assertEquals(Mode.FULL, Prefs.mode(p)); tap("下一步"); assertEquals(Step.CODES, step)
+        tap("左右分体"); assertTrue(both.none(::bent)); tap("分体 · 拇指弧度"); tap("下一步"); assertEquals(Step.FOLD, step); goBack(); assertEquals(Step.INNER, step); assertTrue(texts().first { it.text == "分体 · 拇指弧度" }.isSelected)
+        tap("标准"); for (p in both) assertEquals(Mode.FULL, Prefs.mode(p)); next(Step.READY); assertFalse(says("触摸板")); tap("继续设置高级功能"); assertEquals(Step.CODES, step)
     }
     @Test @Config(sdk = [34], qualifiers = INNER) fun betweenTheHalves() {
         open(true); next(Step.PAD); assertFalse(Prefs.pad); idle(9000); tap("开启"); assertTrue(Prefs.pad); assertEquals(Step.BETWEEN, step); idle(9000); tap("下一步"); assertEquals(Step.TWIN, step); tap("以后再说"); assertFalse(Prefs.twin); assertEquals(Step.CODES, step)
@@ -141,31 +148,39 @@ class GuideTest : Frames() {
     // ---- folding
 
     @Test fun unfolding() {
-        open(true); next(Step.FOLD); assertEquals(GuideStage.Scene.UNFOLD, stage.scene); assertTrue(says("展开手机")); idle(5000); a.bent(20f); a.bent(100f); idle(500); turn(INNER); assertEquals(Step.INNER, step); a.bent(180f); idle(500); next(Step.CODES.let { Step.IME }); goBack(); assertEquals("back does not fold the phone", Step.TWIN, step)
+        open(true); next(Step.FOLD); assertEquals(GuideStage.Scene.UNFOLD, stage.scene); assertTrue(says("展开手机")); idle(5000); a.bent(20f); a.bent(100f); idle(500); turn(INNER); assertEquals(Step.INNER, step); a.bent(180f); idle(500); tap("下一步"); assertEquals(Step.IME, step); goBack(); assertEquals("back does not fold the phone", Step.INNER, step)
     }
     @Test @Config(sdk = [34], qualifiers = INNER) fun folding() { open(true); next(Step.FOLD); assertEquals(GuideStage.Scene.FOLD, stage.scene); idle(5000); turn(OUTER); assertEquals(Step.OUTER, step); assertTrue(says("折叠时")); tap("下一步"); assertEquals(Step.IME, step) }
-    @Test fun unfoldedEarly() {
-        open(true); next(Step.OUTER); turn(INNER); assertEquals(Step.INNER, step); next(Step.FOLD); turn(OUTER); assertEquals(Step.OUTER, step); tap("下一步"); assertEquals(Step.IME, step)
+    @Test fun unfoldedEarly() { open(true); next(Step.OUTER); turn(INNER); assertEquals(Step.INNER, step); next(Step.FOLD); turn(OUTER); assertEquals(Step.OUTER, step); tap("下一步"); assertEquals(Step.IME, step) }
+    /** What is the same on both screens stays where it is, and what is not waits until the phone is open again. */
+    @Test @Config(sdk = [34], qualifiers = INNER) fun unfoldingForTheGap() {
+        open(true); next(Step.FOLD); turn(OUTER); next(Step.READY); assertTrue(says("触摸板")); next(Step.SHOTS); turn(INNER); assertEquals(Step.SHOTS, step); turn(OUTER); assertEquals(Step.SHOTS, step); next(Step.UNFOLD); assertEquals(GuideStage.Scene.UNFOLD, stage.scene)
+        turn(INNER); assertEquals(Step.PAD, step); tap("开启"); assertEquals(Step.BETWEEN, step); turn(OUTER); assertEquals(Step.UNFOLD, step); turn(INNER); assertEquals(Step.BETWEEN, step); goBack(); assertEquals(Step.PAD, step); turn(OUTER); tap("以后再说"); assertEquals("not wanted", Step.END, step)
     }
-    /** What is the same on both screens stays where it is. */
-    @Test fun unfoldedInTheMiddle() { open(true); next(Step.SHOTS); turn(INNER); assertEquals(Step.SHOTS, step); next(Step.INNER); assertEquals(Step.INNER, step) }
+    /** Someone who left the phone folded is not asked to unfold it a second time. */
+    @Test fun stayingFolded() { open(true); next(Step.FOLD); tap("以后再说"); assertEquals(Step.IME, step); assertFalse(Step.UNFOLD in walk()) }
     /** A phone that opens upwards is open and still has a small screen in use. */
-    @Test fun noLargerScreen() { open(true); a.bent(178f); next(Step.TRANSLATE); tap("以后再说"); assertEquals(Step.IME, step) }
-    @Test fun survivesTheProcess() { open(true); next(Step.SHOTS); val b = Bundle(); c.pause().stop().saveInstanceState(b).destroy(); c = Robolectric.buildActivity(GuideActivity::class.java, Intent()).setup(b); idle(1); assertEquals(Step.SHOTS, step); goBack(); assertEquals(Step.CODES, step) }
+    @Test fun noLargerScreen() { open(true); a.bent(178f); assertEquals(listOf(Step.LANGUAGES, Step.OUTER, Step.IME, Step.READY, Step.CODES, Step.SHOTS, Step.TRANSLATE, Step.END), walk()) }
+    @Test fun survivesTheProcess() { open(true); next(Step.SHOTS); val b = Bundle(); c.pause().stop().saveInstanceState(b).destroy(); c = Robolectric.buildActivity(GuideActivity::class.java, Intent()).setup(b); idle(1); assertEquals(Step.SHOTS, step); goBack(); assertEquals(Step.CODES, step); goBack(); assertEquals(Step.READY, step) }
 
     // ---- the end
 
     @Test fun theKeyboardItself() {
         open(); Prefs.guide = Prefs.GUIDE_DUE; tap("跳过"); assertEquals(Step.IME, step); assertEquals(GuideStage.Scene.ENABLE, stage.scene); tap("启用文乃输入法"); assertEquals(Settings.ACTION_INPUT_METHOD_SETTINGS, started().action); enable(); assertEquals(GuideStage.Scene.PICK, stage.scene); assertTrue(says("切换到文乃输入法"))
-        assertEquals(Prefs.GUIDE_DUE, Prefs.guide); pick(); assertEquals(Step.DONE, step); assertEquals(Prefs.GUIDE_DONE, Prefs.guide); assertTrue(all(a.window.decorView).any { it is EditText }); idle(9000); tap("完成"); assertTrue(a.isFinishing)
+        assertEquals(Prefs.GUIDE_DUE, Prefs.guide); pick(); assertEquals(Step.READY, step); assertEquals(Prefs.GUIDE_DONE, Prefs.guide); assertTrue(all(a.window.decorView).any { it is EditText }); idle(9000)
     }
+    /** Whoever wants to type right away comes to the settings, and so does everyone else in the end. */
+    @Test fun straightToTyping() { open(); next(Step.READY); tap("直接开始"); toSettings() }
+    @Test fun allOfIt() { open(); next(Step.END); assertTrue(says("都设置好了")); tap("完成"); toSettings() }
+    @Test fun enoughOfIt() { open(); next(Step.SHOTS); tap("跳过"); toSettings() }
+    private fun toSettings() { assertTrue(a.isFinishing); assertEquals(SettingsScreen::class.java.name, started().component?.className) }
     @Test fun notNow() { open(); Prefs.guide = Prefs.GUIDE_DUE; tap("跳过"); tap("以后再说"); assertTrue(a.isFinishing); assertEquals(Prefs.GUIDE_DONE, Prefs.guide) }
     /** Someone who uses the keyboard already is not asked to switch it on. */
-    @Test fun inUseAlready() { open(); enable(); pick(); tap("跳过"); assertEquals(Step.DONE, step) }
+    @Test fun inUseAlready() { open(); enable(); pick(); tap("跳过"); assertEquals(Step.READY, step) }
     @Test fun backFromTheFirst() { open(); Prefs.guide = Prefs.GUIDE_DUE; tap("下一步"); goBack(); assertEquals(Step.LANGUAGES, step); goBack(); assertTrue(a.isFinishing); assertEquals(Prefs.GUIDE_DUE, Prefs.guide) }
     /** Every scene can be drawn at any time, also where animations are off. */
     @Test fun withoutAnimations() { Settings.Global.putFloat(app.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 0f); android.animation.ValueAnimator::class.java.getMethod("setDurationScale", Float::class.java).invoke(null, 0f)
-        try { open(true); while (step != Step.IME) { picture(a.window.decorView); assertEquals(stage.scene.still, stage.t); idle(500); assertEquals(stage.scene.still, stage.t); tap(if (says("以后再说")) "以后再说" else "下一步") } } finally { android.animation.ValueAnimator::class.java.getMethod("setDurationScale", Float::class.java).invoke(null, 1f) } }
+        try { open(true); walk { picture(a.window.decorView); assertEquals(stage.scene.still, stage.t); idle(500); assertEquals(stage.scene.still, stage.t) } } finally { android.animation.ValueAnimator::class.java.getMethod("setDurationScale", Float::class.java).invoke(null, 1f) } }
 
     /** Not tests: the whole screen at some moments of every step, side by side. */
     @Test fun pictures() = reel("outer", false)
@@ -180,12 +195,12 @@ class GuideTest : Frames() {
         turn(OUTER); tap("标准"); idle(300); tap("单手 · 靠左"); sheet("chosen_$n", listOf(.05f, .12f, .2f, .5f, 3.72f, 3.8f, 3.9f, 4f, 4.2f, 4.6f))
     }
     private fun reel(name: String, fold: Boolean) {
-        if (dir.isEmpty()) return; open(fold); var n = 0; val later = a.getString(R.string.guide_later); val next = a.getString(R.string.guide_next)
+        if (dir.isEmpty()) return; open(fold); var n = 0
         while (true) {
             val l = stage.scene.length; val shots = ArrayList<Bitmap>(); idle(700); shots += picture(a.window.decorView); var at = .7f
             for (i in 1..8) { val u = l * i / 9f; if (u <= at) continue; idle(((u - at) * 1000).toLong()); at = u; shots += picture(a.window.decorView) }
             join(shots, "${name}_${n++}_${step.name.lowercase()}_${stage.scene.name.lowercase()}")
-            when (step) { Step.DONE -> break; Step.IME -> if (stage.scene == GuideStage.Scene.ENABLE) enable() else pick(); else -> tap(if (says(later)) later else next) }
+            if (step == Step.END) break; on()
         }
     }
     /** The screen [at] these seconds from now. */

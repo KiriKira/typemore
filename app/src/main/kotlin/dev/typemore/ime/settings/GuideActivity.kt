@@ -59,22 +59,29 @@ import dev.typemore.ime.ui.Ticker
 import dev.typemore.ime.ui.dp
 import dev.typemore.ime.ui.medium
 
-/** What the guide goes through. */
-enum class Step { LANGUAGES, OUTER, INNER, PAD, BETWEEN, TWIN, CODES, SHOTS, TRANSLATE, FOLD, IME, DONE;
+/** What the guide goes through: what typing needs, up to [READY], and then for those who want it what is special here. */
+enum class Step { LANGUAGES, OUTER, INNER, FOLD, IME, READY, CODES, SHOTS, TRANSLATE, UNFOLD, PAD, BETWEEN, TWIN, END;
+    /** Comes after the keyboard is in use, and only when asked for. */ val more get() = this > READY
+    /** Waits for the phone to be folded or unfolded. */ val folding get() = this == FOLD || this == UNFOLD
     companion object {
-        private fun screen(inner: Boolean, split: Boolean) = if (!inner) listOf(OUTER) else if (split) listOf(INNER, PAD, BETWEEN, TWIN) else listOf(INNER)
+        private val SAME = listOf(CODES, SHOTS, TRANSLATE); private val GAP = listOf(PAD, BETWEEN, TWIN)
         /**
-         * What is still to come. The screen in front of the user goes first, then what is the same on both, and then the phone is to be folded or unfolded for the
-         * other one, if there is one. So folding it earlier than asked only changes the order. What lies between the halves needs a split keyboard, [split].
+         * What is still to come. First the screen in front of the user, then the phone is to be folded or unfolded for the other one, if there is one. So folding
+         * it earlier than asked only changes the order. Past [READY], what lies between the halves needs the large screen and a split keyboard there, [split];
+         * the phone is to be unfolded for it unless that was not wanted before.
          */
-        fun left(done: Set<Step>, inner: Boolean, folds: Boolean, split: Boolean): List<Step> { val there = if (folds) screen(!inner, split) - done else emptyList()
-            return (listOf(LANGUAGES) + screen(inner, split) + listOf(CODES, SHOTS, TRANSLATE) - done) + (if (there.isEmpty() || FOLD in done) emptyList() else listOf(FOLD) + there) + (listOf(IME, DONE) - done) }
+        fun left(done: Set<Step>, inner: Boolean, folds: Boolean, split: Boolean): List<Step> {
+            val here = if (inner) INNER else OUTER; val there = if (inner) OUTER else INNER
+            if (READY !in done) return listOf(LANGUAGES, here) - done + (if (folds && there !in done && FOLD !in done) listOf(FOLD, there) else emptyList()) + (listOf(IME) - done) + READY
+            val gap = if (split) GAP - done else emptyList(); val same = SAME - done
+            return (if (inner) gap + same else if (folds && gap.isNotEmpty() && INNER in done && UNFOLD !in done) same + UNFOLD + gap else same) + END
+        }
         /** Whether [s] can be shown on this screen. */
-        fun fits(s: Step, inner: Boolean) = when (s) { OUTER -> !inner; INNER, PAD, BETWEEN, TWIN -> inner; else -> true }
+        fun fits(s: Step, inner: Boolean) = when (s) { OUTER, UNFOLD -> !inner; INNER, PAD, BETWEEN, TWIN -> inner; else -> true }
     }
 }
 
-/** The first thing someone new sees: a few questions, each with a picture of what it is about, and at the end the way to typing. */
+/** The first thing someone new sees: a few questions, each with a picture of what it is about, the way to typing, and more questions for those who want to go on. */
 class GuideActivity : Activity() {
     private lateinit var theme: Theme; private lateinit var root: LinearLayout; private lateinit var stage: GuideStage; private lateinit var sides: Sides; private lateinit var line: Line; private lateinit var arrow: View; private lateinit var skip: View
     private var step = Step.LANGUAGES; private val done = LinkedHashSet<Step>(); /** What was seen before this one. */ private val seen = ArrayList<Step>()
@@ -94,10 +101,10 @@ class GuideActivity : Activity() {
     // ------------------------------------------------------------------------------------------ from step to step
 
     private fun next() { done += step; seen += step; to(left().first(), 1) }
-    private fun to(s: Step, way: Int) { step = s; if (s == Step.DONE) Prefs.guide = Prefs.GUIDE_DONE; if (s == Step.IME && picked()) { done += s; to(Step.DONE, way); return }; show(way) }
-    private fun back() { while (seen.isNotEmpty()) { val s = seen.removeAt(seen.size - 1); done -= s; if (s != Step.FOLD && s != Step.IME && Step.fits(s, inner)) { to(s, -1); return } }; finish() }
-    /** Straight to the end; what is not asked stays as it is. */
-    private fun skip() { seen += step; done += Step.entries - Step.IME - Step.DONE; to(Step.IME, 1) }
+    private fun to(s: Step, way: Int) { step = s; if (s == Step.READY) Prefs.guide = Prefs.GUIDE_DONE; if (s == Step.IME && picked()) { done += s; to(Step.READY, way); return }; show(way) }
+    private fun back() { while (seen.isNotEmpty()) { val s = seen.removeAt(seen.size - 1); done -= s; if (!s.folding && s != Step.IME && Step.fits(s, inner)) { to(s, -1); return } }; finish() }
+    /** Straight to the keyboard itself, or out of what comes after it; what is not asked stays as it is. */
+    private fun skip() { if (step.more) { leave(); return }; seen += step; done += listOf(Step.LANGUAGES, Step.OUTER, Step.INNER, Step.FOLD); to(Step.IME, 1) }
     private fun leave() { Prefs.guide = Prefs.GUIDE_DONE; if (isTaskRoot) startActivity(Intent(this, SettingsScreen::class.java)); finish() }
     private val guard = BackGuard(this) { back() }
     @Suppress("OVERRIDE_DEPRECATION") override fun onBackPressed() = back()
@@ -105,7 +112,7 @@ class GuideActivity : Activity() {
     private lateinit var size: Triple<Int, Int, Int>
     /** Folded or unfolded: on with what belongs to this screen. */
     override fun onConfigurationChanged(c: Configuration) { super.onConfigurationChanged(c); val s = Triple(c.screenWidthDp, c.screenHeightDp, c.densityDpi); if (s == size) return; if (s.third != size.third) dev.typemore.ime.ui.Icons.clear(); val was = Posture.of(Configuration(c).apply { screenWidthDp = size.first; screenHeightDp = size.second; smallestScreenWidthDp = minOf(size.first, size.second) }).inner; size = s
-        if (was != inner && (step == Step.FOLD || !Step.fits(step, inner))) { if (step == Step.FOLD) seen += step; step = left().first { it != Step.FOLD || !Step.fits(step, inner) }; if (step == Step.IME && picked()) { done += step; step = Step.DONE } }
+        if (was != inner && (step.folding || !Step.fits(step, inner))) { val asked = step.folding; if (asked) seen += step; step = left().first { !asked || !it.folding }; if (step == Step.IME && picked()) { done += step; step = Step.READY; Prefs.guide = Prefs.GUIDE_DONE } }
         build() }
 
     // ------------------------------------------------------------------------------------------ the system's side
@@ -118,7 +125,7 @@ class GuideActivity : Activity() {
     private var had = false; private var on = false
     /** Something may have been allowed or chosen elsewhere. */
     private fun look() {
-        if (step == Step.IME) { val e = enabled(); if (picked()) { done += step; to(Step.DONE, 1); stage.cheer() } else if (e != on) show(1) } else if (given(step) != had) { show(0); if (had) stage.cheer() }
+        if (step == Step.IME) { val e = enabled(); if (picked()) { done += step; to(Step.READY, 1); stage.cheer() } else if (e != on) show(1) } else if (given(step) != had) { show(0); if (had) stage.cheer() }
     }
     private val watch = object : ContentObserver(Handler(Looper.getMainLooper())) { override fun onChange(self: Boolean) { if (isDestroyed || step != Step.IME) return
         // Switched on in the settings: come back by itself, where the system lets us.
@@ -132,7 +139,7 @@ class GuideActivity : Activity() {
     private fun sensors() = getSystemService(SensorManager::class.java)
     private val hinge = object : SensorEventListener { override fun onAccuracyChanged(s: Sensor?, a: Int) {}; override fun onSensorChanged(e: SensorEvent) = bent(e.values[0]) }
     /** The phone is open by [deg] degrees, 180 when flat. */
-    internal fun bent(deg: Float) { val u = !inner && deg > 120f; if (u != upwards) { upwards = u; if (step == Step.FOLD && u) { done += Step.FOLD; to(left().first(), 1) } else progress() }; if (step == Step.FOLD) stage.hinge((deg / 180f).coerceIn(0f, 1f)) }
+    internal fun bent(deg: Float) { val u = !inner && deg > 120f; if (u != upwards) { upwards = u; if (step.folding && u) { done += step; to(left().first(), 1) } else progress() }; if (step.folding) stage.hinge((deg / 180f).coerceIn(0f, 1f)) }
 
     private fun codes() { Codes.set(this, true); if (given(Step.CODES)) next() else askForCodes() }
     private fun shots() { if (Shots.allowed(this)) { Shots.begin(this); next() } else requestPermissions(Shots.ask, 5) }
@@ -148,15 +155,16 @@ class GuideActivity : Activity() {
         sides = Sides(this, stage); val bar = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; setPadding(dp(6), dp(4), dp(6), 0); addView(arrow, dp(48), dp(48)); addView(line, LinearLayout.LayoutParams(0, dp(5), 1f).apply { setMargins(dp(8), 0, dp(8), 0) }); addView(skip, ViewGroup.LayoutParams.WRAP_CONTENT, dp(48)) }
         root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; clipChildren = false; setBackgroundColor(theme.bg); addView(bar, LinearLayout.LayoutParams(-1, -2)); addView(sides, LinearLayout.LayoutParams(-1, 0, 1f)); Page.inset(this) }; setContentView(root); root.requestApplyInsets(); show(0)
     }
-    private fun progress() { val n = left().size - 1 + if (step in done) 1 else 0; line.to(if (step == Step.DONE) 1f else done.size.toFloat() / (done.size + n).coerceAtLeast(1)); line.contentDescription = str(S.guide_progress, done.size + 1, done.size + n + 1) }
+    /** What comes after [Step.READY] is counted anew. */
+    private fun progress() { val was = done.count { it.more == step.more }; val n = left().size - 1 + if (step in done) 1 else 0; line.to(if (step == Step.READY || step == Step.END) 1f else was.toFloat() / (was + n).coerceAtLeast(1)); line.contentDescription = str(S.guide_progress, was + 1, was + n + 1) }
 
     private fun text(s: CharSequence, size: Float, color: Int) = TextView(this).apply { text = s; textSize = size; setTextColor(color) }
     private fun icon(id: Int, desc: String, f: () -> Unit) = android.widget.ImageView(this).apply { setImageDrawable(getDrawable(id)!!.mutate().apply { setTint(theme.text) }); contentDescription = desc; setPadding(dp(12), dp(12), dp(12), dp(12)); background = RippleDrawable(ColorStateList.valueOf(theme.press), null, null); setOnClickListener { f() } }
 
     /** Puts [step] on the screen. [way]: 1 further, -1 back, 0 in place. */
     private fun show(way: Int) {
-        had = given(step); on = enabled(); guard.on = seen.isNotEmpty(); arrow.visibility = if (seen.isEmpty()) View.INVISIBLE else View.VISIBLE; skip.visibility = if (step == Step.IME || step == Step.DONE) View.INVISIBLE else View.VISIBLE; progress()
-        stage.play(when (step) { Step.LANGUAGES -> Scene.WORDS; Step.OUTER, Step.INNER -> Scene.FORM; Step.CODES -> Scene.CODE; Step.SHOTS -> Scene.SHOT; Step.TRANSLATE -> Scene.TRANSLATE; Step.FOLD -> if (inner) Scene.FOLD else Scene.UNFOLD; Step.PAD -> Scene.PAD; Step.BETWEEN -> Scene.BETWEEN; Step.TWIN -> Scene.TWIN; Step.IME -> if (on) Scene.PICK else Scene.ENABLE; Step.DONE -> Scene.DONE })
+        had = given(step); on = enabled(); guard.on = seen.isNotEmpty(); arrow.visibility = if (seen.isEmpty()) View.INVISIBLE else View.VISIBLE; skip.visibility = if (step == Step.IME || step == Step.READY || step == Step.END) View.INVISIBLE else View.VISIBLE; progress()
+        stage.play(when (step) { Step.LANGUAGES -> Scene.WORDS; Step.OUTER, Step.INNER -> Scene.FORM; Step.CODES -> Scene.CODE; Step.SHOTS -> Scene.SHOT; Step.TRANSLATE -> Scene.TRANSLATE; Step.FOLD, Step.UNFOLD -> if (inner) Scene.FOLD else Scene.UNFOLD; Step.PAD -> Scene.PAD; Step.BETWEEN -> Scene.BETWEEN; Step.TWIN -> Scene.TWIN; Step.IME -> if (on) Scene.PICK else Scene.ENABLE; Step.READY, Step.END -> Scene.DONE })
         val p = Sheet(); val name = getString(S.app_name)
         when (step) {
             Step.LANGUAGES -> { p.title(str(S.guide_languages)); languages(p); p.next() }
@@ -164,12 +172,13 @@ class GuideActivity : Activity() {
             Step.CODES -> p.offer(str(S.guide_codes), str(S.guide_codes_sub)) { codes() }
             Step.SHOTS -> p.offer(str(S.guide_shots), str(S.guide_shots_sub)) { shots() }
             Step.TRANSLATE -> p.offer(str(S.guide_tr), str(S.guide_tr_sub), str(S.guide_tr_key)) { startActivity(Intent(this, SettingsScreen::class.java).putExtra("section", "translate").putExtra("only", true)) }
-            Step.FOLD -> { p.title(str(if (inner) S.guide_fold else S.guide_unfold)); if (inner) p.sub(str(S.guide_fold_sub)); p.button(str(S.guide_later), false) { next() } }
+            Step.FOLD, Step.UNFOLD -> { p.title(str(if (inner) S.guide_fold else S.guide_unfold)); if (inner) p.sub(str(S.guide_fold_sub)); p.button(str(S.guide_later), false) { next() } }
             Step.PAD -> p.offer(str(S.guide_pad), str(S.guide_pad_sub)) { Prefs.pad = true; stage.cheer(); next() }
             Step.BETWEEN -> { p.title(str(S.guide_between)); p.sub(str(S.guide_between_sub)); p.next() }
             Step.TWIN -> p.offer(str(S.guide_twin), str(S.guide_twin_sub)) { Prefs.twin = true; Prefs.splitBar = true; stage.cheer(); next() }
             Step.IME -> { if (on) { p.title(str(S.switch_ime, name)); p.button(str(S.switch_ime, name)) { manager().showInputMethodPicker() } } else { p.title(str(S.enable_ime, name)); p.sub(str(S.home_enable, name)); p.button(str(S.enable_ime, name)) { enable() } }; p.button(str(S.guide_later), false) { leave() } }
-            Step.DONE -> { p.title(str(S.guide_done)); if (picked()) p.field(); p.button(str(S.done)) { leave() } }
+            Step.READY -> { p.title(str(S.guide_done)); p.field(); p.sub(str(if (folds && Step.INNER in done && split() || inner && split()) S.guide_more_large else S.guide_more_sub)); p.button(str(S.guide_more)) { next() }; p.button(str(S.guide_start), false) { leave() } }
+            Step.END -> { p.title(str(S.guide_end)); p.button(str(S.done)) { leave() } }
         }
         sides.put(p.view, if (still) 0 else way, way != 0); if (way != 0) p.view.accessibilityPaneTitle = p.name
     }

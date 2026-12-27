@@ -801,6 +801,11 @@
     <string name="guide_twin">两只手都点得到</string>
     <string name="guide_twin_sub">刚复制的内容和密码，左右两侧都显示。</string>
     <string name="guide_done">可以打字了</string>
+    <string name="guide_more">继续设置高级功能</string>
+    <string name="guide_start">直接开始</string>
+    <string name="guide_more_sub">还可以设置验证码自动填入、截图和翻译。</string>
+    <string name="guide_more_large">还可以设置触摸板、剪贴板放中间、验证码自动填入、截图和翻译。</string>
+    <string name="guide_end">都设置好了</string>
     <string name="guide_progress">第 %1$d 步，共 %2$d 步</string>
     <string name="guide_code_from">文乃书店</string>
     <string name="guide_code_text">验证码</string>

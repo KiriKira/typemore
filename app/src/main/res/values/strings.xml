@@ -825,6 +825,11 @@
     <string name="guide_twin">In reach of both thumbs</string>
     <string name="guide_twin_sub">What you just copied, and passwords, show on both sides.</string>
     <string name="guide_done">Ready to type</string>
+    <string name="guide_more">Set up more features</string>
+    <string name="guide_start">Start typing</string>
+    <string name="guide_more_sub">Next up: filling in codes, sending screenshots and translating.</string>
+    <string name="guide_more_large">Next up: the touchpad, clips in the middle, filling in codes, sending screenshots and translating.</string>
+    <string name="guide_end">All set</string>
     <string name="guide_progress">Step %1$d of %2$d</string>
     <string name="guide_code_from">Ayano Books</string>
     <string name="guide_code_text">Your code:</string>

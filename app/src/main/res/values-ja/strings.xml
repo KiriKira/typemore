@@ -801,6 +801,11 @@
     <string name="guide_twin">どちらの親指でも届く</string>
     <string name="guide_twin_sub">コピーした内容とパスワードを左右両方に表示します。</string>
     <string name="guide_done">入力の準備ができました</string>
+    <string name="guide_more">便利な機能も設定する</string>
+    <string name="guide_start">すぐに始める</string>
+    <string name="guide_more_sub">認証コードの自動入力、スクリーンショット、翻訳も設定できます。</string>
+    <string name="guide_more_large">タッチパッド、クリップの中央表示、認証コードの自動入力、スクリーンショット、翻訳も設定できます。</string>
+    <string name="guide_end">設定が完了しました</string>
     <string name="guide_progress">ステップ %1$d / %2$d</string>
     <string name="guide_code_from">文乃書店</string>
     <string name="guide_code_text">認証コード</string>
