@@ -608,6 +608,8 @@ impl Zh {
                 let c = self.cols[p]; if p > 0 && c.h0 < c.h1 && self.chain(c.arg).len() > 1 { lead.push(Cand::new(Ref::Sentence(c.arg), p as u16, self.hy[c.arg as usize].score)); } }
             cands.splice(0..0, lead);
         }
+        // Somebody may want 从 after all: it comes when everything else has been looked through, and is not learned.
+        let last: Vec<String> = if self.d.is_hant() { cands.iter().filter(|c| c.consumed as usize == n).filter_map(|c| match c.r { Ref::Word { word, state } if word & (USER_BIT | LATIN) == 0 => { let s = &self.st[state as usize]; (s.strain() < 1.6 && self.d.depth_of(word) == s.depth as usize).then_some(word) } _ => None }).flat_map(|w| self.d.simplified_forms(w)).filter(|t| !self.user.is_blocked(t)).collect() } else { vec![] };
         // Dedupe by text; blocked words vanish here.
         let mut seen = std::mem::take(&mut self.seen); seen.clear();
         let mut buf = String::new(); let (blocking, hant) = (self.user.has_blocked(), self.d.is_hant()); let clean = hant && self.is_pinyin();
@@ -625,6 +627,7 @@ impl Zh {
         self.cands.truncate(k);
         if self.emoji { self.add_emoji(); }
         self.add_japanese();
+        for t in last { if !self.extra.contains(&t) { self.extra.push(t); self.cands.push(Cand::new(Ref::Text(self.extra.len() as u32 - 1), n as u16, 0.0)); } }
     }
 
     /// Something in it was typed as the romaji of a Japanese name.

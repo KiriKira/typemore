@@ -31,7 +31,7 @@ pub struct ZhDict {
     /// Where words begin in `text`, if they need not be as long as their readings.
     off: Option<Mono>,
     /// Traditional characters, each with the simplified one next to it. Only a traditional dictionary has them.
-    fold: Option<Sec<u16>>,
+    fold: Option<Sec<u16>>, /** Words that have a simplified form as well: which ones, and where it is in the text after them. */ shown_last: Option<(Sec<u32>, Sec<u32>, Sec<u16>)>,
     /// More words from files of their own: the pack, so that data under another licence never mixes with this one, and the
     /// words the user imported.
     extra: [Option<Box<ZhDict>>; 2],
@@ -58,7 +58,7 @@ impl ZhDict {
             cost: c.sec(b"WCST")?, text: c.sec(b"WTXT")?, level: c.sec(b"LEVL")?,
             lm_has: Ranked::load(&c, b"LHAS", b"LRNK")?, lm_id: c.sec(b"LMID")?, lm_word: c.sec(b"LMWD")?,
             bi_row: c.sec(b"BROW")?, bi_bo: c.sec(b"BBOF")?, bi: c.sec(b"BIGR")?,
-            emo_key: c.sec(b"EKEY")?, emo_val: c.sec(b"EVAL")?, astral: c.sec(b"ASTR")?, heads: OnceLock::new(), simple: OnceLock::new(), off: Mono::load(&c, b"WOFB", b"WOFD").ok(), fold: c.sec(b"FOLD").ok(), c, extra: [None, None],
+            emo_key: c.sec(b"EKEY")?, emo_val: c.sec(b"EVAL")?, astral: c.sec(b"ASTR")?, heads: OnceLock::new(), simple: OnceLock::new(), off: Mono::load(&c, b"WOFB", b"WOFD").ok(), fold: c.sec(b"FOLD").ok(), shown_last: match (c.sec(b"OLDW"), c.sec(b"OLDO"), c.sec(b"OLDT")) { (Ok(w), Ok(o), Ok(t)) if o.len() == w.len() + 1 && o.last().is_some_and(|&x| x as usize <= t.len()) && o.windows(2).all(|x| x[0] <= x[1]) => Some((w, o, t)), _ => None }, c, extra: [None, None],
         })
     }
     pub fn set_pack(&mut self, c: Container) -> io::Result<()> { self.extra[0] = Some(Box::new(Self::new(c)?)); Ok(()) }
@@ -149,6 +149,8 @@ impl ZhDict {
     }
     /// Characters written on their own that are not rare.
     fn known(&self) -> Vec<bool> { let (a, b, o) = (self.level[2] as usize, self.level[4] as usize, self.level[3] as usize); let mut k = vec![false; 1 << 16]; for i in 0..b - a { if self.cost[a + i] as f32 * COST_STEP < RARE { k[self.text[o + i] as usize] = true; } } k }
+    /// Simplified ways of writing a word that the sources of the traditional dictionary had. They are not words to the decoder.
+    pub fn simplified_forms(&self, w: u32) -> impl Iterator<Item = String> + '_ { self.shown_last.iter().flat_map(move |(id, at, text)| { let a = id.partition_point(|&x| x < w); (a..id.len()).take_while(move |&i| id[i] == w).map(move |i| String::from_utf16_lossy(&text[at[i] as usize..at[i + 1] as usize])) }) }
     /// The simplified characters that have a traditional form, and whether they are used here nevertheless: 后 in 皇后.
     fn simple(&self) -> &[(u16, bool)] { self.simple.get_or_init(|| { let Some(f) = &self.fold else { return vec![] }; let known = self.known(); let mut v: Vec<_> = f.chunks_exact(2).filter(|p| p[0] != p[1]).map(|p| (p[1], known[p[1] as usize])).collect(); v.sort_unstable(); v.dedup(); v }) }
     /// Tells whether a character of `text` is a simplified one that this dictionary does not use: 横 for 橫, though not 台.
