@@ -160,11 +160,18 @@ class GuideTest : Frames() {
     /** Someone who left the phone folded is not asked to unfold it a second time. */
     @Test fun stayingFolded() { open(true); next(Step.FOLD); tap("以后再说"); assertEquals(Step.IME, step); assertFalse(Step.UNFOLD in walk()) }
     /** A phone that opens upwards is open and still has a small screen in use. */
-    @Test fun noLargerScreen() { open(true); Prefs.guide = Prefs.GUIDE_DUE; assertEquals(Mode.RIGHT, Prefs.mode(Posture.OUTER_PORT)); a.bent(178f); assertEquals("full width", Mode.FULL, Prefs.mode(Posture.OUTER_PORT)); assertEquals(listOf(Step.LANGUAGES, Step.OUTER, Step.IME, Step.READY, Step.CODES, Step.SHOTS, Step.TRANSLATE, Step.END), walk { if (it == Step.OUTER) { assertTrue(says("键盘怎么摆？")); assertFalse(says("折叠时")); a.bent(90f); idle(2000); a.bent(178f); idle(2000) } }) }
+    @Test fun noLargerScreen() { open(true); a.bent(178f); assertEquals(listOf(Step.LANGUAGES, Step.OUTER, Step.IME, Step.READY, Step.CODES, Step.SHOTS, Step.TRANSLATE, Step.END), walk { if (it == Step.OUTER) { assertTrue(says("键盘怎么摆？")); assertFalse(says("折叠时")); a.bent(90f); idle(2000); a.bent(178f); idle(2000) } }) }
     /** Half open at first, it is only known for what it is once it is flat. */
     @Test fun noLargerScreenLater() { open(true); a.bent(80f); next(Step.FOLD); a.bent(175f); idle(1000); assertEquals(Step.FOLD, step); idle(1000); assertEquals(Step.IME, step) }
     /** A phone that opens like a book is flat before its larger screen is on. */
-    @Test fun aSlowScreen() { open(true); a.bent(0f); next(Step.FOLD); for (d in 10..180 step 10) { a.bent(d.toFloat()); idle(30) }; idle(700); turn(INNER); idle(2000); assertEquals(Step.INNER, step); assertEquals(Mode.RIGHT, Prefs.mode(Posture.OUTER_PORT)) }
+    @Test fun aSlowScreen() { open(true); a.bent(0f); next(Step.FOLD); for (d in 10..180 step 10) { a.bent(d.toFloat()); idle(30) }; idle(700); turn(INNER); idle(2000); assertEquals(Step.INNER, step) }
+    /** Only a large screen starts with the halves apart; whoever typed on a folded phone before goes on with one hand. */
+    @Test fun whereTheKeysStart() {
+        fun modes() = Posture.entries.map { Prefs.mode(it) }
+        val plain = listOf(Mode.FULL, Mode.FULL, Mode.SPLIT, Mode.SPLIT); val before = listOf(Mode.RIGHT, Mode.FULL, Mode.SPLIT, Mode.SPLIT)
+        for (fold in listOf(false, true)) for (new in listOf(false, true)) { clean(); foldable(fold); Prefs.first(new); assertEquals(if (new) Prefs.GUIDE_DUE else Prefs.GUIDE_DONE, Prefs.guide); assertEquals("foldable $fold, new $new", if (fold && !new) before else plain, modes()) }
+        clean(); foldable(true); Prefs.setMode(Posture.OUTER_PORT, Mode.LEFT); Prefs.first(false); assertEquals("as chosen", Mode.LEFT, Prefs.mode(Posture.OUTER_PORT)); assertEquals(Mode.LEFT, Prefs.lastHand)
+    }
     @Test fun survivesTheProcess() { open(true); next(Step.SHOTS); val b = Bundle(); c.pause().stop().saveInstanceState(b).destroy(); c = Robolectric.buildActivity(GuideActivity::class.java, Intent()).setup(b); idle(1); assertEquals(Step.SHOTS, step); goBack(); assertEquals(Step.CODES, step); goBack(); assertEquals(Step.READY, step) }
 
     // ---- the end

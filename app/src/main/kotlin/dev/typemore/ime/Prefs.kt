@@ -41,11 +41,13 @@ object Prefs {
         if (::sp.isInitialized) return
         sp = ctx.applicationContext.getSharedPreferences("typemore", Context.MODE_PRIVATE)
         upgrade()
-        if (guide == 0) guide = if (fresh(ctx)) GUIDE_DUE else GUIDE_DONE
         foldable = ctx.packageManager.hasSystemFeature(PackageManager.FEATURE_SENSOR_HINGE_ANGLE)
+        if (guide == 0) first(fresh(ctx))
     }
     /** Whether the guide through the first settings is still to come: only for those who are new here, not after an update. */ var guide by I("guide", 0); const val GUIDE_DUE = 1; const val GUIDE_DONE = 2
     private fun fresh(ctx: Context) = runCatching { ctx.packageManager.getPackageInfo(ctx.packageName, 0).let { it.firstInstallTime == it.lastUpdateTime } }.getOrDefault(false)
+    /** Up to version 0.2.2 a folded phone started with one hand on the right. Whoever has been typing that way since keeps it. */
+    internal fun first(new: Boolean) { guide = if (new) GUIDE_DUE else GUIDE_DONE; val k = "mode_${Posture.OUTER_PORT.id}"; if (!new && foldable && k !in sp) sp.edit().putInt(k, Mode.RIGHT).apply() }
     internal fun upgrade() { twins(); homes() }
     /** Up to version 0.1.9 the language to translate into was set once and for all, now it goes with the default language. */
     private fun homes() { val l = sp.getString("tr_mine", null) ?: return; trHome(languages[0], l); sp.edit().remove("tr_mine").apply() }
@@ -119,7 +121,7 @@ object Prefs {
     var trAutoClip by B("tr_auto_clip", false); var trStyle by S("tr_style", "")
     var emojiRecent by S("emoji_recent", "")
 
-    fun mode(p: Posture) = sp.getInt("mode_${p.id}", if (p.inner) Mode.SPLIT else if (foldable && !p.land) Mode.RIGHT else Mode.FULL)
+    fun mode(p: Posture) = sp.getInt("mode_${p.id}", if (p.inner) Mode.SPLIT else Mode.FULL)
     fun setMode(p: Posture, m: Int) { val e = sp.edit().putInt("mode_${p.id}", m); if (m == Mode.LEFT || m == Mode.RIGHT) e.putInt("hand", m); e.apply() }
     val lastHand get() = sp.getInt("hand", Mode.RIGHT)
     /** Set by version 0.0.1; now only the starting point of an arrangement, see layout/Arrange. */
