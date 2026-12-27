@@ -610,11 +610,15 @@ impl Zh {
         }
         // Dedupe by text; blocked words vanish here.
         let mut seen = std::mem::take(&mut self.seen); seen.clear();
-        let mut buf = String::new(); let blocking = self.user.has_blocked();
+        let mut buf = String::new(); let (blocking, hant) = (self.user.has_blocked(), self.d.is_hant()); let clean = hant && self.is_pinyin();
         self.cands = cands; let mut k = 0;
         for i in 0..self.cands.len() {
             let mut c = self.cands[i]; if c.hash == 0 { c.hash = self.ref_hash(&c.r); }
             if blocking && !matches!(c.r, Ref::Text(_)) { buf.clear(); self.ref_text(&c.r, &mut buf); if self.user.is_blocked(&buf) && buf.chars().count() > 1 && !(i < LOOK && self.goes_first(&buf)) { continue; } }
+            // A name in romaji is not to bring 寿司 into what is good pinyin.
+            if clean && self.is_abroad(&c.r) { buf.clear(); self.ref_text(&c.r, &mut buf); if self.d.looks_simplified(&buf) { continue; } }
+            // The characters of a word are not to add up to its simplified form. The word itself is among the candidates.
+            if hant && matches!(c.r, Ref::Sentence(_) | Ref::Rival(_)) && { buf.clear(); self.ref_text(&c.r, &mut buf); self.d.doubtful(&buf) } { let h = match c.r { Ref::Sentence(h) => self.chain(h), Ref::Rival(i) => self.rivals.get(i).to_vec(), _ => vec![] }; if h.len() > 1 && self.d.miswritten(&h.iter().map(|&x| { let h = &self.hy[x as usize]; let s = self.seg(h.word, h.state); (s.key, s.text) }).collect::<Vec<_>>()) { continue; } }
             if seen.insert(c.hash, ()).is_none() { self.cands[k] = c; k += 1; }
         }
         self.seen = seen;
@@ -623,18 +627,22 @@ impl Zh {
         self.add_japanese();
     }
 
+    /// Something in it was typed as the romaji of a Japanese name.
+    fn is_abroad(&self, r: &Ref) -> bool { let word = |h: u32| abroad(self.hy[h as usize].word).is_some(); match *r { Ref::Sentence(h) => self.chain(h).into_iter().any(word), Ref::Rival(i) => self.rivals.get(i).iter().any(|&h| word(h)), Ref::Word { word, .. } => abroad(word).is_some(), _ => false } }
     fn goes_first(&self, t: &str) -> bool { self.japan().is_some_and(|j| j.chinese(&self.d.folded(t).encode_utf16().collect::<Vec<_>>()).any(|x| x.1)) }
     /// The Japanese for a Chinese name, the likeliest way of writing it first, and how much it is wanted: 1 and more, before the Chinese.
     fn abroad_for(&self, jp: &Japan, t: &str) -> Option<(Vec<Pick>, i8)> {
         let own = t; let t = &*self.d.folded(t); let hits: Vec<(u32, bool)> = jp.chinese(&t.encode_utf16().collect::<Vec<_>>()).collect();
         if hits.is_empty() {
             let (zh, ja) = japan::ENDINGS.iter().find(|e| t.ends_with(e.0) && t.chars().count() >= e.0.chars().count() + 2)?; let base = &t[..t.len() - zh.len()];
-            let v: Vec<u16> = base.encode_utf16().collect(); jp.chinese(&v).next()?; let (mut p, l) = self.abroad_for(jp, base)?; for x in &mut p { x.form.push_str(ja); } return Some((p, l));
+            let v: Vec<u16> = base.encode_utf16().collect(); jp.chinese(&v).next()?; let (mut p, l) = self.abroad_for(jp, base)?; for x in &mut p { x.form.push_str(ja); } p.retain(|x| !self.d.looks_simplified(&x.form)); return (!p.is_empty()).then_some((p, l));
         }
         let from = if hits.iter().any(|h| h.1) { 2 } else { 0 }; let (liked, level) = self.taste.get(t).map_or(("", from), |(f, n)| (f, n));
         let mut v: Vec<String> = vec![]; for (e, _) in hits { for (i, f) in jp.forms(e).enumerate() { if i < 3 && !v.contains(&f) && f != own { v.push(f); } } }
         if let Some(i) = v.iter().position(|f| f == liked) { let f = v.remove(i); v.insert(0, f); }
-        v.retain(|f| !self.user.is_blocked(f)); if v.is_empty() { return None; }
+        v.retain(|f| !self.user.is_blocked(f));
+        // Without 早稲田大学, 早稲田 is no reason to go before 早稻田大學.
+        if self.d.looks_simplified(v.first()?) { return None; } v.retain(|f| !self.d.looks_simplified(f)); if v.is_empty() { return None; }
         Some((v.into_iter().map(|form| Pick { key: t.into(), form, from }).collect(), level))
     }
     /// `r` with everything in it that has a Japanese way of writing: the ways to write it, and whether that goes first.
@@ -666,6 +674,7 @@ impl Zh {
         None
     }
     /// 唐吉诃德 is ドンキ to somebody in Japan, and 涩谷 is 渋谷: they come first, with the Chinese right behind.
+    /// Among traditional characters 横浜 or 台東大学 would look as if the keyboard had slipped into simplified ones: only the Chinese is offered.
     fn add_japanese(&mut self) {
         let Some(jp) = self.japan() else { return }; let n = self.input.len(); let cands = std::mem::take(&mut self.cands); let mut out: Vec<Cand> = Vec::with_capacity(cands.len() + 8);
         let mut again = false; let mut sentences = 0;
@@ -673,7 +682,7 @@ impl Zh {
             if i >= LOOK { out.extend_from_slice(&cands[i..]); break; }
             let whole = c.consumed as usize >= n; let long = matches!(c.r, Ref::Sentence(h) if self.hy[self.hy[h as usize].prev as usize].word != NONE); if long { sentences += 1; }
             let word = matches!(c.r, Ref::Word { .. });
-            let found = if long && sentences > 1 || word && self.plain.contains_key(&(c.hash, whole)) { None } else { self.in_japanese(&jp, &c.r, whole) }; if word && found.is_none() { self.plain.insert((c.hash, whole), ()); }
+            let found = if long && sentences > 1 || word && self.plain.contains_key(&(c.hash, whole)) { None } else { self.in_japanese(&jp, &c.r, whole).filter(|f| !self.d.looks_simplified(&f.0[0].0)) }; if word && found.is_none() { self.plain.insert((c.hash, whole), ()); }
             let gone = self.user.has_blocked() && { let mut t = String::new(); self.ref_text(&c.r, &mut t); self.user.is_blocked(&t) && t.chars().count() > 1 };
             let Some((forms, first)) = found else { if !gone { out.push(c); } continue };
             let at = out.len(); if !gone { out.push(c); }
@@ -689,9 +698,9 @@ impl Zh {
     /// Names that begin with what was typed, for when it is not pinyin anyway: donk.
     pub fn guess_names(&mut self, at: usize) {
         let Some(jp) = self.japan() else { return }; if self.input.len() < 4 || self.input.contains(&b'\'') || !self.fixed.is_empty() && self.input.len() < 5 { return; }
-        let key = japan::canon(std::str::from_utf8(&self.input).unwrap()); if key.len() < 3 || jp.latin(&key).next().is_some() { return; }
+        let clean = self.d.is_hant() && self.is_pinyin(); let key = japan::canon(std::str::from_utf8(&self.input).unwrap()); if key.len() < 3 || jp.latin(&key).next().is_some() { return; }
         for (i, e) in jp.begins(&key, if key.len() > 5 { 2 } else { 1 }).into_iter().filter(|&e| jp.rank(e) == 0 || jp.rank(e) == 1 && key.len() > 4).enumerate() {
-            let Some(text) = jp.forms(e).find(|f| japan::romaji(f).starts_with(&key)).or_else(|| jp.forms(e).next()) else { continue }; if self.user.is_blocked(&text) || self.ja.iter().any(|j| j.text == text) { continue; }
+            let Some(text) = jp.forms(e).find(|f| japan::romaji(f).starts_with(&key)).or_else(|| jp.forms(e).next()) else { continue }; if self.user.is_blocked(&text) || clean && self.d.looks_simplified(&text) || self.ja.iter().any(|j| j.text == text) { continue; }
             self.ja.push(Ja { text, of: None, picks: vec![] }); self.cands.insert((at + i).min(self.cands.len()), Cand::new(Ref::Ja(self.ja.len() as u32 - 1), self.input.len() as u16, 0.0));
         }
     }
@@ -779,6 +788,8 @@ impl Zh {
         self.extra.push(text); let c = Cand::new(Ref::Text(self.extra.len() as u32 - 1), self.input.len() as u16, 0.0);
         self.cands.insert(at.min(self.cands.len()), c);
     }
+    /// What was typed makes sense as pinyin, whatever else it may be.
+    pub fn is_pinyin(&self) -> bool { self.strain() < 3.4 || self.scheme() == Scheme::Full && Pinyin::spells(&self.input) }
     /// How forced the best reading is: 0 = clean pinyin, large = corrections and abbreviations.
     pub fn strain(&self) -> f32 {
         let Some(b) = self.best_final().filter(|&b| !self.only_latin(b)) else { return 99.0 };

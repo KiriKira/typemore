@@ -201,6 +201,8 @@ impl User {
         for (p, ns) in old { if let Some(&p) = map.get(&p) { let n: Vec<_> = ns.into_iter().filter_map(|n| Some(Next { w: *map.get(&n.w)?, ..n })).collect(); if !n.is_empty() { self.next.insert(p, n); } } }
         self.reindex(); self.dirty = true;
     }
+    /// Forgets the words that are not wanted any more.
+    pub fn retain(&mut self, wanted: impl Fn(&str) -> bool) { let v: Vec<u32> = (0..self.words.len() as u32).filter(|&i| wanted(&self.words[i as usize].text)).collect(); if v.len() != self.words.len() { self.keep(&v); } }
     /// "Never suggest this again."
     pub fn forget(&mut self, text: &str) {
         self.settle();

@@ -1,7 +1,7 @@
 //! One object the host talks to: routes keys to the active language, mixes English and dates into
 //! Chinese candidates, and serialises results into a flat UTF-16 buffer (no per-candidate objects).
 use crate::{bin::Container, book::{self, index::{self, Letters}, Kind}, en::{En, EnDict}, ja::Ja, jadict::JaDict, japan::{Japan, Taste}, pinyin::Scheme, store::{self, Store}, user::{User, NONE}, zh::Zh, zhuyin, zhdict::ZhDict};
-use std::{io, path::{Path, PathBuf}, sync::Arc, time::{SystemTime, UNIX_EPOCH}};
+use std::{collections::HashSet, io, path::{Path, PathBuf}, sync::Arc, time::{SystemTime, UNIX_EPOCH}};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Lang { Zh, En, Ja, /** Chinese again, with words written in traditional characters. */ Hant }
@@ -15,7 +15,7 @@ const TASTE: [&str; 2] = ["zh.jp", "hant.jp"];
 pub struct Session {
     /// The Chinese that is typed now, or was last. The other one, if it was ever used, waits in `spare`; `hant` says which is which.
     pub zh: Option<Zh>, spare: Option<Zh>, hant: bool, pub en: Option<En>, pub ja: Option<Ja>, lang: Lang, dir: PathBuf,
-    pub tz_minutes: i32, pub mix_english: bool, commit: String, now: Option<i64>, pack: Option<Container>, japan: Option<Arc<Japan>>, letters: Option<Arc<Letters>>, pub keys: crate::glide::Keys, store: Store,
+    pub tz_minutes: i32, pub mix_english: bool, commit: String, now: Option<i64>, pack: Option<Container>, japan: Option<Arc<Japan>>, letters: Option<Arc<Letters>>, /** Shortcuts for something in simplified characters, which are not offered among traditional ones. */ unfit: HashSet<String>, pub keys: crate::glide::Keys, store: Store,
     /// Tell the host what the characters may be read as, one after the other; only looked up while somebody is looking at it.
     pub firsts: bool,
 }
@@ -23,7 +23,7 @@ pub struct Session {
 fn civil(days: i64) -> (i64, u32, u32) { let z = days + 719468; let era = z.div_euclid(146097); let doe = z.rem_euclid(146097); let yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365; let doy = doe - (365 * yoe + yoe / 4 - yoe / 100); let mp = (5 * doy + 2) / 153; let m = if mp < 10 { mp + 3 } else { mp - 9 }; (yoe + era * 400 + (m <= 2) as i64, m as u32, (doy - (153 * mp + 2) / 5 + 1) as u32) }
 
 impl Session {
-    pub fn new(dir: &Path) -> Self { Self { zh: None, spare: None, hant: false, en: None, ja: None, lang: Lang::Zh, dir: dir.to_path_buf(), tz_minutes: 0, mix_english: true, commit: String::new(), now: None, pack: None, japan: None, letters: None, keys: crate::glide::qwerty(), store: Store::default(), firsts: false } }
+    pub fn new(dir: &Path) -> Self { Self { zh: None, spare: None, hant: false, en: None, ja: None, lang: Lang::Zh, dir: dir.to_path_buf(), tz_minutes: 0, mix_english: true, commit: String::new(), now: None, pack: None, japan: None, letters: None, unfit: HashSet::new(), keys: crate::glide::qwerty(), store: Store::default(), firsts: false } }
     fn path(&self, n: &str) -> PathBuf { self.dir.join(n) }
     /// Extra Chinese words from a file of their own. Takes effect when Chinese is loaded, so call it first.
     pub fn add_pack(&mut self, c: Container) { self.pack = Some(c); }
@@ -38,7 +38,7 @@ impl Session {
     fn both(&mut self) -> [&mut Option<Zh>; 2] { if self.hant { [&mut self.spare, &mut self.zh] } else { [&mut self.zh, &mut self.spare] } }
     pub fn load(&mut self, lang: Lang, c: Container) -> io::Result<()> {
         match lang {
-            Lang::Zh | Lang::Hant => { let n = (lang == Lang::Hant) as usize; let mut d = ZhDict::new(c)?; if let Some(p) = self.pack.take_if(|_| n == 0) { let _ = d.set_pack(p); } let b = index::chinese(&self.dir, &d); d.set_book(b); let d = Arc::new(d); let u = store::load(&self.path(FILES[n * 3]), d.build_id(), |k, t| d.find(k, t).unwrap_or(NONE)); let mut z = Zh::new(d, u); z.japan = self.japan.clone(); z.taste = Taste::load(&store::current(&self.path(TASTE[n]))); *self.both()[n] = Some(z); }
+            Lang::Zh | Lang::Hant => { let n = (lang == Lang::Hant) as usize; let mut d = ZhDict::new(c)?; if let Some(p) = self.pack.take_if(|_| n == 0) { let _ = d.set_pack(p); } let b = index::chinese(&self.dir, &d); d.set_book(b); let d = Arc::new(d); let mut u = store::load(&self.path(FILES[n * 3]), d.build_id(), |k, t| d.find(k, t).unwrap_or(NONE)); if n == 1 { let simplified = d.simplified(); u.retain(|t| !simplified(t)); } let mut z = Zh::new(d, u); z.japan = self.japan.clone(); z.taste = Taste::load(&store::current(&self.path(TASTE[n]))); *self.both()[n] = Some(z); }
             Lang::En => { let d = Arc::new(EnDict::new(c)?); let u = store::load(&self.path(FILES[1]), d.build_id(), |_, t| d.find(t).unwrap_or(NONE)); self.en = Some(En::new(d, u)); }
             Lang::Ja => { let mut d = JaDict::new(c)?; let b = index::japanese(&self.dir, &d); d.set_book(b); let d = Arc::new(d); let u = store::load(&self.path(FILES[2]), d.build_id(), |k, t| { let k: Vec<char> = k.iter().map(|&x| crate::ja::unit_char(x)).collect(); d.find(&k, t).unwrap_or(NONE) }); self.ja = Some(Ja::new(d, u)); }
         }
@@ -47,6 +47,8 @@ impl Session {
     }
     /// Give words their place that were imported since: those with a count among the learned ones, where they wait for their language to be loaded.
     fn take_in(&mut self) {
+        // Japanese has some of the simplified characters as well, along with others that give it away.
+        self.unfit = match (self.chinese_of(Lang::Hant), &self.letters) { (Some(z), Some(l)) => { let d = z.dict(); let simplified = d.simplified(); l.texts().filter(|t| !t.is_ascii() && !t.chars().any(|c| ('ぁ'..='ヿ').contains(&c)) && d.folded(t) == *t && simplified(t)).map(String::from).collect() } _ => HashSet::new() };
         let dir = self.dir.clone(); for (n, z) in self.both().into_iter().enumerate() { let Some(z) = z else { continue }; let q = if n == 0 { book::take_queue(&dir, Kind::Zh) } else { book::take_hant(&dir) }; if !q.is_empty() { let d = z.dict().clone(); let writes = d.writes(); z.user.merge(q.into_iter().filter(|e| writes(&e.text)).filter_map(|e| { let k = book::units(Kind::Zh, &e.key)?; let id = d.find(&k, &e.text).unwrap_or(NONE); Some((k, e.text, id, e.weight)) }).collect()); } }
         if let Some(j) = &mut self.ja { let q = book::take_queue(&self.dir, Kind::Ja); if !q.is_empty() { let d = j.dict().clone(); j.user.merge(q.into_iter().filter_map(|e| { let id = d.find(&e.key.chars().collect::<Vec<_>>(), &e.text).unwrap_or(NONE); Some((book::units(Kind::Ja, &e.key)?, e.text, id, e.weight)) }).collect()); } }
         if let Some(n) = &mut self.en { n.book = self.letters.clone(); let q = book::take_queue(&self.dir, Kind::Raw); if !q.is_empty() { let d = n.dict().clone(); n.user.merge(q.into_iter().filter_map(|e| { let id = d.find(&e.text).unwrap_or(NONE); Some((book::units(Kind::Raw, &e.text.to_lowercase())?, e.text, id, e.weight)) }).collect()); } }
@@ -121,7 +123,8 @@ impl Session {
         let mut at = if c + if forced { 1.0 } else { 5.0 } < cost && !named { 0 } else if c < cost + if forced { 5.0 } else { -1.0 } { 1 } else { return };
         // A common English word is more likely meant than が目 for game.
         if let Some(i) = english.and_then(|e| (0..z.count().min(8)).find(|&i| z.text(i).as_deref() == Some(&e))) { at = at.max(i + 1); }
-        for t in v.into_iter().take(if at == 0 { 3 } else { 1 }) { if let Some(i) = z.insert_ja(at, t) { at = i + 1; } }
+        // Where pinyin does make sense of it, 会員 for caiyin would be taken for simplified Chinese.
+        let (d, clean) = (z.dict().clone(), z.is_pinyin()); for t in v.into_iter().filter(|t| !clean || !d.looks_simplified(t)).take(if at == 0 { 3 } else { 1 }) { if let Some(i) = z.insert_ja(at, t) { at = i + 1; } }
     }
     /// @return the common English word that this is, if any
     fn mix_words(&mut self) -> Option<String> {
@@ -131,7 +134,7 @@ impl Session {
         let mut own = 0;
         if let Some(l) = self.letters.as_ref().filter(|_| s.len() >= 2 && !s.contains('\'')) {
             // Somebody who has a shortcut for this wants it now; an imported English word waits its turn like the others.
-            let forced = z.strain() >= 3.4; for (t, _) in l.exact(&s).take(4) { if t.is_ascii() { if self.mix_english { z.insert_extra(if forced { 1 } else { 3 } + own, t.into()); } } else { z.insert_extra(!forced as usize + own, t.into()); own += 1; } }
+            let forced = z.strain() >= 3.4; for (t, _) in l.exact(&s).filter(|x| !self.hant || !self.unfit.contains(x.0)).take(4) { if t.is_ascii() { if self.mix_english { z.insert_extra(if forced { 1 } else { 3 } + own, t.into()); } } else { z.insert_extra(!forced as usize + own, t.into()); own += 1; } }
         }
         let e = self.en.as_ref()?; if !self.mix_english || s.len() < 2 || s.contains('\'') || z.scheme() != Scheme::Full && s.len() < 3 { return None; } let mut common = None;
         let strain = z.strain(); let forced = strain >= 3.4; let mut at = own + if forced { 1 } else { 3 };
