@@ -25,6 +25,7 @@ import dev.typemore.ime.settings.GuideBoard
 import dev.typemore.ime.settings.GuideStage
 import dev.typemore.ime.settings.SettingsScreen
 import dev.typemore.ime.settings.Step
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -48,6 +49,8 @@ class GuideTest : Frames() {
     private val app get() = RuntimeEnvironment.getApplication()
     private lateinit var c: ActivityController<GuideActivity>; private val a get() = c.get()
     @Before fun clean() { Prefs.init(app); Prefs.sp.edit().clear().commit(); foldable(false) }
+    /** [Prefs] lives on in the tests after this one. */
+    @After fun flat() = foldable(false)
     private fun foldable(on: Boolean) = Prefs::class.java.getDeclaredField("foldable").apply { isAccessible = true }.setBoolean(Prefs, on)
     private fun open(fold: Boolean = false) { foldable(fold); ShadowChoreographer.setPaused(true); ShadowChoreographer.setFrameDelay(Duration.ofMillis(16)); c = Robolectric.buildActivity(GuideActivity::class.java, Intent()).setup(); idle(1) }
     private fun idle(ms: Long) = repeat((ms / 16).toInt() + 1) { shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(16)) }
