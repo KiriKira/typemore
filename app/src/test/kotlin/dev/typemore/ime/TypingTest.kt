@@ -58,6 +58,18 @@ class TypingTest {
     @Test fun number() { open(Lang.ZH, InputType.TYPE_CLASS_NUMBER).run { type("120"); assertEquals("120", text) } }
     @Test fun symbols() { open(Lang.ZH).run { key(K.SYM); tap(cell("1")); tap(cell("@")); settle(); key(K.SPACE); assertEquals("1@ ", text); assertTrue("space returns to letters", keys.geometry!!.cells.any { it.key.text == "q" }) } }
     @Test fun nineKey() { open(Lang.ZH) { scheme = 5 }.run { type("64426"); assertTrue(text, text.isNotEmpty()); type(" "); assertEquals("你好", text) } }
+    /** Sliding on one of the nine keys types one of its letters: left, up, right, down in the order in which they stand there. */
+    @Test fun nineKeySlides() { open(Lang.ZH) { scheme = 5 }.run {
+        fun drop() { key(K.CLEAR); settle(); assertEquals("", text) }
+        val ways = listOf(-.6f to 0f, 0f to -.7f, .6f to 0f, 0f to .7f)
+        for ((k, l) in listOf("2" to "abc", "3" to "def", "4" to "ghi", "5" to "jkl", "6" to "mno", "7" to "pqrs", "8" to "tuv", "9" to "wxyz")) for ((i, c) in l.withIndex()) { flick(cell(k), ways[i].first, ways[i].second); assertEquals("$k $i", c.toString(), text); drop() }
+        // Far onto the next key it is still the key where it began.
+        flick(cell("2"), 1.2f, 0f); assertEquals("c", text); drop()
+        // The letter and the keys beside it make one syllable.
+        flick(cell("2"), .6f, 0f); type("26"); assertTrue("${cands()}", "草" in cands() && cands().take(8).none { it in listOf("版", "包", "班", "办") }); drop()
+        flick(cell("6"), 0f, -.7f); type("4426 "); assertEquals("你好", text) } }
+    /** A tap is not quite still, and down on a key with three letters there is nothing to choose. */
+    @Test fun nineKeyShakyTaps() { for ((dx, dy) in listOf(.12f to 0f, 0f to .3f, -.1f to -.25f, 0f to .7f)) { open(Lang.ZH) { scheme = 5 }.run { flick(cell("6"), dx, dy); type("4426 "); assertEquals("$dx $dy", "你好", text) }; h.close() }; open(Lang.ZH) }
     /** With nine keys the engine reads 2 to 9 as pinyin, but only the keys with letters on them mean that. */
     @Test fun digitsWithNineKeys() { for (l in listOf(Lang.ZH, Lang.HANT)) { Harness { langs = 15; lang = l; scheme = 5 }.run {
         key(K.NUM); type("1234567890"); assertEquals("1234567890", text); assertTrue("${cands()}", cands().isEmpty()); repeat(10) { key(K.DEL) }; assertEquals("", text)

@@ -287,9 +287,9 @@ class KeyboardView(ctx: Context, var theme: Theme, private val overlay: Overlay,
                 val far = hypot(dx, dy); if (far > dp(12f) && k.flick.isEmpty()) ui.removeCallbacks(t)
                 if (k.code == K.SPACE && abs(dx) > dp(14f)) { ui.removeCallbacks(t); t.mode = M.CURSOR; t.x0 = x; t.steps = 0; return }
                 if (k.code == K.DEL && dx < -dp(18f)) { ui.removeCallbacks(t); t.mode = M.DELETE; t.steps = 0; return }
-                // Up is where the key has its upper edge.
+                // Up is where the key has its upper edge. The nine keys are mostly tapped, and in a hurry, so there it takes a clearer movement.
                 val kx = c.across(dx, dy); val ky = c.down(dx, dy)
-                if (k.flick.isNotEmpty()) { val f = if (far < minOf(c.w, c.h) * .28f) -1 else if (abs(kx) > abs(ky)) (if (kx < 0) 0 else 2) else if (ky < 0) 1 else 3; if (f != t.flick) { t.flick = f; if (f >= 0) ui.removeCallbacks(t); overlay.retext(t.bubble, if (f < 0) shown(k) else k.flick.getOrElse(f) { "" }.ifEmpty { k.text }) }; return }
+                if (k.flick.isNotEmpty()) { val f = if (far < minOf(c.w, c.h) * if (k.nine) .4f else .28f) -1 else if (abs(kx) > abs(ky)) (if (kx < 0) 0 else 2) else if (ky < 0) 1 else 3; if (f != t.flick) { t.flick = f; if (f >= 0) ui.removeCallbacks(t); overlay.retext(t.bubble, k.flick.getOrElse(f) { "" }.let { if (k.nine) it.uppercase() else it }.ifEmpty { shown(k) }) }; return }
                 val g = geo ?: return
                 if (Prefs.glide && g.layout.kind == Layout.Kind.QWERTY && k.letter != 0 && !c.extra && glider == null && canGlide) {
                     if (far > g.unit * .62f && g.hit(x, y).let { it !== c && it?.key?.letter != 0 }) { ui.removeCallbacks(t); overlay.hide(t.bubble); release(t.press); t.mode = M.GLIDE; glider = t; points = 0; lastSent = SystemClock.uptimeMillis(); overlay.trailStart(); val now = at; at = t.t0; from = at; add(t.x0, t.y0); at = now; add(x, y) }

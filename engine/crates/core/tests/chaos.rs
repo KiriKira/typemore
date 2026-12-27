@@ -68,7 +68,7 @@ fn candidates_do_not_depend_on_the_way_there() {
         for _ in 0..600 {
             if rnd(4) == 0 && !keys.is_empty() { z.backspace(); keys.pop(); at = rnd(text.len()); }
             else if keys.len() > 24 { z.committed_other(); keys.clear(); }
-            else { let c = text[at % text.len()]; at += 1; let c = match scheme { Scheme::T9 => b"22233344455566677778889999"[(c - b'a') as usize], Scheme::Zhuyin => typemore_core::zhuyin::byte(spoken[at % spoken.len()]).unwrap(), _ => c }; z.push(c, &[]); keys.push(c); }
+            else { let c = text[at % text.len()]; at += 1; let c = match scheme { /* Now and then the letter itself. */ Scheme::T9 if rnd(5) == 0 => c, Scheme::T9 => b"22233344455566677778889999"[(c - b'a') as usize], Scheme::Zhuyin => typemore_core::zhuyin::byte(spoken[at % spoken.len()]).unwrap(), _ => c }; z.push(c, &[]); keys.push(c); }
             fresh.committed_other(); for &k in &keys { fresh.push(k, &[]); }
             let all = |z: &Zh| (0..z.count()).map(|i| z.text(i)).collect::<Vec<_>>(); assert_eq!(all(&z), all(&fresh), "{scheme:?} {}", String::from_utf8_lossy(&keys));
             // The same with syllables picked by hand, after which everything starts over.

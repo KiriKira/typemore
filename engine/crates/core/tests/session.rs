@@ -275,6 +275,19 @@ fn tell(s: &mut Session, t: &str) { let (told, next) = syllables(s); let i = nex
     s.zh.as_mut().unwrap().configure(Scheme::T9, 0, true); fresh(&mut s, "93684"); tell(&mut s, "wen"); let next = syllables(&mut s).1; assert!(next.contains(&"ti".into()) && next.iter().all(|t| "tuv".contains(&t[..1])), "{next:?}"); tell(&mut s, "ti"); assert_eq!(s.text(0).unwrap(), "问题"); assert!(syllables(&mut s).1.is_empty());
     fresh(&mut s, "94'26"); tell(&mut s, "xi"); tell(&mut s, "an"); assert_eq!((s.zh.as_ref().unwrap().input(), s.text(0).unwrap().as_str()), (b"xi'an'".as_slice(), "西安"));
 }
+/// Nine keys: a letter may be told apart from the others on its key, anywhere in a syllable. The rest of the syllable still goes with it.
+#[test] fn letters_among_the_nine_keys() {
+    let (mut s, _u) = need!("nineletters"); s.zh.as_mut().unwrap().configure(Scheme::T9, 0, true);
+    for k in ["64426", "n4426", "6i426", "ni426", "64h26", "n4h2o", "nihao"] { fresh(&mut s, k); assert_eq!((s.preedit().as_str(), s.text(0).unwrap().as_str()), ("ni'hao", "你好"), "{k}"); }
+    for k in ["z4664", "9h664", "zhon4"] { fresh(&mut s, k); assert_eq!(s.preedit(), "zhong", "{k}"); assert!(!top(&s, 20).iter().any(|t| "胸熊兄".contains(t.as_str())), "{k}"); }
+    fresh(&mut s, "c26"); assert!(top(&s, 8).iter().all(|t| !"版包班宝抱半办".contains(t.as_str())), "{:?}", top(&s, 8));
+    // The syllables on offer keep to it too, and picking one takes the letter along.
+    let list = |s: &mut Session| -> Vec<String> { s.zh.as_ref().unwrap().head_syllables().iter().map(|x| x.0.to_string()).collect() };
+    fresh(&mut s, "z466484"); let l = list(&mut s); assert_eq!(l[0], "zhong"); assert!(l.iter().all(|t| t.starts_with('z')), "{l:?}"); s.syllable(0); assert_eq!(s.zh.as_ref().unwrap().input(), b"zhong'84");
+    fresh(&mut s, "nihao64"); let l = list(&mut s); assert_eq!(l[0], "ni"); s.syllable(0); assert_eq!(list(&mut s)[0], "hao");
+    // Deleting takes back a letter like any other key.
+    fresh(&mut s, "64h"); s.backspace(); let a = top(&s, 8); fresh(&mut s, "64"); assert_eq!(a, top(&s, 8));
+}
 /// All that may be meant is on offer, fuzzy sounds and slips included. What was picked is read like that and no other way, by every candidate, while the rest is as open as before.
 #[test] fn doubts_nothing_that_was_told() {
     let (mut s, _u) = need!("nodoubt"); s.zh.as_mut().unwrap().japanese = 0; let all = fuzzy::ZH | fuzzy::CH | fuzzy::SH | fuzzy::NL | fuzzy::FH | fuzzy::RL | fuzzy::ANG | fuzzy::ENG | fuzzy::ING;

@@ -17,7 +17,7 @@ object Layouts {
     /** What an extra key becomes in another language or on another page: null where it would make no sense. */
     fun extra(k: Key, l: Layout, lang: Int): Key? = when {
         k.code == K.TEXT && k.text == "，" -> commas[lang]; k.code == K.TEXT && k.text == "。" -> (if (l.kind == Layout.Kind.SYMBOL) dots else stops)[lang]
-        k.letter != 0 || k.code == K.SHIFT -> k.takeIf { l.kind == Layout.Kind.QWERTY }; k.near != 0 || k.tone -> k.takeIf { l.kind == Layout.Kind.ZHUYIN }; k.flick.size >= 4 || k.code == K.KANA -> k.takeIf { l.kind == Layout.Kind.KANA }
+        k.letter != 0 || k.code == K.SHIFT -> k.takeIf { l.kind == Layout.Kind.QWERTY }; k.near != 0 || k.tone -> k.takeIf { l.kind == Layout.Kind.ZHUYIN }; k.flick.size >= 4 && !k.nine || k.code == K.KANA -> k.takeIf { l.kind == Layout.Kind.KANA }
         k.nine || k.code == K.CLEAR || k.code == K.SEP -> k.takeIf { l.kind == Layout.Kind.T9 || it.code == K.SEP && (l.kind == Layout.Kind.QWERTY || l.kind == Layout.Kind.ZHUYIN) && Lang.han(lang) }
         else -> k }
     /** [k] from the keyboard of [lang], as an extra key. Comma and full stop follow the language. */
@@ -51,8 +51,8 @@ object Layouts {
             row("ㄈㄌㄏㄒㄖㄙㄩㄝㄡㄥ", local("* “ ” ： ；", Lang.HANT), Key(K.DEL)), bottom(Lang.HANT, Key(K.SYM, label = "?123", w = 1.5f), Key(K.LANG, label = ""))), 11f)
     }
 
-    /** [sep] and [clear] are what two of its keys say. */
-    private fun t9(sep: String = "分词", clear: String = "重输"): Layout { fun d(n: String, l: String) = Key(text = n, label = l, hint = n, w = 1.2f, more = listOf(n) + l.lowercase().map { it.toString() })
+    /** [sep] and [clear] are what two of its keys say. Sliding on a key chooses one of its letters, which stand there from left to right: the first to the left, then up, right and, if there are four, down. */
+    private fun t9(sep: String = "分词", clear: String = "重输"): Layout { fun d(n: String, l: String): Key { val each = l.lowercase().map { it.toString() }; return Key(text = n, label = l, hint = n, w = 1.2f, more = listOf(n) + each, flick = each) }
         val hole = Key(K.HOLE); val space = Key(K.SPACE, w = 1.5f, stretch = true, hint = "0", more = listOf("0"))
         fun sym(w: Float) = Key(K.SYM, label = "符", w = w)
         fun num(w: Float) = Key(K.NUM, label = "123", w = w)
