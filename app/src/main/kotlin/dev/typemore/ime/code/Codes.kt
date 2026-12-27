@@ -22,7 +22,7 @@ import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
 
-class Code(@JvmField val text: String, @JvmField val time: Long)
+class Code(@JvmField val text: String, @JvmField val time: Long) { /** It was typed in without being asked, or at least that was tried. Not twice. */ @JvmField var tried = false }
 
 /**
  * The code that a text message, a mail or whatever else was chosen has just brought, taken from its notification. Only in memory, and only for a few minutes.
