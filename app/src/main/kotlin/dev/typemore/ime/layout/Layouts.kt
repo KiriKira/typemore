@@ -17,7 +17,7 @@ object Layouts {
     fun extra(k: Key, l: Layout, lang: Int): Key? = when {
         k.code == K.TEXT && k.text == "，" -> commas[lang]; k.code == K.TEXT && k.text == "。" -> (if (l.kind == Layout.Kind.SYMBOL) dots else stops)[lang]
         k.letter != 0 || k.code == K.SHIFT -> k.takeIf { l.kind == Layout.Kind.QWERTY }; k.near != 0 || k.tone -> k.takeIf { l.kind == Layout.Kind.ZHUYIN }; k.flick.size >= 4 || k.code == K.KANA -> k.takeIf { l.kind == Layout.Kind.KANA }
-        k.code == K.TEXT && k.label != k.text && k.text.length == 1 && k.text[0] in '1'..'9' || k.code == K.CLEAR || k.code == K.SEP -> k.takeIf { l.kind == Layout.Kind.T9 || it.code == K.SEP && (l.kind == Layout.Kind.QWERTY || l.kind == Layout.Kind.ZHUYIN) && Lang.han(lang) }
+        k.nine || k.code == K.CLEAR || k.code == K.SEP -> k.takeIf { l.kind == Layout.Kind.T9 || it.code == K.SEP && (l.kind == Layout.Kind.QWERTY || l.kind == Layout.Kind.ZHUYIN) && Lang.han(lang) }
         else -> k }
     /** [k] from the keyboard of [lang], as an extra key. Comma and full stop follow the language. */
     fun asExtra(k: Key, lang: Int): Key = if (k.code == K.TEXT && k.text == commas[lang].text) Key(text = "，") else if (k.code == K.TEXT && k.text == stops[lang].text) Key(text = "。") else k.copy(w = 1f, dup = false, stretch = false, rows = 1)

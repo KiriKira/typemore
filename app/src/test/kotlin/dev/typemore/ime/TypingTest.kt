@@ -58,6 +58,13 @@ class TypingTest {
     @Test fun number() { open(Lang.ZH, InputType.TYPE_CLASS_NUMBER).run { type("120"); assertEquals("120", text) } }
     @Test fun symbols() { open(Lang.ZH).run { key(K.SYM); tap(cell("1")); tap(cell("@")); settle(); key(K.SPACE); assertEquals("1@ ", text); assertTrue("space returns to letters", keys.geometry!!.cells.any { it.key.text == "q" }) } }
     @Test fun nineKey() { open(Lang.ZH) { scheme = 5 }.run { type("64426"); assertTrue(text, text.isNotEmpty()); type(" "); assertEquals("你好", text) } }
+    /** With nine keys the engine reads 2 to 9 as pinyin, but only the keys with letters on them mean that. */
+    @Test fun digitsWithNineKeys() { for (l in listOf(Lang.ZH, Lang.HANT)) { Harness { langs = 15; lang = l; scheme = 5 }.run {
+        key(K.NUM); type("1234567890"); assertEquals("1234567890", text); assertTrue("${cands()}", cands().isEmpty()); repeat(10) { key(K.DEL) }; assertEquals("", text)
+        key(K.ABC); key(K.SYM); type("29"); assertEquals("29", text); repeat(2) { key(K.DEL) }
+        key(K.ABC); type("64426"); key(K.NUM); type("9"); assertEquals("你好 9", text); repeat(3) { key(K.DEL) }
+        key(K.ABC); service.onPick("9"); settle(1); assertEquals("held down, the key gives its digit", "9", text); key(K.DEL)
+        for (c in listOf("n", "i")) { service.onPick(c); settle(1) }; type(" "); assertEquals("and its letters are pinyin", "你", text); close() } } }
     @Test fun microsoftDoublePinyin() { open(Lang.ZH) { scheme = 3 }.run { type("m"); tap(cell(";")); settle(1); type("tm"); type(" "); assertEquals("明天", text); tap(cell(";")); settle(1); assertEquals("明天；", text) } }
     @Test fun singleLettersAreLeftAlone() { open(Lang.EN) { autocap = false }.run { type("plan b i "); assertEquals("plan b I ", text) } }
     /** 行李 on its own and then xiang is a suitcase, however the cursor came to stand behind 行李. */

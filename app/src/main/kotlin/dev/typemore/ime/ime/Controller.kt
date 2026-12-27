@@ -185,12 +185,12 @@ class Controller(private val ctx: Context, private val out: Out) {
 
     // ---------------------------------------------------------------- typing
 
-    /** [x], [y]: where it was touched, if it was, in the units of [Board]. */
-    fun type(text: String, near: Long, x: Float = Float.NaN, y: Float = Float.NaN) = handler.post {
+    /** [x], [y]: where it was touched, if it was, in the units of [Board]. [nine]: a digit stands for the letters of one of the nine keys, which only the key can tell. */
+    fun type(text: String, near: Long, x: Float = Float.NaN, y: Float = Float.NaN, nine: Boolean = false) = handler.post {
         val f = field ?: return@post; log?.key(text, near, x, y); val f0 = fix; fix = null; lastSpace = 0
         if (!f.compose && tr == null) { commit(text); caps(); return@post }
         if (hl >= 0) takeHighlighted()
-        if (text.length == 1 && engine.key(text[0].code, near)) { if (autoSpace) autoSpace = false; flush() } else { fix = null; other(if (text == ";" && Lang.han(engine.lang)) "；" else text) }
+        if (text.length == 1 && (nine || text[0] !in '0'..'9' || !Lang.han(engine.lang)) && engine.key(text[0].code, near)) { if (autoSpace) autoSpace = false; flush() } else { fix = null; other(if (text == ";" && Lang.han(engine.lang)) "；" else text) }
         if (f0 != null) fix = null
     }
     private fun takeHighlighted() { if (hl >= 0) { val i = hl; hl = -1; engine.select(i); flushCommitOnly() } }
