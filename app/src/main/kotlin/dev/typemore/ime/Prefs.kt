@@ -60,6 +60,15 @@ object Prefs {
     /** All of them, in the order chosen; what a later version adds comes last. */
     var order: List<Int> get() = langOrder.mapNotNull { it.digitToIntOrNull() }.filter { it in Lang.names.indices }.let { (it + Lang.names.indices).distinct() }; set(v) { langOrder = v.joinToString("") }
     fun enabled(l: Int) = langs shr l and 1 == 1
+    /**
+     * Whoever switches on traditional Chinese wants to write it, so whichever of the two comes on last, it stands in front of the simplified one:
+     * behind it, the keyboard would go on in simplified characters and start with them every time. Dragging still puts them the other way round.
+     */
+    fun enable(l: Int, on: Boolean) {
+        val was = order; val v = was.toMutableList(); val both = on && Lang.han(l) && enabled(if (l == Lang.ZH) Lang.HANT else Lang.ZH)
+        if (both && v.indexOf(Lang.HANT) > v.indexOf(Lang.ZH)) { v -= l; v.add(if (l == Lang.HANT) v.indexOf(Lang.ZH) else v.indexOf(Lang.HANT) + 1, l) }
+        sp.edit().apply { if (v != was) putString("lang_order", v.joinToString("")); putInt("langs", if (on) langs or (1 shl l) else langs and (1 shl l).inv()) }.apply()
+    }
     /** What the language key goes through. The keyboard starts with the first one. */
     val languages get() = order.filter(::enabled).ifEmpty { listOf(Lang.ZH) }
     /** For the screens that none was chosen for: up to version 0.2.0 there was one for all of them. */ var scheme by I("scheme", 0)

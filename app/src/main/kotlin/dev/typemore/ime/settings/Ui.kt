@@ -105,7 +105,7 @@ class Page(val act: Activity, val theme: Theme, title: String, onBack: (() -> Un
             val grip = icon(dev.typemore.ime.R.drawable.ic_drag_indicator, str(S.reorder, name)) {}.apply { isClickable = false }
             first[l] = label(str(S.standard), 14f, theme.link).apply { setPadding(dp(10), 0, dp(10), 0) }
             val v = line(name, null, LinearLayout(ctx).apply { gravity = Gravity.CENTER_VERTICAL; addView(first[l]); addView(s); addView(grip) }).apply { setPadding(dp(16), dp(6), dp(4), dp(6)) }
-            v.setOnClickListener { val f = Prefs.langs xor (1 shl l); if (f == 0) return@setOnClickListener tell(str(S.one_language)); Prefs.langs = f; s.isChecked = !s.isChecked; mark(); changed(); dev.typemore.ime.engine.Dicts.prepare(ctx) }
+            v.setOnClickListener { val on = !Prefs.enabled(l); if (!on && Prefs.langs == 1 shl l) return@setOnClickListener tell(str(S.one_language)); Prefs.enable(l, on); s.isChecked = on; all.arrange(Prefs.order); mark(); changed(); dev.typemore.ime.engine.Dicts.prepare(ctx) }
             all.row(l, v, grip)
         }
         mark(); add(all)
