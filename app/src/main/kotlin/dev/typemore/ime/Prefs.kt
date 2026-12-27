@@ -41,8 +41,11 @@ object Prefs {
         if (::sp.isInitialized) return
         sp = ctx.applicationContext.getSharedPreferences("typemore", Context.MODE_PRIVATE)
         upgrade()
+        if (guide == 0) guide = if (fresh(ctx)) GUIDE_DUE else GUIDE_DONE
         foldable = ctx.packageManager.hasSystemFeature(PackageManager.FEATURE_SENSOR_HINGE_ANGLE)
     }
+    /** Whether the guide through the first settings is still to come: only for those who are new here, not after an update. */ var guide by I("guide", 0); const val GUIDE_DUE = 1; const val GUIDE_DONE = 2
+    private fun fresh(ctx: Context) = runCatching { ctx.packageManager.getPackageInfo(ctx.packageName, 0).let { it.firstInstallTime == it.lastUpdateTime } }.getOrDefault(false)
     internal fun upgrade() { twins(); homes() }
     /** Up to version 0.1.9 the language to translate into was set once and for all, now it goes with the default language. */
     private fun homes() { val l = sp.getString("tr_mine", null) ?: return; trHome(languages[0], l); sp.edit().remove("tr_mine").apply() }

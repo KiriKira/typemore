@@ -798,4 +798,52 @@
     <string name="preset_gpt" translatable="false">OpenAI</string>
     <string name="preset_gemini" translatable="false">Gemini</string>
     <string name="preset_openrouter" translatable="false">OpenRouter</string>
+
+    <!-- The guide after the first start; from guide_code_from on, what is seen in its pictures -->
+    <string name="guide">Setup guide</string>
+    <string name="guide_next">Next</string>
+    <string name="guide_on">Turn on</string>
+    <string name="guide_later">Not now</string>
+    <string name="guide_skip">Skip</string>
+    <string name="guide_is_on">On</string>
+    <string name="guide_languages">Which languages do you type?</string>
+    <string name="guide_form">How should the keyboard sit?</string>
+    <string name="guide_form_outer">How should it sit when folded?</string>
+    <string name="guide_form_inner">How should it sit when unfolded?</string>
+    <string name="guide_form_each">Folded and unfolded are remembered separately.</string>
+    <string name="guide_arc">Split, bent to your thumbs</string>
+    <string name="guide_double">Double Pinyin</string>
+    <string name="guide_codes">Codes fill themselves in</string>
+    <string name="guide_codes_sub">Only looks at notifications from messaging and mail apps. Never saved or uploaded.</string>
+    <string name="guide_shots">Send a new screenshot with one tap</string>
+    <string name="guide_shots_sub">New screenshots go to the clipboard. Needs access to photos; only new screenshots are read.</string>
+    <string name="guide_tr">Translate while you type</string>
+    <string name="guide_tr_sub">Type in your language, and the translation appears in the text field. Uses your own API key.</string>
+    <string name="guide_tr_key">Enter a key</string>
+    <string name="guide_unfold">Unfold the phone to set up the large screen</string>
+    <string name="guide_fold">Fold the phone to set up the outer screen</string>
+    <string name="guide_fold_sub">If the screen turns off, unlock the outer one to go on.</string>
+    <string name="guide_pad">A touchpad between the halves</string>
+    <string name="guide_pad_sub">Double-tap the gap to open it. Slide to move the cursor, double-tap to select a sentence.</string>
+    <string name="guide_between">Keep a clip in the middle while you type</string>
+    <string name="guide_between_sub">Long-press a clipboard entry and choose “Show in the middle”.</string>
+    <string name="guide_twin">In reach of both thumbs</string>
+    <string name="guide_twin_sub">What you just copied, and passwords, show on both sides.</string>
+    <string name="guide_done">Ready to type</string>
+    <string name="guide_more">Set up more features</string>
+    <string name="guide_start">Start typing</string>
+    <string name="guide_more_sub">Next up: filling in codes, sending screenshots and translating.</string>
+    <string name="guide_more_large">Next up: the touchpad, clips in the middle, filling in codes, sending screenshots and translating.</string>
+    <string name="guide_end">All set</string>
+    <string name="guide_progress">Step %1$d of %2$d</string>
+    <string name="guide_code_from">Ayano Books</string>
+    <string name="guide_code_text">Your code:</string>
+    <string name="guide_shot">Screenshot</string>
+    <string name="guide_tr_from">See the flowers this weekend?</string>
+    <string name="guide_tr_into">週末、一緒に花を見に行かない？</string>
+    <string name="guide_tr_lang">日本語</string>
+    <string name="guide_story">Alice was beginning to get very tired of sitting by her sister on the bank. She had nothing to do.</string>
+    <string name="guide_note">Saturday, 10 am\nStation, east exit\nBring an umbrella</string>
+    <string name="guide_clip">Pickup code 8-3-2046</string>
+    <string name="guide_tagline">Hello, Typemore.</string>
 </resources>

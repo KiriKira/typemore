@@ -51,7 +51,7 @@ class SettingsScreen : Activity() {
     private val name get() = getString(R.string.app_name)
     private val stack = ArrayList<String>(); lateinit var theme: Theme; private set
      private var editing: Profile? = null; private var exporting: Layout? = null
-    override fun onCreate(b: Bundle?) { super.onCreate(b); Prefs.init(this); runCatching { Girls.settle(this) }; dev.typemore.ime.engine.Dicts.prepare(this); theme = Theme(this); Page.bars(this, theme); size = resources.configuration.let { Triple(it.screenWidthDp, it.screenHeightDp, it.densityDpi) }; val s = b?.getStringArrayList("stack")?.filter { it != "profile" && it != "rule" }; if (s.isNullOrEmpty()) { stack += "home"; intent.getStringExtra("section")?.let { stack += it } } else stack += s; show(); if (b == null) asked(intent) }
+    override fun onCreate(b: Bundle?) { super.onCreate(b); Prefs.init(this); if (b == null && Prefs.guide == Prefs.GUIDE_DUE && intent.getStringExtra("section") == null) { startActivity(Intent(this, GuideActivity::class.java)); finish(); return }; runCatching { Girls.settle(this) }; dev.typemore.ime.engine.Dicts.prepare(this); theme = Theme(this); Page.bars(this, theme); size = resources.configuration.let { Triple(it.screenWidthDp, it.screenHeightDp, it.densityDpi) }; val s = b?.getStringArrayList("stack")?.filter { it != "profile" && it != "rule" }; if (s.isNullOrEmpty()) { stack += "home"; intent.getStringExtra("section")?.let { stack += it } } else stack += s; show(); if (b == null) asked(intent) }
     override fun onNewIntent(i: Intent) { super.onNewIntent(i); stack.clear(); stack += "home"; i.getStringExtra("section")?.let { stack += it }; show(); asked(i) }
     /** Straight to a question the keyboard cannot ask itself. */
     private fun asked(i: Intent) { if (i.getStringExtra("ask") == "shots") shots(true) }
@@ -63,7 +63,7 @@ class SettingsScreen : Activity() {
     private var front = false; private var flicked: ((HandLogic.Side, Float) -> Unit)? = null; private var hands: HandDetector? = null
     private fun listen() { val on = front && Prefs.flickHand && stack.last() == "hands"; if (!on && hands == null) return
         @Suppress("DEPRECATION") val h = hands ?: HandDetector(this, { 0f }, { windowManager.defaultDisplay.rotation }, { s, l -> flicked?.invoke(s, l.force) }, {}).also { hands = it }; h.set(on, on) }
-    @Suppress("OVERRIDE_DEPRECATION") override fun onBackPressed() { if (stack.size > base) { if (stack.removeAt(stack.size - 1).startsWith("look")) retheme(); show(false) } else @Suppress("DEPRECATION") super.onBackPressed() }
+    @Suppress("OVERRIDE_DEPRECATION") override fun onBackPressed() { if (stack.size == 2 && intent.getBooleanExtra("only", false)) finish() else if (stack.size > base) { if (stack.removeAt(stack.size - 1).startsWith("look")) retheme(); show(false) } else @Suppress("DEPRECATION") super.onBackPressed() }
     private val guard = BackGuard(this) { back() }
     /** With [instead], in place of a page of the same kind: a copy does not lie on top of what it was copied from. */
     fun go(s: String, instead: Boolean = false) { if (pages["home"]?.has(s) == true) while (stack.size > 1) stack.removeAt(stack.size - 1)
@@ -126,7 +126,7 @@ class SettingsScreen : Activity() {
         else if (!picked) p.button(str(S.switch_ime, name)) { m.showInputMethodPicker() }
         else { p.section(str(S.try_it)); p.field(str(S.type_here), "", "", lines = 2) }
         p.section(str(S.settings)); for (n in listOf("input", "words", "feel", "hands", "clip", "translate")) p.open(n); p.open("girl", null, Girls.now.title)
-        p.section(str(S.advanced)); p.open("layouts"); p.open("debug", null, if (Prefs.debug) str(S.recording) else null); p.open("about")
+        p.section(str(S.advanced)); p.open("layouts"); p.open("debug", null, if (Prefs.debug) str(S.recording) else null); p.open("about"); p.row(str(S.guide)) { startActivity(Intent(this, GuideActivity::class.java)) }
     }
 
     private fun input(p: Page) {
@@ -142,8 +142,6 @@ class SettingsScreen : Activity() {
         p.section(str(S.personal)); p.toggle(str(S.learn), null, Prefs.learn) { Prefs.learn = it }
         p.row(str(S.forget)) { p.confirm(str(S.forget_ask), str(S.forget_msg), str(S.forget_yes)) { TypemoreService.clearLearned(this) { runOnUiThread { toast(str(S.forgotten)) } } } }
     }
-
-    fun appInfo() = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null))
 
     private fun feel(p: Page) {
         p.section(str(S.appearance)); p.choice(str(S.theme), null, listOf(str(S.theme_system), str(S.theme_light), str(S.theme_dark), str(S.theme_black)), Prefs.theme) { Prefs.theme = it; retheme(); show() }; p.open("looks", null, colours.name)
@@ -211,10 +209,8 @@ class SettingsScreen : Activity() {
     private fun shots(on: Boolean) {
         if (!on) { Prefs.clipShots = false; return }; if (Shots.allowed(this)) { granted(); return }; requestPermissions(Shots.ask, 5)
     }
-    private fun granted() { Prefs.clip = true; Prefs.clipImages = true; Prefs.clipShots = true; Prefs.shotSec = ClipStore.now() / 1000; ClipStore.get(this).watch(); show(); toast(str(S.shots_on)) }
-    override fun onRequestPermissionsResult(req: Int, names: Array<out String>, r: IntArray) { super.onRequestPermissionsResult(req, names, r); if (req != 5 || names.isEmpty()) return
-        if (Shots.allowed(this)) { granted(); return }; show(); val part = Shots.partly(this); if (!part && shouldShowRequestPermissionRationale(Shots.permission)) { toast(str(S.shots_denied)); return }
-        AlertDialog.Builder(this).setTitle(str(S.shots_title)).setMessage(str(if (part) S.shots_partly else S.shots_never)).setPositiveButton(str(S.open_settings)) { _, _ -> startActivity(appInfo()) }.setNegativeButton(str(S.cancel), null).show() }
+    private fun granted() { Shots.begin(this); show(); toast(str(S.shots_on)) }
+    override fun onRequestPermissionsResult(req: Int, names: Array<out String>, r: IntArray) { super.onRequestPermissionsResult(req, names, r); if (req != 5 || names.isEmpty()) return; if (Shots.allowed(this)) granted() else { show(); shotsRefused() } }
 
     private var saving: Pair<String, Int>? = null
     private fun words(p: Page) {

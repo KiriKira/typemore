@@ -67,7 +67,16 @@ class KeyboardView(ctx: Context, var theme: Theme, private val overlay: Overlay,
     private var sideScroll = 0f
     var walking = false
     /** Assumed scatter of touches in key widths, tuned with `typemore-tools eval-tap`. */
-    companion object { private const val SPREAD = .38f; /** As many as a stroke may have. */ const val POINTS = 1024 }
+    companion object { private const val SPREAD = .38f;
+        /** As many as a stroke may have. */ const val POINTS = 1024
+        /** Where the keys of [l] are on a view [w] wide. */
+        fun shape(l: Layout, lang: Int, a: Arrange, s: Screen, w: Float): Geometry {
+            val f = a.frames(s)
+            // The view decides the width: rounding must not leave the last key short of the edge.
+            val end = w - dp(a.width(s) - f.last().r); val from = if (s.mirror) w - end else dp(f[0].l); val to = if (s.mirror) w - dp(f[0].l) else end
+            val extras = a.placed(s).mapNotNull { (k, r) -> Layouts.extra(k, l, lang)?.let { val x = if (s.mirror) w - dp(r.r) else dp(r.l); Cell(it, x, dp(r.t), x + dp(r.w), dp(r.b), Cell.EXTRA) } }
+            return Geometry.build(l, w, dp(a.flatH(s)), from, to, if (s.split) dp(a.gap) else 0f, Prefs.dupKeys, Prefs.splitSpace, extras, a.arches(s)?.map { it.scaled(density) })
+        } }
     val touches = TouchModel()
 
     private val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG); private val text = textPaint(dp(23f)); private val small = textPaint(dp(10.5f)); private val fn = textPaint(dp(14.5f), medium)
@@ -89,11 +98,7 @@ class KeyboardView(ctx: Context, var theme: Theme, private val overlay: Overlay,
     override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) { if (w > 0 && (w != ow || geo == null)) rebuild(false) }
 
     private fun rebuild(animate: Boolean) {
-        val l = layout ?: return; val a = arr ?: return; val s = screen ?: return; cancelTouches(); val prev = geo; val w = width.toFloat(); val f = a.frames(s)
-        // The view decides the width: rounding must not leave the last key short of the edge.
-        val end = w - dp(a.width(s) - f.last().r); val from = if (s.mirror) w - end else dp(f[0].l); val to = if (s.mirror) w - dp(f[0].l) else end
-        val extras = a.placed(s).mapNotNull { (k, r) -> Layouts.extra(k, l, lang)?.let { val x = if (s.mirror) w - dp(r.r) else dp(r.l); Cell(it, x, dp(r.t), x + dp(r.w), dp(r.b), Cell.EXTRA) } }
-        val g = Geometry.build(l, w, dp(a.flatH(s)), from, to, if (s.split) dp(a.gap) else 0f, Prefs.dupKeys, Prefs.splitSpace, extras, a.arches(s)?.map { it.scaled(density) }); geo = g; for (c in g.cells) record(c)
+        val l = layout ?: return; val a = arr ?: return; val s = screen ?: return; cancelTouches(); val prev = geo; val g = shape(l, lang, a, s, width.toFloat()); geo = g; for (c in g.cells) record(c)
         old = null; morph = 1f; fade = 1f
         if (animate && prev != null) {
             if (prev.layout === l || prev.layout.id == l.id) { // same keys, new places: every key travels

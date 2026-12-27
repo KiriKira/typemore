@@ -95,7 +95,8 @@ class LookPreview(ctx: Context, first: Theme, private var second: Theme? = null,
     @SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(e: MotionEvent): Boolean { val f = pick ?: return super.onTouchEvent(e); if (e.actionMasked == MotionEvent.ACTION_UP) f(at(e.x, e.y)); return true }
 
-    private object Quiet : KeyboardView.Host {
+    /** For a keyboard that is only looked at. */
+    internal object Quiet : KeyboardView.Host {
         override fun onKey(key: Key, text: String, near: Long) {}
         override fun onPick(text: String) {}
         override fun onHold(key: Key) {}
