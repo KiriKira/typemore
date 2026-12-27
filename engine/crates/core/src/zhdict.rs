@@ -3,7 +3,7 @@
 //! Words at trie depth d are exactly d UTF-16 units long, so their text needs no offsets at all:
 //! position = level_text[d] + (id - level_word[d]) * d.
 use crate::{bin::{Container, Mono, Ranked, Sec}, glide::{Glider, CHAIN, Hit, Lexicon, Next}, pinyin::SYL};
-use std::{borrow::Cow, io, sync::OnceLock};
+use std::{borrow::Cow, collections::HashMap, io, sync::OnceLock};
 
 // Characters outside the BMP live in the table ASTR and are stored as private-use units, so that one
 // character is always one unit.
@@ -27,11 +27,11 @@ pub struct ZhDict {
     cost: Sec<u8>, text: Sec<u16>, level: Sec<u32>,
     lm_has: Ranked, lm_id: Sec<u32>, lm_word: Sec<u32>,
     bi_row: Sec<u32>, bi_bo: Sec<u8>, bi: Sec<u32>,
-    emo_key: Sec<u32>, emo_val: Sec<u16>, astral: Sec<u32>, /** First letters of all words, for `glide`. */ heads: OnceLock<Vec<Next<Spot>>>,
+    emo_key: Sec<u32>, emo_val: Sec<u16>, astral: Sec<u32>, /** First letters of all words, for `glide`. */ heads: OnceLock<Vec<Next<Spot>>>, /** See `simple()`. */ simple: OnceLock<Vec<(u16, bool)>>,
     /// Where words begin in `text`, if they need not be as long as their readings.
     off: Option<Mono>,
     /// Traditional characters, each with the simplified one next to it. Only a traditional dictionary has them.
-    fold: Option<Sec<u16>>,
+    fold: Option<Sec<u16>>, /** Words that have a simplified form as well: which ones, and where it is in the text after them. */ shown_last: Option<(Sec<u32>, Sec<u32>, Sec<u16>)>,
     /// More words from files of their own: the pack, so that data under another licence never mixes with this one, and the
     /// words the user imported.
     extra: [Option<Box<ZhDict>>; 2],
@@ -58,7 +58,7 @@ impl ZhDict {
             cost: c.sec(b"WCST")?, text: c.sec(b"WTXT")?, level: c.sec(b"LEVL")?,
             lm_has: Ranked::load(&c, b"LHAS", b"LRNK")?, lm_id: c.sec(b"LMID")?, lm_word: c.sec(b"LMWD")?,
             bi_row: c.sec(b"BROW")?, bi_bo: c.sec(b"BBOF")?, bi: c.sec(b"BIGR")?,
-            emo_key: c.sec(b"EKEY")?, emo_val: c.sec(b"EVAL")?, astral: c.sec(b"ASTR")?, heads: OnceLock::new(), off: Mono::load(&c, b"WOFB", b"WOFD").ok(), fold: c.sec(b"FOLD").ok(), c, extra: [None, None],
+            emo_key: c.sec(b"EKEY")?, emo_val: c.sec(b"EVAL")?, astral: c.sec(b"ASTR")?, heads: OnceLock::new(), simple: OnceLock::new(), off: Mono::load(&c, b"WOFB", b"WOFD").ok(), fold: c.sec(b"FOLD").ok(), shown_last: match (c.sec(b"OLDW"), c.sec(b"OLDO"), c.sec(b"OLDT")) { (Ok(w), Ok(o), Ok(t)) if o.len() == w.len() + 1 && o.last().is_some_and(|&x| x as usize <= t.len()) && o.windows(2).all(|x| x[0] <= x[1]) => Some((w, o, t)), _ => None }, c, extra: [None, None],
         })
     }
     pub fn set_pack(&mut self, c: Container) -> io::Result<()> { self.extra[0] = Some(Box::new(Self::new(c)?)); Ok(()) }
@@ -147,10 +147,52 @@ impl ZhDict {
         let Some(f) = &self.fold else { return Cow::Borrowed(text) }; let n = f.len() / 2;
         Cow::Owned(text.encode_utf16().map(|c| { let (mut a, mut b) = (0, n); while a < b { let m = (a + b) / 2; if f[m * 2] < c { a = m + 1 } else { b = m } } if a < n && f[a * 2] == c { f[a * 2 + 1] } else { c } }).map(|c| char::from_u32(c as u32).unwrap_or('\u{fffd}')).collect())
     }
+    /// Characters written on their own that are not rare.
+    fn known(&self) -> Vec<bool> { let (a, b, o) = (self.level[2] as usize, self.level[4] as usize, self.level[3] as usize); let mut k = vec![false; 1 << 16]; for i in 0..b - a { if self.cost[a + i] as f32 * COST_STEP < RARE { k[self.text[o + i] as usize] = true; } } k }
+    /// Simplified ways of writing a word that the sources of the traditional dictionary had. They are not words to the decoder.
+    pub fn simplified_forms(&self, w: u32) -> impl Iterator<Item = String> + '_ { self.shown_last.iter().flat_map(move |(id, at, text)| { let a = id.partition_point(|&x| x < w); (a..id.len()).take_while(move |&i| id[i] == w).map(move |i| String::from_utf16_lossy(&text[at[i] as usize..at[i + 1] as usize])) }) }
+    /// The simplified characters that have a traditional form, and whether they are used here nevertheless: 后 in 皇后.
+    fn simple(&self) -> &[(u16, bool)] { self.simple.get_or_init(|| { let Some(f) = &self.fold else { return vec![] }; let known = self.known(); let mut v: Vec<_> = f.chunks_exact(2).filter(|p| p[0] != p[1]).map(|p| (p[1], known[p[1] as usize])).collect(); v.sort_unstable(); v.dedup(); v }) }
+    /// Tells whether a character of `text` is a simplified one that this dictionary does not use: 横 for 橫, though not 台.
+    pub fn looks_simplified(&self, text: &str) -> bool { let s = self.simple(); !s.is_empty() && text.encode_utf16().any(|c| s.binary_search_by_key(&c, |x| x.0).is_ok_and(|i| !s[i].1)) }
+    /// Tells whether a character of `text` could be a simplified one.
+    pub fn doubtful(&self, text: &str) -> bool { let s = self.simple(); text.encode_utf16().any(|c| s.binary_search_by_key(&c, |x| x.0).is_ok()) }
+    /// Tells whether words next to each other are together the simplified way of writing another word: 秒 and 表, which is 秒錶.
+    /// `parts`: syllables and text of each.
+    pub fn miswritten(&self, parts: &[(Vec<u16>, String)]) -> bool {
+        (0..parts.len()).any(|a| {
+            let (mut key, mut text) = (parts[a].0.clone(), parts[a].1.clone());
+            parts[a + 1..].iter().take(3).any(|p| {
+                key.extend(&p.0); text += &p.1; if key.len() > 4 || !self.doubtful(&text) { return false; } let mut wrong = false; let mut w = String::new();
+                for root in [0].into_iter().chain(self.roots()) { let mut n = root; if !key.iter().all(|&s| self.step(n, s, s + 1).next().map(|x| n = x).is_some()) { continue; } for x in self.node_words(n) { w.clear(); self.push_text(x, &mut w); if w == text { return false; } wrong |= n & EXTRA == 0 && self.folded(&w) == self.folded(&text); } }
+                wrong
+            })
+        })
+    }
+    /// Tells whether text is in simplified characters where this dictionary writes traditional ones: 双 for 雙, and also 制造 for 製造, though 制 is
+    /// right in 制度. A word that is here is always right.
+    pub fn simplified(&self) -> impl Fn(&str) -> bool + '_ {
+        let tables = self.fold.as_ref().map(|f| {
+            let mut simple = vec![false; 1 << 16]; for p in f.chunks_exact(2).filter(|p| p[0] != p[1]) { simple[p[1] as usize] = true; }
+            let mut read: HashMap<u16, Vec<u16>> = HashMap::new(); for n in self.children(0) { for w in self.node_words(n) { let v = read.entry(self.text(w)[0]).or_default(); if !v.contains(&self.label(n)) { v.push(self.label(n)); } } }
+            (self.known(), simple, read)
+        });
+        move |t| {
+            let Some((known, simple, read)) = &tables else { return false }; let t: Vec<u16> = t.encode_utf16().collect();
+            let doubtful: Vec<usize> = (0..t.len()).filter(|&i| simple[t[i] as usize]).collect(); if doubtful.is_empty() { return false; }
+            // What stands here as it is, and what does so only in other characters.
+            let look = |a: usize, b: usize| -> (bool, bool) {
+                let w = &t[a..b]; let Some(r) = w.iter().map(|c| read.get(c)).collect::<Option<Vec<_>>>() else { return (false, false) }; let mut other = false; let mut s = String::new();
+                for x in self.spellings(r.into_iter()).into_iter().filter(|n| n & EXTRA == 0).flat_map(|n| self.node_words(n)) { if self.text(x) == w { return (true, false); } if !other { s.clear(); self.push_text(x, &mut s); other = self.folded(&s).encode_utf16().eq(w.iter().copied()); } }
+                (false, other)
+            };
+            doubtful.into_iter().any(|p| { let mut wrong = !known[t[p] as usize]; for a in p.saturating_sub(3)..=p { for b in (p + 1).max(a + 2)..=(a + 4).min(t.len()) { match look(a, b) { (true, _) => return false, (_, o) => wrong |= o } } } wrong })
+        }
+    }
     /// Tells whether text from elsewhere is in the characters of this dictionary. Only the traditional one minds: it leaves 国 and 软 alone.
-    pub fn writes(&self) -> impl Fn(&str) -> bool {
-        let known = self.is_hant().then(|| { let (a, b, o) = (self.level[2] as usize, self.level[4] as usize, self.level[3] as usize); let mut k = vec![false; 1 << 16]; for i in 0..b - a { if self.cost[a + i] as f32 * COST_STEP < RARE { k[self.text[o + i] as usize] = true; } } k });
-        move |t| known.as_ref().is_none_or(|k| t.encode_utf16().all(|c| k[c as usize] || !(0x3400..0xA000).contains(&c)))
+    pub fn writes(&self) -> impl Fn(&str) -> bool + '_ {
+        let known = self.is_hant().then(|| (self.known(), self.simplified()));
+        move |t| known.as_ref().is_none_or(|(k, simplified)| t.encode_utf16().all(|c| k[c as usize] || !(0x3400..0xA000).contains(&c)) && !simplified(t))
     }
     /// Every reading of a character, from the words that are just this character.
     pub fn readings(&self, c: u16) -> Vec<u16> {

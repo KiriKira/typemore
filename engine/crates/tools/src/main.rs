@@ -3,6 +3,7 @@ mod build_en;
 mod build_ja;
 mod build_zh;
 mod build_jp;
+mod clean;
 mod eval;
 fn main() {
     let a: Vec<String> = std::env::args().skip(1).collect();
@@ -11,6 +12,7 @@ fn main() {
         ["lm", lex, t2s, out, corpora @ ..] => lm::train(lex, t2s, out, corpora),
         ["build-zh", lex, counts, bigrams, emoji, out, pack] => build_zh::build(lex, counts, bigrams, emoji, out, Some(pack), None),
         ["build-hant", lex, counts, bigrams, emoji, fold, out] => build_zh::build(lex, counts, bigrams, emoji, out, None, Some(fold)),
+        ["clean-hant", bin, list, out] => clean::hant(bin, list, out),
         ["build-jp", tsv, zh, out] => build_jp::build(tsv, zh, out),
         ["build-ja", dir, out] => build_ja::build(dir, out),
         ["show-ja", bin, inputs @ ..] => eval::show_ja(bin, inputs),
@@ -24,6 +26,6 @@ fn main() {
         ["show-after", bin, inputs @ ..] => eval::show_after(bin, inputs),
         ["import", dicts, files @ ..] => eval::import(dicts, files),
         ["show-zh", bin, inputs @ ..] => eval::show(bin, inputs),
-        _ => { eprintln!("usage: typemore-tools lm LEX T2S OUT_PREFIX file:weight...\n       typemore-tools build-zh LEX COUNTS BIGRAMS EMOJI OUT PACK_OUT\n       typemore-tools build-hant LEX COUNTS BIGRAMS EMOJI FOLD OUT"); std::process::exit(2) }
+        _ => { eprintln!("usage: typemore-tools lm LEX T2S OUT_PREFIX file:weight...\n       typemore-tools build-zh LEX COUNTS BIGRAMS EMOJI OUT PACK_OUT\n       typemore-tools build-hant LEX COUNTS BIGRAMS EMOJI FOLD OUT\n       typemore-tools clean-hant BIN LIST OUT"); std::process::exit(2) }
     }
 }

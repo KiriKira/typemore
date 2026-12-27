@@ -32,6 +32,8 @@ class Key(
     /** A tone of zhuyin. */ val tone = code == K.TEXT && text.length == 1 && text[0] in "ˊˇˋ˙"
     /** What the engine calls it when it may have been meant in place of the key beside it: the letter, 0x80 for ㄅ and so on in the order of Unicode, 0 if it cannot be. */
     val near: Int = if (letter == 0 && code == K.TEXT && text.length == 1 && text[0] in 'ㄅ'..'ㄩ') 0x80 + (text[0] - 'ㄅ') else letter
+    /** One of the nine keys: it stands for the letters it shows, though what it types is a digit. A key that shows a digit means the digit. */
+    val nine = code == K.TEXT && label != text && text.length == 1 && text[0] in '1'..'9'
     fun copy(code: Int = this.code, text: String = this.text, label: String = this.label, w: Float = this.w, hint: String = this.hint, more: List<String> = this.more, flick: List<String> = this.flick, dup: Boolean = this.dup, stretch: Boolean = this.stretch, rows: Int = this.rows) =
         Key(code, text, label, w, hint, more, flick, dup, stretch, rows)
 }

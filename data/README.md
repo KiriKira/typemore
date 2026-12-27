@@ -67,12 +67,15 @@ MIN_TENCENT=0 PRUNE=24 $T build-zh $W/zh_lex.tsv $W/lm/zh.uni.tsv $W/lm/zh.bi.bi
 ```bash
 data/scripts/prep_hant.py $H/raw data/curated engine/crates/core/src/syllables.rs $H/hant.tsv $H/variants.tsv $H/fold.tsv
 (cd $H/txt && $T lm $H/hant.tsv $H/variants.tsv $H/h ptt.txt:3 gossip.txt:3 drcd.txt:8 news.txt:12 law.txt:1)
-PRUNE=12 $T build-hant $H/hant.tsv $H/h.uni.tsv $H/h.bi.bin $H/raw/emoji_word.txt $H/fold.tsv hant.bin
+PRUNE=12 $T build-hant $H/hant.tsv $H/h.uni.tsv $H/h.bi.bin $H/raw/emoji_word.txt $H/fold.tsv $H/hant.raw.bin
+$T clean-hant $H/hant.raw.bin data/curated/hant_simplified.tsv hant.bin
 ```
 
 没有用的：rime-essay 和 libzhuyin 的词频（是把大陆文字用 OpenCC 转成繁体统计的，“軟件”远多于“軟體”）、ChiaKey 的相邻词频（非商用）。
 
-`variants.tsv` 把台湾不用的异体字（裏、爲）算到通用的写法上。`fold.tsv` 是每个繁体字对应的简体字，只用来在 `jp.bin` 里找日文说法，不影响打出来的字。
+`variants.tsv` 把台湾不用的异体字（裏、爲）算到通用的写法上。`fold.tsv` 是每个繁体字对应的简体字，用来在 `jp.bin` 里找日文说法，也用来认出导入的词、学到的词和日文里的简体字，不拿来转换。
+
+上面的资料里混有近 400 条简体写法（双、从、制造、特征），`clean-hant` 照 `data/curated/hant_simplified.tsv` 从词里拿出来：已有繁体写法的，次数并过去；没有的，改写成繁体。简体写法另外记在繁体词旁边，只排在所有候选的最后，解码器不拿它当词。台湾人两种都写的（手錶、手表）照常是词，标准写法在前，表里以 `~` 开头。通不通行看 `naer.tsv` 和 PTT 问答（`Gossiping-QA-Dataset-2_0.csv`）里的次数，到标准写法的一成才算；教育部《重編國語辭典修訂本》（[g0v 的副本](https://github.com/g0v/moedict-data)，CC BY-ND）只拿来核对，内容不进词库。发现新的就加进这张表，在旧的 `hant.bin` 上再跑一次也行，不必从头构建。
 
 评测用了没有参与统计的 moztw/cc0-sentences 和 UD_Chinese-GSD：全拼首选整句全对，日常句 61%、g0v 句 67%、公文 56%、维基句 39%。`eval-zh hant.bin …` 用法和简体一样。
 

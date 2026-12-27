@@ -49,6 +49,9 @@ class Sorter(ctx: Context, private val theme: Theme, /** Called with every place
     }
     private fun swap(a: Int, b: Int) { val other = rows[b]; val was = tops[other] ?: 0; java.util.Collections.swap(rows, a, b); place(); passed(); if (other !== held) { other.translationY += was - tops.getValue(other); other.animate().translationY(0f).setDuration(MS).start() } }
 
+    /** Has the rows change to this order by themselves. */
+    fun arrange(to: List<Any?>) { if (to == order) return; val was = HashMap(tops); rows.sortBy { to.indexOf(it.tag) }; place(); for (v in rows) { v.translationY += (was[v] ?: continue) - tops.getValue(v); v.animate().translationY(0f).setDuration(MS).start() } }
+
     private fun place() { var y = 0; for (v in rows) { tops[v] = y; v.layout(0, y, v.measuredWidth, y + v.measuredHeight); y += v.measuredHeight }; invalidate() }
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) = place()
     override fun onMeasure(w: Int, h: Int) { val u = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED); val x = MeasureSpec.makeMeasureSpec(MeasureSpec.getSize(w), MeasureSpec.EXACTLY); for (v in rows) v.measure(x, u); setMeasuredDimension(MeasureSpec.getSize(w), rows.sumOf { it.measuredHeight }) }

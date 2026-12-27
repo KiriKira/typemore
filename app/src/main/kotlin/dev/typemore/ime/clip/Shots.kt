@@ -43,6 +43,8 @@ class Shots(private val ctx: Context, private val io: Handler, private val found
         val permission = if (Build.VERSION.SDK_INT >= 33) Manifest.permission.READ_MEDIA_IMAGES else Manifest.permission.READ_EXTERNAL_STORAGE
         /** What to ask for. Naming the second one makes Android 14 tell us when only some pictures were allowed. */
         val ask = if (Build.VERSION.SDK_INT >= 34) arrayOf(permission, Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED) else arrayOf(permission)
+        /** From now on, whatever was switched off in between. */
+        fun begin(c: Context) { Prefs.clip = true; Prefs.clipImages = true; Prefs.clipShots = true; Prefs.shotSec = ClipStore.now() / 1000; ClipStore.get(c).watch() }
         fun allowed(c: Context) = c.checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED
         /** Only pictures picked by hand may be seen, which never includes a new one. */
         fun partly(c: Context) = Build.VERSION.SDK_INT >= 34 && !allowed(c) && c.checkSelfPermission(Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED) == PackageManager.PERMISSION_GRANTED

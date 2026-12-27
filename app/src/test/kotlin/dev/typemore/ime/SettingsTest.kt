@@ -46,7 +46,7 @@ class SettingsTest {
             fun back() { @Suppress("DEPRECATION") if (new) a.asked()!!.onBackInvoked() else a.onBackPressed() }
             if (new) assertTrue(a.asked() !== none); back(); assertEquals("语言与输入", title(a)); back(); assertEquals(home, title(a)); assertTrue(!a.isFinishing); if (new) assertTrue("the system leaves by itself", a.asked() === none) else { back(); assertTrue(a.isFinishing) } }
         // The layout editor asks before it throws changes away.
-        val l = Layouts.main(app, Lang.ZH, false); val own = Layout("own", "自己的", l.kind, l.rows, l.units, true); Layouts.save(app, own); val e = Robolectric.buildActivity(LayoutEditorActivity::class.java, Intent().putExtra("id", "own")).setup().get(); val none = e.asked()
+        val l = Layouts.main(app, Lang.ZH, Posture.OUTER_PORT); val own = Layout("own", "自己的", l.kind, l.rows, l.units, true); Layouts.save(app, own); val e = Robolectric.buildActivity(LayoutEditorActivity::class.java, Intent().putExtra("id", "own")).setup().get(); val none = e.asked()
         LayoutEditorActivity::class.java.getDeclaredMethod("change", List::class.java).apply { isAccessible = true }.invoke(e, l.rows.drop(1)); e.asked()!!.let { assertTrue(it !== none); it.onBackInvoked() }; org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle(); assertTrue(!e.isFinishing); assertNotNull(org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog())
     }
     @Test fun missingSystemPages() { org.robolectric.Shadows.shadowOf(app).checkActivities(true); val v = Robolectric.buildActivity(SettingsScreen::class.java, Intent()).setup().get().window.decorView
@@ -61,8 +61,8 @@ class SettingsTest {
         val c = Robolectric.buildActivity(SettingsScreen::class.java, Intent()).setup(); val a = c.get(); fun says(s: String) = texts(a.window.decorView).any { it.text.toString() == s }
         fun arrow(v: View = a.window.decorView): Boolean = v.contentDescription == "返回" || v is ViewGroup && (0 until v.childCount).any { arrow(v.getChildAt(it)) }
         fun left(v: View) = IntArray(2).also { v.getLocationInWindow(it) }[0]
-        assertTrue("something is open from the start", says("输入方案")); assertTrue(row(a, "语言与输入").isSelected); assertTrue(!arrow()); shot(a, "settings_wide")
-        val menu = row(a, "剪贴板"); menu.performClick(); idle(); assertTrue(says("自动收录截图")); assertTrue(!says("输入方案")); assertTrue("the menu stays as it is", row(a, "剪贴板") === menu && menu.isSelected && !row(a, "语言与输入").isSelected); assertTrue("beside it", left(row(a, "自动收录截图")) >= menu.width); assertTrue(!arrow())
+        assertTrue("something is open from the start", says("模糊音")); assertTrue(row(a, "语言与输入").isSelected); assertTrue(!arrow()); shot(a, "settings_wide")
+        val menu = row(a, "剪贴板"); menu.performClick(); idle(); assertTrue(says("自动收录截图")); assertTrue(!says("模糊音")); assertTrue("the menu stays as it is", row(a, "剪贴板") === menu && menu.isSelected && !row(a, "语言与输入").isSelected); assertTrue("beside it", left(row(a, "自动收录截图")) >= menu.width); assertTrue(!arrow())
         go(a, "links"); go(a, "rules"); idle(); assertTrue(says("管理规则") && arrow() && menu.isSelected); shot(a, "settings_wide_deep"); @Suppress("DEPRECATION") a.onBackPressed(); assertTrue(says("自动净化链接")); go(a, "rules")
         row(a, "调试记录").performClick(); idle(); assertTrue(!says("记录中") && !arrow()); row(a, "保存输入记录").performClick(); assertTrue("the menu keeps up", says("记录中")); row(a, "保存输入记录").performClick(); assertTrue(!says("记录中")); go(a, "links"); go(a, "rules")
         // Another one from the menu does not lie on top of these.
@@ -73,7 +73,7 @@ class SettingsTest {
         val c = Robolectric.buildActivity(SettingsScreen::class.java, Intent()).setup(); val a = c.get(); fun says(s: String) = texts(a.window.decorView).any { it.text.toString() == s }
         fun field(s: String) = texts(a.window.decorView).first { it is android.widget.EditText && it.contentDescription == s } as android.widget.EditText
         fun turn(q: String) { RuntimeEnvironment.setQualifiers(q); c.configurationChange(); idle(); assertTrue("not started again", c.get() === a) }
-        assertTrue(!says("输入方案")); turn(INNER); assertTrue(says("输入方案")); turn(OUTER); assertTrue("the first page again", !says("输入方案") && says("剪贴板"))
+        assertTrue(!says("模糊音")); turn(INNER); assertTrue(says("模糊音")); turn(OUTER); assertTrue("the first page again", !says("模糊音") && says("剪贴板"))
         go(a, "clip"); go(a, "links"); go(a, "rules"); row(a, "新建规则").performClick(); idle(); field("名称").setText("测试站"); field("网站").apply { setText("example.com"); requestFocus(); setSelection(3) }; field("参数名").setText("id")
         row(a, "链接里的参数").performClick(); org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog().let { d -> (d as android.app.AlertDialog).listView.let { it.performItemClick(it.adapter.getView(2, null, it), 2, 2) } }; idle(); assertTrue(says("去掉下面这些"))
         for (q in listOf(INNER, OUTER)) { turn(q); assertEquals(q, "测试站", field("名称").text.toString()); assertEquals("example.com", field("网站").text.toString()); assertTrue(field("网站").hasFocus()); assertEquals(3, field("网站").selectionStart); assertTrue("what was chosen", says("去掉下面这些")); assertEquals("the menu is there only when unfolded", q == INNER, says("外观与手感")); if (q == INNER) shot(a, "settings_wide_rule") }
@@ -82,11 +82,11 @@ class SettingsTest {
     /** A row with a page and a switch: the text opens the page, the switch only switches, and a thin line stands between them. */
     @Test fun switchWithAPage() {
         dev.typemore.ime.llm.Profiles.store(listOf(dev.typemore.ime.llm.Profile(1, "甲", false, "https://a.example", "m", "k", ""), dev.typemore.ime.llm.Profile(2, "乙", false, "https://b.example", "m", "k", "")))
-        for ((page, row, inside) in listOf(Triple("clip", "链接净化", "自动净化链接"), Triple("hands", "光标触摸板（实验性）", "光标触摸板"), Triple("input", "验证码提示", "在候选栏提示验证码"), Triple("rules", "小红书", "链接里的参数"), Triple("translate", "2. 乙", "API 密钥"))) {
+        for ((page, row, inside) in listOf(Triple("clip", "链接净化", "自动净化链接"), Triple("hands", "光标触摸板（实验性）", "光标触摸板"), Triple("clip", "验证码", "填入验证码"), Triple("rules", "小红书", "链接里的参数"), Triple("translate", "2. 乙", "API 密钥"))) {
             val c = Robolectric.buildActivity(SettingsScreen::class.java, Intent().putExtra("section", page)).setup(); val a = c.get(); idle(); fun says(s: String) = texts(a.window.decorView).any { it.text.toString() == s }
             fun switch(): android.widget.Switch { val v = row(a, row) as ViewGroup; val n = v.childCount; assertTrue("$row: a line", v.getChildAt(n - 2).let { it.width in 1..3 && it.height > 20 }); return v.getChildAt(n - 1) as android.widget.Switch }
             shot(a, "settings_both_$page"); val s = switch(); assertTrue("$row: as high as the row", s.isClickable && s.height == row(a, row).height && s.right == row(a, row).width); val was = s.isChecked
-            s.performClick(); idle(); assertTrue("$row stays here", says(row) && !says(inside)); if (row == "验证码提示") { assertTrue("asks for the permission", "通知使用权" in org.robolectric.Shadows.shadowOf(org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog()).message); assertTrue(Prefs.codes && !switch().isChecked) } else { assertEquals(row, !was, switch().isChecked); switch().performClick(); assertEquals(row, was, switch().isChecked) }
+            s.performClick(); idle(); assertTrue("$row stays here", says(row) && !says(inside)); if (row == "验证码") { assertTrue("asks for the permission", "通知使用权" in org.robolectric.Shadows.shadowOf(org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog()).message); assertTrue(Prefs.codes && !switch().isChecked) } else { assertEquals(row, !was, switch().isChecked); switch().performClick(); assertEquals(row, was, switch().isChecked) }
             row(a, row).performClick(); idle(); assertTrue("$row opens", says(inside)); c.pause().stop().destroy()
         }
         // Without a page there is no line.

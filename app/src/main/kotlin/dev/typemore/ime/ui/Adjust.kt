@@ -149,7 +149,7 @@ class Adjust(ctx: Context, var theme: Theme, private val stage: Stage, private v
     private fun add(k: Key, x: Float, y: Float) { val b = a; val z = b.zones(s).firstOrNull { it.has(x, y) } ?: return; val (w, h) = size(k); val others = b.placed(s).map { it.second }
         val p = b.place(Area(x - w / 2, y - h / 2, x + w / 2, y + h / 2), z, s, others); if (p == null) { hint = str(S.arr_full); invalidate(); return }
         host.arranged(b.copy(extras = b.keys(s) + b.extra(k, p.area, s)), false); sel = a.keys(s).size - 1; commit(b) }
-    private fun size(k: Key): Pair<Float, Float> { val f = a.frames(s)[0]; val u = f.w / (if (s.split) 5f else 10f); return (if (k.code == K.SPACE) u * 1.8f else if (k.flick.size >= 4) u * 1.3f else u) to a.row }
+    private fun size(k: Key): Pair<Float, Float> { val f = a.frames(s)[0]; val u = f.w / (if (s.split) 5f else 10f); return (if (k.code == K.SPACE) u * 1.8f else if (k.flick.size >= 4 && !k.nine) u * 1.3f else u) to a.row }
 
     // ---------------------------------------------------------------- drawing arcs with the thumbs
 

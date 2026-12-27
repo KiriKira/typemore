@@ -26,6 +26,7 @@ import dev.typemore.ime.Posture
 import dev.typemore.ime.Prefs
 import dev.typemore.ime.R
 import dev.typemore.ime.R.string as S
+import dev.typemore.ime.Schemes
 import dev.typemore.ime.clip.Clip
 import dev.typemore.ime.clip.ClipStore
 import dev.typemore.ime.code.Code
@@ -102,7 +103,7 @@ class TypemoreService : InputMethodService(), KeyboardView.Host, StripView.Host,
         super.onStartInputView(info, restarting); visible = true; val f = Field(currentInputConnection, info).also { field = it }
         if (Layouts.version != layoutVersion) layoutVersion = Layouts.version
         if (!restarting) { page = if (f.numeric) Page.NUM else Page.MAIN; stage?.closePanel(); if (translating) translate(false) }
-        val l = if (f.latin && lang != Lang.EN) Lang.EN else lang; debug(); ctl.begin(f, l, restarting); shownLang = l; posture = Posture.of(resources.configuration); arrange(false); enterKey(f); if (adjustNext) { adjustNext = false; ui.post { adjust() } }; stage?.keyboard?.canGlide = f.compose; stage?.hushed = locked(); sense(); floatAsked(); if (!restarting) { late = false; store.catchUp(); offer(); again(f) }
+        val l = if (f.latin && lang != Lang.EN) Lang.EN else lang; debug(); posture = Posture.of(resources.configuration); ctl.begin(f, l, posture, restarting); shownLang = l; arrange(false); enterKey(f); if (adjustNext) { adjustNext = false; ui.post { adjust() } }; stage?.keyboard?.canGlide = f.compose; stage?.hushed = locked(); sense(); floatAsked(); if (!restarting) { late = false; store.catchUp(); offer(); again(f) }
     }
     private var shownLang = 0
     private fun debug() { val k = stage?.keyboard ?: return; if (Prefs.debug) { Diary.init(this); if (k.times == null) k.times = IntArray(KeyboardView.POINTS) } else k.times = null }
@@ -119,13 +120,13 @@ class TypemoreService : InputMethodService(), KeyboardView.Host, StripView.Host,
 
     // ---------------------------------------------------------------- arrangement
 
-    private fun layout(): Layout = when (page) { Page.MAIN -> Layouts.main(this, shownLang, posture.inner).let { if (field?.password == true && it.kind != Layout.Kind.QWERTY) Layouts.main(this, Lang.EN, posture.inner) else it }.let { if (Prefs.numberRow || field?.password == true) numbered(it) else it }
+    private fun layout(): Layout = when (page) { Page.MAIN -> Layouts.main(this, shownLang, posture).let { if (field?.password == true && it.kind != Layout.Kind.QWERTY) Layouts.main(this, Lang.EN, posture) else it }.let { if (Prefs.numberRow || field?.password == true) numbered(it) else it }
         Page.SYM1 -> Layouts.symbol(shownLang, 1); Page.SYM2 -> Layouts.symbol(shownLang, 2); Page.NUM -> Layouts.numbers() }
     private val numberedCache = HashMap<Layout, Layout>()
     private fun numbered(l: Layout) = numberedCache.getOrPut(l) { Layouts.withNumberRow(l) }
     /** What the system keeps free below the keyboard, in px. */
     private var inset = 0; private fun insetDp() = inset / dp(1f)
-    private fun screen(): Screen { val c = resources.configuration; val main = Layouts.main(this, shownLang, posture.inner); val rows = if (page == Page.MAIN) layout().heightUnits else main.heightUnits + if (Prefs.numberRow && main.kind == Layout.Kind.QWERTY) .8f else 0f
+    private fun screen(): Screen { val c = resources.configuration; val main = Layouts.main(this, shownLang, posture); val rows = if (page == Page.MAIN) layout().heightUnits else main.heightUnits + if (Prefs.numberRow && main.kind == Layout.Kind.QWERTY) .8f else 0f
         return Screen(Prefs.mode(posture), c.screenWidthDp.toFloat(), maxOf(4f, rows), !Prefs.splitSpace, c.screenHeightDp * .62f) }
     /** Puts mode, size and keys in line with the preferences. Animates when the user caused it. */
     private fun arrange(animate: Boolean) {
@@ -140,7 +141,7 @@ class TypemoreService : InputMethodService(), KeyboardView.Host, StripView.Host,
     private fun setPage(p: Page) { page = p; arrange(true) }
     private fun setLang(l: Int) { if (l != shownLang) { ctl.language(l); shownLang = l }; if (field?.latin != true) { lang = l; Prefs.lang = l }; page = Page.MAIN; stage?.keyboard?.shift = 0; arrange(true) }
     override fun language(l: Int) { ui.post { setLang(l) } }
-    private fun setMode(m: Int) { Prefs.setMode(posture, m); arrange(true); sense(); if (stage?.panel === tiles) fillTiles() }
+    private fun setMode(m: Int) { Prefs.setMode(posture, m); arrange(true); sense(); if (stage?.panel === tiles && tiles?.menu == false) fillTiles() }
     private fun sense() { val m = Prefs.mode(posture); val one = m == Mode.LEFT || m == Mode.RIGHT; hands.set(one && Prefs.flickHand || Prefs.walkAssist && !posture.inner, one && Prefs.flickHand) }
     private fun flicked(side: HandLogic.Side, h: HandLogic) {
         val s = stage ?: return; val to = if (side == HandLogic.Side.LEFT) Mode.LEFT else Mode.RIGHT; if (!visible || s.adjust != null || Prefs.mode(posture) == to) return
@@ -176,7 +177,7 @@ class TypemoreService : InputMethodService(), KeyboardView.Host, StripView.Host,
             k in setOf("clip", "clip_images", "clip_shots", "clip_days", "clip_brief") -> store.watch()
             k == "debug" -> { debug(); ctl.debug() }
             k == "flick_hand" || k == "walk_assist" -> sense()
-            k in ENGINE || k in KEYS || KEYS.any { it.endsWith("_") && k.startsWith(it) } -> { if (k in ENGINE) ctl.reconfigure(); val to = Prefs.languages[0]; if (!Prefs.enabled(lang) || to != first) { lang = to; Prefs.lang = to; val l = if (field?.latin == true) Lang.EN else to; if (l != shownLang) { shownLang = l; ctl.language(l) } }; first = to; arrange(false) } }
+            ENGINE.has(k) || KEYS.has(k) -> { if (ENGINE.has(k)) ctl.reconfigure(); val to = Prefs.languages[0]; if (!Prefs.enabled(lang) || to != first) { lang = to; Prefs.lang = to; val l = if (field?.latin == true) Lang.EN else to; if (l != shownLang) { shownLang = l; ctl.language(l) } }; first = to; arrange(false) } }
     }
 
     // ---------------------------------------------------------------- keys
@@ -194,7 +195,7 @@ class TypemoreService : InputMethodService(), KeyboardView.Host, StripView.Host,
         if (key.code == K.SPACE && heard == CODE && Prefs.mode(posture) == Mode.SPLIT) { heard = ""; ctl.discard(CODE); stage?.summon(); return }
         if (key.code != K.TEXT) heard = "" else heard = (heard + text.lowercase()).takeLast(CODE.length)
         when (key.code) {
-            K.TEXT -> if (text.isNotEmpty()) { if (text.length > 1) ctl.insert(text) else { val k = stage?.keyboard; if (k == null) ctl.type(text, near) else ctl.type(text, near, k.tapX, k.tapY) } }
+            K.TEXT -> if (text.isNotEmpty()) { if (text.length > 1) ctl.insert(text) else { val k = stage?.keyboard; if (k == null) ctl.type(text, near, nine = key.nine) else ctl.type(text, near, k.tapX, k.tapY, key.nine) } }
             K.DEL -> ctl.delete(); K.SPACE -> { ctl.space(); stage?.mascot?.jump(); if (page == Page.SYM1 || page == Page.SYM2) setPage(Page.MAIN) }; K.ENTER -> ctl.enter(); K.SEND -> ctl.send()
             K.SYM -> setPage(Page.SYM1); K.SYM2 -> setPage(Page.SYM2); K.NUM -> setPage(Page.NUM); K.ABC -> setPage(Page.MAIN); K.LANG -> setLang(nextLang(shownLang)); K.EMOJI -> openEmoji(); K.CLIP -> openClips(); K.TRANSLATE -> translate(!translating)
             K.KANA -> ctl.modify(); K.CLEAR -> ctl.clearComposing(); K.SEP -> ctl.type("'", 0); K.HAND -> { val m = Prefs.mode(posture); setMode(if (m == Mode.RIGHT) Mode.LEFT else if (m == Mode.LEFT) Mode.RIGHT else Prefs.lastHand) }
@@ -252,7 +253,9 @@ class TypemoreService : InputMethodService(), KeyboardView.Host, StripView.Host,
     private fun openEmoji() { val p = emoji ?: EmojiPanel(this, theme, stage!!.overlay, { ctl.insert(it) }, { ctl.delete() }, { closePanel() }).also { emoji = it }; p.restyle(theme); show(p); p.post { p.opened() } }
     private fun openClips() { if (locked()) { Toast.makeText(this, str(S.clip_locked), Toast.LENGTH_SHORT).show(); return }; retract.run(); val p = clips ?: ClipPanel(this, theme, store, this).also { clips = it }; p.restyle(theme); show(p); p.opened() }
     private fun openModes() { val p = tiles ?: TilePanel(this, theme).also { tiles = it }; p.theme = theme; show(p); fillTiles() }
-    private fun fillTiles() { tiles?.set(modeTiles(posture, ::setMode, { k -> when (k) { "flick" -> { Prefs.flickHand = !Prefs.flickHand; sense() }; "glide" -> Prefs.glide = !Prefs.glide; "numrow" -> Prefs.numberRow = !Prefs.numberRow; "incognito" -> { incognito = !incognito; ctl.incognito(incognito) } }; tiles?.post { fillTiles() } }, { adjust() }, { openSettings(null) }, incognito), true) }
+    private fun fillTiles() { tiles?.set(modeTiles(posture, ::setMode, { k -> when (k) { "flick" -> { Prefs.flickHand = !Prefs.flickHand; sense() }; "glide" -> Prefs.glide = !Prefs.glide; "numrow" -> Prefs.numberRow = !Prefs.numberRow; "incognito" -> { incognito = !incognito; ctl.incognito(incognito) } }; tiles?.post { fillTiles() } }, ::openSchemes, { adjust() }, { openSettings(null) }, incognito), true) }
+    /** For the screen as it is held now, like the modes. */
+    private fun openSchemes() { val now = Prefs.scheme(posture); tiles?.set(Schemes.names.mapIndexed { i, s -> TilePanel.Tile(0, s, i == now) { closePanel(); Prefs.setScheme(posture, i) } }, roomy = true) }
     private fun openSettings(section: String?, ask: String? = null) { requestHideSelf(0); startActivity(Intent(this, SettingsScreen::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP).putExtra("section", section).putExtra("ask", ask)) }
 
     // ---------------------------------------------------------------- clipboard
@@ -271,11 +274,12 @@ class TypemoreService : InputMethodService(), KeyboardView.Host, StripView.Host,
     /** Offered in the field that the user comes back to. */
     private fun written(c: Clip) { latestCopy = c.text; fresh = Clip(c.id, c.text, null, null, null, ClipStore.now(), c.pinned, 0, 0) }
     private fun locked() = getSystemService(android.app.KeyguardManager::class.java)?.isKeyguardLocked == true
-    private val retract = Runnable { stage?.fills?.unlead(); stage?.strip?.let { if (it.offering) it.prompt(null) } }
-    private fun offer() {
+    private val retract = Runnable { offered = null; stage?.fills?.unlead(); stage?.strip?.let { if (it.offering) it.prompt(null) } }
+    /** [news]: a code came this moment. */
+    private fun offer(news: Boolean = false) {
         val s = stage?.strip ?: return; if (!visible || s.asking || stage?.adjust != null || clips != null && stage?.panel === clips || locked()) return
-        val k = Codes.now(); if (k != null && k.time >= (fresh?.time ?: 0L)) { offer(k, s); return }
-        val c = fresh ?: return; if (!Prefs.clip || !Prefs.clipSuggest) return
+        val k = Codes.now(); if (k != null && k.time >= (fresh?.time ?: 0L)) { offer(k, s); enter(k, news); return }
+        offered = null; val c = fresh ?: return; if (!Prefs.clip || !Prefs.clipSuggest) return
         if (ClipStore.now() - c.time > ClipStore.FRESH) { fresh = null; return }
         val icon = if (c.secret) R.drawable.ic_key else if (c.image) R.drawable.ic_image else R.drawable.ic_content_paste
         // Next to what a password manager offers there is only room for a button.
@@ -286,11 +290,17 @@ class TypemoreService : InputMethodService(), KeyboardView.Host, StripView.Host,
     }
     /** A code came while something was being typed. It must not take the place of the candidates just as one of them is tapped. */
     private var late = false
-    private fun found() { if (!visible) return; if (latest?.composing == true) late = true else offer() }
+    private fun found() { if (!visible) return; if (latest?.composing == true) late = true else offer(true) }
+    private var offered: Code? = null
     /** Whatever came last is offered, a copy or a code. A code is a secret like a password: neither translated nor written down. */
     private fun offer(k: Code, s: StripView) {
-        val text = str(S.code_offer, k.text); val take: () -> Unit = { Codes.done(k); if (translating) translate(false); ctl.paste(k.text, true) }
-        stage?.fills?.lead(R.drawable.ic_key, text, theme, take) ?: s.prompt(StripView.Offer(R.drawable.ic_key, text, take, null) { Codes.done(k) }); ui.removeCallbacks(retract); ui.postDelayed(retract, 60_000)
+        val text = str(S.code_offer, k.text); val take: () -> Unit = { Codes.done(k); if (translating) translate(false); val f = field; if (f != null && (f.code || f.digits)) ctl.fill(f, k.text, true) else ctl.paste(k.text, true) }
+        offered = k; stage?.fills?.lead(R.drawable.ic_key, text, theme, take) ?: s.prompt(StripView.Offer(R.drawable.ic_key, text, take, null) { Codes.done(k) }); ui.removeCallbacks(retract); ui.postDelayed(retract, 60_000)
+    }
+    /** Typed in by itself where a code is asked for. A field for digits that does not say so has to be waiting for it: what was on the screen when it came. The offer stays until the code is really there. */
+    private fun enter(k: Code, news: Boolean) {
+        val f = field ?: return; if (k.tried || translating || !f.code && !(news && f.digits)) return
+        k.tried = true; ctl.fill(f, k.text, false) { there -> if (there) ui.post { Codes.done(k); if (offered === k) retract.run() } }
     }
     override fun paste(c: Clip, plain: Boolean) { store.full(c.id) { all -> val x = if (plain) all else all.piece()
         if (x.secret) { if (translating) translate(false); ctl.paste(x.text, true) }
@@ -371,7 +381,8 @@ class TypemoreService : InputMethodService(), KeyboardView.Host, StripView.Host,
         /** Runs [done] once what the keyboard has learned is on disk; on whatever thread. */
         fun saved(done: () -> Unit) { val s = live; if (s != null) s.ctl.saved(done) else done() }
         fun booksChanged() { live?.ctl?.booksChanged() }
-        private val ENGINE = setOf("langs", "lang_order", "scheme", "zhuyin", "fuzzy", "typos", "mix_en", "zh_japanese", "emoji_cands", "predict", "learn", "autocorrect", "inline_preedit")
+        private val ENGINE = setOf("langs", "lang_order", "scheme_", "zhuyin", "fuzzy", "typos", "mix_en", "zh_japanese", "emoji_cands", "predict", "learn", "autocorrect", "inline_preedit")
         private val KEYS = setOf("ja_romaji", "number_row", "arr_", "layout_")
+        /** Those that end in _ stand for all that begin with them. */ private fun Set<String>.has(k: String) = k in this || any { it.endsWith("_") && k.startsWith(it) }
     }
 }

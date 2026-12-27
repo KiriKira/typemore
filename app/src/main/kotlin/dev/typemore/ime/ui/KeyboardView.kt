@@ -67,7 +67,16 @@ class KeyboardView(ctx: Context, var theme: Theme, private val overlay: Overlay,
     private var sideScroll = 0f
     var walking = false
     /** Assumed scatter of touches in key widths, tuned with `typemore-tools eval-tap`. */
-    companion object { private const val SPREAD = .38f; /** As many as a stroke may have. */ const val POINTS = 1024 }
+    companion object { private const val SPREAD = .38f;
+        /** As many as a stroke may have. */ const val POINTS = 1024
+        /** Where the keys of [l] are on a view [w] wide. */
+        fun shape(l: Layout, lang: Int, a: Arrange, s: Screen, w: Float): Geometry {
+            val f = a.frames(s)
+            // The view decides the width: rounding must not leave the last key short of the edge.
+            val end = w - dp(a.width(s) - f.last().r); val from = if (s.mirror) w - end else dp(f[0].l); val to = if (s.mirror) w - dp(f[0].l) else end
+            val extras = a.placed(s).mapNotNull { (k, r) -> Layouts.extra(k, l, lang)?.let { val x = if (s.mirror) w - dp(r.r) else dp(r.l); Cell(it, x, dp(r.t), x + dp(r.w), dp(r.b), Cell.EXTRA) } }
+            return Geometry.build(l, w, dp(a.flatH(s)), from, to, if (s.split) dp(a.gap) else 0f, Prefs.dupKeys, Prefs.splitSpace, extras, a.arches(s)?.map { it.scaled(density) })
+        } }
     val touches = TouchModel()
 
     private val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG); private val text = textPaint(dp(23f)); private val small = textPaint(dp(10.5f)); private val fn = textPaint(dp(14.5f), medium)
@@ -89,11 +98,7 @@ class KeyboardView(ctx: Context, var theme: Theme, private val overlay: Overlay,
     override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) { if (w > 0 && (w != ow || geo == null)) rebuild(false) }
 
     private fun rebuild(animate: Boolean) {
-        val l = layout ?: return; val a = arr ?: return; val s = screen ?: return; cancelTouches(); val prev = geo; val w = width.toFloat(); val f = a.frames(s)
-        // The view decides the width: rounding must not leave the last key short of the edge.
-        val end = w - dp(a.width(s) - f.last().r); val from = if (s.mirror) w - end else dp(f[0].l); val to = if (s.mirror) w - dp(f[0].l) else end
-        val extras = a.placed(s).mapNotNull { (k, r) -> Layouts.extra(k, l, lang)?.let { val x = if (s.mirror) w - dp(r.r) else dp(r.l); Cell(it, x, dp(r.t), x + dp(r.w), dp(r.b), Cell.EXTRA) } }
-        val g = Geometry.build(l, w, dp(a.flatH(s)), from, to, if (s.split) dp(a.gap) else 0f, Prefs.dupKeys, Prefs.splitSpace, extras, a.arches(s)?.map { it.scaled(density) }); geo = g; for (c in g.cells) record(c)
+        val l = layout ?: return; val a = arr ?: return; val s = screen ?: return; cancelTouches(); val prev = geo; val g = shape(l, lang, a, s, width.toFloat()); geo = g; for (c in g.cells) record(c)
         old = null; morph = 1f; fade = 1f
         if (animate && prev != null) {
             if (prev.layout === l || prev.layout.id == l.id) { // same keys, new places: every key travels
@@ -287,9 +292,9 @@ class KeyboardView(ctx: Context, var theme: Theme, private val overlay: Overlay,
                 val far = hypot(dx, dy); if (far > dp(12f) && k.flick.isEmpty()) ui.removeCallbacks(t)
                 if (k.code == K.SPACE && abs(dx) > dp(14f)) { ui.removeCallbacks(t); t.mode = M.CURSOR; t.x0 = x; t.steps = 0; return }
                 if (k.code == K.DEL && dx < -dp(18f)) { ui.removeCallbacks(t); t.mode = M.DELETE; t.steps = 0; return }
-                // Up is where the key has its upper edge.
+                // Up is where the key has its upper edge. The nine keys are mostly tapped, and in a hurry, so there it takes a clearer movement.
                 val kx = c.across(dx, dy); val ky = c.down(dx, dy)
-                if (k.flick.isNotEmpty()) { val f = if (far < minOf(c.w, c.h) * .28f) -1 else if (abs(kx) > abs(ky)) (if (kx < 0) 0 else 2) else if (ky < 0) 1 else 3; if (f != t.flick) { t.flick = f; if (f >= 0) ui.removeCallbacks(t); overlay.retext(t.bubble, if (f < 0) shown(k) else k.flick.getOrElse(f) { "" }.ifEmpty { k.text }) }; return }
+                if (k.flick.isNotEmpty()) { val f = if (far < minOf(c.w, c.h) * if (k.nine) .4f else .28f) -1 else if (abs(kx) > abs(ky)) (if (kx < 0) 0 else 2) else if (ky < 0) 1 else 3; if (f != t.flick) { t.flick = f; if (f >= 0) ui.removeCallbacks(t); overlay.retext(t.bubble, k.flick.getOrElse(f) { "" }.let { if (k.nine) it.uppercase() else it }.ifEmpty { shown(k) }) }; return }
                 val g = geo ?: return
                 if (Prefs.glide && g.layout.kind == Layout.Kind.QWERTY && k.letter != 0 && !c.extra && glider == null && canGlide) {
                     if (far > g.unit * .62f && g.hit(x, y).let { it !== c && it?.key?.letter != 0 }) { ui.removeCallbacks(t); overlay.hide(t.bubble); release(t.press); t.mode = M.GLIDE; glider = t; points = 0; lastSent = SystemClock.uptimeMillis(); overlay.trailStart(); val now = at; at = t.t0; from = at; add(t.x0, t.y0); at = now; add(x, y) }

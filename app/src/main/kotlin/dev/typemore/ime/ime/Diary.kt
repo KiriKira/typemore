@@ -5,6 +5,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Process
 import android.util.Log
+import dev.typemore.ime.Posture
 import dev.typemore.ime.Prefs
 import org.json.JSONObject
 import java.io.File
@@ -41,9 +42,9 @@ object Diary {
     /** The keyboard is gone, and its process may be next. */
     fun flush() { io.execute(::drain) }
 
-    fun field(f: Field, lang: Int) {
+    fun field(f: Field, lang: Int, on: Posture) {
         val app = f.info.packageName ?: ""; val type = f.info.inputType; val ime = f.info.imeOptions; seen = null
-        add("field") { put("app", app); put("type", type); put("ime", ime); put("lang", lang); put("scheme", Prefs.scheme(lang)); put("fuzzy", Prefs.fuzzy); put("japanese", Prefs.japanese)
+        add("field") { put("app", app); put("type", type); put("ime", ime); put("lang", lang); put("scheme", Prefs.scheme(lang, on)); put("fuzzy", Prefs.fuzzy); put("japanese", Prefs.japanese)
             put("typos", Prefs.typos); put("english", Prefs.mixEnglish); put("predict", Prefs.predict); put("learn", Prefs.learn); put("correct", Prefs.autocorrect) }
     }
     fun board(b: Board) = add("board") { put("layout", b.layout); put("unit", b.unit); put("row", b.row); put("width", b.width); put("split", b.split); if (b.bent) put("bent", true); b.xy?.let { put("xy", it, it.size) } }

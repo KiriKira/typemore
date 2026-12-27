@@ -80,6 +80,18 @@ class LanguagesTest {
         a.drag("繁體中文", -5f); assertEquals(listOf(3, 0, 1, 2), Prefs.order); assertEquals("简体中文", a.default()); a.flip("繁體中文"); assertEquals(15, Prefs.langs); assertEquals("繁體中文", a.default()); shot(a, "languages_hant")
     }
     private fun Activity.flip(l: String) { val t = all(window.decorView).filterIsInstance<TextView>().first { it.text == l }; var v: View = t; while (!v.hasOnClickListeners()) v = v.parent as View; v.performClick(); idle(50) }
+    /** Whoever switches it on wants to write it. With the simplified in front the keyboard went on in that, and began with it again every time. */
+    @Test fun traditionalGoesFirst() {
+        val h = Harness { scheme = 5 }; val a = Robolectric.buildActivity(SettingsScreen::class.java, Intent().putExtra("section", "input")).setup().get(); idle(); fun types(want: String) { h.settle(); h.edit.setText(""); h.start(); h.type("96636 "); assertEquals(want, h.text) }
+        types("我们"); a.flip("繁體中文"); idle(); assertEquals("繁體中文", a.default()); assertEquals(listOf("繁體中文", "简体中文", "English", "日本語"), a.seen()); assertEquals(listOf(3, 0, 1, 2), Prefs.order); shot(a, "languages_hant_on"); types("我們")
+        // Back and forth, the simplified one never takes over by being switched on.
+        a.flip("简体中文"); types("我們"); a.flip("简体中文"); idle(); assertEquals("繁體中文", a.default()); types("我們"); h.next(); types("我们")
+        // It does when it is dragged there, and stays until switched on anew.
+        a.drag("简体中文", -1f); assertEquals("简体中文", a.default()); a.flip("English"); a.flip("English"); idle(); assertEquals(listOf(0, 3, 1, 2), Prefs.order); types("我们"); h.close()
+    }
+    /** Up to version 0.2.1 it was left behind the simplified one, which some have switched off since. */
+    @Test fun simplifiedComesBackBehind() { Prefs.init(RuntimeEnvironment.getApplication()); Prefs.sp.edit().clear().putInt("langs", 14).commit(); assertEquals(Lang.EN, Prefs.languages[0]); Prefs.enable(Lang.ZH, true); assertEquals(listOf(1, 2, 3, 0), Prefs.order); assertEquals(15, Prefs.langs)
+        Prefs.sp.edit().clear().putInt("langs", 8).commit(); Prefs.enable(Lang.ZH, true); assertEquals(Lang.HANT, Prefs.languages[0]) }
     @Test fun oneAlwaysStays() { val a = open(); for (l in listOf("English", "日本語", "简体中文")) a.flip(l); assertEquals(1, Prefs.langs); assertTrue("" + org.robolectric.shadows.ShadowToast.getTextOfLatestToast(), "至少" in org.robolectric.shadows.ShadowToast.getTextOfLatestToast()); assertEquals("简体中文", a.default()) }
     /** Nobody can drag with a screen reader. */
     @Test fun movedByActions() { val a = open(); fun does(l: String) = a.grip(l).createAccessibilityNodeInfo().actionList.filter { it.label in listOf("上移", "下移") }.associate { it.label.toString() to it.id }

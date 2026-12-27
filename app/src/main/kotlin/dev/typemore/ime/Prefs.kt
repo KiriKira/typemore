@@ -7,7 +7,7 @@ import android.content.res.Configuration
 import kotlin.reflect.KProperty
 import dev.typemore.ime.R.string as S
 
-/** Which screen the keyboard is on. Every screen remembers its own mode, height and layout. */
+/** Which screen the keyboard is on. Every screen remembers its own mode, height, layout and input scheme. */
 enum class Posture(val id: String, val inner: Boolean, val land: Boolean, private val label: Int) {
     OUTER_PORT("op", false, false, S.posture_op), OUTER_LAND("ol", false, true, S.posture_ol),
     INNER_PORT("ip", true, false, S.posture_ip), INNER_LAND("il", true, true, S.posture_il);
@@ -25,6 +25,9 @@ enum class Posture(val id: String, val inner: Boolean, val land: Boolean, privat
 object Mode { const val FULL = 0; const val SPLIT = 1; const val LEFT = 2; const val RIGHT = 3; const val FLOAT = 4
     private val labels = intArrayOf(S.mode_full, S.mode_split, S.mode_left, S.mode_right, S.mode_float); val names get() = labels.map { str(it) } }
 
+/** How pinyin is typed, in the order the engine counts them. */
+object Schemes { private val labels = intArrayOf(S.scheme_full, S.scheme_flypy, S.scheme_natural, S.scheme_ms, S.scheme_sogou, S.scheme_t9); val names get() = labels.map { str(it) } }
+
 object Lang { const val ZH = 0; const val EN = 1; const val JA = 2; const val HANT = 3; val names = arrayOf("中文", "English", "日本語", "繁體中文"); val short = arrayOf("中", "En", "あ", "繁")
     fun han(l: Int) = l == ZH || l == HANT
     /** The language whose keyboard and settings [l] uses: both kinds of Chinese are typed the same way, only the words differ. */
@@ -39,7 +42,12 @@ object Prefs {
         sp = ctx.applicationContext.getSharedPreferences("typemore", Context.MODE_PRIVATE)
         upgrade()
         foldable = ctx.packageManager.hasSystemFeature(PackageManager.FEATURE_SENSOR_HINGE_ANGLE)
+        if (guide == 0) first(fresh(ctx))
     }
+    /** Whether the guide through the first settings is still to come: only for those who are new here, not after an update. */ var guide by I("guide", 0); const val GUIDE_DUE = 1; const val GUIDE_DONE = 2
+    private fun fresh(ctx: Context) = runCatching { ctx.packageManager.getPackageInfo(ctx.packageName, 0).let { it.firstInstallTime == it.lastUpdateTime } }.getOrDefault(false)
+    /** Up to version 0.2.2 a folded phone started with one hand on the right. Whoever has been typing that way since keeps it. */
+    internal fun first(new: Boolean) { guide = if (new) GUIDE_DUE else GUIDE_DONE; val k = "mode_${Posture.OUTER_PORT.id}"; if (!new && foldable && k !in sp) sp.edit().putInt(k, Mode.RIGHT).apply() }
     internal fun upgrade() { twins(); homes() }
     /** Up to version 0.1.9 the language to translate into was set once and for all, now it goes with the default language. */
     private fun homes() { val l = sp.getString("tr_mine", null) ?: return; trHome(languages[0], l); sp.edit().remove("tr_mine").apply() }
@@ -57,11 +65,22 @@ object Prefs {
     /** All of them, in the order chosen; what a later version adds comes last. */
     var order: List<Int> get() = langOrder.mapNotNull { it.digitToIntOrNull() }.filter { it in Lang.names.indices }.let { (it + Lang.names.indices).distinct() }; set(v) { langOrder = v.joinToString("") }
     fun enabled(l: Int) = langs shr l and 1 == 1
+    /**
+     * Whoever switches on traditional Chinese wants to write it, so whichever of the two comes on last, it stands in front of the simplified one:
+     * behind it, the keyboard would go on in simplified characters and start with them every time. Dragging still puts them the other way round.
+     */
+    fun enable(l: Int, on: Boolean) {
+        val was = order; val v = was.toMutableList(); val both = on && Lang.han(l) && enabled(if (l == Lang.ZH) Lang.HANT else Lang.ZH)
+        if (both && v.indexOf(Lang.HANT) > v.indexOf(Lang.ZH)) { v -= l; v.add(if (l == Lang.HANT) v.indexOf(Lang.ZH) else v.indexOf(Lang.HANT) + 1, l) }
+        sp.edit().apply { if (v != was) putString("lang_order", v.joinToString("")); putInt("langs", if (on) langs or (1 shl l) else langs and (1 shl l).inv()) }.apply()
+    }
     /** What the language key goes through. The keyboard starts with the first one. */
     val languages get() = order.filter(::enabled).ifEmpty { listOf(Lang.ZH) }
-    var scheme by I("scheme", 0); var fuzzy by I("fuzzy", 0); var typos by B("typos", true)
-    /** Whether traditional Chinese is typed in zhuyin instead of [scheme]. */ var zhuyin by B("zhuyin", false); fun zhuyin(l: Int) = l == Lang.HANT && zhuyin
-    fun scheme(l: Int) = if (zhuyin(l)) 6 else scheme
+    /** For the screens that none was chosen for: up to version 0.2.0 there was one for all of them. */ var scheme by I("scheme", 0)
+    var fuzzy by I("fuzzy", 0); var typos by B("typos", true)
+    /** Whether traditional Chinese is typed in zhuyin, whatever the scheme. */ var zhuyin by B("zhuyin", false); fun zhuyin(l: Int) = l == Lang.HANT && zhuyin
+    fun scheme(p: Posture) = sp.getInt("scheme_${p.id}", scheme); fun setScheme(p: Posture, v: Int) = sp.edit().putInt("scheme_${p.id}", v).apply()
+    /** What the engine takes the keys for: [scheme], or zhuyin. */ fun scheme(l: Int, p: Posture) = if (zhuyin(l)) 6 else scheme(p)
     var mixEnglish by B("mix_en", true); var pangu by B("pangu", true); var emojiCands by B("emoji_cands", true); var predict by B("predict", true)
     var learn by B("learn", true); var autocorrect by B("autocorrect", true); var autocap by B("autocap", true); var doubleSpace by B("double_space", true)
     var jaRomaji by B("ja_romaji", true); var inlinePreedit by B("inline_preedit", true)
@@ -103,7 +122,7 @@ object Prefs {
     var trAutoClip by B("tr_auto_clip", false); var trStyle by S("tr_style", "")
     var emojiRecent by S("emoji_recent", "")
 
-    fun mode(p: Posture) = sp.getInt("mode_${p.id}", if (p.inner) Mode.SPLIT else if (foldable && !p.land) Mode.RIGHT else Mode.FULL)
+    fun mode(p: Posture) = sp.getInt("mode_${p.id}", if (p.inner) Mode.SPLIT else Mode.FULL)
     fun setMode(p: Posture, m: Int) { val e = sp.edit().putInt("mode_${p.id}", m); if (m == Mode.LEFT || m == Mode.RIGHT) e.putInt("hand", m); e.apply() }
     val lastHand get() = sp.getInt("hand", Mode.RIGHT)
     /** Set by version 0.0.1; now only the starting point of an arrangement, see layout/Arrange. */

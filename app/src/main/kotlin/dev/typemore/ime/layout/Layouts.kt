@@ -2,6 +2,7 @@ package dev.typemore.ime.layout
 
 import android.content.Context
 import dev.typemore.ime.Lang
+import dev.typemore.ime.Posture
 import dev.typemore.ime.Prefs
 import org.json.JSONArray
 import org.json.JSONObject
@@ -16,8 +17,8 @@ object Layouts {
     /** What an extra key becomes in another language or on another page: null where it would make no sense. */
     fun extra(k: Key, l: Layout, lang: Int): Key? = when {
         k.code == K.TEXT && k.text == "，" -> commas[lang]; k.code == K.TEXT && k.text == "。" -> (if (l.kind == Layout.Kind.SYMBOL) dots else stops)[lang]
-        k.letter != 0 || k.code == K.SHIFT -> k.takeIf { l.kind == Layout.Kind.QWERTY }; k.near != 0 || k.tone -> k.takeIf { l.kind == Layout.Kind.ZHUYIN }; k.flick.size >= 4 || k.code == K.KANA -> k.takeIf { l.kind == Layout.Kind.KANA }
-        k.code == K.TEXT && k.label != k.text && k.text.length == 1 && k.text[0] in '1'..'9' || k.code == K.CLEAR || k.code == K.SEP -> k.takeIf { l.kind == Layout.Kind.T9 || it.code == K.SEP && (l.kind == Layout.Kind.QWERTY || l.kind == Layout.Kind.ZHUYIN) && Lang.han(lang) }
+        k.letter != 0 || k.code == K.SHIFT -> k.takeIf { l.kind == Layout.Kind.QWERTY }; k.near != 0 || k.tone -> k.takeIf { l.kind == Layout.Kind.ZHUYIN }; k.flick.size >= 4 && !k.nine || k.code == K.KANA -> k.takeIf { l.kind == Layout.Kind.KANA }
+        k.nine || k.code == K.CLEAR || k.code == K.SEP -> k.takeIf { l.kind == Layout.Kind.T9 || it.code == K.SEP && (l.kind == Layout.Kind.QWERTY || l.kind == Layout.Kind.ZHUYIN) && Lang.han(lang) }
         else -> k }
     /** [k] from the keyboard of [lang], as an extra key. Comma and full stop follow the language. */
     fun asExtra(k: Key, lang: Int): Key = if (k.code == K.TEXT && k.text == commas[lang].text) Key(text = "，") else if (k.code == K.TEXT && k.text == stops[lang].text) Key(text = "。") else k.copy(w = 1f, dup = false, stretch = false, rows = 1)
@@ -50,8 +51,8 @@ object Layouts {
             row("ㄈㄌㄏㄒㄖㄙㄩㄝㄡㄥ", local("* “ ” ： ；", Lang.HANT), Key(K.DEL)), bottom(Lang.HANT, Key(K.SYM, label = "?123", w = 1.5f), Key(K.LANG, label = ""))), 11f)
     }
 
-    /** [sep] and [clear] are what two of its keys say. */
-    private fun t9(sep: String = "分词", clear: String = "重输"): Layout { fun d(n: String, l: String) = Key(text = n, label = l, hint = n, w = 1.2f, more = listOf(n) + l.lowercase().map { it.toString() })
+    /** [sep] and [clear] are what two of its keys say. Sliding on a key chooses one of its letters, which stand there from left to right: the first to the left, then up, right and, if there are four, down. */
+    private fun t9(sep: String = "分词", clear: String = "重输"): Layout { fun d(n: String, l: String): Key { val each = l.lowercase().map { it.toString() }; return Key(text = n, label = l, hint = n, w = 1.2f, more = listOf(n) + each, flick = each) }
         val hole = Key(K.HOLE); val space = Key(K.SPACE, w = 1.5f, stretch = true, hint = "0", more = listOf("0"))
         fun sym(w: Float) = Key(K.SYM, label = "符", w = w)
         fun num(w: Float) = Key(K.NUM, label = "123", w = w)
@@ -114,8 +115,10 @@ object Layouts {
     fun import(ctx: Context, text: String): Layout { val l = Layout.fromJson(JSONObject(text)); val n = Layout("c" + System.currentTimeMillis(), l.name, l.kind, l.rows, l.units, true); save(ctx, n); return n }
 
     fun byId(ctx: Context, id: String?): Layout? = if (id == null) null else builtin.find { it.id == id } ?: custom(ctx).find { it.id == id }
-    fun main(ctx: Context, lang: Int, inner: Boolean): Layout = if (Prefs.zhuyin(lang)) zhuyin else chosen(ctx, lang, inner).let { if (lang == Lang.HANT) hant[it] ?: it else it }
-    private fun chosen(ctx: Context, lang: Int, inner: Boolean): Layout = byId(ctx, Prefs.layoutId(lang, inner)) ?: when (lang) { Lang.EN -> builtin[2]; Lang.JA -> if (Prefs.jaRomaji) builtin[3] else builtin[4]; else -> if (Prefs.scheme == 5) builtin[1] else if (Prefs.scheme in 3..4) semicolon else builtin[0] }
+    fun main(ctx: Context, lang: Int, p: Posture): Layout = if (Prefs.zhuyin(lang)) zhuyin else chosen(ctx, lang, p).let { if (lang == Lang.HANT) hant[it] ?: it else it }
+    /** A layout picked for Chinese is for both ways of holding the phone, the input scheme for one: it is left out where the scheme has no use for its keys, digits or letters. */
+    private fun chosen(ctx: Context, lang: Int, p: Posture): Layout { val l = byId(ctx, Prefs.layoutId(lang, p.inner)); if (!Lang.han(lang)) return l ?: if (lang == Lang.EN) builtin[2] else if (Prefs.jaRomaji) builtin[3] else builtin[4]
+        val s = Prefs.scheme(p); return l?.takeIf { (it.kind == Layout.Kind.T9) == (s == 5) } ?: if (s == 5) builtin[1] else if (s in 3..4) semicolon else builtin[0] }
     /** Microsoft and Sogou double pinyin type "ing" with the key right of L. */
     private val semicolon by lazy { semicolon(builtin[0]) }
     private fun semicolon(b: Layout) = Layout(b.id + "+s", b.name, b.kind, b.rows.mapIndexed { i, r -> if (i == 1) Row(r.keys + Key(text = ";", label = "；", more = listOf("；", "：")), 5, tuck = true) else r }, b.units)

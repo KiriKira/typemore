@@ -18,6 +18,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.ScrollView
 import android.widget.TextView
+import dev.typemore.ime.Lang
 import dev.typemore.ime.Mode
 import dev.typemore.ime.Posture
 import dev.typemore.ime.Prefs
@@ -123,7 +124,7 @@ class EmojiPanel(ctx: Context, private var theme: Theme, private val overlay: Ov
         override fun rows() = rowGroup.size
         override fun rowHeight(i: Int) = dp(if (groups[rowGroup[i]].wide) 40 else 44)
         override fun drawRow(c: Canvas, i: Int, w: Int) { val g = groups[rowGroup[i]]; val n = per(i); val cw = w.toFloat() / n; val pt = if (g.wide) q else p; pt.color = theme.text; val y = pt.baseline(rowHeight(i) / 2f); for (k in 0 until n) { val s = g.items.getOrNull(rowStart[i] + k)?.substringBefore('\t') ?: break; if (g.wide) { q.textSize = dp(15f); val m = q.measureText(s); if (m > cw - dp(8f)) q.textSize *= (cw - dp(8f)) / m }; c.drawText(s, cw * (k + .5f), y, pt) } }
-        override fun hot(i: Int, x: Float, y: Float): RectF { val cw = width.toFloat() / per(i); val k = (x / cw).toInt(); return RectF(cw * k + dp(2f), dp(2f), cw * (k + 1) - dp(2f), rowHeight(i) - dp(2f)) }
+        override fun hot(i: Int, x: Float, y: Float): RectF? { if (item(i, x) == null) return null; val cw = width.toFloat() / per(i); val k = (x / cw).toInt(); return RectF(cw * k + dp(2f), dp(2f), cw * (k + 1) - dp(2f), rowHeight(i) - dp(2f)) }
         private fun item(i: Int, x: Float) = groups[rowGroup[i]].items.getOrNull(rowStart[i] + (x / (width.toFloat() / per(i))).toInt())
         override fun onTap(i: Int, x: Float, y: Float) { val s = item(i, x)?.substringBefore('\t') ?: return; insert(s); if (!groups[rowGroup[i]].wide) remember(s) }
         override fun onHold(i: Int, x: Float, y: Float): Boolean { val v = item(i, x)?.split('\t') ?: return false; if (v.size < 2) return false; variants = v; vRow = i; bar.invalidate(); return true }
@@ -174,7 +175,8 @@ class ClipPanel(ctx: Context, private var theme: Theme, private val store: ClipS
                 m.color = theme.textDim; val about = if (x.brief) listOf(if (x.secret) str(S.clip_hidden) else x.name, left(x.time)) else listOfNotNull(ago(x.time), if (x.image) x.name else null, if (x.html != null) str(S.clip_rich) else null, if (x.raw != null) str(S.clip_cleaned) else null); c.drawText(m.ellipsize(about.joinToString(" · "), r - l - dp(if (x.pinned) 34f else 18f)), l + dp(10f), b - dp(7f), m); if (x.pinned) Icons.draw(c, context, R.drawable.ic_keep, theme.link, r - dp(14f), b - dp(11f), dp(14f)) }
         }
         fun at(i: Int, x: Float) = if (i < o) null else clips.getOrNull((i - o) * cols + ((x - dp(4f)) / ((width - dp(8f)) / cols)).toInt().coerceIn(0, cols - 1))
-        override fun hot(i: Int, x: Float, y: Float): RectF? { if (i < o) return null; val cw = (width - dp(8f)) / cols; val k = ((x - dp(4f)) / cw).toInt().coerceIn(0, cols - 1); return RectF(dp(7f) + cw * k, dp(3f), dp(1f) + cw * (k + 1), dp(89f)) }
+        /** The line on top can be tapped, but does not light up. */
+        override fun hot(i: Int, x: Float, y: Float): RectF? { if (i < o) return RectF(); if (at(i, x) == null) return null; val cw = (width - dp(8f)) / cols; val k = ((x - dp(4f)) / cw).toInt().coerceIn(0, cols - 1); return RectF(dp(7f) + cw * k, dp(3f), dp(1f) + cw * (k + 1), dp(89f)) }
         override fun onTap(i: Int, x: Float, y: Float) { if (i < o) { if (x > width - dp(44f)) { Prefs.shotsHint = false; hint = false; reload(true) } else host.askForShots(); return }; val c = at(i, x) ?: return; if (chosen != null) { drop(); return }; host.paste(c, false) }
         override fun onHold(i: Int, x: Float, y: Float): Boolean { chosen = at(i, x) ?: return false; confirm = false; reload(true); rebar(); return true }
         override fun onDraw(c: Canvas) { super.onDraw(c); if (clips.isEmpty() && height > dp(130)) { m.color = theme.textDim; m.textSize = dp(14f); m.textAlign = Paint.Align.CENTER; c.drawText(if (Prefs.clip) str(S.clip_empty) else str(S.clip_is_off), width / 2f, height / 2f, m); m.textSize = dp(10.5f); m.textAlign = Paint.Align.LEFT } }
@@ -205,18 +207,22 @@ class ClipPanel(ctx: Context, private var theme: Theme, private val store: ClipS
     companion object { const val DOTS = "••••••••••" }
 }
 
-/** Grid of big buttons: modes, quick switches, target languages. */
+/** Grid of big buttons: modes, quick switches, input schemes, target languages. */
 @SuppressLint("ViewConstructor")
 class TilePanel(ctx: Context, t: Theme) : RowList(ctx, t) {
     class Tile(val icon: Int, val label: String, val on: Boolean, val run: () -> Unit)
     private var tiles: List<Tile> = emptyList(); private var cols = 4; private val p = textPaint(dp(12.5f)); private val f = Paint(Paint.ANTI_ALIAS_FLAG)
-    fun set(t: List<Tile>, keep: Boolean = false) { tiles = t; reload(keep) }
-    override fun arrange(w: Int) { cols = maxOf(4, w / dp(110)) }
+    /** Whether it is showing a list to pick one from, instead of switches. */
+    val menu get() = tiles.firstOrNull()?.icon == 0; private var roomy = false
+    /** [roomy]: for long names. All rows are full then. */
+    fun set(t: List<Tile>, keep: Boolean = false, roomy: Boolean = false) { tiles = t; this.roomy = roomy; reload(keep) }
+    override fun arrange(w: Int) { cols = if (roomy) (tiles.size downTo 3).firstOrNull { tiles.size % it == 0 && w / it >= dp(150) } ?: 2 else maxOf(4, w / dp(110)) }
     override fun rows() = (tiles.size + cols - 1) / cols
     override fun rowHeight(i: Int) = dp(if (tiles[0].icon == 0) 52 else 74)
     override fun drawRow(c: Canvas, i: Int, w: Int) { val cw = w.toFloat() / cols; val h = rowHeight(i).toFloat(); for (k in 0 until cols) { val t = tiles.getOrNull(i * cols + k) ?: break; val x = cw * (k + .5f); f.color = if (t.on) theme.accent else theme.card; c.drawRoundRect(cw * k + dp(4f), dp(4f), cw * (k + 1) - dp(4f), h - dp(4f), dp(16f), dp(16f), f); val fg = if (t.on) theme.onAccent else theme.text; p.color = fg; p.textSize = dp(12.5f); val s = p.fit(t.label, cw - dp(14f)); if (t.icon != 0) { Icons.draw(c, context, t.icon, fg, x, dp(27f), dp(22f)); c.drawText(s, x, dp(55f), p) } else c.drawText(s, x, p.baseline(h / 2), p) } }
-    override fun hot(i: Int, x: Float, y: Float): RectF { val cw = width.toFloat() / cols; val k = (x / cw).toInt(); return RectF(cw * k + dp(4f), dp(4f), cw * (k + 1) - dp(4f), rowHeight(i) - dp(4f)) }
-    override fun onTap(i: Int, x: Float, y: Float) { tiles.getOrNull(i * cols + (x / (width.toFloat() / cols)).toInt())?.run?.invoke() }
+    private fun at(i: Int, x: Float) = tiles.getOrNull(i * cols + (x / (width.toFloat() / cols)).toInt())
+    override fun hot(i: Int, x: Float, y: Float): RectF? { if (at(i, x) == null) return null; val cw = width.toFloat() / cols; val k = (x / cw).toInt(); return RectF(cw * k + dp(4f), dp(4f), cw * (k + 1) - dp(4f), rowHeight(i) - dp(4f)) }
+    override fun onTap(i: Int, x: Float, y: Float) { at(i, x)?.run?.invoke() }
 }
 
 /** Copied words, translated for the user. On top is from what and into what: a tap there picks another language. The original is beside the translation, or above it where that is too narrow. */
@@ -282,9 +288,9 @@ class ResultPanel(ctx: Context, private var theme: Theme, private val insert: (S
 }
 
 /** Tiles for the mode panel. */
-fun modeTiles(p: Posture, set: (Int) -> Unit, toggle: (String) -> Unit, adjust: () -> Unit, open: () -> Unit, incognito: Boolean): List<TilePanel.Tile> { val m = Prefs.mode(p); fun t(i: Int, l: String, on: Boolean, f: () -> Unit) = TilePanel.Tile(i, l, on, f)
-    return listOf(t(R.drawable.ic_keyboard, str(S.mode_full), m == Mode.FULL) { set(Mode.FULL) }, t(R.drawable.ic_splitscreen_right, str(S.mode_split), m == Mode.SPLIT) { set(Mode.SPLIT) }, t(R.drawable.ic_dock_to_left, str(S.tile_left), m == Mode.LEFT) { set(Mode.LEFT) }, t(R.drawable.ic_dock_to_right, str(S.tile_right), m == Mode.RIGHT) { set(Mode.RIGHT) },
-        t(R.drawable.ic_picture_in_picture_alt, str(S.mode_float), m == Mode.FLOAT) { set(Mode.FLOAT) }, t(R.drawable.ic_tune, str(S.tile_adjust), false) { adjust() }, t(R.drawable.ic_swipe, str(S.tile_flick), Prefs.flickHand) { toggle("flick") },
+fun modeTiles(p: Posture, set: (Int) -> Unit, toggle: (String) -> Unit, schemes: () -> Unit, adjust: () -> Unit, open: () -> Unit, incognito: Boolean): List<TilePanel.Tile> { val m = Prefs.mode(p); fun t(i: Int, l: String, on: Boolean, f: () -> Unit) = TilePanel.Tile(i, l, on, f)
+    return listOfNotNull(t(R.drawable.ic_keyboard, str(S.mode_full), m == Mode.FULL) { set(Mode.FULL) }, t(R.drawable.ic_splitscreen_right, str(S.mode_split), m == Mode.SPLIT) { set(Mode.SPLIT) }, t(R.drawable.ic_dock_to_left, str(S.tile_left), m == Mode.LEFT) { set(Mode.LEFT) }, t(R.drawable.ic_dock_to_right, str(S.tile_right), m == Mode.RIGHT) { set(Mode.RIGHT) },
+        t(R.drawable.ic_picture_in_picture_alt, str(S.mode_float), m == Mode.FLOAT) { set(Mode.FLOAT) }, if (Prefs.languages.any { Lang.han(it) && !Prefs.zhuyin(it) }) t(R.drawable.ic_text_fields, str(S.scheme), false) { schemes() } else null, t(R.drawable.ic_tune, str(S.tile_adjust), false) { adjust() }, t(R.drawable.ic_swipe, str(S.tile_flick), Prefs.flickHand) { toggle("flick") },
         t(R.drawable.ic_gesture, str(S.glide), Prefs.glide) { toggle("glide") }, t(R.drawable.ic_grid_view, str(S.number_row), Prefs.numberRow) { toggle("numrow") }, t(R.drawable.ic_history, str(S.tile_incognito), incognito) { toggle("incognito") }, t(R.drawable.ic_settings, str(S.settings), false) { open() }) }
 
 /** Keys to put into empty space, drawn the way they will look. */

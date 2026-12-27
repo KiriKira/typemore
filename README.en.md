@@ -17,6 +17,10 @@ An Android keyboard for Chinese, English and Japanese, made for foldables and on
 
 <img src="docs/images/split.png" width="800" alt="The split keyboard on an unfolded phone, with Ayano standing on the space bar">
 
+<img src="docs/video/promo.webp" width="800" alt="The Typemore film: typing, gliding, unfolding into two halves, thumb arcs, the touchpad, the clipboard, translation and colours">
+
+<sub>The film, without sound · <a href="docs/video/promo.mp4?raw=true">Download it with sound</a> (1 minute, 7 MB, in Chinese)</sub>
+
 </div>
 
 ## Features
@@ -52,8 +56,9 @@ Your clipboard, what the keyboard learns and the debug log (off by default) are 
 
 - you translate, or fetch the model list in the translation settings. It connects only to the API you set up.
 - you copy a short link. It asks the link's own site where the link leads. You can turn this off.
+- you tap “Check for updates” under About. It asks GitHub.
 
-Code suggestions work only after you allow them in the system settings, and only look at notifications from the apps you choose, at first your messaging and email apps. A code stays in memory for 5 minutes and is never saved or uploaded.
+Verification codes work only after you allow them in the system settings, and typemore only looks at notifications from the apps you choose, at first your messaging and email apps. A code stays in memory for 5 minutes and is never saved or uploaded.
 
 ## Mascot
 

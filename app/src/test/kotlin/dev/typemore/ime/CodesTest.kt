@@ -55,6 +55,46 @@ class CodesTest {
         val e = AccessibilityEvent.obtain(AccessibilityEvent.TYPE_NOTIFICATION_STATE_CHANGED); e.packageName = from; e.className = Notification::class.java.name; e.parcelableData = n
         Robolectric.buildService(AccessReader::class.java).create().get().onAccessibilityEvent(e); Codes.worker.submit {}.get(); settle(20) }
 
+    /** Long enough for the keyboard to look whether a code is there. */
+    private fun Harness.pass() { settle(400); settle() }
+    private val number = android.text.InputType.TYPE_CLASS_NUMBER
+    private fun field(hint: String?, type: Int = android.text.InputType.TYPE_CLASS_TEXT) = android.widget.EditText(app).apply { inputType = type; this.hint = hint }
+    private val code = sms("【某某】验证码 483920，5 分钟内有效")
+
+    @Test fun fillsItselfInWhereACodeIsAskedFor() {
+        // It comes while the field waits for it, or shortly before the field is opened.
+        val h = Harness(); h.focus(field("请输入验证码", number)); h.post(SMS, code); h.pass(); assertEquals("483920", h.text); assertEquals("no longer offered", null, h.offer()); assertEquals(null, Codes.now())
+        h.focus(field("Verification code")); assertEquals("only once", "", h.text); h.post(SMS, sms("验证码 771203")); h.pass(); assertEquals("771203", h.text)
+        h.focus(field(null)); h.post(SMS, sms("验证码 118204")); assertEquals("", h.text); h.focus(field("短信验证码")); h.pass(); assertEquals("118204", h.text); assertEquals(null, h.offer())
+        // Pages in a browser say no more than that they want digits.
+        h.focus(field(null, number)); h.post(SMS, sms("验证码 664210")); h.pass(); assertEquals("664210", h.text); assertEquals(null, h.offer()); h.close()
+    }
+    @Test fun elsewhereItIsOnlyOffered() {
+        val h = Harness(); val fields = listOf<android.widget.EditText>(field("发消息"), field("金额", number), field("手机号", android.text.InputType.TYPE_CLASS_PHONE), field(null, number or android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL), field(null, android.text.InputType.TYPE_CLASS_PHONE), field(null, number or android.text.InputType.TYPE_NUMBER_VARIATION_PASSWORD), field("验证码", android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE))
+        for ((i, f) in fields.withIndex()) { h.focus(f); h.post(SMS, sms("验证码 48392$i")); h.pass(); assertEquals("${f.hint} $i", "", h.text); assertEquals("验证码 48392$i", h.offer()) }
+        // A page that was opened later may want any number.
+        h.focus(field(null, number)); h.pass(); assertEquals("", h.text); assertEquals("验证码 483926", h.offer()); h.close()
+    }
+    @Test fun whatIsThereStaysUnlessAskedTo() {
+        val h = Harness(); h.focus(field("验证码", number).apply { setText("12"); setSelection(1) }); h.post(SMS, code); h.pass(); assertEquals("12", h.text); assertEquals("验证码 483920", h.offer())
+        h.stripTap(h.stage.strip.width / 2f); h.pass(); assertEquals("in place of it", "483920", h.text); assertEquals(null, h.offer())
+        // Sent again, the new one takes the place of the old.
+        h.post(SMS, sms("验证码 771203")); h.pass(); assertEquals("483920", h.text); h.stripTap(h.stage.strip.width / 2f); h.settle(20); assertEquals("771203", h.text); h.close()
+    }
+    /** An app that does not take it still has the offer, and one that writes it its own way has taken it. */
+    @Test fun offeredUntilItIsReallyThere() {
+        val h = Harness(); val f = field("验证码", number); var deaf = true; f.filters = arrayOf(android.text.InputFilter { s, _, _, _, _, _ -> if (deaf) "" else s }); h.focus(f); h.post(SMS, code); h.pass(); assertEquals("", h.text); assertEquals("验证码 483920", h.offer())
+        deaf = false; h.pass(); assertEquals("not tried twice", "", h.text); h.stripTap(h.stage.strip.width / 2f); h.settle(20); assertEquals("483920", h.text)
+        val g = field("验证码"); g.filters = arrayOf(android.text.InputFilter { s, _, _, _, _, _ -> if (s.length == 6) "${s.take(3)} ${s.drop(3)}" else s }); h.focus(g); h.post(SMS, sms("验证码 771203")); h.pass(); assertEquals("771 203", h.text); assertEquals(null, h.offer())
+        // The app goes on by itself as soon as the code is in, here to a new password.
+        h.focus(field("验证码", number)); h.post(SMS, sms("验证码 118204")); val e = h.edit; h.focus(field("新密码", android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD)); h.pass(); assertEquals("118204", e.text.toString()); assertEquals("", h.text); assertEquals(null, h.offer()); h.close()
+    }
+    @Test fun knowsTheFieldByItsHint() {
+        fun asks(hint: String) = dev.typemore.ime.ime.Field(null, android.view.inputmethod.EditorInfo().apply { inputType = number; hintText = hint }).code
+        for (s in listOf("验证码", "请输入6位验证码", "短信校验码", "动态密码", "請輸入驗證碼", "認証コード", "確認コードを入力", "Code", "Enter code", "Enter the code", "6-digit code", "Verification code*", "One-time password", "OTP", "Enter OTP")) assertTrue(s, asks(s))
+        for (s in listOf("手机号，用于接收验证码", "图形验证码", "Zip code", "Promo code", "Security code", "Country code", "Postcode", "邀请码", "密码", "金额", "Barcode", "Hotpot", "Encode", "")) assertTrue(s, !asks(s))
+    }
+
     @Test fun oneTapFillsItIn() {
         val h = Harness(); h.post(SMS, sms("【某某】验证码 483920，5 分钟内有效")); assertEquals("验证码 483920", h.offer()); h.shot("code_offer"); h.stripTap(h.stage.strip.width / 2f); h.settle(20); assertEquals("483920", h.text); assertEquals(null, h.offer())
         h.focus(android.widget.EditText(app)); assertEquals("used up", null, h.offer())
@@ -114,7 +154,7 @@ class CodesTest {
         fun row(s: String): View { var v: View = all(a.window.decorView).first { (it as? TextView)?.text == s }; while (!v.hasOnClickListeners()) v = v.parent as View; return v }
         fun on(s: String) = all(row(s)).filterIsInstance<android.widget.Switch>().single().isChecked
         val all = setOf("聊天", "地图", "信息", "邮件", "浏览器"); fun apps(): List<String> { val end = System.nanoTime() + 8_000_000_000; while (!names().containsAll(all)) { check(System.nanoTime() < end) { "${names()}" }; Thread.sleep(5); shadowOf(Looper.getMainLooper()).idle() }; return names().filter { it in all } }
-        val top = "在候选栏提示验证码"; assertTrue(!on(top)); assertTrue(names().none { it in all }); row(top).performClick(); val d = shadowOf(ShadowAlertDialog.getLatestAlertDialog()); assertTrue(d.message.toString(), "通知使用权" in d.message && "允许受限制的设置" in d.message); assertTrue("not yet", !on(top))
+        val top = "填入验证码"; assertTrue(!on(top)); assertTrue(names().none { it in all }); row(top).performClick(); val d = shadowOf(ShadowAlertDialog.getLatestAlertDialog()); assertTrue(d.message.toString(), "通知使用权" in d.message && "允许受限制的设置" in d.message); assertTrue("not yet", !on(top))
         ShadowAlertDialog.getLatestAlertDialog().getButton(android.app.AlertDialog.BUTTON_POSITIVE).performClick(); shadowOf(Looper.getMainLooper()).idle(); val i = shadowOf(a).nextStartedActivity; assertEquals(Settings.ACTION_NOTIFICATION_LISTENER_DETAIL_SETTINGS, i.action); assertTrue(NotificationReader::class.java.name in i.getStringExtra(Settings.EXTRA_NOTIFICATION_LISTENER_COMPONENT_NAME)!!)
         shadowOf(app.getSystemService(NotificationManager::class.java)).setNotificationListenerAccessGranted(ComponentName(app, NotificationReader::class.java), true); c.pause().resume(); assertTrue(on(top))
         val first = apps(); assertEquals(setOf("信息", "邮件"), first.take(2).toSet()); assertEquals(setOf("信息", "邮件"), all.filter(::on).toSet())

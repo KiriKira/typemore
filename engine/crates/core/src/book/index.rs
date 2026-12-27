@@ -5,7 +5,7 @@ use crate::{bin::{Container, Mono, Sec, Writer}, jadict::{self, JaDict}, zhdict:
 use std::{collections::HashMap, fs, io, path::Path};
 
 /// Raise it to have every index made anew.
-const VERSION: u64 = 1;
+const VERSION: u64 = 2;
 /// Words that share a reading beyond this many could never be found among each other.
 const SAME: usize = 400;
 /// "名詞,一般" in the connection table.
@@ -85,6 +85,7 @@ impl Letters {
     fn key(&self, i: usize) -> &[u8] { &self.key[self.kat.range(i)] }
     fn text(&self, i: usize) -> &str { std::str::from_utf8(&self.text[self.tat.range(i)]).unwrap_or("") }
     fn below(&self, f: impl Fn(&[u8]) -> bool) -> usize { let (mut lo, mut hi) = (0, self.len()); while lo < hi { let m = (lo + hi) / 2; if f(self.key(m)) { lo = m + 1 } else { hi = m } } lo }
+    pub fn texts(&self) -> impl Iterator<Item = &str> { (0..self.len()).map(|i| self.text(i)) }
     /// What is typed exactly like this, best first.
     pub fn exact(&self, k: &str) -> impl Iterator<Item = (&str, f32)> { let k = k.to_string(); let a = self.below(|x| x < k.as_bytes()); (a..self.len()).take_while(move |&i| self.key(i) == k.as_bytes()).map(|i| (self.text(i), self.cost[i] as f32 / 10.0)) }
     /// Words that go on from here: the shortest and most common of those next to it.

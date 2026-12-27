@@ -100,3 +100,58 @@ fn shown(s: &mut Session) -> (Vec<String>, String) { let mut b = vec![0u16; 8192
     let (d, u) = need!("near"); let mut s = load(&u.0, &d); s.configure(Scheme::Full, Scheme::Zhuyin, 0, true); s.set_lang(Lang::Hant); let b = |c| typemore_core::zhuyin::byte(c).unwrap();
     for (c, near) in [('ㄖ', None), ('ㄨ', None), ('ㄢ', None), ('ㄊ', None), ('ㄛ', Some('ㄧ'))] { s.key(c, &near.map(|n| (b(n), 1.0)).into_iter().collect::<Vec<_>>()); } assert_eq!(top(&s)[0], "軟體", "{:?}", top(&s)); s.key('ˇ', &[]); assert_eq!(top(&s)[0], "軟體", "{:?}", top(&s));
 }
+/// Everything on offer after typing `t`.
+fn all(s: &mut Session, l: Lang, t: &str) -> Vec<String> { ty(s, l, t); (0..s.count()).filter_map(|i| s.text(i)).collect() }
+/// Where the simplified forms start: they are the last ones, whatever else there is.
+fn tail(v: &[String], simplified: impl Fn(&str) -> bool) -> usize { let n = v.iter().rev().take_while(|x| simplified(x)).count(); assert!(!v[..v.len() - n].iter().any(|x| simplified(x)), "{v:?}"); v.len() - n }
+/// Simplified ways of writing that the sources of the dictionary had come after everything else, and are not put together from its characters.
+#[test] fn simplified_comes_last() {
+    let (d, u) = need!("never"); let mut s = load(&u.0, &d); let list = include_str!("../../../../data/curated/hant_simplified.tsv"); let dict = s.chinese_of(Lang::Hant).unwrap().dict().clone();
+    let pairs: Vec<(&str, &str)> = list.lines().filter(|l| !l.starts_with(['#', '~'])).filter_map(|l| { let mut f = l.split('\t'); Some((f.next()?, f.next().filter(|x| !x.is_ascii())?)) }).collect(); assert!(pairs.len() > 300);
+    let (chars, words): (Vec<_>, Vec<_>) = pairs.into_iter().partition(|p| p.0.chars().count() == 1); let chars: String = chars.iter().map(|p| p.0).filter(|c| !list.lines().any(|l| l == *c)).collect();
+    let double = typemore_core::pinyin::Pinyin::new(Scheme::Flypy, 0);
+    let mut missing = vec![];
+    for (n, scheme) in [Scheme::Full, Scheme::T9, Scheme::Flypy].into_iter().enumerate() {
+        for z in s.chinese() { z.configure(scheme, 0, true); z.japanese = 2; }
+        for (wrong, right) in &words {
+            let Some(w) = dict.word_for(&right.encode_utf16().collect::<Vec<_>>()) else { panic!("{right} is not in the dictionary") }; let key = dict.key_of(w);
+            let t: String = key.iter().map(|&k| { let y = typemore_core::pinyin::SYL[k as usize]; match n { 0 => y.to_string(), 1 => y.bytes().map(|c| b"22233344455566677778889999"[(c - b'a') as usize] as char).collect(), _ => double.double_keys(y).unwrap().iter().map(|&b| b as char).collect() } }).collect();
+            let v = all(&mut s, Lang::Hant, &t); let from = tail(&v, |x| words.iter().any(|w| w.0 == x) || x.chars().any(|c| chars.contains(c))); if n == 0 { assert!(at(&v, right) < from, "{t}: {v:?}"); if !v[from..].iter().any(|x| x == wrong) { missing.push(*wrong); } }
+        }
+    }
+    // Those whose sources read them in another way.
+    assert!(missing.len() < 5, "{missing:?}");
+    for z in s.chinese() { z.configure(Scheme::Full, 0, true); }
+    for (t, w) in [("miaobiao", "秒錶"), ("yumimian", "玉米麵"), ("shuang", "雙"), ("cong", "從"), ("ting", "聽"), ("cunzhuang", "村莊"), ("zhizao", "製造"), ("tezheng", "特徵"), ("huzi", "鬍子"), ("yushi", "於是")] { let v = ty(&mut s, Lang::Hant, t); assert!(at(&v, w) < 3, "{t}: {v:?}"); }
+    // Written like that in Taiwan as well.
+    for (t, w) in [("nanzhuang", "南庄"), ("tianhou", "天后"), ("gongli", "公里"), ("zhidu", "制度")] { let v = ty(&mut s, Lang::Hant, t); assert!(v.contains(&w.into()), "{t}: {v:?}"); }
+    // Neither in a sentence nor in what comes next, and choosing one does not bring it forward.
+    let simple = |x: &str| words.iter().any(|w| w.0 == x) || x.chars().any(|c| chars.contains(c)); let v = all(&mut s, Lang::Hant, "womenzhizao"); assert!(v[0] == "我們製造" && !v.iter().any(|x| x.contains("制造")), "{v:?}");
+    for (t, w) in [("cong", "从"), ("zhizao", "制造"), ("shuang", "双")] { for _ in 0..5 { let v = all(&mut s, Lang::Hant, t); let i = at(&v, w); assert!(i + 1 == v.len() && i > 20, "{t}: {i} of {v:?}"); s.select(i); assert_eq!(shown(&mut s).1, w); assert!((0..s.count()).filter_map(|i| s.text(i)).all(|x| !simple(&x))); s.reset(); } }
+    // Written both ways there: the usual one first, also in a sentence. Or other words altogether.
+    for l in list.lines().filter_map(|l| l.strip_prefix('~')) { let mut f = l.split('\t'); let (second, first) = (f.next().unwrap(), f.next().unwrap()); let find = |t: &str| dict.word_for(&t.encode_utf16().collect::<Vec<_>>()).unwrap_or_else(|| panic!("{t}")); let (a, b) = (find(first), find(second));
+        assert!(dict.cost(a) < dict.cost(b) && dict.lm_of(a).0 == dict.lm_of(b).0); let t: String = dict.key_of(b).iter().map(|&k| typemore_core::pinyin::SYL[k as usize]).collect(); let v = all(&mut s, Lang::Hant, &t); assert!(at(&v, first) < at(&v, second), "{t}: {v:?}"); }
+    for (t, w) in [("shoubiao", "手錶"), ("woxiangmaishoubiao", "我想買手錶"), ("zhongbiao", "鐘錶"), ("mabiao", "碼表")] { let v = ty(&mut s, Lang::Hant, t); assert!(at(&v, w) < 2, "{t}: {v:?}"); }
+    for (t, w) in [("zizhi", "自制"), ("zizhi", "自製"), ("houzuo", "后座"), ("zhengren", "征人"), ("xiaojie", "小杰")] { assert!(all(&mut s, Lang::Hant, t).contains(&w.into()), "{t}"); }
+    assert_eq!(ty(&mut s, Lang::Zh, "miaobiao")[0], "秒表"); assert_eq!(ty(&mut s, Lang::Zh, "zhizao")[0], "制造");
+}
+/// Japanese that shares its characters with simplified Chinese would pass for it. What is written otherwise stays, and so does romaji.
+#[test] fn japanese_that_looks_simplified() {
+    let (d, u) = need!("looks"); let mut s = load(&u.0, &d);
+    for (t, zh, ja) in [("taidongdaxue", "臺東大學", "台東大学"), ("banqiaoqu", "板橋區", "板橋区"), ("hengbin", "橫濱", "横浜"), ("zaodaotiandaxue", "早稻田大學", "早稲田大学"), ("sushi", "素食", "寿司"), ("caiyin", "", "会員")] {
+        let v = all(&mut s, Lang::Hant, t); assert!(!v.contains(&ja.into()), "{t}: {v:?}"); if !zh.is_empty() { assert_eq!(v[0], zh, "{t}: {v:?}"); }
+    }
+    assert!(at(&ty(&mut s, Lang::Zh, "hengbin"), "横浜") < 2); assert!(at(&ty(&mut s, Lang::Hant, "segu"), "渋谷") < 2); assert!(at(&ty(&mut s, Lang::Hant, "yokohama"), "横浜") < 2);
+}
+/// Nor does it come from what was imported, or learned before.
+#[test] fn nothing_simplified_from_outside() {
+    let (d, u) = need!("outside"); let k = Known::open(&d); import(&u.0, &k, "制造\tzhi zao\t5\n以后\tyi hou\t5\n双语\tshuang yu\t5\n".as_bytes(), "a.txt").unwrap();
+    { let mut s = load(&u.0, &d); let z = s.chinese_of(Lang::Hant).unwrap().dict().clone(); let writes = z.writes(); for t in ["制造", "以后", "双语", "从", "秒表", "玉米面"] { assert!(!writes(t), "{t}"); } for t in ["製造", "以後", "皇后", "制度", "公里", "南庄", "后羿", "台灣", "系統", "恒生"] { assert!(writes(t), "{t}"); }
+        for (t, w) in [("zhizao", "制造"), ("yihou", "以后"), ("shuangyu", "双语")] { let v = all(&mut s, Lang::Hant, t); assert!(v.iter().position(|x| x == w).is_none_or(|i| i + 1 == v.len()), "{t}: {v:?}"); assert!(at(&all(&mut s, Lang::Zh, t), w) < 3, "{t}"); } }
+    // Shortcuts, those in Japanese left alone.
+    import(&u.0, &k, "# Gboard Dictionary version:1\n# Gboard Dictionary format:shortcut\tword\tlanguage_tag\nxqdz\t东京都台东区\tzh-CN\nxqdy\t臺北市信義區\tzh-TW\nxqdj\t東京都台東区のとこ\tzh-CN\n".as_bytes(), "dictionary.txt").unwrap();
+    let mut s = load(&u.0, &d); for (t, w, hant) in [("xqdz", "东京都台东区", false), ("xqdy", "臺北市信義區", true), ("xqdj", "東京都台東区のとこ", true)] { assert_eq!(all(&mut s, Lang::Hant, t).contains(&w.into()), hant, "{t}"); assert!(all(&mut s, Lang::Zh, t).contains(&w.into()), "{t}"); }
+    // 秒表 was put together from its characters once, and 霧灘琪露 is a word of somebody's own.
+    let id = |t: &str| t.split(' ').map(|y| typemore_core::pinyin::id(y).unwrap()).collect::<Vec<_>>(); let z = s.chinese().find(|z| z.dict().is_hant()).unwrap(); z.user.merge([("miao biao", "秒表"), ("wu tan qi lu", "霧灘琪露")].map(|(k, t)| (id(k), t.to_string(), typemore_core::user::NONE, 9.0)).into()); s.save().unwrap(); drop(s);
+    let mut s = load(&u.0, &d); let v = all(&mut s, Lang::Hant, "miaobiao"); assert_eq!(at(&v, "秒表") + 1, v.len()); assert_eq!(ty(&mut s, Lang::Hant, "wutanqilu")[0], "霧灘琪露");
+}

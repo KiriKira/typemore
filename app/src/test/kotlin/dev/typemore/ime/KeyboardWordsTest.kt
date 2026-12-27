@@ -77,6 +77,7 @@ class KeyboardWordsTest {
         fun press(v: View, icon: Int) { val b = bar(v); val i = (field(b, "list") as List<Act>).indexOfFirst { it.icon == icon }; tap(b, ((field(b, "ls") as FloatArray)[i] + (field(b, "rs") as FloatArray)[i]) / 2, b.height / 2f); h.settle(50) }
 
         h.service.onTool(StripView.Tool.MODES); note("modes"); h.service.closePanel()
+        Prefs.order = listOf(Lang.EN, Lang.ZH); Prefs.langs = 3; h.settle(); h.service.onTool(StripView.Tool.MODES); note("modes_zh"); h.service.javaClass.getDeclaredMethod("openSchemes").apply { isAccessible = true }.invoke(h.service); note("schemes"); h.service.closePanel(); Prefs.langs = 1 shl Lang.EN; h.settle()
         h.service.onCandHold(0, "hello"); note("forget"); h.stage.strip.prompt(null)
         Prefs.divideKnown = false; h.stage.strip.divide(0, "hello", listOf("hel", "lo")); note("divide"); assertTrue(str(S.divide_hint) in out.last().said); h.stripTap(h.stage.strip.width - 20f)
         Codes.forget(); Prefs.codesAlso = "org.example.mail"; Codes.read(app, "org.example.mail", android.app.Notification.Builder(app, "c").setContentText("Your code is 483920").build()); Codes.worker.submit {}.get(); note("code"); h.stage.strip.prompt(null); Codes.forget()
@@ -130,8 +131,8 @@ class KeyboardWordsTest {
     }
     /** The keys of traditional Chinese are written in it, also when its keyboard was chosen by hand. */
     @Test fun nineKeysInTraditional() {
-        Prefs.init(app); Prefs.sp.edit().clear().commit(); fun says(lang: Int) = Layouts.main(app, lang, false).rows.flatMap { it.keys }.filter { it.code == K.SEP || it.code == K.CLEAR }.map { it.label }
+        Prefs.init(app); Prefs.sp.edit().clear().commit(); fun says(lang: Int) = Layouts.main(app, lang, Posture.OUTER_PORT).rows.flatMap { it.keys }.filter { it.code == K.SEP || it.code == K.CLEAR }.map { it.label }
         Prefs.scheme = 5; assertEquals(listOf("分词", "重输"), says(Lang.ZH)); assertEquals(listOf("分詞", "重輸"), says(Lang.HANT))
-        Prefs.scheme = 0; Prefs.setLayoutId(Lang.HANT, false, "zh_t9"); assertEquals(listOf("分詞", "重輸"), says(Lang.HANT))
+        Prefs.setLayoutId(Lang.HANT, false, "zh_t9"); assertEquals(listOf("分詞", "重輸"), says(Lang.HANT))
     }
 }

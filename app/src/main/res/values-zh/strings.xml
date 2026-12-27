@@ -46,7 +46,7 @@
     <plurals name="days"><item quantity="other">%1$d 天</item></plurals>
 
     <!-- The first page -->
-    <string name="home_enable">在系统里启用“%1$s”。系统会提示“可能收集输入内容”，所有第三方输入法都会这样。只有翻译和展开短链接会联网。</string>
+    <string name="home_enable">在系统里启用“%1$s”。系统会提示“可能收集输入内容”，所有第三方输入法都会这样。只有翻译、展开短链接和检查新版本会联网。</string>
     <string name="enable_ime">启用%1$s</string>
     <string name="switch_ime">切换到%1$s</string>
     <string name="switch_first">请先切换到%1$s</string>
@@ -56,7 +56,7 @@
     <string name="page_input">语言与输入</string>
     <string name="page_words">词库</string>
     <string name="page_feel">外观与手感</string>
-    <string name="page_hands">折叠屏与单手</string>
+    <string name="page_hands">键盘布局</string>
     <string name="page_clip">剪贴板</string>
     <string name="page_translate">翻译</string>
     <string name="page_girl">看板娘</string>
@@ -68,7 +68,7 @@
     <string name="page_licenses">许可证全文</string>
     <string name="page_looks">配色</string>
     <string name="page_links">链接净化</string>
-    <string name="page_codes">验证码提示</string>
+    <string name="page_codes">验证码</string>
     <string name="page_rules">管理规则</string>
     <string name="page_rule">链接规则</string>
 
@@ -106,16 +106,16 @@
     <string name="inline_preedit">在输入框中显示拼写</string>
     <string name="autofill">自动填充</string>
     <string name="fills">显示密码管理器的条目</string>
-    <string name="codes">在候选栏提示验证码</string>
+    <string name="codes">填入验证码</string>
     <string name="codes_apps">读取这些应用的通知</string>
     <string name="codes_loading">正在读取应用列表</string>
-    <string name="codes_sub_access">从通知里读取，不保存也不上传。需要无障碍权限</string>
-    <string name="codes_sub_listen">从通知里读取，不保存也不上传。需要通知使用权</string>
+    <string name="codes_sub_access">认出验证码输入框就自动填入，其他时候在候选栏点一下。不保存也不上传。需要无障碍权限</string>
+    <string name="codes_sub_listen">认出验证码输入框就自动填入，其他时候在候选栏点一下。不保存也不上传。需要通知使用权</string>
     <string name="codes_ask_access">在无障碍设置里找到%1$s，打开开关。\n\nAndroid 15 起，系统会隐藏通知里的验证码，只有无障碍服务还能读到。文乃只查看你选中的应用的通知，读不到屏幕内容。\n\n有些银行应用发现开着无障碍服务，会提示风险或拒绝运行。锁屏时收到的验证码可能读不到。</string>
     <string name="codes_ask_listen">在通知使用权里允许%1$s。文乃只查看你选中的应用的通知。</string>
     <string name="codes_grey">开关点不动时：先点它一次，再到“应用信息”页，在右上角菜单里选“允许受限制的设置”，然后回来打开。</string>
     <string name="app_info">应用信息</string>
-    <string name="codes_about">从你选中的应用的通知里找出验证码，显示在键盘上方，点一下就填入。只接收通知，不读取屏幕内容。验证码不保存，也不上传。</string>
+    <string name="codes_about">从你选中的应用的通知里找出验证码，认出验证码输入框就自动填入，其他时候显示在键盘上方，点一下填入。只接收通知，不读取屏幕内容。验证码不保存，也不上传。</string>
     <string name="personal">个性化</string>
     <string name="learn">学习用词习惯</string>
     <string name="forget">清除学习记录</string>
@@ -156,7 +156,7 @@
     <string name="girl_failed">桌面图标更换失败：%1$s</string>
     <string name="girl_note">桌面图标会一起更换。如果主屏幕上的图标不见了，从应用列表里重新拖出来。</string>
 
-    <!-- Foldables and one hand -->
+    <!-- Keyboard layout -->
     <string name="mode_default">默认键盘形态</string>
     <string name="posture_op">外屏 / 手机竖屏</string>
     <string name="posture_ol">外屏 / 手机横屏</string>
@@ -219,7 +219,7 @@
     <string name="clip_suggest">复制后提示粘贴</string>
     <string name="clip_sensitive">收录密码</string>
     <string name="clip_sensitive_sub">显示为圆点，不写入存储</string>
-    <string name="clip_links">链接</string>
+    <string name="clip_links">链接与验证码</string>
     <string name="clip_links_sub">去掉跟踪参数，展开短链接</string>
     <string name="clip_time">保留时间</string>
     <string name="clip_text">文字</string>
@@ -495,6 +495,12 @@
 
     <!-- About -->
     <string name="version">版本</string>
+    <string name="update_check">检查新版本</string>
+    <string name="update_busy">正在检查…</string>
+    <string name="update_none">已是最新版本</string>
+    <string name="update_new">有新版本 %1$s</string>
+    <string name="update_failed">连不上 GitHub</string>
+    <string name="update_get">下载</string>
     <string name="source">源代码</string>
     <string name="no_browser">未找到可打开网页的应用</string>
     <string name="engine_errors">引擎出错记录</string>
@@ -771,4 +777,52 @@
     <string name="arr_let_go">松手就去掉这个键</string>
     <string name="arr_to_space">拖到空白处，多放一个</string>
     <string name="arr_hold">按住往空白处拖，就能多放一个</string>
+
+    <!-- The guide after the first start; from guide_code_from on, what is seen in its pictures -->
+    <string name="guide">设置向导</string>
+    <string name="guide_next">下一步</string>
+    <string name="guide_on">开启</string>
+    <string name="guide_later">以后再说</string>
+    <string name="guide_skip">跳过</string>
+    <string name="guide_is_on">已开启</string>
+    <string name="guide_languages">你用哪些语言打字？</string>
+    <string name="guide_form">键盘怎么摆？</string>
+    <string name="guide_form_outer">折叠时，键盘怎么摆？</string>
+    <string name="guide_form_inner">展开后，键盘怎么摆？</string>
+    <string name="guide_form_each">折叠和展开各记各的。</string>
+    <string name="guide_arc">分体 · 拇指弧度</string>
+    <string name="guide_double">双拼</string>
+    <string name="guide_codes">验证码一到就填好</string>
+    <string name="guide_codes_sub">只看短信和邮件应用的通知，不保存也不上传。</string>
+    <string name="guide_shots">刚截的图，点一下就能发</string>
+    <string name="guide_shots_sub">新截图自动放进剪贴板。需要照片权限，只读取新截的图。</string>
+    <string name="guide_tr">边打边翻译</string>
+    <string name="guide_tr_sub">键盘里打原文，输入框里出译文。需要你自己的 API 密钥。</string>
+    <string name="guide_tr_key">填写密钥</string>
+    <string name="guide_unfold">展开手机，接着设置大屏</string>
+    <string name="guide_fold">合上手机，接着设置外屏</string>
+    <string name="guide_fold_sub">屏幕熄灭的话，在外屏解锁就能继续。</string>
+    <string name="guide_pad">键盘中间藏着触摸板</string>
+    <string name="guide_pad_sub">双击中间的空白处唤出。滑动移动光标，双击选中一句。</string>
+    <string name="guide_between">把剪贴板放中间，照着打</string>
+    <string name="guide_between_sub">长按剪贴板里的一条，选“放中间”。</string>
+    <string name="guide_twin">两只手都点得到</string>
+    <string name="guide_twin_sub">刚复制的内容和密码，左右两侧都显示。</string>
+    <string name="guide_done">可以打字了</string>
+    <string name="guide_more">继续设置高级功能</string>
+    <string name="guide_start">直接开始</string>
+    <string name="guide_more_sub">还可以设置验证码自动填入、截图和翻译。</string>
+    <string name="guide_more_large">还可以设置触摸板、剪贴板放中间、验证码自动填入、截图和翻译。</string>
+    <string name="guide_end">都设置好了</string>
+    <string name="guide_progress">第 %1$d 步，共 %2$d 步</string>
+    <string name="guide_code_from">文乃书店</string>
+    <string name="guide_code_text">验证码</string>
+    <string name="guide_shot">截图</string>
+    <string name="guide_tr_from">周末一起去看花吗？</string>
+    <string name="guide_tr_into">週末、一緒に花を見に行かない？</string>
+    <string name="guide_tr_lang">日本語</string>
+    <string name="guide_story">盼望着，盼望着，东风来了，春天的脚步近了。一切都像刚睡醒的样子，欣欣然张开了眼。</string>
+    <string name="guide_note">周六上午十点\n车站东口集合\n带上雨伞和相机</string>
+    <string name="guide_clip">取件码 8-3-2046</string>
+    <string name="guide_tagline">文，乃输入法。</string>
 </resources>
