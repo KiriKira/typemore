@@ -2,6 +2,7 @@ package dev.typemore.ime.layout
 
 import android.content.Context
 import dev.typemore.ime.Lang
+import dev.typemore.ime.Posture
 import dev.typemore.ime.Prefs
 import org.json.JSONArray
 import org.json.JSONObject
@@ -114,8 +115,10 @@ object Layouts {
     fun import(ctx: Context, text: String): Layout { val l = Layout.fromJson(JSONObject(text)); val n = Layout("c" + System.currentTimeMillis(), l.name, l.kind, l.rows, l.units, true); save(ctx, n); return n }
 
     fun byId(ctx: Context, id: String?): Layout? = if (id == null) null else builtin.find { it.id == id } ?: custom(ctx).find { it.id == id }
-    fun main(ctx: Context, lang: Int, inner: Boolean): Layout = if (Prefs.zhuyin(lang)) zhuyin else chosen(ctx, lang, inner).let { if (lang == Lang.HANT) hant[it] ?: it else it }
-    private fun chosen(ctx: Context, lang: Int, inner: Boolean): Layout = byId(ctx, Prefs.layoutId(lang, inner)) ?: when (lang) { Lang.EN -> builtin[2]; Lang.JA -> if (Prefs.jaRomaji) builtin[3] else builtin[4]; else -> if (Prefs.scheme == 5) builtin[1] else if (Prefs.scheme in 3..4) semicolon else builtin[0] }
+    fun main(ctx: Context, lang: Int, p: Posture): Layout = if (Prefs.zhuyin(lang)) zhuyin else chosen(ctx, lang, p).let { if (lang == Lang.HANT) hant[it] ?: it else it }
+    /** A layout picked for Chinese is for both ways of holding the phone, the input scheme for one: it is left out where the scheme has no use for its keys, digits or letters. */
+    private fun chosen(ctx: Context, lang: Int, p: Posture): Layout { val l = byId(ctx, Prefs.layoutId(lang, p.inner)); if (!Lang.han(lang)) return l ?: if (lang == Lang.EN) builtin[2] else if (Prefs.jaRomaji) builtin[3] else builtin[4]
+        val s = Prefs.scheme(p); return l?.takeIf { (it.kind == Layout.Kind.T9) == (s == 5) } ?: if (s == 5) builtin[1] else if (s in 3..4) semicolon else builtin[0] }
     /** Microsoft and Sogou double pinyin type "ing" with the key right of L. */
     private val semicolon by lazy { semicolon(builtin[0]) }
     private fun semicolon(b: Layout) = Layout(b.id + "+s", b.name, b.kind, b.rows.mapIndexed { i, r -> if (i == 1) Row(r.keys + Key(text = ";", label = "；", more = listOf("；", "：")), 5, tuck = true) else r }, b.units)

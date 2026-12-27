@@ -18,6 +18,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.ScrollView
 import android.widget.TextView
+import dev.typemore.ime.Lang
 import dev.typemore.ime.Mode
 import dev.typemore.ime.Posture
 import dev.typemore.ime.Prefs
@@ -206,13 +207,16 @@ class ClipPanel(ctx: Context, private var theme: Theme, private val store: ClipS
     companion object { const val DOTS = "••••••••••" }
 }
 
-/** Grid of big buttons: modes, quick switches, target languages. */
+/** Grid of big buttons: modes, quick switches, input schemes, target languages. */
 @SuppressLint("ViewConstructor")
 class TilePanel(ctx: Context, t: Theme) : RowList(ctx, t) {
     class Tile(val icon: Int, val label: String, val on: Boolean, val run: () -> Unit)
     private var tiles: List<Tile> = emptyList(); private var cols = 4; private val p = textPaint(dp(12.5f)); private val f = Paint(Paint.ANTI_ALIAS_FLAG)
-    fun set(t: List<Tile>, keep: Boolean = false) { tiles = t; reload(keep) }
-    override fun arrange(w: Int) { cols = maxOf(4, w / dp(110)) }
+    /** Whether it is showing a list to pick one from, instead of switches. */
+    val menu get() = tiles.firstOrNull()?.icon == 0; private var roomy = false
+    /** [roomy]: for long names. All rows are full then. */
+    fun set(t: List<Tile>, keep: Boolean = false, roomy: Boolean = false) { tiles = t; this.roomy = roomy; reload(keep) }
+    override fun arrange(w: Int) { cols = if (roomy) (tiles.size downTo 3).firstOrNull { tiles.size % it == 0 && w / it >= dp(150) } ?: 2 else maxOf(4, w / dp(110)) }
     override fun rows() = (tiles.size + cols - 1) / cols
     override fun rowHeight(i: Int) = dp(if (tiles[0].icon == 0) 52 else 74)
     override fun drawRow(c: Canvas, i: Int, w: Int) { val cw = w.toFloat() / cols; val h = rowHeight(i).toFloat(); for (k in 0 until cols) { val t = tiles.getOrNull(i * cols + k) ?: break; val x = cw * (k + .5f); f.color = if (t.on) theme.accent else theme.card; c.drawRoundRect(cw * k + dp(4f), dp(4f), cw * (k + 1) - dp(4f), h - dp(4f), dp(16f), dp(16f), f); val fg = if (t.on) theme.onAccent else theme.text; p.color = fg; p.textSize = dp(12.5f); val s = p.fit(t.label, cw - dp(14f)); if (t.icon != 0) { Icons.draw(c, context, t.icon, fg, x, dp(27f), dp(22f)); c.drawText(s, x, dp(55f), p) } else c.drawText(s, x, p.baseline(h / 2), p) } }
@@ -284,9 +288,9 @@ class ResultPanel(ctx: Context, private var theme: Theme, private val insert: (S
 }
 
 /** Tiles for the mode panel. */
-fun modeTiles(p: Posture, set: (Int) -> Unit, toggle: (String) -> Unit, adjust: () -> Unit, open: () -> Unit, incognito: Boolean): List<TilePanel.Tile> { val m = Prefs.mode(p); fun t(i: Int, l: String, on: Boolean, f: () -> Unit) = TilePanel.Tile(i, l, on, f)
-    return listOf(t(R.drawable.ic_keyboard, str(S.mode_full), m == Mode.FULL) { set(Mode.FULL) }, t(R.drawable.ic_splitscreen_right, str(S.mode_split), m == Mode.SPLIT) { set(Mode.SPLIT) }, t(R.drawable.ic_dock_to_left, str(S.tile_left), m == Mode.LEFT) { set(Mode.LEFT) }, t(R.drawable.ic_dock_to_right, str(S.tile_right), m == Mode.RIGHT) { set(Mode.RIGHT) },
-        t(R.drawable.ic_picture_in_picture_alt, str(S.mode_float), m == Mode.FLOAT) { set(Mode.FLOAT) }, t(R.drawable.ic_tune, str(S.tile_adjust), false) { adjust() }, t(R.drawable.ic_swipe, str(S.tile_flick), Prefs.flickHand) { toggle("flick") },
+fun modeTiles(p: Posture, set: (Int) -> Unit, toggle: (String) -> Unit, schemes: () -> Unit, adjust: () -> Unit, open: () -> Unit, incognito: Boolean): List<TilePanel.Tile> { val m = Prefs.mode(p); fun t(i: Int, l: String, on: Boolean, f: () -> Unit) = TilePanel.Tile(i, l, on, f)
+    return listOfNotNull(t(R.drawable.ic_keyboard, str(S.mode_full), m == Mode.FULL) { set(Mode.FULL) }, t(R.drawable.ic_splitscreen_right, str(S.mode_split), m == Mode.SPLIT) { set(Mode.SPLIT) }, t(R.drawable.ic_dock_to_left, str(S.tile_left), m == Mode.LEFT) { set(Mode.LEFT) }, t(R.drawable.ic_dock_to_right, str(S.tile_right), m == Mode.RIGHT) { set(Mode.RIGHT) },
+        t(R.drawable.ic_picture_in_picture_alt, str(S.mode_float), m == Mode.FLOAT) { set(Mode.FLOAT) }, if (Prefs.languages.any { Lang.han(it) && !Prefs.zhuyin(it) }) t(R.drawable.ic_text_fields, str(S.scheme), false) { schemes() } else null, t(R.drawable.ic_tune, str(S.tile_adjust), false) { adjust() }, t(R.drawable.ic_swipe, str(S.tile_flick), Prefs.flickHand) { toggle("flick") },
         t(R.drawable.ic_gesture, str(S.glide), Prefs.glide) { toggle("glide") }, t(R.drawable.ic_grid_view, str(S.number_row), Prefs.numberRow) { toggle("numrow") }, t(R.drawable.ic_history, str(S.tile_incognito), incognito) { toggle("incognito") }, t(R.drawable.ic_settings, str(S.settings), false) { open() }) }
 
 /** Keys to put into empty space, drawn the way they will look. */

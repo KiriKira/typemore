@@ -56,7 +56,7 @@
     <string name="page_input">语言与输入</string>
     <string name="page_words">词库</string>
     <string name="page_feel">外观与手感</string>
-    <string name="page_hands">折叠屏与单手</string>
+    <string name="page_hands">键盘布局</string>
     <string name="page_clip">剪贴板</string>
     <string name="page_translate">翻译</string>
     <string name="page_girl">看板娘</string>
@@ -156,7 +156,7 @@
     <string name="girl_failed">桌面图标更换失败：%1$s</string>
     <string name="girl_note">桌面图标会一起更换。如果主屏幕上的图标不见了，从应用列表里重新拖出来。</string>
 
-    <!-- Foldables and one hand -->
+    <!-- Keyboard layout -->
     <string name="mode_default">默认键盘形态</string>
     <string name="posture_op">外屏 / 手机竖屏</string>
     <string name="posture_ol">外屏 / 手机横屏</string>

@@ -57,7 +57,7 @@
     <string name="page_input">Languages &amp; input</string>
     <string name="page_words">Dictionaries</string>
     <string name="page_feel">Look &amp; feel</string>
-    <string name="page_hands">Foldables &amp; one hand</string>
+    <string name="page_hands">Keyboard layout</string>
     <string name="page_clip">Clipboard</string>
     <string name="page_translate">Translation</string>
     <string name="page_girl">Mascot</string>
@@ -157,7 +157,7 @@
     <string name="girl_failed">The launcher icon couldn’t be changed: %1$s</string>
     <string name="girl_note">The launcher icon changes too. If it disappears from your home screen, drag it back from the app list.</string>
 
-    <!-- Foldables and one hand -->
+    <!-- Keyboard layout -->
     <string name="mode_default">Default keyboard</string>
     <string name="posture_op">Outer screen / phone, portrait</string>
     <string name="posture_ol">Outer screen / phone, landscape</string>

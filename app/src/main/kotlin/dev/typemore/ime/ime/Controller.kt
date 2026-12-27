@@ -16,6 +16,7 @@ import android.view.inputmethod.ExtractedTextRequest
 import android.view.inputmethod.InputConnection
 import android.view.inputmethod.InputContentInfo
 import dev.typemore.ime.Lang
+import dev.typemore.ime.Posture
 import dev.typemore.ime.Prefs
 import dev.typemore.ime.engine.Engine
 import dev.typemore.ime.llm.Outgoing
@@ -110,7 +111,8 @@ class Controller(private val ctx: Context, private val out: Out) {
     // ---------------------------------------------------------------- session
 
     /** [again]: the app only started the same field over. */
-    fun begin(f: Field, lang: Int, again: Boolean = false) = handler.post {
+    fun begin(f: Field, lang: Int, on: Posture, again: Boolean = false) = handler.post {
+        engine.posture = on
         if (!again || place(field) != place(f)) { dropEdits(); own = false; hushed = false } else stopUndo()
         field = f; shown = ""; base = ""; start = -1; hl = -1; fix = null; autoSpace = false; stroke = false; roaming = false; askedAt = 0L; climb = null; columnAt = -1; synchronized(way) { way.fill(0); more = false }; cursor = f.info.initialSelEnd; selection = abs(f.info.initialSelEnd - f.info.initialSelStart)
         use(lang); listen(); engine.configure(mayLearn()); engine.reset(); wordContext(); publish(); caps()
@@ -121,13 +123,13 @@ class Controller(private val ctx: Context, private val out: Out) {
     private var hidden = false
     private fun mayLearn() = !hidden && field?.learn != false
     fun incognito(on: Boolean) = handler.post { hidden = on; listen(); if (engine.lang >= 0) engine.configure(mayLearn()) }
-    fun reconfigure() = handler.post { if (engine.lang >= 0) { settle(); engine.configure(mayLearn()); engine.reset(); publish() } }
+    fun reconfigure() = handler.post { if (engine.lang >= 0) { settle(); engine.configure(mayLearn()); engine.reset(); listen(); publish() } }
     fun language(l: Int) = handler.post { settle(); use(l); log?.add("lang") { put("to", l) }; tr?.turned(); wordContext(); publish(); caps() }
     fun board(b: Board) = handler.post { if (b.xy != null) engine.keys(b.xy); board = b; log?.board(b) }
 
     // Turned on in the settings, all of this is written down. Never what may be a secret: a password that was pasted into some other field silences that one too.
     private var log: Diary? = null; private var board: Board? = null; private var hushed = false
-    private fun listen() { val f = field; log = if (Prefs.debug && f != null && f.compose && !f.raw && !hushed && mayLearn()) Diary else null; log?.run { field(f!!, engine.lang); board?.let(::board) } }
+    private fun listen() { val f = field; log = if (Prefs.debug && f != null && f.compose && !f.raw && !hushed && mayLearn()) Diary else null; log?.run { field(f!!, engine.lang, engine.posture); board?.let(::board) } }
     /** The setting was changed. */
     fun debug() = handler.post { listen() }
 

@@ -18,6 +18,7 @@ import dev.typemore.ime.Posture
 import dev.typemore.ime.Prefs
 import dev.typemore.ime.R
 import dev.typemore.ime.R.string as S
+import dev.typemore.ime.Schemes
 import dev.typemore.ime.settings.Page.Companion.watch
 import dev.typemore.ime.count
 import dev.typemore.ime.str
@@ -128,7 +129,7 @@ class SettingsScreen : Activity() {
 
     private fun input(p: Page) {
         p.section(str(S.languages)); lateinit var hant: (Boolean) -> Unit; p.languages(::toast) { hant(Prefs.enabled(Lang.HANT)) }
-        p.section(Lang.names[Lang.ZH]); p.choice(str(S.scheme), null, SCHEMES.map { str(it) }, Prefs.scheme) { Prefs.scheme = it; show() }; p.multi(str(S.fuzzy), null, FUZZY, Prefs.fuzzy, false) { Prefs.fuzzy = it; show() }
+        p.section(Lang.names[Lang.ZH]); p.multi(str(S.fuzzy), null, FUZZY, Prefs.fuzzy, false) { Prefs.fuzzy = it; show() }
         p.toggle(str(S.typos), null, Prefs.typos) { Prefs.typos = it }; p.toggle(str(S.mix_english), null, Prefs.mixEnglish) { Prefs.mixEnglish = it }; p.toggle(str(S.pangu), null, Prefs.pangu) { Prefs.pangu = it }
         p.choice(str(S.japanese), str(S.japanese_sub), listOf(str(S.off), str(S.japanese_alone), str(S.japanese_always)), Prefs.japanese) { Prefs.japanese = it; show() }
         hant = p.part(Prefs.enabled(Lang.HANT)) { p.section(Lang.names[Lang.HANT]); p.toggle(str(S.zhuyin), null, Prefs.zhuyin) { Prefs.zhuyin = it } }
@@ -158,7 +159,9 @@ class SettingsScreen : Activity() {
     private fun hasInner() = Prefs.foldable || resources.configuration.smallestScreenWidthDp >= 560
 
     private fun hands(p: Page) {
-        p.section(str(S.mode_default)); for (x in Posture.entries) if (!x.inner || hasInner()) p.choice(x.title, null, Mode.names, Prefs.mode(x)) { Prefs.setMode(x, it); show() }
+        val screens = Posture.entries.filter { !it.inner || hasInner() }
+        p.section(str(S.mode_default)); for (x in screens) p.choice(x.title, null, Mode.names, Prefs.mode(x)) { Prefs.setMode(x, it); show() }
+        p.section(str(S.scheme)); for (x in screens) p.choice(x.title, null, Schemes.names, Prefs.scheme(x)) { Prefs.setScheme(x, it); show() }
         p.section(str(S.split)); p.toggle(str(S.dup_keys), null, Prefs.dupKeys) { Prefs.dupKeys = it }; p.toggle(str(S.split_space), null, Prefs.splitSpace) { Prefs.splitSpace = it }
         p.choice(str(S.split_bar), null, listOf(str(S.split_bar_all), str(S.split_bar_words)), if (Prefs.splitBar) 0 else 1) { Prefs.splitBar = it == 0; show() }
         if (Prefs.splitBar) p.toggle(str(S.twin), null, Prefs.twin) { Prefs.twin = it }
@@ -309,6 +312,6 @@ class SettingsScreen : Activity() {
     companion object {
         private const val FIRST = "input"
         private val titles = mapOf("input" to S.page_input, "feel" to S.page_feel, "girl" to S.page_girl, "hands" to S.page_hands, "adjust" to S.page_adjust, "pad" to S.pad_what, "clip" to S.page_clip, "words" to S.page_words, "translate" to S.page_translate, "profile" to S.page_profile, "layouts" to S.page_layouts, "debug" to S.page_debug, "about" to S.page_about, "licenses" to S.page_licenses, "looks" to S.page_looks, "links" to S.page_links, "codes" to S.page_codes, "rules" to S.page_rules, "rule" to S.page_rule)
-        private val SCHEMES = listOf(S.scheme_full, S.scheme_flypy, S.scheme_natural, S.scheme_ms, S.scheme_sogou, S.scheme_t9); private val FUZZY = listOf("zh = z", "ch = c", "sh = s", "n = l", "f = h", "r = l", "ang = an", "eng = en", "ing = in")
+        private val FUZZY = listOf("zh = z", "ch = c", "sh = s", "n = l", "f = h", "r = l", "ang = an", "eng = en", "ing = in")
     }
 }
