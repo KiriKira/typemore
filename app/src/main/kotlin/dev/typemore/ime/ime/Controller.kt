@@ -52,6 +52,10 @@ class Field(val ic: InputConnection?, val info: EditorInfo) {
     /** Enter does what the app has asked for, instead of starting a new line. */
     val acts = action != EditorInfo.IME_ACTION_NONE && action != EditorInfo.IME_ACTION_UNSPECIFIED
     val lines = info.inputType and (InputType.TYPE_TEXT_FLAG_MULTI_LINE or InputType.TYPE_TEXT_FLAG_IME_MULTI_LINE) != 0
+    /** Asks for a code that was sent to the user. Only apps pass on the hint that says so, browsers do not. */
+    val code = !raw && !lines && info.hintText?.let { CODE.containsMatchIn(it) && !OTHER.containsMatchIn(it) } == true
+    /** Takes digits and does not say what for, as on a web page. */
+    val digits = info.inputType == InputType.TYPE_CLASS_NUMBER && info.hintText.isNullOrBlank()
     // What the arrow keys up and down turned out to do here.
     /** It has more lines than it says. */ var tall = false
     /** How often in a row they did nothing. */ var deaf = 0
@@ -60,6 +64,10 @@ class Field(val ic: InputConnection?, val info: EditorInfo) {
     private companion object {
         /** Hints of fields for names, but not for user names, file names or nicknames. */
         val NAME = Regex("""\b(first|last|middle|full|given|family|legal|real|maiden|your|contact|passenger|recipient|cardholder)('s)? name\b|\bsurname\b|\bname on (the )?card\b|^[\s*＊]*name[\s*＊:：]*$|姓名|姓氏|真名|(?<!文件|用户|群)名字|收[货貨]人|持卡人|氏名|苗字|^[\s*＊]*(お名前|名前|姓|名)[\s*＊:：]*$""", RegexOption.IGNORE_CASE)
+        /** Hints of fields for a code from a message. A "security code" may be the one on a card, a "confirmation code" that of a booking. */
+        val CODE = Regex("""验证码|校验码|动态(密?码|口令)|驗證碼|校驗碼|動態(密?碼|口令)|認証(コード|番号)|確認コード|ワンタイム|(?<![a-z])(otp|(verification|authentication|login|sms|[4-8][ -]?digit) code|one[ -]?time (code|pin|password|passcode))(?![a-z])|^[^a-z]*(enter )?(the |your )?code[^a-z]*$""", RegexOption.IGNORE_CASE)
+        /** These speak of a code but want a phone number first, or what is written in a picture. */
+        val OTHER = Regex("""手机号|手機號|電話番号|邮箱地址|图[形片]|圖[形片]|画像|captcha|phone number|email address""", RegexOption.IGNORE_CASE)
     }
 }
 
@@ -579,7 +587,23 @@ class Controller(private val ctx: Context, private val out: Out) {
     fun retranslate() = handler.post { tr?.redo() }
 
     private fun put(s: String) { val t = tr; if (t != null) t.commit(s, true) else commit(s) }
-    fun paste(text: String, secret: Boolean = false) = handler.post { if (field == null) return@post; settle(); val l = log; log = null; put(text); if (secret) { hushed = true; l?.flush() } else { log = l; l?.add("paste") { put("n", text.length) } }; engine.other(); publish(); caps() }
+    /**
+     * Puts a code into the field for it. [over]: the user asked for it, and it takes the place of whatever is there. Otherwise [f] has to be
+     * empty, and [done] hears a moment later whether the code is there now. Not every app takes what it did not get from its own keys.
+     */
+    fun fill(f: Field, code: String, over: Boolean, done: (Boolean) -> Unit = {}) = handler.post {
+        val c = field?.ic ?: return@post; if (over) settle() else if (field !== f || tr != null || shown.isNotEmpty() || !c.getSelectedText(0).isNullOrEmpty()) return@post
+        val a = c.getTextBeforeCursor(LONG, 0); val b = c.getTextAfterCursor(LONG, 0)
+        if (!over && (a == null || b == null || a.isNotEmpty() || b.isNotEmpty())) return@post
+        if (over && tr == null && !(a.isNullOrEmpty() && b.isNullOrEmpty())) { c.deleteSurroundingText(a?.length ?: 0, b?.length ?: 0); dropEdits(); cursor = -1 }
+        pasted(code, true)
+        // Gone on to a field for something else, or to no field at all, the app has had what it wanted.
+        val at = place(f); if (!over) handler.postDelayed({ val n = field; done(if (place(n) == at) says(code) else n == null || !n.code && !n.digits) }, 300)
+    }
+    /** Some apps write a code with a gap in the middle. */
+    private fun says(code: String): Boolean { val c = ic ?: return false; return ("${c.getTextBeforeCursor(LONG, 0) ?: ""}${c.getTextAfterCursor(LONG, 0) ?: ""}").filter(Char::isLetterOrDigit).equals(code.filter(Char::isLetterOrDigit), true) }
+    fun paste(text: String, secret: Boolean = false) = handler.post { if (field != null) pasted(text, secret) }
+    private fun pasted(text: String, secret: Boolean) { settle(); val l = log; log = null; put(text); if (secret) { hushed = true; l?.flush() } else { log = l; l?.add("paste") { put("n", text.length) } }; engine.other(); publish(); caps() }
     private val geckos = ConcurrentHashMap<String, Boolean>()
     /** Whether a field belongs to Firefox or another browser with its engine, which brings services of its own along. */
     fun gecko(f: Field?): Boolean { val p = f?.info?.packageName ?: return false; return geckos.getOrPut(p) { runCatching { ctx.packageManager.getPackageInfo(p, PackageManager.GET_SERVICES).services?.any { it.name.startsWith("org.mozilla.gecko.") } == true }.getOrDefault(false) } }
@@ -598,6 +622,8 @@ class Controller(private val ctx: Context, private val out: Out) {
     fun textNearCursor(n: Int, done: (String) -> Unit) = handler.post { done(ic?.getSelectedText(0)?.toString()?.takeIf { it.isNotEmpty() } ?: "") }
 
     companion object {
+        /** More than any code is long. */
+        private const val LONG = 64
         /** How long an app may take to tell where the cursor went, in ms, before the next key is sent anyway; and how far a sentence reaches. */
         private const val PATIENCE = 90L; /** The same until a key counts as one that does nothing. */ private const val SLOW = 200L; /** Until a page has come to rest: Android scrolls for 250 ms. */ private const val SCROLL = 450L; private const val REACH = 2000
         /** The sentence at [pos] without the space around it. Behind the last one on a line it is still that one. Null on an empty line. */

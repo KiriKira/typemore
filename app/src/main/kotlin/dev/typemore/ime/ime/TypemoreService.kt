@@ -268,11 +268,12 @@ class TypemoreService : InputMethodService(), KeyboardView.Host, StripView.Host,
     /** Offered in the field that the user comes back to. */
     private fun written(c: Clip) { latestCopy = c.text; fresh = Clip(c.id, c.text, null, null, null, ClipStore.now(), c.pinned, 0, 0) }
     private fun locked() = getSystemService(android.app.KeyguardManager::class.java)?.isKeyguardLocked == true
-    private val retract = Runnable { stage?.fills?.unlead(); stage?.strip?.let { if (it.offering) it.prompt(null) } }
-    private fun offer() {
+    private val retract = Runnable { offered = null; stage?.fills?.unlead(); stage?.strip?.let { if (it.offering) it.prompt(null) } }
+    /** [news]: a code came this moment. */
+    private fun offer(news: Boolean = false) {
         val s = stage?.strip ?: return; if (!visible || s.asking || stage?.adjust != null || clips != null && stage?.panel === clips || locked()) return
-        val k = Codes.now(); if (k != null && k.time >= (fresh?.time ?: 0L)) { offer(k, s); return }
-        val c = fresh ?: return; if (!Prefs.clip || !Prefs.clipSuggest) return
+        val k = Codes.now(); if (k != null && k.time >= (fresh?.time ?: 0L)) { offer(k, s); enter(k, news); return }
+        offered = null; val c = fresh ?: return; if (!Prefs.clip || !Prefs.clipSuggest) return
         if (ClipStore.now() - c.time > ClipStore.FRESH) { fresh = null; return }
         val icon = if (c.secret) R.drawable.ic_key else if (c.image) R.drawable.ic_image else R.drawable.ic_content_paste
         // Next to what a password manager offers there is only room for a button.
@@ -283,11 +284,17 @@ class TypemoreService : InputMethodService(), KeyboardView.Host, StripView.Host,
     }
     /** A code came while something was being typed. It must not take the place of the candidates just as one of them is tapped. */
     private var late = false
-    private fun found() { if (!visible) return; if (latest?.composing == true) late = true else offer() }
+    private fun found() { if (!visible) return; if (latest?.composing == true) late = true else offer(true) }
+    private var offered: Code? = null
     /** Whatever came last is offered, a copy or a code. A code is a secret like a password: neither translated nor written down. */
     private fun offer(k: Code, s: StripView) {
-        val text = str(S.code_offer, k.text); val take: () -> Unit = { Codes.done(k); if (translating) translate(false); ctl.paste(k.text, true) }
-        stage?.fills?.lead(R.drawable.ic_key, text, theme, take) ?: s.prompt(StripView.Offer(R.drawable.ic_key, text, take, null) { Codes.done(k) }); ui.removeCallbacks(retract); ui.postDelayed(retract, 60_000)
+        val text = str(S.code_offer, k.text); val take: () -> Unit = { Codes.done(k); if (translating) translate(false); val f = field; if (f != null && (f.code || f.digits)) ctl.fill(f, k.text, true) else ctl.paste(k.text, true) }
+        offered = k; stage?.fills?.lead(R.drawable.ic_key, text, theme, take) ?: s.prompt(StripView.Offer(R.drawable.ic_key, text, take, null) { Codes.done(k) }); ui.removeCallbacks(retract); ui.postDelayed(retract, 60_000)
+    }
+    /** Typed in by itself where a code is asked for. A field for digits that does not say so has to be waiting for it: what was on the screen when it came. The offer stays until the code is really there. */
+    private fun enter(k: Code, news: Boolean) {
+        val f = field ?: return; if (k.tried || translating || !f.code && !(news && f.digits)) return
+        k.tried = true; ctl.fill(f, k.text, false) { there -> if (there) ui.post { Codes.done(k); if (offered === k) retract.run() } }
     }
     override fun paste(c: Clip, plain: Boolean) { store.full(c.id) { all -> val x = if (plain) all else all.piece()
         if (x.secret) { if (translating) translate(false); ctl.paste(x.text, true) }

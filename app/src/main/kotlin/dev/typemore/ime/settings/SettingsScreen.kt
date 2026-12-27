@@ -54,7 +54,7 @@ class SettingsScreen : Activity() {
     private fun asked(i: Intent) { if (i.getStringExtra("ask") == "shots") shots(true) }
     override fun onSaveInstanceState(o: Bundle) { super.onSaveInstanceState(o); o.putStringArrayList("stack", stack) }
     override fun onWindowFocusChanged(has: Boolean) { super.onWindowFocusChanged(has); if (has) menu() }
-    override fun onResume() { super.onResume(); front = true; Books.watcher = { books() }; books(); if (top == "layouts" || top == "clip" || top == "input" || top == "codes") show(); ClipStore.get(this).watch(); listen() }
+    override fun onResume() { super.onResume(); front = true; Books.watcher = { books() }; books(); if (top == "layouts" || top == "clip" || top == "codes") show(); ClipStore.get(this).watch(); listen() }
     override fun onPause() { super.onPause(); front = false; Books.watcher = null; listen() }
     /** The page with the flick setting shows how hard the phone was just flicked. */
     private var front = false; private var flicked: ((HandLogic.Side, Float) -> Unit)? = null; private var hands: HandDetector? = null
@@ -135,8 +135,7 @@ class SettingsScreen : Activity() {
         p.section(Lang.names[Lang.JA]); p.choice(str(S.ja_input), null, listOf(str(S.ja_romaji), str(S.ja_kana)), if (Prefs.jaRomaji) 0 else 1) { Prefs.jaRomaji = it == 0; show() }
         p.section(Lang.names[Lang.EN]); p.toggle(str(S.autocorrect), null, Prefs.autocorrect) { Prefs.autocorrect = it }; p.toggle(str(S.autocap), null, Prefs.autocap) { Prefs.autocap = it }
         p.section(str(S.general)); p.toggle(str(S.predict), null, Prefs.predict) { Prefs.predict = it }; p.toggle(str(S.emoji_cands), null, Prefs.emojiCands) { Prefs.emojiCands = it }; p.toggle(str(S.double_space), null, Prefs.doubleSpace) { Prefs.doubleSpace = it }; p.toggle(str(S.inline_preedit), null, Prefs.inlinePreedit) { Prefs.inlinePreedit = it }
-        p.section(str(S.autofill)); if (Build.VERSION.SDK_INT >= 30) p.toggle(str(S.fills), null, Prefs.fills) { Prefs.fills = it }
-        p.open("codes", null, Prefs.codes && Codes.allowed(this), codes::turn)
+        if (Build.VERSION.SDK_INT >= 30) { p.section(str(S.autofill)); p.toggle(str(S.fills), null, Prefs.fills) { Prefs.fills = it } }
         p.section(str(S.personal)); p.toggle(str(S.learn), null, Prefs.learn) { Prefs.learn = it }
         p.row(str(S.forget)) { p.confirm(str(S.forget_ask), str(S.forget_msg), str(S.forget_yes)) { TypemoreService.clearLearned(this) { runOnUiThread { toast(str(S.forgotten)) } } } }
     }
@@ -197,7 +196,7 @@ class SettingsScreen : Activity() {
         p.toggle(str(S.clip_shots), str(S.clip_shots_sub), Prefs.clipShots && Shots.allowed(this)) { shots(it) }
         p.toggle(str(S.clip_suggest), null, Prefs.clipSuggest) { Prefs.clipSuggest = it }
         p.toggle(str(S.clip_sensitive), str(S.clip_sensitive_sub), Prefs.clipSensitive) { Prefs.clipSensitive = it }
-        p.section(str(S.clip_links)); p.open("links", str(S.clip_links_sub), Prefs.links) { Prefs.links = it }
+        p.section(str(S.clip_links)); p.open("links", str(S.clip_links_sub), Prefs.links) { Prefs.links = it }; p.open("codes", null, Prefs.codes && Codes.allowed(this), codes::turn)
         p.section(str(S.clip_time))
         val days = listOf(0, 1, 7, 30, 90, 365); p.choice(str(S.clip_text), null, days.map { if (it == 0) str(S.clip_forever) else count(R.plurals.days, it) }, days.indexOf(Prefs.clipDays).coerceAtLeast(0)) { Prefs.clipDays = days[it]; show() }
         val mins = listOf(5, 10, 30, 60, 1440); p.choice(str(S.clip_brief), null, mins.map { if (it < 60) count(R.plurals.minutes, it) else if (it < 1440) count(R.plurals.hours, it / 60) else count(R.plurals.days, it / 1440) }, mins.indexOf(Prefs.clipBrief).coerceAtLeast(0)) { Prefs.clipBrief = mins[it]; show() }
