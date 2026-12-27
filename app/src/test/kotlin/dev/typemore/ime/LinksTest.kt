@@ -33,7 +33,7 @@ class FakeWeb(private val delayMs: Long = 0, private val go: (String) -> String?
     init {
         System.setProperty("http.proxyHost", "127.0.0.1"); System.setProperty("http.proxyPort", "${ss.localPort}")
         thread(isDaemon = true) { while (!ss.isClosed) { val s = try { ss.accept() } catch (_: Exception) { break }; thread(isDaemon = true) { runCatching { s.use { val r = it.getInputStream().bufferedReader(); val u = r.readLine().split(' ')[1]; while (true) { val l = r.readLine(); if (l.isNullOrEmpty()) break; headers += l }; asked += u; Thread.sleep(delayMs); val to = go(u)
-            it.getOutputStream().write((if (to == null) "HTTP/1.1 404 X\r\nContent-Length: 0\r\nConnection: close\r\n\r\n" else if (to.startsWith("<")) "HTTP/1.1 200 OK\r\nContent-Length: ${to.length}\r\nConnection: close\r\n\r\n$to" else "HTTP/1.1 302 Found\r\nLocation: $to\r\nContent-Length: 0\r\nConnection: close\r\n\r\n").toByteArray()) } } } } }
+            it.getOutputStream().write((if (to == null) "HTTP/1.1 404 X\r\nContent-Length: 0\r\nConnection: close\r\n\r\n" else if (to[0] in "<{") "HTTP/1.1 200 OK\r\nContent-Length: ${to.toByteArray().size}\r\nConnection: close\r\n\r\n$to" else "HTTP/1.1 302 Found\r\nLocation: $to\r\nContent-Length: 0\r\nConnection: close\r\n\r\n").toByteArray()) } } } } }
     }
     override fun close() { System.clearProperty("http.proxyHost"); System.clearProperty("http.proxyPort"); ss.close() }
 }

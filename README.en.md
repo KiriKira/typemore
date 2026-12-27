@@ -56,6 +56,7 @@ Your clipboard, what the keyboard learns and the debug log (off by default) are 
 
 - you translate, or fetch the model list in the translation settings. It connects only to the API you set up.
 - you copy a short link. It asks the link's own site where the link leads. You can turn this off.
+- you tap “Check for updates” under About. It asks GitHub.
 
 Verification codes work only after you allow them in the system settings, and typemore only looks at notifications from the apps you choose, at first your messaging and email apps. A code stays in memory for 5 minutes and is never saved or uploaded.
 

@@ -46,7 +46,7 @@
     <plurals name="days"><item quantity="other">%1$d 天</item></plurals>
 
     <!-- The first page -->
-    <string name="home_enable">在系统里启用“%1$s”。系统会提示“可能收集输入内容”，所有第三方输入法都会这样。只有翻译和展开短链接会联网。</string>
+    <string name="home_enable">在系统里启用“%1$s”。系统会提示“可能收集输入内容”，所有第三方输入法都会这样。只有翻译、展开短链接和检查新版本会联网。</string>
     <string name="enable_ime">启用%1$s</string>
     <string name="switch_ime">切换到%1$s</string>
     <string name="switch_first">请先切换到%1$s</string>
@@ -495,6 +495,12 @@
 
     <!-- About -->
     <string name="version">版本</string>
+    <string name="update_check">检查新版本</string>
+    <string name="update_busy">正在检查…</string>
+    <string name="update_none">已是最新版本</string>
+    <string name="update_new">有新版本 %1$s</string>
+    <string name="update_failed">连不上 GitHub</string>
+    <string name="update_get">下载</string>
     <string name="source">源代码</string>
     <string name="no_browser">未找到可打开网页的应用</string>
     <string name="about_data">词库与数据</string>

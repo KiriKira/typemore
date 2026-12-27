@@ -47,7 +47,7 @@
     <plurals name="days"><item quantity="one">%1$d day</item><item quantity="other">%1$d days</item></plurals>
 
     <!-- The first page -->
-    <string name="home_enable">Turn on “%1$s” in the system settings. Android will warn that it may collect what you type, as it does for every third-party keyboard. It only goes online to translate and to expand short links.</string>
+    <string name="home_enable">Turn on “%1$s” in the system settings. Android will warn that it may collect what you type, as it does for every third-party keyboard. It only goes online to translate, to expand short links and to check for updates.</string>
     <string name="enable_ime">Turn on %1$s</string>
     <string name="switch_ime">Switch to %1$s</string>
     <string name="switch_first">Switch to %1$s first</string>
@@ -496,6 +496,12 @@
 
     <!-- About -->
     <string name="version">Version</string>
+    <string name="update_check">Check for updates</string>
+    <string name="update_busy">Checking…</string>
+    <string name="update_none">Up to date</string>
+    <string name="update_new">%1$s is available</string>
+    <string name="update_failed">Can’t reach GitHub</string>
+    <string name="update_get">Download</string>
     <string name="source">Source code</string>
     <string name="no_browser">No app can open web pages</string>
     <string name="about_data">Dictionaries &amp; data</string>
