@@ -8,13 +8,18 @@ import android.view.ViewGroup
 import android.widget.EditText
 import dev.typemore.ime.layout.K
 import dev.typemore.ime.settings.SettingsScreen
+import dev.typemore.ime.ui.RowList
+import dev.typemore.ime.ui.StripView.Tool
 import dev.typemore.ime.ui.dp
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 /** Things people ran into with version 0.0.1. */
@@ -112,4 +117,15 @@ class FeedbackTest {
         h.edit.setSelection(3); s.onUpdateSelection(n, n, 3, 3, 0, n); h.collapsed("the cursor went elsewhere")
         // Asking what to do with a word is not choosing it, and other panels stay.
         h.edit.setText(""); h.focus(h.edit); h.expand("shi"); s.onCandHold(1, "x"); h.settle(400); assertTrue(h.stage.panel != null); s.closePanel(); h.settle(400); s.onTool(dev.typemore.ime.ui.StripView.Tool.EMOJI); h.settle(400); s.onShowInputRequested(0, false); h.settle(400); assertTrue("emoji", h.stage.panel != null); h.close() }
+
+    private fun rowList(v: View): RowList? = if (v is RowList) v else (v as? ViewGroup)?.let { g -> (0 until g.childCount).firstNotNullOfOrNull { rowList(g.getChildAt(it)) } }
+    /** Where the last row of a panel has room for more, a finger leaves no mark and is not felt. */
+    private fun emptyCells() { val h = Harness { theme = 2; haptic = 1; emojiRecent = "\uD83D\uDE00"; clipShots = false }; val cm = h.app.getSystemService(android.content.ClipboardManager::class.java); cm.setPrimaryClip(android.content.ClipData.newPlainText("", "one")); h.settle()
+        for ((tool, row) in listOf(Tool.MODES to -1, Tool.EMOJI to 0, Tool.CLIP to 0)) { h.service.onTool(tool); h.settle(500); val l = rowList(h.stage.panel!!)!!; var tries = 0; while (l.rows() == 0 && tries++ < 400) { Thread.sleep(5); h.settle() }
+            val i = if (row < 0) l.rows() - 1 else row; val y = l.rowTop(i) + l.rowHeight(i) / 2f; fun send(a: Int, x: Float) { val t = android.os.SystemClock.uptimeMillis(); val e = MotionEvent.obtain(t, t, a, x, y, 0); l.dispatchTouchEvent(e); e.recycle() }
+            fun mark() = RowList::class.java.getDeclaredField("hotRect").apply { isAccessible = true }.get(l)
+            send(MotionEvent.ACTION_DOWN, l.width - dp(20f)); assertNull("$tool lights up where nothing is", mark()); h.shot("empty_$tool", 0); send(MotionEvent.ACTION_UP, l.width - dp(20f)); assertEquals("$tool is felt where nothing is", -1, shadowOf(l).lastHapticFeedbackPerformed())
+            send(MotionEvent.ACTION_DOWN, dp(20f)); assertNotNull("$tool lights up", mark()); send(MotionEvent.ACTION_CANCEL, dp(20f)); h.settle(300) }; h.close() }
+    @Test fun nothingWhereNothingIs() = emptyCells()
+    @Test @Config(sdk = [34], qualifiers = INNER) fun nothingWhereNothingIsSplit() = emptyCells()
 }
