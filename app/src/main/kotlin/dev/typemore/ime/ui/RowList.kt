@@ -23,7 +23,7 @@ abstract class RowList(ctx: Context, var theme: Theme) : View(ctx), Ticker.Anim 
     abstract fun rows(): Int
     abstract fun rowHeight(i: Int): Int
     abstract fun drawRow(c: Canvas, i: Int, w: Int)
-    /** What to highlight under the finger, in row coordinates. */
+    /** What to highlight under the finger, in row coordinates. Null where there is nothing: a tap there does nothing and is not felt either. */
     open fun hot(i: Int, x: Float, y: Float): RectF? = null
     open fun onTap(i: Int, x: Float, y: Float) {}
     open fun onHold(i: Int, x: Float, y: Float): Boolean = false
@@ -76,7 +76,7 @@ abstract class RowList(ctx: Context, var theme: Theme) : View(ctx), Ticker.Anim 
             MotionEvent.ACTION_MOVE -> { if (!drag && abs(e.y - y0) > dp(7f)) { drag = true; y0 = e.y; off0 = off; removeCallbacks(hold); down = false; Ticker.start(this) }; if (drag) { off = (off0 + y0 - e.y).coerceIn(0f, max); invalidate() } }
             MotionEvent.ACTION_UP -> { removeCallbacks(hold); down = false; Ticker.start(this)
                 if (drag) { v.computeCurrentVelocity(1000); if (abs(v.yVelocity) > dp(60f)) { scroller.fling(0, off.toInt(), 0, -v.yVelocity.toInt(), 0, 0, 0, max.toInt()); Ticker.start(this) } }
-                else if (!held && downRow >= 0) { if (Prefs.haptic > 0) performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP); onTap(downRow, e.x, e.y + off - tops[downRow]) }; vt?.recycle(); vt = null }
+                else if (!held && downRow >= 0 && hot(downRow, e.x, e.y + off - tops[downRow]) != null) { if (Prefs.haptic > 0) performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP); onTap(downRow, e.x, e.y + off - tops[downRow]) }; vt?.recycle(); vt = null }
             MotionEvent.ACTION_CANCEL -> { removeCallbacks(hold); down = false; Ticker.start(this); vt?.recycle(); vt = null }
         }
         return true

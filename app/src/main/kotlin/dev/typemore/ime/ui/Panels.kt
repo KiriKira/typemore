@@ -123,7 +123,7 @@ class EmojiPanel(ctx: Context, private var theme: Theme, private val overlay: Ov
         override fun rows() = rowGroup.size
         override fun rowHeight(i: Int) = dp(if (groups[rowGroup[i]].wide) 40 else 44)
         override fun drawRow(c: Canvas, i: Int, w: Int) { val g = groups[rowGroup[i]]; val n = per(i); val cw = w.toFloat() / n; val pt = if (g.wide) q else p; pt.color = theme.text; val y = pt.baseline(rowHeight(i) / 2f); for (k in 0 until n) { val s = g.items.getOrNull(rowStart[i] + k)?.substringBefore('\t') ?: break; if (g.wide) { q.textSize = dp(15f); val m = q.measureText(s); if (m > cw - dp(8f)) q.textSize *= (cw - dp(8f)) / m }; c.drawText(s, cw * (k + .5f), y, pt) } }
-        override fun hot(i: Int, x: Float, y: Float): RectF { val cw = width.toFloat() / per(i); val k = (x / cw).toInt(); return RectF(cw * k + dp(2f), dp(2f), cw * (k + 1) - dp(2f), rowHeight(i) - dp(2f)) }
+        override fun hot(i: Int, x: Float, y: Float): RectF? { if (item(i, x) == null) return null; val cw = width.toFloat() / per(i); val k = (x / cw).toInt(); return RectF(cw * k + dp(2f), dp(2f), cw * (k + 1) - dp(2f), rowHeight(i) - dp(2f)) }
         private fun item(i: Int, x: Float) = groups[rowGroup[i]].items.getOrNull(rowStart[i] + (x / (width.toFloat() / per(i))).toInt())
         override fun onTap(i: Int, x: Float, y: Float) { val s = item(i, x)?.substringBefore('\t') ?: return; insert(s); if (!groups[rowGroup[i]].wide) remember(s) }
         override fun onHold(i: Int, x: Float, y: Float): Boolean { val v = item(i, x)?.split('\t') ?: return false; if (v.size < 2) return false; variants = v; vRow = i; bar.invalidate(); return true }
@@ -174,7 +174,8 @@ class ClipPanel(ctx: Context, private var theme: Theme, private val store: ClipS
                 m.color = theme.textDim; val about = if (x.brief) listOf(if (x.secret) str(S.clip_hidden) else x.name, left(x.time)) else listOfNotNull(ago(x.time), if (x.image) x.name else null, if (x.html != null) str(S.clip_rich) else null, if (x.raw != null) str(S.clip_cleaned) else null); c.drawText(m.ellipsize(about.joinToString(" · "), r - l - dp(if (x.pinned) 34f else 18f)), l + dp(10f), b - dp(7f), m); if (x.pinned) Icons.draw(c, context, R.drawable.ic_keep, theme.link, r - dp(14f), b - dp(11f), dp(14f)) }
         }
         fun at(i: Int, x: Float) = if (i < o) null else clips.getOrNull((i - o) * cols + ((x - dp(4f)) / ((width - dp(8f)) / cols)).toInt().coerceIn(0, cols - 1))
-        override fun hot(i: Int, x: Float, y: Float): RectF? { if (i < o) return null; val cw = (width - dp(8f)) / cols; val k = ((x - dp(4f)) / cw).toInt().coerceIn(0, cols - 1); return RectF(dp(7f) + cw * k, dp(3f), dp(1f) + cw * (k + 1), dp(89f)) }
+        /** The line on top can be tapped, but does not light up. */
+        override fun hot(i: Int, x: Float, y: Float): RectF? { if (i < o) return RectF(); if (at(i, x) == null) return null; val cw = (width - dp(8f)) / cols; val k = ((x - dp(4f)) / cw).toInt().coerceIn(0, cols - 1); return RectF(dp(7f) + cw * k, dp(3f), dp(1f) + cw * (k + 1), dp(89f)) }
         override fun onTap(i: Int, x: Float, y: Float) { if (i < o) { if (x > width - dp(44f)) { Prefs.shotsHint = false; hint = false; reload(true) } else host.askForShots(); return }; val c = at(i, x) ?: return; if (chosen != null) { drop(); return }; host.paste(c, false) }
         override fun onHold(i: Int, x: Float, y: Float): Boolean { chosen = at(i, x) ?: return false; confirm = false; reload(true); rebar(); return true }
         override fun onDraw(c: Canvas) { super.onDraw(c); if (clips.isEmpty() && height > dp(130)) { m.color = theme.textDim; m.textSize = dp(14f); m.textAlign = Paint.Align.CENTER; c.drawText(if (Prefs.clip) str(S.clip_empty) else str(S.clip_is_off), width / 2f, height / 2f, m); m.textSize = dp(10.5f); m.textAlign = Paint.Align.LEFT } }
@@ -215,8 +216,9 @@ class TilePanel(ctx: Context, t: Theme) : RowList(ctx, t) {
     override fun rows() = (tiles.size + cols - 1) / cols
     override fun rowHeight(i: Int) = dp(if (tiles[0].icon == 0) 52 else 74)
     override fun drawRow(c: Canvas, i: Int, w: Int) { val cw = w.toFloat() / cols; val h = rowHeight(i).toFloat(); for (k in 0 until cols) { val t = tiles.getOrNull(i * cols + k) ?: break; val x = cw * (k + .5f); f.color = if (t.on) theme.accent else theme.card; c.drawRoundRect(cw * k + dp(4f), dp(4f), cw * (k + 1) - dp(4f), h - dp(4f), dp(16f), dp(16f), f); val fg = if (t.on) theme.onAccent else theme.text; p.color = fg; p.textSize = dp(12.5f); val s = p.fit(t.label, cw - dp(14f)); if (t.icon != 0) { Icons.draw(c, context, t.icon, fg, x, dp(27f), dp(22f)); c.drawText(s, x, dp(55f), p) } else c.drawText(s, x, p.baseline(h / 2), p) } }
-    override fun hot(i: Int, x: Float, y: Float): RectF { val cw = width.toFloat() / cols; val k = (x / cw).toInt(); return RectF(cw * k + dp(4f), dp(4f), cw * (k + 1) - dp(4f), rowHeight(i) - dp(4f)) }
-    override fun onTap(i: Int, x: Float, y: Float) { tiles.getOrNull(i * cols + (x / (width.toFloat() / cols)).toInt())?.run?.invoke() }
+    private fun at(i: Int, x: Float) = tiles.getOrNull(i * cols + (x / (width.toFloat() / cols)).toInt())
+    override fun hot(i: Int, x: Float, y: Float): RectF? { if (at(i, x) == null) return null; val cw = width.toFloat() / cols; val k = (x / cw).toInt(); return RectF(cw * k + dp(4f), dp(4f), cw * (k + 1) - dp(4f), rowHeight(i) - dp(4f)) }
+    override fun onTap(i: Int, x: Float, y: Float) { at(i, x)?.run?.invoke() }
 }
 
 /** Copied words, translated for the user. On top is from what and into what: a tap there picks another language. The original is beside the translation, or above it where that is too narrow. */
