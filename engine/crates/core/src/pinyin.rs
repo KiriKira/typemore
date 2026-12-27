@@ -50,6 +50,8 @@ pub fn prefix(p: &str) -> (u16, u16) {
 const NEIGHBOR: [&str; 26] = ["qwsz", "vghn", "xdfv", "serfcx", "wsdr", "drtgvc", "ftyhbv", "gyujnb", "ujko", "huikmn", "jiolm", "kop",
     "njk", "bhjm", "iklp", "ol", "wa", "edft", "awedxz", "rfgy", "yhji", "cfgb", "qase", "zsdc", "tghu", "asx"];
 const T9_KEY: &[u8; 26] = b"22233344455566677778889999";
+/// Whether `syl` begins with the letters in `s`, whose digits may be anything. As with whole syllables ü is v or u, wherever it is written the other way.
+fn agrees(s: &[u8], syl: &str) -> bool { s.iter().zip(syl.bytes()).all(|(&a, b)| a.is_ascii_digit() || a == b || a == b'u' && b == b'v' && syl.ends_with("ve") || a == b'v' && b == b'u' && syl.starts_with(['j', 'q', 'x', 'y'])) }
 
 pub struct Pinyin {
     keys: Vec<u32>,
@@ -214,6 +216,11 @@ impl Pinyin {
                 }
                 continue;
             }
+            if let Some(k) = self.partly(s) {
+                let a = self.t9.partition_point(|e| e.0 < k);
+                for e in self.t9[a..].iter().take_while(|e| e.0 == k).filter(|e| agrees(s, SYL[e.1 as usize])) { self.push(i, e.1, out); }
+                continue;
+            }
             if s[0].is_ascii_digit() {
                 if !s.iter().all(u8::is_ascii_digit) { continue; }
                 let k = pack(s); let a = self.t9.partition_point(|e| e.0 < k);
@@ -292,6 +299,13 @@ impl Pinyin {
         let mut v = [0u8; 3]; v[..s.len()].copy_from_slice(s); v[s.len()] = next;
         let (lo, hi) = self.range(&v[..=s.len()]); lo < hi
     }
+    /// Nine-key: the digits of a syllable for which some of the letters were chosen, and only then.
+    #[inline]
+    fn partly(&self, s: &[u8]) -> Option<u32> {
+        if self.scheme != Scheme::T9 || s.len() > MAX_LEN || !s.iter().any(u8::is_ascii_digit) || !s.iter().any(u8::is_ascii_lowercase) { return None; }
+        let mut d = [0u8; MAX_LEN]; for (d, &c) in d.iter_mut().zip(s) { *d = if c.is_ascii_lowercase() { T9_KEY[(c - b'a') as usize] } else { c }; }
+        Some(pack(&d[..s.len()]))
+    }
     fn t9_ranges(&self, s: &[u8], i: usize, cost: f32, kind: Kind, out: &mut Vec<Edge>) {
         if s.len() > MAX_LEN { return; }
         let k = pack(s); let a = self.t9_prefix.partition_point(|e| e.0 < k);
@@ -337,6 +351,11 @@ impl Pinyin {
                 }
                 continue;
             }
+            if let Some(k) = self.partly(s) {
+                let a = self.t9_prefix.partition_point(|e| e.0 < k);
+                for e in self.t9_prefix[a..].iter().take_while(|e| e.0 == k).filter(|e| agrees(s, SYL[e.1 as usize])) { out.push(Edge { start: i as u16, lo: e.1, hi: e.2, cost: C_TAIL + 0.5, kind: Kind::Tail }); }
+                continue;
+            }
             if s[0].is_ascii_digit() { if s.iter().all(u8::is_ascii_digit) { self.t9_ranges(s, i, C_TAIL + 0.5, Kind::Tail, out); } continue; }
             if !s.iter().all(u8::is_ascii_lowercase) { continue; }
             let (lo, hi) = self.range(s);
@@ -366,6 +385,11 @@ mod tests {
         }
     }
     #[test] fn t9() { let p = Pinyin::new(Scheme::T9, 0); let b = best(&p, "64"); assert!(b.contains(&(0, "ni")) && b.contains(&(0, "mi"))); }
+    #[test] fn t9_with_letters() {
+        let p = Pinyin::new(Scheme::T9, 0); let whole = |s: &str| -> Vec<&str> { let mut v: Vec<_> = best(&p, s).into_iter().filter(|e| e.0 == 0).map(|e| e.1).collect(); v.sort(); v };
+        assert_eq!(whole("226"), ["ban", "bao", "can", "cao"]); assert_eq!(whole("b26"), ["ban", "bao"]); assert_eq!(whole("22n"), ["ban", "can"]); assert_eq!(whole("c2o"), ["cao"]); assert_eq!(whole("lu3"), ["lve"]); assert_eq!(whole("jv3"), ["jue"]);
+        let mut v = vec![]; p.tail_edges(b"z46", &mut v); assert!(v.iter().any(|e| e.start == 0 && SYL[e.lo as usize] == "zhong")); assert!(v.iter().filter(|e| e.start == 0).all(|e| SYL[e.lo as usize].starts_with("zh")));
+    }
     #[test] fn typo() { let p = Pinyin::default(); let mut v = vec![]; p.edges(b"zhogn", 5, &mut v); assert!(v.iter().any(|e| e.kind == Kind::Typo && SYL[e.lo as usize] == "zhong")); }
     #[test] fn fuzz() { let p = Pinyin::new(Scheme::Full, fuzzy::SH | fuzzy::ENG); let mut v = vec![]; p.edges(b"sen", 3, &mut v); let f: Vec<_> = v.iter().filter(|e| e.kind == Kind::Fuzzy && e.start == 0).map(|e| SYL[e.lo as usize]).collect(); assert_eq!(f, vec!["seng", "shen", "sheng"]); }
 }

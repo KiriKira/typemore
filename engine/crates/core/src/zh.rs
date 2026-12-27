@@ -814,8 +814,8 @@ impl Zh {
         while k != NONE { let s = &self.st[k as usize]; if s.depth == 0 { break; } let from = if s.parent == NONE { s.start } else { self.st[s.parent as usize].end } as usize; if from < p { break; } found = Some((k, from)); k = s.parent; }
         found
     }
-    /// Where the digits begin: in front of them stand the syllables that were picked.
-    fn digits(&self) -> usize { self.input.iter().position(u8::is_ascii_digit).unwrap_or(self.input.len()) }
+    /// Where the first syllable with digits begins: in front of it stand those that were picked, each with a separator behind it. Letters that were chosen one by one belong to it.
+    fn digits(&self) -> usize { let n = self.input.len(); self.input.iter().position(u8::is_ascii_digit).map_or(n, |d| self.input[..d].iter().rposition(|&c| c == b'\'').map_or(0, |q| q + 1)) }
     /// Nine-key side bar: possible spellings of the first syllable that is still digits, with how many keys each covers.
     pub fn head_syllables(&self) -> Vec<(&'static str, usize)> {
         let p = self.digits(); let n = self.input.len(); if self.py.scheme() != Scheme::T9 || p == n { return vec![]; }
