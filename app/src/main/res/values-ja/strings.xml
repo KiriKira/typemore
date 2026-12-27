@@ -780,7 +780,6 @@
     <string name="guide_form">キーボードの置き方は？</string>
     <string name="guide_form_outer">閉じたときの置き方は？</string>
     <string name="guide_form_inner">開いたときの置き方は？</string>
-    <string name="guide_form_flick">スマホを軽く振ると、キーボードが反対側へ移ります。</string>
     <string name="guide_form_each">閉じたときと開いたときで別々に覚えます。</string>
     <string name="guide_arc">分割・親指の弧</string>
     <string name="guide_double">双拼</string>

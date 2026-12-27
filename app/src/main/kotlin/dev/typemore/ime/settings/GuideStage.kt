@@ -14,7 +14,6 @@ import android.text.StaticLayout
 import android.text.TextPaint
 import android.widget.FrameLayout
 import dev.typemore.ime.Lang
-import dev.typemore.ime.Mode
 import dev.typemore.ime.Posture
 import dev.typemore.ime.Prefs
 import dev.typemore.ime.R
@@ -51,7 +50,7 @@ import kotlin.math.sin
 @SuppressLint("ViewConstructor")
 class GuideStage(ctx: Context, private val theme: Theme, private val on: Posture) : FrameLayout(ctx), Ticker.Anim {
     /** [length] in seconds, and a moment that says it all where animations are switched off. */
-    enum class Scene(val length: Float, val still: Float) { WORDS(3.6f, 1.9f), FORM(7.4f, 1.6f), CODE(5.6f, 3.4f), SHOT(6.2f, 2.6f), TRANSLATE(6f, 3.6f), UNFOLD(4.4f, 1.15f), FOLD(4.4f, 1.6f), PAD(8.6f, 2.8f), BETWEEN(8f, 5f), TWIN(6f, 1.4f), ENABLE(4f, 2.2f), PICK(4f, 2.2f), DONE(8f, 4f) }
+    enum class Scene(val length: Float, val still: Float) { WORDS(3.6f, 1.9f), FORM(4.6f, 1.6f), CODE(5.6f, 3.4f), SHOT(6.2f, 2.6f), TRANSLATE(6f, 3.6f), UNFOLD(4.4f, 1.15f), FOLD(4.4f, 1.6f), PAD(8.6f, 2.8f), BETWEEN(8f, 5f), TWIN(6f, 1.4f), ENABLE(4f, 2.2f), PICK(4f, 2.2f), DONE(8f, 4f) }
     var scene = Scene.WORDS; private set
     /** Since the scene began, and how often it was over. */
     var t = 0f; private set
@@ -72,7 +71,7 @@ class GuideStage(ctx: Context, private val theme: Theme, private val on: Posture
     // ------------------------------------------------------------------------------------------ what it is told
 
     fun play(s: Scene) {
-        if (s == scene && t > 0f) return; scene = s; t = if (still) s.still else 0f; before = t; round = 0; tilt.snap(0f)
+        if (s == scene && t > 0f) return; scene = s; t = if (still) s.still else 0f; before = t; round = 0
         board.set(Prefs.languages[0], mode, bend, !still)
         swimmer?.let { removeView(it) }; swimmer = null; if (s == Scene.PAD) { swimmer = PadMascot(context, theme).also { it.alpha = 0f; addView(it) }; pool = RectF() }
         girl.animate().alpha(if (s == Scene.PAD || s == Scene.UNFOLD || s == Scene.FOLD) 0f else 1f).setDuration(220).start()
@@ -80,7 +79,7 @@ class GuideStage(ctx: Context, private val theme: Theme, private val on: Posture
         aim(); stand(); invalidate()
     }
     /** The form that was chosen for the keyboard on this screen. */
-    fun form(mode: Int, bend: Bend) { this.mode = mode; this.bend = bend; board.set(board.lang, mode, bend, !still); if (!still) { t = 0f; before = 0f; round = 0; tilt.snap(0f) }; invalidate() }
+    fun form(mode: Int, bend: Bend) { this.mode = mode; this.bend = bend; board.set(board.lang, mode, bend, !still); if (!still) { t = 0f; before = 0f; round = 0 }; invalidate() }
     /** The languages, or the input scheme, are others now. */
     fun again() { round = 0; t = if (still) scene.still else 0f; before = t; board.set(Prefs.languages[0], mode, bend, !still); invalidate() }
     /** Something was switched on. */
@@ -99,17 +98,14 @@ class GuideStage(ctx: Context, private val theme: Theme, private val on: Posture
     /** The next round of a scene may be about something else. */
     private fun begin() { if (scene == Scene.WORDS) board.set(language(), mode, bend, true) }
     private fun language() = Prefs.languages.let { it[round % it.size] }
-    /** What does not follow from the time alone: throwing the phone, and the two figures, who have a life of their own. */
+    /** What does not follow from the time alone: the figures have a life of their own. */
     private fun moments() {
         when (scene) {
-            Scene.FORM -> if (mode == Mode.LEFT || mode == Mode.RIGHT) { val away = if (mode == Mode.LEFT) Mode.RIGHT else Mode.LEFT; if (at(3.7f)) flick(away); if (at(5.6f)) flick(mode) }
             Scene.PAD -> swimmer?.let { s -> if (at(1.9f)) s.swim(1f, 0f, .8f); if (at(3.4f)) s.swim(0f, 1f, .6f); if (at(4.4f)) s.rest(); if (at(5.7f)) s.sentence() }
             Scene.DONE -> { if (at(1.2f) || at(5.2f)) girl.jump(); if (at(1.5f) || at(5.5f)) friend?.jump() }
             else -> {}
         }
     }
-    private val tilt = Spring(230f, .42f, .05f) { invalidate() }
-    private fun flick(to: Int) { tilt.v = if (to == Mode.RIGHT) 260f else -260f; tilt.to(0f); board.set(board.lang, to, bend, true) }
 
     /** From 0 to 1 while the time goes from [a] to [b]. */
     private fun p(a: Float, b: Float) = ((t - a) / (b - a)).coerceIn(0f, 1f)
@@ -157,7 +153,7 @@ class GuideStage(ctx: Context, private val theme: Theme, private val on: Posture
     override fun onDraw(c: Canvas) {
         val s = place[0]; if (s == 0f) return; seat(c, girl); friend?.let { seat(c, it) }
         if (scene == Scene.UNFOLD || scene == Scene.FOLD) { fold(c, s); return }
-        c.save(); c.translate(place[1], place[2]); c.scale(s, s); if (tilt.x != 0f) c.rotate(tilt.x, 0f, dp(60f)); c.translate(-dp(w / 2), -dp(h + EDGE)); shell(c)
+        c.save(); c.translate(place[1], place[2]); c.scale(s, s); c.translate(-dp(w / 2), -dp(h + EDGE)); shell(c)
         c.save(); c.clipPath(body); c.drawColor(page); point.a = 0f; second.a = 0f
         when (scene) { Scene.WORDS -> words(c); Scene.FORM -> form(c); Scene.CODE -> code(c); Scene.SHOT -> shot(c); Scene.TRANSLATE -> translate(c); Scene.PAD -> cursor(c); Scene.BETWEEN -> between(c); Scene.TWIN -> twin(c); Scene.ENABLE -> enable(c, false); Scene.PICK -> enable(c, true); else -> done(c) }
         c.restore(); c.restore()
@@ -169,7 +165,7 @@ class GuideStage(ctx: Context, private val theme: Theme, private val on: Posture
     /** Fingers come last, above the figure on the touchpad too. */
     override fun dispatchDraw(c: Canvas) {
         super.dispatchDraw(c); val s = place[0]; if (s == 0f || point.a <= 0f && second.a <= 0f) return
-        c.save(); c.translate(place[1], place[2]); c.scale(s, s); if (tilt.x != 0f) c.rotate(tilt.x, 0f, dp(60f)); c.translate(-dp(w / 2), -dp(h + EDGE)); finger(c, point); finger(c, second); c.restore()
+        c.save(); c.translate(place[1], place[2]); c.scale(s, s); c.translate(-dp(w / 2), -dp(h + EDGE)); finger(c, point); finger(c, second); c.restore()
         if (point.a > .5f && abs(t - looked) > .08f) { looked = t; girl.look(vx(point.x), vy(point.y), point.down > .5f); friend?.look(vx(point.x), vy(point.y), point.down > .5f) }
     }
     private var looked = 0f

@@ -86,8 +86,8 @@ class GuideActivity : Activity() {
     private lateinit var theme: Theme; private lateinit var root: LinearLayout; private lateinit var stage: GuideStage; private lateinit var sides: Sides; private lateinit var line: Line; private lateinit var arrow: View; private lateinit var skip: View
     private var step = Step.LANGUAGES; private val done = LinkedHashSet<Step>(); /** What was seen before this one. */ private val seen = ArrayList<Step>()
     private val posture get() = Posture.of(resources.configuration); private val inner get() = posture.inner
-    /** A phone that opens upwards has no larger screen to go on with: it is open while the screen in use is a small one. */
-    private var upwards = false; private val folds get() = Prefs.foldable && !upwards
+    /** A phone that opens upwards has no larger screen to go on with: it is open and stays so while the screen in use is a small one. */
+    private var upwards = false; private var angle = -1f; private val folds get() = Prefs.foldable && !upwards
     private fun split() = Prefs.mode(if (inner) posture else Posture.INNER_PORT) == Mode.SPLIT
     private fun left() = Step.left(done, inner, folds, split())
     private val still get() = !ValueAnimator.areAnimatorsEnabled()
@@ -138,8 +138,16 @@ class GuideActivity : Activity() {
     override fun onWindowFocusChanged(has: Boolean) { super.onWindowFocusChanged(has); if (has) look() }
     private fun sensors() = getSystemService(SensorManager::class.java)
     private val hinge = object : SensorEventListener { override fun onAccuracyChanged(s: Sensor?, a: Int) {}; override fun onSensorChanged(e: SensorEvent) = bent(e.values[0]) }
-    /** The phone is open by [deg] degrees, 180 when flat. */
-    internal fun bent(deg: Float) { val u = !inner && deg > 120f; if (u != upwards) { upwards = u; if (step.folding && u) { done += step; to(left().first(), 1) } else progress() }; if (step.folding) stage.hinge((deg / 180f).coerceIn(0f, 1f)) }
+    /** The phone is open by [deg] degrees, 180 when flat. While it is being opened, the larger screen may take a moment to come on. */
+    internal fun bent(deg: Float) {
+        val first = angle < 0f; angle = deg; if (inner) upwards = false else if (!upwards && deg > 120f) { if (first) flat.run() else if (!waiting) { waiting = true; root.postDelayed(flat, 1500) } }
+        if (step.folding) stage.hinge((deg / 180f).coerceIn(0f, 1f))
+    }
+    private var waiting = false
+    private val flat = Runnable { waiting = false; if (isDestroyed || inner || angle <= 120f || upwards) return@Runnable; upwards = true
+        // One hand is the first choice for the narrow outside of a phone that opens like a book.
+        if (Prefs.guide == Prefs.GUIDE_DUE && Prefs.mode(Posture.OUTER_PORT) != Mode.FULL && Step.OUTER !in done && step != Step.OUTER) { Prefs.setMode(Posture.OUTER_PORT, Mode.FULL); stage.form(Mode.FULL, Bend.NONE) }
+        if (step.folding) { done += step; to(left().first(), 1) } else if (step == Step.OUTER) show(0) else progress() }
 
     private fun codes() { Codes.set(this, true); if (given(Step.CODES)) next() else askForCodes() }
     private fun shots() { if (Shots.allowed(this)) { Shots.begin(this); next() } else requestPermissions(Shots.ask, 5) }
@@ -223,10 +231,9 @@ class GuideActivity : Activity() {
     private fun both() = if (inner) listOf(Posture.INNER_PORT, Posture.INNER_LAND) else listOf(Posture.OUTER_PORT)
     private fun form(p: Sheet, title: String) {
         p.title(title); val modes = if (inner) listOf(Mode.FULL, Mode.SPLIT, Mode.SPLIT) else listOf(Mode.FULL, Mode.LEFT, Mode.RIGHT); val names = if (inner) listOf(Mode.names[Mode.FULL], Mode.names[Mode.SPLIT], str(S.guide_arc)) else modes.map { Mode.names[it] }
-        val was = Prefs.mode(both()[0]); val now = if (inner && was == Mode.SPLIT && arc()) 2 else modes.indexOf(was).coerceAtLeast(0); val hint = p.sub(""); lateinit var mark: (Int, String?) -> Unit
-        fun say(i: Int) { hint.text = str(if (inner && folds) S.guide_form_each else S.guide_form_flick); hint.visibility = if (inner && folds || !inner && modes[i] != Mode.FULL && Prefs.flickHand) View.VISIBLE else View.INVISIBLE }
-        mark = p.choice(names, now) { i -> mark(i, null); say(i); for (x in both()) { Prefs.setMode(x, modes[i]); if (modes[i] == Mode.SPLIT) curve(x, i == 2) }; stage.form(modes[i], if (inner && i == 2) GuideBoard.ARC else Bend.NONE); progress() }
-        say(now); stage.form(modes[now], if (inner && now == 2) GuideBoard.ARC else Bend.NONE)
+        val was = Prefs.mode(both()[0]); val now = if (inner && was == Mode.SPLIT && arc()) 2 else modes.indexOf(was).coerceAtLeast(0); if (inner && folds) p.sub(str(S.guide_form_each)); lateinit var mark: (Int, String?) -> Unit
+        mark = p.choice(names, now) { i -> mark(i, null); for (x in both()) { Prefs.setMode(x, modes[i]); if (modes[i] == Mode.SPLIT) curve(x, i == 2) }; stage.form(modes[i], if (inner && i == 2) GuideBoard.ARC else Bend.NONE); progress() }
+        stage.form(modes[now], if (inner && now == 2) GuideBoard.ARC else Bend.NONE)
         if (Lang.HANT != Prefs.languages[0] && Prefs.enabled(Lang.ZH) || Prefs.enabled(Lang.HANT) && !Prefs.zhuyin) scheme(p); p.next()
     }
     private fun curve(x: Posture, on: Boolean) { val s = real(x); val a = Arranges.get(x, s, below()); val flat = a.left.flat && a.right.flat; if (flat != on) return; Arranges.put(x, Mode.SPLIT, (if (on) a.bent(GuideBoard.ARC, GuideBoard.ARC, s) else a.copy(left = Bend.NONE, right = Bend.NONE)) ?: return) }

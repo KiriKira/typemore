@@ -804,7 +804,6 @@
     <string name="guide_form">How should the keyboard sit?</string>
     <string name="guide_form_outer">How should it sit when folded?</string>
     <string name="guide_form_inner">How should it sit when unfolded?</string>
-    <string name="guide_form_flick">Flick the phone and the keyboard changes sides.</string>
     <string name="guide_form_each">Folded and unfolded are remembered separately.</string>
     <string name="guide_arc">Split, bent to your thumbs</string>
     <string name="guide_double">Double Pinyin</string>

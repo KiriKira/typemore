@@ -114,10 +114,10 @@ class GuideTest : Frames() {
     }
     private fun visible(s: String) = texts().any { it.text.toString() == s && it.isShown }
     @Test fun oneHand() {
-        open(); next(Step.OUTER); assertTrue(texts().first { it.text == "标准" }.isSelected); tap("单手 · 靠左"); assertEquals(Mode.LEFT, Prefs.mode(Posture.OUTER_PORT)); assertEquals(Mode.FULL, Prefs.mode(Posture.OUTER_LAND)); assertTrue(visible("甩一下手机，键盘就换到另一边。"))
-        idle(8000); assertEquals("only the picture shows the other hand", Mode.LEFT, Prefs.mode(Posture.OUTER_PORT)); tap("九宫格"); assertEquals(5, Prefs.scheme(Posture.OUTER_PORT)); assertEquals(5, Prefs.scheme(Posture.OUTER_LAND)); assertEquals(0, Prefs.scheme(Posture.INNER_PORT)); idle(3000)
+        open(); next(Step.OUTER); assertTrue(texts().first { it.text == "标准" }.isSelected); tap("单手 · 靠左"); assertEquals(Mode.LEFT, Prefs.mode(Posture.OUTER_PORT)); assertEquals(Mode.FULL, Prefs.mode(Posture.OUTER_LAND));
+        idle(8000); tap("九宫格"); assertEquals(5, Prefs.scheme(Posture.OUTER_PORT)); assertEquals(5, Prefs.scheme(Posture.OUTER_LAND)); assertEquals(0, Prefs.scheme(Posture.INNER_PORT)); idle(3000)
         tap("双拼"); val d = ShadowAlertDialog.getLatestAlertDialog(); shadowOf(d).clickOnItem(1); idle(1); assertEquals(2, Prefs.scheme(Posture.OUTER_PORT)); assertTrue(texts().first { it.text == Schemes.names[2] }.isSelected); idle(3000)
-        tap("标准"); assertEquals(Mode.FULL, Prefs.mode(Posture.OUTER_PORT)); assertFalse(visible("甩一下手机，键盘就换到另一边。"))
+        tap("标准"); assertEquals(Mode.FULL, Prefs.mode(Posture.OUTER_PORT));
     }
     @Test @Config(sdk = [34], qualifiers = INNER) fun splitKeys() {
         open(true); next(Step.INNER); val both = listOf(Posture.INNER_PORT, Posture.INNER_LAND); assertTrue(texts().first { it.text == "左右分体" }.isSelected)
@@ -160,7 +160,11 @@ class GuideTest : Frames() {
     /** Someone who left the phone folded is not asked to unfold it a second time. */
     @Test fun stayingFolded() { open(true); next(Step.FOLD); tap("以后再说"); assertEquals(Step.IME, step); assertFalse(Step.UNFOLD in walk()) }
     /** A phone that opens upwards is open and still has a small screen in use. */
-    @Test fun noLargerScreen() { open(true); a.bent(178f); assertEquals(listOf(Step.LANGUAGES, Step.OUTER, Step.IME, Step.READY, Step.CODES, Step.SHOTS, Step.TRANSLATE, Step.END), walk()) }
+    @Test fun noLargerScreen() { open(true); Prefs.guide = Prefs.GUIDE_DUE; assertEquals(Mode.RIGHT, Prefs.mode(Posture.OUTER_PORT)); a.bent(178f); assertEquals("full width", Mode.FULL, Prefs.mode(Posture.OUTER_PORT)); assertEquals(listOf(Step.LANGUAGES, Step.OUTER, Step.IME, Step.READY, Step.CODES, Step.SHOTS, Step.TRANSLATE, Step.END), walk { if (it == Step.OUTER) { assertTrue(says("键盘怎么摆？")); assertFalse(says("折叠时")); a.bent(90f); idle(2000); a.bent(178f); idle(2000) } }) }
+    /** Half open at first, it is only known for what it is once it is flat. */
+    @Test fun noLargerScreenLater() { open(true); a.bent(80f); next(Step.FOLD); a.bent(175f); idle(1000); assertEquals(Step.FOLD, step); idle(1000); assertEquals(Step.IME, step) }
+    /** A phone that opens like a book is flat before its larger screen is on. */
+    @Test fun aSlowScreen() { open(true); a.bent(0f); next(Step.FOLD); for (d in 10..180 step 10) { a.bent(d.toFloat()); idle(30) }; idle(700); turn(INNER); idle(2000); assertEquals(Step.INNER, step); assertEquals(Mode.RIGHT, Prefs.mode(Posture.OUTER_PORT)) }
     @Test fun survivesTheProcess() { open(true); next(Step.SHOTS); val b = Bundle(); c.pause().stop().saveInstanceState(b).destroy(); c = Robolectric.buildActivity(GuideActivity::class.java, Intent()).setup(b); idle(1); assertEquals(Step.SHOTS, step); goBack(); assertEquals(Step.CODES, step); goBack(); assertEquals(Step.READY, step) }
 
     // ---- the end
@@ -192,7 +196,7 @@ class GuideTest : Frames() {
     @Test @Config(sdk = [34], qualifiers = INNER) fun picturesChosen() {
         if (dir.isEmpty()) return; open(true); tap(a.getString(R.string.guide_next)); idle(600); var n = 0
         for (s in listOf("分体 · 拇指弧度", "九宫格", "标准", "左右分体")) { tap(s); sheet("chosen_${n++}", listOf(.05f, .12f, .2f, .3f, .5f, .9f, 1.3f, 1.7f, 2.2f, 3f)) }
-        turn(OUTER); tap("标准"); idle(300); tap("单手 · 靠左"); sheet("chosen_$n", listOf(.05f, .12f, .2f, .5f, 3.72f, 3.8f, 3.9f, 4f, 4.2f, 4.6f))
+        turn(OUTER); tap("标准"); idle(300); tap("单手 · 靠左"); sheet("chosen_$n", listOf(.05f, .12f, .2f, .5f, 1f))
     }
     private fun reel(name: String, fold: Boolean) {
         if (dir.isEmpty()) return; open(fold); var n = 0
