@@ -3,12 +3,12 @@
 <resources>
     <string name="news">更新介紹</string>
     <string name="news_title">已更新到 %1$s</string>
-    <!-- 0.3.1 -->
+    <!-- 0.2.10 -->
     <string name="news_rub">刪錯了，點一下就回來</string>
     <string name="news_rub_sub">按退格後，候選列右邊會出現復原按鈕，連續刪的一次全部恢復</string>
     <string name="news_line">拼音移到鍵盤上方</string>
     <string name="news_line_sub">不再把候選字往下擠，預設關閉，要用在這裡打開</string>
-    <!-- 0.3.0 -->
+    <!-- 0.2.9 -->
     <string name="news_tune">AI 調校</string>
     <string name="news_tune_sub">讓大型語言模型照你的習慣清理詞、補充詞、調整設定</string>
     <string name="news_undoable">每項都由你決定，隨時能復原</string>

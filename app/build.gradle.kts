@@ -1,8 +1,9 @@
 plugins { id("com.android.application"); id("org.jetbrains.kotlin.android") }
 
 // Given by the release workflow, which counts on from the last tag: scripts/version.sh. The number Android compares follows from it.
+// The middle one counts as one more than it is: a 0.3.0 was withdrawn after some had installed it, and the 0.2.9 that took its place has to go over it.
 val appVersion = findProperty("appVersion") as String? ?: "0.0.0-dev"
-val appCode = appVersion.substringBefore('-').split('.').map { it.toInt() }.let { (a, b, c) -> require(b < 1000 && c < 1000); (a * 1_000_000 + b * 1_000 + c) * 10 }
+val appCode = appVersion.substringBefore('-').split('.').map { it.toInt() }.let { (a, b, c) -> require(b < 999 && c < 1000); (a * 1_000_000 + (b + 1) * 1_000 + c) * 10 }
 
 android {
     namespace = "dev.typemore.ime"

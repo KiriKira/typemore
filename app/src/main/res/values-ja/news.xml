@@ -3,12 +3,12 @@
 <resources>
     <string name="news">新機能</string>
     <string name="news_title">%1$s に更新しました</string>
-    <!-- 0.3.1 -->
+    <!-- 0.2.10 -->
     <string name="news_rub">消しすぎても、タップで元通り</string>
     <string name="news_rub_sub">削除すると候補欄の右端に「元に戻す」ボタンが出ます。続けて消した分はまとめて戻ります</string>
     <string name="news_line">ピンインはキーボードの上に</string>
     <string name="news_line_sub">候補を押し下げなくなりました。初期設定はオフで、ここでオンにできます</string>
-    <!-- 0.3.0 -->
+    <!-- 0.2.9 -->
     <string name="news_tune">AI チューニング</string>
     <string name="news_tune_sub">使い方に合わせて、単語の整理や追加、設定の変更を提案します</string>
     <string name="news_undoable">決めるのはあなた、取り消しも自由</string>

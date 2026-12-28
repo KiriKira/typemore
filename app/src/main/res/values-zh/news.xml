@@ -3,12 +3,12 @@
 <resources>
     <string name="news">更新介绍</string>
     <string name="news_title">已更新到 %1$s</string>
-    <!-- 0.3.1 -->
+    <!-- 0.2.10 -->
     <string name="news_rub">删错了，点一下就回来</string>
     <string name="news_rub_sub">按退格后，候选栏右边会出现撤销按钮，连续删的一次全部恢复</string>
     <string name="news_line">拼音移到键盘上方</string>
     <string name="news_line_sub">不再把候选词往下挤，默认关闭，要用在这里打开</string>
-    <!-- 0.3.0 -->
+    <!-- 0.2.9 -->
     <string name="news_tune">AI 调优</string>
     <string name="news_tune_sub">让大模型按你的习惯清理词、补充词、调整设置</string>
     <string name="news_undoable">每条都由你决定，随时能撤销</string>
