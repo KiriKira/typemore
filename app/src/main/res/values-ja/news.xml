@@ -3,6 +3,15 @@
 <resources>
     <string name="news">新機能</string>
     <string name="news_title">%1$s に更新しました</string>
+    <!-- 0.2.6 -->
+    <string name="news_side">片手のとき、ツールバーは縦に</string>
+    <string name="news_side_sub">ボタンは空いた側に移り、上のバーは候補だけになります</string>
+    <string name="news_apps">ターミナルとメモアプリ用のキー</string>
+    <string name="news_apps_sub">Esc、Ctrl、矢印、または Markdown の記号。言語もアプリごとに覚えます</string>
+    <string name="news_pads">空いた場所にパネルを置ける</string>
+    <string name="news_pads_sub">テンキー、クリップボード、タッチパッドを「キーボードの調整」の＋から追加</string>
+    <string name="news_drag">クリップボードからドラッグ</string>
+    <string name="news_drag_sub">長押ししたまま、キーボードの上か、分割した間へ</string>
     <!-- 0.2.5 -->
     <string name="news_syllable">ピンインをタップして、その音節だけ打ち直す</string>
     <string name="news_syllable_sub">候補の上の小さな文字がピンインです。直したい音節をタップします</string>

@@ -34,7 +34,7 @@ import java.util.zip.ZipOutputStream
 object Backup {
     const val FORMAT = 1; private const val MAIN = "typemore.json"; private const val WORDS = "words/"
     /** What is about this phone, or about something that happened on it, and no setting. */
-    private val HERE = setOf("guide", "news", "debug", "lang", "clip_seen", "shot_sec", "shot_id", "shots_hint", "pad_known", "emoji_recent")
+    private val HERE = setOf("guide", "news", "debug", "lang", "apps_left", "clip_seen", "shot_sec", "shot_id", "shots_hint", "pad_known", "emoji_recent")
     /** Goes with the words: it tells something about their owner. */
     private fun personal(k: String) = k == "emoji_recent" || k.startsWith("touch_")
     /** Whole numbers and what they may be. One that is not here is not taken from a file. */

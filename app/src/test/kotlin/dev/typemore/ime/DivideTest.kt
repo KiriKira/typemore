@@ -37,6 +37,10 @@ class DivideTest {
         service.onPoint(1); settle(); assertTrue(text, text.startsWith("jin'tian'wan")); type("nian"); assertEquals("今年晚上吃饭", cands()[0]); shot("divide-line-4") } }
     @Test fun inTraditional() { open { langs = 9; lang = Lang.HANT }.run {
         type("womenmingtianyiqiquchifan"); val t = cands()[0]; assertEquals("我們明天一起去吃飯", t); stripHold(stripAt(t)); assertTrue(stage.strip.dividing); stripTap(stripAt("們")); assertTrue(text, text.startsWith("我們ming")) } }
+    /** One-handed, the buttons are beside the keys and the strip has none on its left, but the bin is still there. The keys of an app wait as well. */
+    @Test fun besideTheRail() { open { setMode(Posture.OUTER_PORT, Mode.RIGHT) }.run {
+        assertTrue(stage.strip.railed); type("jintianwanshang"); val t = cands()[0]; stripHold(stripAt(t)); assertTrue(stage.strip.dividing); shot("divide-rail"); stripTap(stripAt("天")); assertTrue(text, text.startsWith("今天wan"))
+        stage.strip.keyed = true; type("shishi"); stripHold(stripAt(cands()[0])); assertTrue(stage.strip.dividing); assertFalse(stage.strip.keying); assertTrue(stage.strip.showingCands); stripTap(30f); assertFalse(stage.strip.dividing); assertTrue("the bin asks first", stage.strip.prompting) } }
     @Test fun onASplitKeyboard() { open { setMode(Posture.OUTER_PORT, Mode.SPLIT) }.run {
         type("jintianwanshangwomenyiqiquchifan"); val t = cands()[0]; stripHold(stripAt(t)); assertTrue(stage.strip.dividing); shot("divide-split"); stripTap(stripAt("天")); assertTrue(text, text.startsWith("今天wan")) } }
 }

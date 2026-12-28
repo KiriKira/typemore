@@ -12,10 +12,13 @@ object K {
     const val TRANSLATE = -17; const val SEP = -18; const val HOLE = -19; const val UNDO = -20; const val REDO = -21; const val HOME = -22; const val END = -23; const val ALL = -24
     const val COPY = -25; const val CUT = -26; const val PASTE = -27; const val SETTINGS = -28; const val HIDE = -29; const val UP = -30; const val DOWN = -31; const val TAB = -32
     const val ESC = -33; const val HAND = -34; const val FULL = -35; const val SEND = -36; const val HANT = -37
+    /** Not keys but as large as many of them, for the empty space beside or between the keys only: digits, the clipboard, a touchpad for the cursor. */ const val PAD_NUM = -38; const val PAD_CLIP = -39; const val PAD_TOUCH = -40
+    /** Goes together with the next key, or with all of them until it is tapped again. */ const val CTRL = -41
+    val WIDGETS = setOf(PAD_NUM, PAD_CLIP, PAD_TOUCH)
 
     val names = linkedMapOf(TEXT to S.key_text, SHIFT to S.key_shift, DEL to S.key_del, ENTER to S.key_enter, SEND to S.key_send, SPACE to S.key_space, SYM to S.key_sym, SYM2 to S.key_sym2, ABC to S.key_abc, LANG to S.key_lang, HANT to S.key_hant, EMOJI to S.key_emoji, CLIP to S.key_clip,
         TRANSLATE to S.key_translate, NUM to S.key_num, KANA to S.key_kana, CLEAR to S.key_clear, SEP to S.key_sep, LEFT to S.key_left, RIGHT to S.key_right, UP to S.key_up, DOWN to S.key_down, HOME to S.key_home, END to S.key_end, ALL to S.key_all, COPY to S.key_copy, CUT to S.key_cut, PASTE to S.key_paste,
-        UNDO to S.key_undo, REDO to S.key_redo, TAB to S.key_tab, ESC to S.key_esc, HAND to S.key_hand, FULL to S.key_full, SETTINGS to S.key_settings, HIDE to S.key_hide, SIDE to S.key_side, HOLE to S.key_hole)
+        UNDO to S.key_undo, REDO to S.key_redo, TAB to S.key_tab, ESC to S.key_esc, CTRL to S.key_ctrl, HAND to S.key_hand, FULL to S.key_full, SETTINGS to S.key_settings, HIDE to S.key_hide, SIDE to S.key_side, HOLE to S.key_hole, PAD_NUM to S.pad_num, PAD_CLIP to S.pad_clip, PAD_TOUCH to S.pad_touch)
     fun name(code: Int) = names[code]?.let { str(it) } ?: ""
 }
 
@@ -32,6 +35,7 @@ class Key(
     /** A tone of zhuyin. */ val tone = code == K.TEXT && text.length == 1 && text[0] in "ˊˇˋ˙"
     /** What the engine calls it when it may have been meant in place of the key beside it: the letter, 0x80 for ㄅ and so on in the order of Unicode, 0 if it cannot be. */
     val near: Int = if (letter == 0 && code == K.TEXT && text.length == 1 && text[0] in 'ㄅ'..'ㄩ') 0x80 + (text[0] - 'ㄅ') else letter
+    /** One of [K.WIDGETS]. */ val wide = code in K.WIDGETS
     /** One of the nine keys: it stands for the letters it shows, though what it types is a digit. A key that shows a digit means the digit. */
     val nine = code == K.TEXT && label != text && text.length == 1 && text[0] in '1'..'9'
     fun copy(code: Int = this.code, text: String = this.text, label: String = this.label, w: Float = this.w, hint: String = this.hint, more: List<String> = this.more, flick: List<String> = this.flick, dup: Boolean = this.dup, stretch: Boolean = this.stretch, rows: Int = this.rows) =
@@ -76,7 +80,7 @@ class Layout(val id: String, val name: String, val kind: Kind, val rows: List<Ro
             } }
             val rows = rows(j.getJSONArray("rows"))
             val halves = j.optJSONArray("halves")?.takeIf { it.length() == 2 }?.let { h -> List(2) { i -> val b = h.getJSONArray(i); require(b.length() in 1..4) { str(S.layout_bad_rows) }; List(b.length()) { n -> val o = b.getJSONObject(n); Block(rows(o.getJSONArray("rows")), num(o, "units", 5.0, .5, 20.0), num(o, "at", 0.0, 0.0, 5.0), num(o, "w", 5.0, .3, 5.0), o.optBoolean("bleed")) } }.let { it[0] to it[1] } }
-            val all = rows.flatMap { it.keys }; require(all.any { it.code == K.DEL } && all.any { it.code == K.ENTER } && all.any { it.code == K.LANG || it.code == K.SYM || it.code == K.ABC || it.code == K.SETTINGS }) { str(S.layout_bad_missing) }
+            val all = rows.flatMap { it.keys }; require((all + listOfNotNull(halves?.first, halves?.second).flatMap { h -> h.flatMap { b -> b.rows.flatMap { it.keys } } }).none { it.wide }) { str(S.layout_bad_key, K.PAD_NUM) }; require(all.any { it.code == K.DEL } && all.any { it.code == K.ENTER } && all.any { it.code == K.LANG || it.code == K.SYM || it.code == K.ABC || it.code == K.SETTINGS }) { str(S.layout_bad_missing) }
             return Layout(j.getString("id").take(64), j.optString("name", str(S.layout_custom)).take(40), Kind.valueOf(j.optString("kind", "QWERTY")), rows, num(j, "units", 10.0, 3.0, 20.0), true, halves)
         }
     }

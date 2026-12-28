@@ -25,7 +25,7 @@ import kotlin.math.pow
  * middle select the sentence, close to the left or right edge and with none before or after them they go to that end of the line, in the upper left corner to the beginning of the text and in the lower right one to its end. Grows out of the point where it was called, and shrinks into its × again.
  */
 @SuppressLint("ViewConstructor")
-class Pad(ctx: Context, var theme: Theme, private val host: Host, /** How far it is open, 0 to 1. */ private val onOpen: Spring.OnValue, private val onGone: () -> Unit) : FrameLayout(ctx), Ticker.Anim {
+class Pad(ctx: Context, var theme: Theme, private val host: Host, /** How far it is open, 0 to 1. */ private val onOpen: Spring.OnValue, /** Always there: it cannot be closed. */ private val fixed: Boolean = false, private val onGone: () -> Unit) : FrameLayout(ctx), Ticker.Anim {
     interface Host {
         /** Characters and lines to go, and whether more will follow. Zero and no more: stop at once. */
         fun onPad(dx: Int, dy: Int, on: Boolean)
@@ -55,6 +55,7 @@ class Pad(ctx: Context, var theme: Theme, private val host: Host, /** How far it
     /** What lies on the pad comes once there is a pad, and goes first. */
     private fun inner() = ((size - .6f) / .35f).coerceIn(0f, 1f)
     fun open(x: Float, y: Float) { fromX = x; fromY = y; hint = if (Prefs.padKnown) 0f else 1f; spring.snap(0f); spring.to(1f); buzz(HapticFeedbackConstants.CONTEXT_CLICK) }
+    /** Without growing. */ fun rest() { hint = if (Prefs.padKnown) 0f else 1f; spring.snap(1f) }
     fun close() { if (closing) return; cancel(); closing = true; guest?.leave(); fromX = width - corner() / 2; fromY = corner() / 2; Ticker.stop(spring); shrink.snap(minOf(1f, size)); shrink.to(0f) }
     fun stop() { closing = false; removeCallbacks(gone); Ticker.stop(spring); Ticker.stop(shrink); Ticker.stop(this) }
 
@@ -73,7 +74,7 @@ class Pad(ctx: Context, var theme: Theme, private val host: Host, /** How far it
     private fun zone(x: Float, y: Float): Zone { val a = minOf(dp(CORNER), width * .34f); val b = minOf(dp(CORNER), height * .34f); val rim = (width * .16f).coerceIn(dp(20f), dp(40f))
         return if (x < a && y < b) Zone.FIRST else if (x > width - a && y > height - b) Zone.LAST else when (side(x, y)) { null -> Zone.MIDDLE; Side.LEFT -> if (x < rim) Zone.LEFT else Zone.OTHER; Side.RIGHT -> if (x > width - rim) Zone.RIGHT else Zone.OTHER; else -> Zone.OTHER } }
     private fun corner() = minOf(dp(CROSS), width * .36f)
-    private fun onCross(x: Float, y: Float) = x > width - corner() && y < corner()
+    private fun onCross(x: Float, y: Float) = !fixed && x > width - corner() && y < corner()
 
     @SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(e: MotionEvent): Boolean {
@@ -159,7 +160,7 @@ class Pad(ctx: Context, var theme: Theme, private val host: Host, /** How far it
         if (ping > 0f) { val e = 1 - (1 - ping) * (1 - ping); ink(fill, theme.accent, .14f * (1 - ping) * a); c.drawCircle(pingX, pingY, dp(8f) + dp(if (far) 72f else 20f) * e, fill) }
         if (wave > 0f) { val e = 1 - (1 - wave).pow(3); ink(fill, theme.accent, .22f * (1 - wave) * a); val rx = dp(16f) + (cx - dp(16f)) * e; val ry = dp(8f) + (cy - dp(8f)) * e; val k = minOf(round, ry); c.drawRoundRect(cx - rx, cy - ry, cx + rx, cy + ry, k, k, fill) }
         // It keeps to the corner while the corner moves.
-        val k = corner() / 2 - dp(3f); Icons.get(context, R.drawable.ic_close, theme.textDim).let { val z = dp(8.5f); it.setBounds((r - k - z).toInt(), (t + k - z).toInt(), (r - k + z).toInt(), (t + k + z).toInt()); it.alpha = (a * 255).toInt(); it.draw(c); it.alpha = 255 }
+        if (!fixed) { val k = corner() / 2 - dp(3f); Icons.get(context, R.drawable.ic_close, theme.textDim).let { val z = dp(8.5f); it.setBounds((r - k - z).toInt(), (t + k - z).toInt(), (r - k + z).toInt(), (t + k + z).toInt()); it.alpha = (a * 255).toInt(); it.draw(c); it.alpha = 255 } }
         if (hint > 0f && w > dp(150f)) { ink(words, theme.textDim, hint * a); val y = if (guest == null) cy else h * .2f; val say = listOf(str(S.pad_hint_move), str(S.pad_hint_pick)); words.textSize = dp(12.5f); val most = say.maxOf(words::measureText); words.textSize *= minOf(1f, (w - dp(16f)) / most); for ((i, s) in say.withIndex()) c.drawText(s, cx, words.baseline(y + dp(if (i == 0) -10f else 10f)), words) }
         if (pull > 0f) trace(c, pull * a)
         c.restore()

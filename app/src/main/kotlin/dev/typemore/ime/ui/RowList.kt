@@ -27,13 +27,15 @@ abstract class RowList(ctx: Context, var theme: Theme) : View(ctx), Ticker.Anim 
     open fun hot(i: Int, x: Float, y: Float): RectF? = null
     open fun onTap(i: Int, x: Float, y: Float) {}
     open fun onHold(i: Int, x: Float, y: Float): Boolean = false
+    /** The finger that held something moves on without having been lifted. If this returns true, it says where to and at last that it is up, and the list stays where it is. */
+    open fun onCarry(e: MotionEvent): Boolean = false
     /** Width is known or changed: recompute rows here. */
     open fun arrange(w: Int) {}
     open fun onScrolled(first: Int, last: Int) {}
 
     private var tops = IntArray(1); private var off = 0f; private val scroller = OverScroller(ctx); private var vt: VelocityTracker? = null
     private val live = SparseArray<RenderNode>(); private val pool = ArrayList<RenderNode>()
-    private var y0 = 0f; private var x0 = 0f; private var off0 = 0f; private var drag = false; private var downRow = -1; private var hotRect: RectF? = null; private var hotA = 0f; private var down = false; private var held = false
+    private var y0 = 0f; private var x0 = 0f; private var off0 = 0f; private var drag = false; private var downRow = -1; private var hotRect: RectF? = null; private var hotA = 0f; private var down = false; private var held = false; private var carrying = false
     private val hotPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val hold = Runnable { if (down && !drag && downRow >= 0 && onHold(downRow, x0, y0 + off - tops[downRow])) { held = true; performHapticFeedback(HapticFeedbackConstants.LONG_PRESS); down = false; Ticker.start(this) } }
 
@@ -73,11 +75,11 @@ abstract class RowList(ctx: Context, var theme: Theme) : View(ctx), Ticker.Anim 
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN -> { val moving = !scroller.isFinished; scroller.abortAnimation(); y0 = e.y; x0 = e.x; off0 = off; drag = moving; down = true; held = false; downRow = if (e.y + off < total) find(e.y + off) else -1
                 if (!moving && downRow >= 0) { hotRect = hot(downRow, e.x, e.y + off - tops[downRow]); hotA = 1f; postDelayed(hold, 380); invalidate() }; parent.requestDisallowInterceptTouchEvent(true) }
-            MotionEvent.ACTION_MOVE -> { if (!drag && abs(e.y - y0) > dp(7f)) { drag = true; y0 = e.y; off0 = off; removeCallbacks(hold); down = false; Ticker.start(this) }; if (drag) { off = (off0 + y0 - e.y).coerceIn(0f, max); invalidate() } }
-            MotionEvent.ACTION_UP -> { removeCallbacks(hold); down = false; Ticker.start(this)
+            MotionEvent.ACTION_MOVE -> { if (carrying) { onCarry(e); return true }; if (held && !drag && maxOf(abs(e.y - y0), abs(e.x - x0)) > dp(10f) && onCarry(e)) { carrying = true; return true }; if (!drag && abs(e.y - y0) > dp(7f)) { drag = true; y0 = e.y; off0 = off; removeCallbacks(hold); down = false; Ticker.start(this) }; if (drag) { off = (off0 + y0 - e.y).coerceIn(0f, max); invalidate() } }
+            MotionEvent.ACTION_UP -> { removeCallbacks(hold); down = false; Ticker.start(this); if (carrying) { carrying = false; onCarry(e) } else
                 if (drag) { v.computeCurrentVelocity(1000); if (abs(v.yVelocity) > dp(60f)) { scroller.fling(0, off.toInt(), 0, -v.yVelocity.toInt(), 0, 0, 0, max.toInt()); Ticker.start(this) } }
                 else if (!held && downRow >= 0 && hot(downRow, e.x, e.y + off - tops[downRow]) != null) { if (Prefs.haptic > 0) performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP); onTap(downRow, e.x, e.y + off - tops[downRow]) }; vt?.recycle(); vt = null }
-            MotionEvent.ACTION_CANCEL -> { removeCallbacks(hold); down = false; Ticker.start(this); vt?.recycle(); vt = null }
+            MotionEvent.ACTION_CANCEL -> { removeCallbacks(hold); down = false; if (carrying) { carrying = false; onCarry(e) }; Ticker.start(this); vt?.recycle(); vt = null }
         }
         return true
     }
