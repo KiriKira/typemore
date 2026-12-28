@@ -124,7 +124,7 @@ impl En {
         for s in tops { let mut h = BinaryHeap::new(); h.push(Reverse((0u32, s.node, 0u8))); let mut k = 0;
             while let Some(Reverse((_, nd, e))) = h.pop() { k += 1; if k > 60 { break; } if e > 0 { for w in d.words(nd).take(1) { let t = d.text(w); v.push(Cand { text: t.into(), cost: s.cost * 1.3 + self.score(w, t) * 0.9 + 1.6 + 0.35 * e as f32, literal: false }); } } if e < 14 { for c in d.children(nd) { h.push(Reverse((d.best[c as usize] as u32 + 4 * e as u32, c, e + 1))); } } } }
         let ku: Vec<u16> = key(&low); let mut r = self.user.root(); for (i, &x) in ku.iter().enumerate() { r = self.user.step(r, i, x, x + 1); }
-        for o in r.0..r.1.min(r.0 + 64) { let u = self.user.at(o); let w = self.user.word(u); if w.sid != NONE || self.user.eff(u) < 1.5 { continue; } let st = C_USER; let c = -(0.75 * f32::exp(-st) + 0.10 * self.user.p_uni(u) + 0.15 * self.user.p_bi(self.prev.1, u)).ln(); v.push(Cand { text: w.text.to_string(), cost: c * 0.9 + if w.key.len() > ku.len() { 1.6 } else { 0.0 }, literal: false }); }
+        for o in r.0..r.1.min(r.0 + 64) { let u = self.user.at(o); let w = self.user.word(u); if w.sid != NONE || self.user.worth(u) < 1.5 { continue; } let st = C_USER; let c = -(0.75 * f32::exp(-st) + 0.10 * self.user.p_uni(u) + 0.15 * self.user.p_bi(self.prev.1, u)).ln(); v.push(Cand { text: w.text.to_string(), cost: c * 0.9 + if w.key.len() > ku.len() { 1.6 } else { 0.0 }, literal: false }); }
         let mut listed = false;
         if let Some(b) = self.book.as_ref().filter(|_| n > 1) { let k = letters(&low);
             // A shortcut stands for something else; a word is what was typed, only maybe with capitals.

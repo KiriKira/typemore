@@ -4,6 +4,8 @@ plugins { id("com.android.application"); id("org.jetbrains.kotlin.android") }
 // The middle one counts as one more than it is: a 0.3.0 was withdrawn after some had installed it, and the 0.2.9 that took its place has to go over it.
 val appVersion = findProperty("appVersion") as String? ?: "0.0.0-dev"
 val appCode = appVersion.substringBefore('-').split('.').map { it.toInt() }.let { (a, b, c) -> require(b < 999 && c < 1000); (a * 1_000_000 + (b + 1) * 1_000 + c) * 10 }
+// What a pull request is built into is signed with another key and could not go over a release. So it is an app of its own, to be installed next to it.
+val trial = "-dev." in appVersion
 
 android {
     namespace = "dev.typemore.ime"
@@ -14,6 +16,8 @@ android {
         targetSdk = 36
         versionCode = maxOf(1, appCode)
         versionName = appVersion
+        if (trial) applicationIdSuffix = ".dev"
+        manifestPlaceholders["label"] = if (trial) "文乃 测试版" else "@string/app_name"
         ndk { abiFilters += (findProperty("abis") as String? ?: "arm64-v8a").split(",") }
     }
     signingConfigs {

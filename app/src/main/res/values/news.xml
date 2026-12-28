@@ -3,6 +3,11 @@
 <resources>
     <string name="news">What’s new</string>
     <string name="news_title">Updated to %1$s</string>
+    <!-- 0.3.0 -->
+    <string name="news_chat">Tune by chatting with Ayano</string>
+    <string name="news_chat_sub">Keep talking after she makes a plan, until it suits you</string>
+    <string name="news_first">Words from your field rank higher</string>
+    <string name="news_first_sub">Even ones the dictionary already has. Undoing the plan puts them back</string>
     <!-- 0.2.10 -->
     <string name="news_rub">Take back a backspace</string>
     <string name="news_rub_sub">After deleting, tap the arrow at the right end above the keys. Several in a row come back together</string>

@@ -3,6 +3,11 @@
 <resources>
     <string name="news">更新介绍</string>
     <string name="news_title">已更新到 %1$s</string>
+    <!-- 0.3.0 -->
+    <string name="news_chat">和文乃聊着调优</string>
+    <string name="news_chat_sub">出了方案可以接着说，让她改到满意</string>
+    <string name="news_first">常用领域的词排得更靠前</string>
+    <string name="news_first_sub">词典里已有的词也行，撤销方案就恢复原样</string>
     <!-- 0.2.10 -->
     <string name="news_rub">删错了，点一下就回来</string>
     <string name="news_rub_sub">按退格后，候选栏右边会出现撤销按钮，连续删的一次全部恢复</string>

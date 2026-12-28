@@ -24,7 +24,7 @@ gradle :app:assembleRelease -Pkeystore=你的.jks -PkeystorePass=密码
 
 ## 发布
 
-每次推送，GitHub Actions 都会编译并跑完所有测试，产物是调试签名的测试包。
+每次推送，GitHub Actions 都会编译并跑完所有测试，产物是调试签名的测试包。它的包名是 `dev.typemore.ime.dev`，在手机上叫“文乃 测试版”，和正式版并存，各有各的数据。每次的调试签名都不同，换一个测试包要先卸载上一个。
 
 发新版：把发布说明写进 `docs/releases/next.md`（第一行是标题，版本号处写 `{version}`），然后在 Actions 页面运行“构建与发布”，选升哪一位：
 

@@ -3,6 +3,11 @@
 <resources>
     <string name="news">更新介紹</string>
     <string name="news_title">已更新到 %1$s</string>
+    <!-- 0.3.0 -->
+    <string name="news_chat">和文乃邊聊邊調校</string>
+    <string name="news_chat_sub">提出方案後可以繼續聊，讓她改到滿意</string>
+    <string name="news_first">常用領域的詞排得更前面</string>
+    <string name="news_first_sub">詞典裡已有的詞也可以，復原方案就回到原樣</string>
     <!-- 0.2.10 -->
     <string name="news_rub">刪錯了，點一下就回來</string>
     <string name="news_rub_sub">按退格後，候選列右邊會出現復原按鈕，連續刪的一次全部恢復</string>

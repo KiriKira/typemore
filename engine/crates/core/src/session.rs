@@ -1,6 +1,6 @@
 //! One object the host talks to: routes keys to the active language, mixes English and dates into
 //! Chinese candidates, and serialises results into a flat UTF-16 buffer (no per-candidate objects).
-use crate::{bin::Container, book::{self, index::{self, Letters}, Kind}, en::{En, EnDict}, ja::Ja, jadict::JaDict, japan::{Japan, Taste}, pinyin::Scheme, store::{self, Store}, user::{User, NONE}, zh::Zh, zhuyin, zhdict::ZhDict};
+use crate::{bin::Container, book::{self, index::{self, Letters}, Entry, Kind}, en::{En, EnDict}, ja::Ja, jadict::JaDict, japan::{Japan, Taste}, pinyin::Scheme, store::{self, Store}, user::{User, NONE}, zh::Zh, zhuyin, zhdict::ZhDict};
 use std::{collections::HashSet, io, path::{Path, PathBuf}, sync::Arc, time::{SystemTime, UNIX_EPOCH}};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -49,13 +49,24 @@ impl Session {
     fn take_in(&mut self) {
         // Japanese has some of the simplified characters as well, along with others that give it away.
         self.unfit = match (self.chinese_of(Lang::Hant), &self.letters) { (Some(z), Some(l)) => { let d = z.dict(); let simplified = d.simplified(); l.texts().filter(|t| !t.is_ascii() && !t.chars().any(|c| ('ぁ'..='ヿ').contains(&c)) && d.folded(t) == *t && simplified(t)).map(String::from).collect() } _ => HashSet::new() };
-        let dir = self.dir.clone(); for (n, z) in self.both().into_iter().enumerate() { let Some(z) = z else { continue }; let q = if n == 0 { book::take_queue(&dir, Kind::Zh) } else { book::take_hant(&dir) }; if !q.is_empty() { let d = z.dict().clone(); let writes = d.writes(); z.user.merge(q.into_iter().filter(|e| writes(&e.text)).filter_map(|e| { let k = book::units(Kind::Zh, &e.key)?; let id = d.find(&k, &e.text).unwrap_or(NONE); Some((k, e.text, id, e.weight)) }).collect()); } }
-        if let Some(j) = &mut self.ja { let q = book::take_queue(&self.dir, Kind::Ja); if !q.is_empty() { let d = j.dict().clone(); j.user.merge(q.into_iter().filter_map(|e| { let id = d.find(&e.key.chars().collect::<Vec<_>>(), &e.text).unwrap_or(NONE); Some((book::units(Kind::Ja, &e.key)?, e.text, id, e.weight)) }).collect()); } }
-        if let Some(n) = &mut self.en { n.book = self.letters.clone(); let q = book::take_queue(&self.dir, Kind::Raw); if !q.is_empty() { let d = n.dict().clone(); n.user.merge(q.into_iter().filter_map(|e| { let id = d.find(&e.text).unwrap_or(NONE); Some((book::units(Kind::Raw, &e.text.to_lowercase())?, e.text, id, e.weight)) }).collect()); } }
+        let dir = self.dir.clone(); let lifted = book::lifted(&dir); let of = |k: Kind| lifted.iter().filter(|e| e.kind == k).cloned().collect::<Vec<_>>();
+        for (n, z) in self.both().into_iter().enumerate() {
+            let Some(z) = z else { continue }; let d = z.dict().clone(); let writes = d.writes(); let q = if n == 0 { book::take_queue(&dir, Kind::Zh) } else { book::take_hant(&dir) };
+            let own = |q: Vec<Entry>| -> Vec<_> { q.into_iter().filter(|e| writes(&e.text)).filter_map(|e| { let k = book::units(Kind::Zh, &e.key)?; let id = d.find(&k, &e.text).unwrap_or(NONE); Some((k, e.text, id, e.weight)) }).collect() };
+            if !q.is_empty() { z.user.merge(own(q)); } z.user.lift(own(of(Kind::Zh)));
+        }
+        if let Some(j) = &mut self.ja {
+            let d = j.dict().clone(); let q = book::take_queue(&dir, Kind::Ja); let own = |q: Vec<Entry>| -> Vec<_> { q.into_iter().filter_map(|e| { let id = d.find(&e.key.chars().collect::<Vec<_>>(), &e.text).unwrap_or(NONE); Some((book::units(Kind::Ja, &e.key)?, e.text, id, e.weight)) }).collect() };
+            if !q.is_empty() { j.user.merge(own(q)); } j.user.lift(own(of(Kind::Ja)));
+        }
+        if let Some(n) = &mut self.en {
+            n.book = self.letters.clone(); let d = n.dict().clone(); let q = book::take_queue(&dir, Kind::Raw); let own = |q: Vec<Entry>| -> Vec<_> { q.into_iter().filter_map(|e| { let id = d.find(&e.text).unwrap_or(NONE); Some((book::units(Kind::Raw, &e.text.to_lowercase())?, e.text, id, e.weight)) }).collect() };
+            if !q.is_empty() { n.user.merge(own(q)); } n.user.lift(own(of(Kind::Raw)));
+        }
     }
     /// Files were imported or deleted.
     pub fn books_changed(&mut self) {
-        self.reset(); let dir = self.dir.clone(); for z in self.chinese() { z.set_book(|d| index::chinese(&dir, d)); } if let Some(j) = &mut self.ja { j.set_book(|d| index::japanese(&dir, d)); }
+        self.reset(); let dir = self.dir.clone(); if let Some(e) = &mut self.en { e.committed_other(); } for z in self.chinese() { z.set_book(|d| index::chinese(&dir, d)); } if let Some(j) = &mut self.ja { j.set_book(|d| index::japanese(&dir, d)); }
         self.letters = Letters::load(&dir).map(Arc::new); self.take_in(); self.reset();
     }
     pub fn loaded(&self, l: Lang) -> bool { match l { Lang::En => self.en.is_some(), Lang::Ja => self.ja.is_some(), _ => self.chinese_of(l).is_some() } }
@@ -75,7 +86,7 @@ impl Session {
     }
     /// Everything is on disk once this returns.
     pub fn save(&mut self) -> io::Result<()> { self.save_soon(); self.store.wait(); self.retry() }
-    pub fn clear_learned(&mut self) { self.store.wait(); for n in FILES.into_iter().chain(TASTE) { store::erase(&self.path(n)); } for k in Kind::ALL { book::take_queue(&self.dir, k); } book::take_hant(&self.dir); for z in self.chinese() { z.clear(); z.user.clear(); z.taste.clear(); z.forget_context(); } if let Some(e) = &mut self.en { e.committed_other(); e.user.clear(); } if let Some(j) = &mut self.ja { j.clear(); j.user.clear(); j.forget_context(); } }
+    pub fn clear_learned(&mut self) { self.store.wait(); for n in FILES.into_iter().chain(TASTE) { store::erase(&self.path(n)); } for k in Kind::ALL { book::take_queue(&self.dir, k); } book::take_hant(&self.dir); for z in self.chinese() { z.clear(); z.user.clear(); z.taste.clear(); z.forget_context(); } if let Some(e) = &mut self.en { e.committed_other(); e.user.clear(); } if let Some(j) = &mut self.ja { j.clear(); j.user.clear(); j.forget_context(); } self.take_in(); }
     pub fn set_learning(&mut self, on: bool) { for z in self.chinese() { z.learn = on; } if let Some(z) = &mut self.en { z.learn = on; } if let Some(z) = &mut self.ja { z.learn = on; } }
     pub fn set_predict(&mut self, on: bool) { for z in self.chinese() { z.predict = on; } if let Some(z) = &mut self.en { z.predict = on; } if let Some(z) = &mut self.ja { z.predict = on; } }
     pub fn lang(&self) -> Lang { if self.lang == Lang::Zh && self.hant { Lang::Hant } else { self.lang } }

@@ -18,6 +18,8 @@ const MAX_TEXT: usize = 64;
 /// What people used most goes into learned words, the rest becomes a book: that table is made for thousands.
 const MAX_LEARN: usize = 8000;
 const OWN: &str = "# Typemore words 1";
+/// The format of books that somebody suggested. In these a weight is no rank among the others: it says how many uses a word is to be given, see `lifted`.
+pub const TUNED: &str = "AI 词本";
 
 /// How a word is typed: pinyin syllables, kana, or plain letters.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Hash, PartialOrd, Ord)]
@@ -212,6 +214,9 @@ fn save(path: &Path, r: &Report, es: &[Entry]) -> io::Result<()> {
 }
 fn parse(s: &str) -> impl Iterator<Item = Entry> + '_ { s.lines().filter_map(|l| { let mut f = l.split('\t'); Some(Entry { kind: Kind::of(f.next()?)?, key: f.next()?.into(), text: f.next()?.into(), weight: f.next()?.parse().ok()? }) }) }
 pub fn open(path: &Path) -> io::Result<Vec<Entry>> { let s = fs::read_to_string(path)?; Ok(parse(s.split_once('\n').map_or("", |x| x.1)).collect()) }
+fn tuned(path: &Path) -> bool { let mut l = String::new(); fs::File::open(path).and_then(|f| io::BufRead::read_line(&mut io::BufReader::new(f), &mut l)).is_ok() && l.split('\t').next() == Some(TUNED) }
+/// Words that a book wants to rank higher, those of the dictionary among them, for `User::lift`. They go when the book does.
+pub fn lifted(dir: &Path) -> Vec<Entry> { list(dir).iter().filter(|p| tuned(p)).filter_map(|p| open(p).ok()).flatten().filter(|e| e.weight > 0.0).collect() }
 /// The books there are, latest first: id and what `import` said about it.
 pub fn shelf(dir: &Path) -> Vec<Report> {
     let mut v: Vec<Report> = list(dir).iter().filter_map(|p| { let mut l = String::new(); io::BufRead::read_line(&mut io::BufReader::new(fs::File::open(p).ok()?), &mut l).ok()?; let f: Vec<&str> = l.trim_end().split('\t').collect(); let n = |i: usize| f.get(i).and_then(|x| x.parse().ok()).unwrap_or(0);
@@ -241,6 +246,11 @@ pub fn make(dir: &Path, known: &Known, format: &str, title: &str, es: &[Entry]) 
 }
 /// Which of these come with the app, in either kind of Chinese.
 pub fn shipped(known: &Known, es: &[Entry]) -> Vec<bool> { es.iter().map(|e| known.has(e) || e.kind == Kind::Zh && known.hant.as_ref().is_some_and(|d| zh_key(&e.key).is_some_and(|k| d.find(&k, &e.text).is_some()))).collect() }
+/// Which of these are words that come with the app, but are read in another way there.
+pub fn misread(known: &Known, es: &[Entry]) -> Vec<bool> {
+    let rd = std::cell::LazyCell::new(|| known.zh.iter().chain(&known.hant).map(Reader::new).collect::<Vec<_>>());
+    shipped(known, es).into_iter().zip(es).map(|(s, e)| !s && e.kind == Kind::Zh && e.text.encode_utf16().count() == e.text.chars().count() && { let t: Vec<u16> = e.text.encode_utf16().collect(); rd.iter().any(|r| r.word(&t).is_some()) }).collect()
+}
 /// Has the engine learn words as if they had been used this often, the next time it looks.
 pub fn teach(dir: &Path, es: &[Entry]) -> io::Result<()> { let at = books(dir); fs::create_dir_all(&at)?; queue(&at, es) }
 pub fn lines(s: &str) -> Vec<Entry> { parse(s).collect() }
