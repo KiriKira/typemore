@@ -30,6 +30,7 @@ object News {
 
     /** The newest first. The release workflow looks for the version it is about to publish here. */
     val all = listOf(
+        Release("0.2.8", Item(S.news_adapt, S.news_adapt_sub, "touch"), Item(S.news_habits, S.news_habits_sub, "touch"), Item(S.news_learned, S.news_learned_sub, "learned")),
         Release("0.2.7", Item(S.news_moe, S.news_moe_sub, "girl"), Item(S.news_motion, S.news_motion_sub)),
         Release("0.2.6", Item(S.news_side, S.news_side_sub, "hands"), Item(S.news_apps, S.news_apps_sub, "apps"), Item(S.news_pads, S.news_pads_sub, "adjust"), Item(S.news_drag, S.news_drag_sub, "clip")),
         Release("0.2.5", Item(S.news_syllable, S.news_syllable_sub), Item(S.news_backup, S.news_backup_sub, "backup"), Item(S.news_forms, S.news_forms_sub, "layouts"), Item(S.news_key, S.news_key_sub, "adjust"), Item(S.news_hold, S.news_hold_sub)),

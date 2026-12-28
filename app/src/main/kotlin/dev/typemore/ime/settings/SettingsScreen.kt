@@ -96,7 +96,7 @@ class SettingsScreen : Activity() {
     private fun build(n: String): Page {
         val title = if (n.startsWith("app:")) apps.name(n.substring(4)) else if (n.startsWith("look:")) dev.typemore.ime.ui.Looks.byId(n.substring(5))?.name ?: str(S.page_looks) else titles[n]?.let { str(it) } ?: name
         val p = Page(this, theme, title, if (n != "home" && stack.size > base) ({ back() }) else null)
-        when (n) { "home" -> home(p); "input" -> input(p); "feel" -> feel(p); "girl" -> girl(p); "hands" -> hands(p); "adjust" -> adjust(p); "pad" -> pad(p); "clip" -> clip(p); "words" -> words(p); "backup" -> backup(p); "translate" -> translate(p); "profile" -> profile(p); "layouts" -> layouts(p); "debug" -> debug(p); "about" -> about(p); "licenses" -> licenses(p); "looks" -> colours.list(p); "links" -> links.main(p); "codes" -> codes.main(p); "apps" -> apps.main(p); "rules" -> links.rules(p); "rule" -> links.edit(p); else -> if (n.startsWith("look:")) colours.edit(p, n.substring(5)) else if (n.startsWith("app:")) apps.edit(p, n.substring(4)) else home(p) }
+        when (n) { "home" -> home(p); "input" -> input(p); "feel" -> feel(p); "girl" -> girl(p); "hands" -> hands(p); "adjust" -> adjust(p); "pad" -> pad(p); "clip" -> clip(p); "words" -> words(p); "backup" -> backup(p); "translate" -> translate(p); "profile" -> profile(p); "layouts" -> layouts(p); "debug" -> debug(p); "about" -> about(p); "licenses" -> licenses(p); "looks" -> colours.list(p); "links" -> links.main(p); "codes" -> codes.main(p); "apps" -> apps.main(p); "touch" -> habits.touch(p); "learned" -> habits.words(p); "rules" -> links.rules(p); "rule" -> links.edit(p); else -> if (n.startsWith("look:")) colours.edit(p, n.substring(5)) else if (n.startsWith("app:")) apps.edit(p, n.substring(4)) else home(p) }
         pages[n]?.let { p.resume(it) }; p.scroll = scroll[n] ?: 0; return p
     }
     /** With [menu] false, a menu that is there already stays as it is. */
@@ -119,7 +119,7 @@ class SettingsScreen : Activity() {
     private lateinit var size: Triple<Int, Int, Int>
 
     fun retheme() { theme = Theme(this); Page.bars(this, theme) }
-    private val colours = LookPages(this); private val links = LinkPages(this); private val codes = CodePage(this); private val apps = AppPage(this)
+    private val colours = LookPages(this); private val links = LinkPages(this); private val codes = CodePage(this); private val apps = AppPage(this); private val habits = HabitPages(this)
     /** Whether [p] is still what the user is looking at. */
     fun showing(p: Page) = page === p && !isDestroyed
     /** A row that leads to the page [n], under the title that page has. */
@@ -145,7 +145,7 @@ class SettingsScreen : Activity() {
         p.section(Lang.names[Lang.EN]); p.toggle(str(S.autocorrect), null, Prefs.autocorrect) { Prefs.autocorrect = it }; p.toggle(str(S.autocap), null, Prefs.autocap) { Prefs.autocap = it }
         p.section(str(S.general)); p.open("apps", str(S.apps_sub)); p.toggle(str(S.predict), null, Prefs.predict) { Prefs.predict = it }; p.toggle(str(S.emoji_cands), null, Prefs.emojiCands) { Prefs.emojiCands = it }; p.toggle(str(S.double_space), null, Prefs.doubleSpace) { Prefs.doubleSpace = it }; p.toggle(str(S.inline_preedit), null, Prefs.inlinePreedit) { Prefs.inlinePreedit = it }
         if (Build.VERSION.SDK_INT >= 30) { p.section(str(S.autofill)); p.toggle(str(S.fills), null, Prefs.fills) { Prefs.fills = it } }
-        p.section(str(S.personal)); p.toggle(str(S.learn), null, Prefs.learn) { Prefs.learn = it }
+        p.section(str(S.personal)); p.toggle(str(S.learn), null, Prefs.learn) { Prefs.learn = it }; p.open("learned")
         p.row(str(S.forget)) { p.confirm(str(S.forget_ask), str(S.forget_msg), str(S.forget_yes)) { TypemoreService.clearLearned(this) { runOnUiThread { toast(str(S.forgotten)) } } } }
     }
 
@@ -153,7 +153,7 @@ class SettingsScreen : Activity() {
         p.section(str(S.appearance)); p.choice(str(S.theme), null, listOf(str(S.theme_system), str(S.theme_light), str(S.theme_dark), str(S.theme_black)), Prefs.theme) { Prefs.theme = it; retheme(); show() }; p.open("looks", null, colours.name)
         p.toggle(str(S.key_borders), null, Prefs.keyBorders) { Prefs.keyBorders = it }; p.toggle(str(S.hints), null, Prefs.hints) { Prefs.hints = it }; p.toggle(str(S.number_row), null, Prefs.numberRow) { Prefs.numberRow = it }
         p.section(str(S.size)); p.open("adjust", str(S.adjust_sub))
-        p.section(str(S.touch)); p.toggle(str(S.glide), null, Prefs.glide) { Prefs.glide = it }; p.toggle(str(S.trail), null, Prefs.trail) { Prefs.trail = it }; p.toggle(str(S.preview), null, Prefs.preview) { Prefs.preview = it }
+        p.section(str(S.touch)); p.toggle(str(S.glide), null, Prefs.glide) { Prefs.glide = it }; p.toggle(str(S.trail), null, Prefs.trail) { Prefs.trail = it }; p.toggle(str(S.preview), null, Prefs.preview) { Prefs.preview = it }; p.open("touch")
         p.choice(str(S.haptic), null, listOf(str(S.off), str(S.haptic_light), str(S.haptic_strong)), Prefs.haptic) { Prefs.haptic = it; show() }; p.toggle(str(S.sound), null, Prefs.sound) { Prefs.sound = it }; p.slider(str(S.long_press), 150, 600, 25, Prefs.longPressMs, { str(S.ms, it) }) { Prefs.longPressMs = it }
     }
     /** Both of them, alive. */
@@ -342,7 +342,7 @@ class SettingsScreen : Activity() {
 
     companion object {
         private const val FIRST = "input"
-        internal val titles = mapOf("input" to S.page_input, "feel" to S.page_feel, "girl" to S.page_girl, "hands" to S.page_hands, "adjust" to S.page_adjust, "pad" to S.pad_what, "clip" to S.page_clip, "words" to S.page_words, "backup" to S.page_backup, "translate" to S.page_translate, "profile" to S.page_profile, "layouts" to S.page_layouts, "debug" to S.page_debug, "about" to S.page_about, "licenses" to S.page_licenses, "looks" to S.page_looks, "links" to S.page_links, "codes" to S.page_codes, "apps" to S.page_apps, "rules" to S.page_rules, "rule" to S.page_rule)
+        internal val titles = mapOf("input" to S.page_input, "feel" to S.page_feel, "girl" to S.page_girl, "hands" to S.page_hands, "adjust" to S.page_adjust, "pad" to S.pad_what, "clip" to S.page_clip, "words" to S.page_words, "backup" to S.page_backup, "translate" to S.page_translate, "profile" to S.page_profile, "layouts" to S.page_layouts, "debug" to S.page_debug, "about" to S.page_about, "licenses" to S.page_licenses, "looks" to S.page_looks, "links" to S.page_links, "codes" to S.page_codes, "apps" to S.page_apps, "touch" to S.page_touch, "learned" to S.page_learned, "rules" to S.page_rules, "rule" to S.page_rule)
         private val FUZZY = listOf("zh = z", "ch = c", "sh = s", "n = l", "f = h", "r = l", "ang = an", "eng = en", "ing = in")
     }
 }

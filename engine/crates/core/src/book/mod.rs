@@ -6,6 +6,7 @@
 mod binary;
 mod text;
 mod write;
+pub mod learned;
 pub mod index;
 use crate::{bin::Container, en::EnDict, jadict::JaDict, pinyin::{self, SYL}, zhdict::{ZhDict, EXTRA, MAX_SYL}};
 use std::{collections::{HashMap, HashSet}, fs, io::{self, Write}, path::{Path, PathBuf}};

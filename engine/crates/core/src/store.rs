@@ -25,6 +25,12 @@ pub fn load(p: &Path, id: u32, resolve: impl Fn(&[u16], &str) -> u32) -> User {
 }
 /// The same, only looking.
 pub fn peek(p: &Path) -> User { User::load(p, 0, |_, _| NONE).or_else(|_| User::load(&aside(p), 0, |_, _| NONE)).unwrap_or_default() }
+/// Changes a file that nobody else has open. Which dictionary its words belong to stays as it was.
+pub fn edit(p: &Path, f: impl FnOnce(&mut User)) -> io::Result<()> {
+    let at = [p.to_path_buf(), aside(p)].into_iter().find(|p| User::load(p, 0, |_, _| NONE).is_ok()); let Some(at) = at else { return Ok(()) };
+    let id = fs::read(&at)?.get(8..12).map_or(0, |b| u32::from_le_bytes(b.try_into().unwrap())); let mut u = User::load(&at, id, |_, _| NONE)?; f(&mut u);
+    if u.is_dirty() { let mut b = u.image(id); User::seal(&mut b); replace(p, &b)?; } Ok(())
+}
 /// Nothing learned stays behind, in no file; the last two are from earlier versions.
 pub fn erase(p: &Path) { for f in [p.to_path_buf(), aside(p), beside(p, ".damaged"), beside(p, ".tmp"), p.with_extension("damaged"), p.with_extension("tmp")] { let _ = fs::remove_file(f); } }
 

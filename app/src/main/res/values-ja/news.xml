@@ -3,6 +3,13 @@
 <resources>
     <string name="news">新機能</string>
     <string name="news_title">%1$s に更新しました</string>
+    <!-- 0.2.8 -->
+    <string name="news_adapt">押し方に合わせてキーを判定</string>
+    <string name="news_adapt_sub">キーの境目を押したときは、ふだんの押し方からどちらかを決めます</string>
+    <string name="news_habits">タッチの傾向を確認</string>
+    <string name="news_habits_sub">各キーを押している位置、よくある押し間違い、最近のバックスペース率</string>
+    <string name="news_learned">学習した単語を確認</string>
+    <string name="news_learned_sub">検索、削除、候補に出さない設定ができます</string>
     <!-- 0.2.7 -->
     <string name="news_moe">萌えモード</string>
     <string name="news_moe_sub">パスワードを貼り付けるとき、目を隠します</string>

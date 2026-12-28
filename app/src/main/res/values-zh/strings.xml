@@ -88,6 +88,8 @@
     <string name="page_codes">验证码</string>
     <string name="page_rules">管理规则</string>
     <string name="page_rule">链接规则</string>
+    <string name="page_touch">触摸习惯</string>
+    <string name="page_learned">学过的词</string>
 
     <!-- Languages and input -->
     <string name="languages">启用的语言</string>
@@ -140,6 +142,14 @@
     <string name="forget_msg">将删除已学习的词汇、词频和触摸习惯，且无法恢复。</string>
     <string name="forget_yes">清除</string>
     <string name="forgotten">已清除</string>
+    <string name="learned_hint">词或拼音</string>
+    <string name="learned_words">最常用的在前</string>
+    <string name="learned_none">还没有学到词。</string>
+    <string name="learned_no_match">没有匹配的词。</string>
+    <string name="learned_most">只显示前 %1$d 个，其他的可以搜索。</string>
+    <string name="learned_never">删除并不再推荐</string>
+    <string name="learned_blocked">不再推荐的词</string>
+    <string name="learned_again">恢复推荐</string>
 
     <!-- Look and feel -->
     <string name="appearance">外观</string>
@@ -161,6 +171,22 @@
     <string name="haptic_light">轻</string>
     <string name="haptic_strong">强</string>
     <string name="sound">按键声音</string>
+    <string name="adapt">按落点习惯判定</string>
+    <string name="adapt_sub">只移动两个键的交界处，点在键中间不受影响</string>
+    <string name="touch_where">落点</string>
+    <string name="touch_bent">弧形</string>
+    <string name="touch_none">还没有记录，打一会儿字再来看。</string>
+    <string name="touch_slips">常点错的键</string>
+    <string name="touch_slip">想点 %2$s，点成了 %1$s</string>
+    <string name="touch_times">%1$d 次</string>
+    <string name="habit_week">最近 7 天</string>
+    <string name="habit_back">退格率</string>
+    <string name="habit_first">首选命中率</string>
+    <string name="habit_before">再往前 7 天：%1$s</string>
+    <string name="touch_data">记录</string>
+    <string name="touch_clear">清除触摸习惯</string>
+    <string name="touch_clear_ask">清除触摸习惯？</string>
+    <string name="touch_clear_msg">将删除落点、常点错的键和统计。学过的词会保留。</string>
     <string name="long_press">长按时间</string>
 
     <!-- Mascot -->

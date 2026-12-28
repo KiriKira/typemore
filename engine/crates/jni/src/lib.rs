@@ -110,6 +110,18 @@ pub extern "system" fn Java_dev_typemore_ime_engine_Native_prepareBooks(mut env:
 pub extern "system" fn Java_dev_typemore_ime_engine_Native_books<'a>(mut env: JNIEnv<'a>, _: JClass, dir: JString) -> JString<'a> {
     let d = env.get_string(&dir).map(String::from).unwrap_or_default(); env.new_string(book::shelf(Path::new(&d)).iter().map(fields).collect::<Vec<_>>().join("\n")).unwrap_or_default()
 }
+/// What was learned and fits `query`, at most `max` words, the most used first: kind, reading, word and how often, one a line. The words that are never suggested come first, with `!` in front.
+#[no_mangle]
+pub extern "system" fn Java_dev_typemore_ime_engine_Native_learned<'a>(mut env: JNIEnv<'a>, _: JClass, dir: JString, query: JString, max: jint) -> JString<'a> {
+    let mut get = |s: &JString| env.get_string(s).map(String::from).unwrap_or_default(); let (dir, query) = (get(&dir), get(&query)); let (words, never) = book::learned::find(Path::new(&dir), &query, max.max(0) as usize);
+    let s: String = never.iter().map(|(k, t)| format!("!{}\t\t{t}\t0\n", k.tag())).chain(words.iter().map(|e| format!("{}\t{}\t{}\t{:.2}\n", e.kind.tag(), e.key, e.text, e.weight))).collect(); env.new_string(s).unwrap_or_default()
+}
+/// `how`: 0 forgets how `word` was used, 1 does and never suggests it again, 2 suggests it again. Nobody may have the files open.
+#[no_mangle]
+pub extern "system" fn Java_dev_typemore_ime_engine_Native_relearn(mut env: JNIEnv, _: JClass, dir: JString, kind: JString, word: JString, how: jint) -> jboolean {
+    let mut get = |s: &JString| env.get_string(s).map(String::from).unwrap_or_default(); let (dir, kind, word) = (get(&dir), get(&kind), get(&word)); use book::learned::Change::*;
+    let (Some(k), Some(&c)) = (book::Kind::of(&kind), [Forget, Never, Again].get(how as usize)) else { return 0 }; book::learned::change(Path::new(&dir), k, &word, c).is_ok() as jboolean
+}
 /// Returns the number of words written, or -1.
 #[no_mangle]
 pub extern "system" fn Java_dev_typemore_ime_engine_Native_exportBook(mut env: JNIEnv, _: JClass, dir: JString, from: JString, format: jint, file: JString) -> jint {

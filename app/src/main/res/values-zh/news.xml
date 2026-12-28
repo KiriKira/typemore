@@ -3,6 +3,13 @@
 <resources>
     <string name="news">更新介绍</string>
     <string name="news_title">已更新到 %1$s</string>
+    <!-- 0.2.8 -->
+    <string name="news_adapt">按你的落点判定按键</string>
+    <string name="news_adapt_sub">点在两个键的交界处时，按平时的习惯决定算哪个</string>
+    <string name="news_habits">触摸习惯看得见</string>
+    <string name="news_habits_sub">每个键点在哪里、常点错哪些、最近的退格率</string>
+    <string name="news_learned">学过的词可以查了</string>
+    <string name="news_learned_sub">能搜索、删除，或者不再推荐</string>
     <!-- 0.2.7 -->
     <string name="news_moe">萌模式</string>
     <string name="news_moe_sub">准备粘贴密码时，文乃会捂住眼睛</string>

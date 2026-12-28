@@ -89,6 +89,8 @@
     <string name="page_codes">Verification codes</string>
     <string name="page_rules">Manage rules</string>
     <string name="page_rule">Link rule</string>
+    <string name="page_touch">Touch habits</string>
+    <string name="page_learned">Learned words</string>
 
     <!-- Languages and input -->
     <string name="languages">Enabled languages</string>
@@ -141,6 +143,14 @@
     <string name="forget_msg">Learned words, word frequencies and touch habits will be deleted. This can’t be undone.</string>
     <string name="forget_yes">Clear</string>
     <string name="forgotten">Cleared</string>
+    <string name="learned_hint">Word or pinyin</string>
+    <string name="learned_words">Most used first</string>
+    <string name="learned_none">No words learned yet.</string>
+    <string name="learned_no_match">No matching words.</string>
+    <string name="learned_most">Only the first %1$d are shown. Search to find others.</string>
+    <string name="learned_never">Delete and stop suggesting</string>
+    <string name="learned_blocked">Never suggested</string>
+    <string name="learned_again">Suggest again</string>
 
     <!-- Look and feel -->
     <string name="appearance">Appearance</string>
@@ -162,6 +172,22 @@
     <string name="haptic_light">Light</string>
     <string name="haptic_strong">Strong</string>
     <string name="sound">Key sounds</string>
+    <string name="adapt">Adapt to where you tap</string>
+    <string name="adapt_sub">Only shifts the borders between keys. Tapping the middle always gives you that key</string>
+    <string name="touch_where">Where you tap</string>
+    <string name="touch_bent">curved</string>
+    <string name="touch_none">Nothing recorded yet. Type for a while, then come back.</string>
+    <string name="touch_slips">Often mistyped</string>
+    <string name="touch_slip">%1$s, meant %2$s</string>
+    <string name="touch_times">%1$d×</string>
+    <string name="habit_week">Last 7 days</string>
+    <string name="habit_back">Backspace rate</string>
+    <string name="habit_first">First candidate chosen</string>
+    <string name="habit_before">7 days before: %1$s</string>
+    <string name="touch_data">Records</string>
+    <string name="touch_clear">Clear touch habits</string>
+    <string name="touch_clear_ask">Clear touch habits?</string>
+    <string name="touch_clear_msg">Tap positions, mistyped keys and rates will be deleted. Learned words stay.</string>
     <string name="long_press">Long-press delay</string>
 
     <!-- Mascot -->

@@ -88,6 +88,8 @@
     <string name="page_codes">驗證碼</string>
     <string name="page_rules">管理規則</string>
     <string name="page_rule">連結規則</string>
+    <string name="page_touch">觸控習慣</string>
+    <string name="page_learned">學過的詞</string>
 
     <!-- Languages and input -->
     <string name="languages">啟用的語言</string>
@@ -140,6 +142,14 @@
     <string name="forget_msg">將刪除已學習的詞彙、詞頻和觸控習慣，而且無法復原。</string>
     <string name="forget_yes">清除</string>
     <string name="forgotten">已清除</string>
+    <string name="learned_hint">詞或拼音</string>
+    <string name="learned_words">最常用的在前</string>
+    <string name="learned_none">還沒有學到詞。</string>
+    <string name="learned_no_match">沒有符合的詞。</string>
+    <string name="learned_most">只顯示前 %1$d 個，其他的可以搜尋。</string>
+    <string name="learned_never">刪除並不再推薦</string>
+    <string name="learned_blocked">不再推薦的詞</string>
+    <string name="learned_again">恢復推薦</string>
 
     <!-- Look and feel -->
     <string name="appearance">外觀</string>
@@ -161,6 +171,22 @@
     <string name="haptic_light">輕</string>
     <string name="haptic_strong">強</string>
     <string name="sound">按鍵音效</string>
+    <string name="adapt">依觸控習慣判定</string>
+    <string name="adapt_sub">只移動兩個按鍵的交界處，點在按鍵中間不受影響</string>
+    <string name="touch_where">觸控位置</string>
+    <string name="touch_bent">弧形</string>
+    <string name="touch_none">還沒有記錄，打一會兒字再來看。</string>
+    <string name="touch_slips">常點錯的按鍵</string>
+    <string name="touch_slip">想點 %2$s，點成了 %1$s</string>
+    <string name="touch_times">%1$d 次</string>
+    <string name="habit_week">最近 7 天</string>
+    <string name="habit_back">退格率</string>
+    <string name="habit_first">首選命中率</string>
+    <string name="habit_before">再往前 7 天：%1$s</string>
+    <string name="touch_data">記錄</string>
+    <string name="touch_clear">清除觸控習慣</string>
+    <string name="touch_clear_ask">清除觸控習慣？</string>
+    <string name="touch_clear_msg">將刪除觸控位置、常點錯的按鍵和統計。學過的詞會保留。</string>
     <string name="long_press">長按時間</string>
 
     <!-- Mascot -->

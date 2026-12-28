@@ -121,7 +121,7 @@ class Controller(private val ctx: Context, private val out: Out) {
     }
     /** Keys typed while a dictionary is being unpacked, right after installing, queue up behind this. */
     private fun use(l: Int) { val wait = engine.waits(l); if (wait) out.dictionary(true, false); engine.use(l); if (wait) out.dictionary(false, engine.has(l)) }
-    fun end() = handler.post { settle(); log?.run { add("end"); flush() }; log = null; tr?.close(); tr = null; engine.reset(); dropEdits(); field = null; lost = ""; span = 0 to 0; regard(); engine.saveSoon(); engine.release() }
+    fun end() = handler.post { settle(); log?.run { add("end"); flush() }; log = null; tr?.close(); tr = null; engine.reset(); dropEdits(); field = null; lost = ""; span = 0 to 0; regard(); Habits.save(); engine.saveSoon(); engine.release() }
     private var hidden = false
     private fun mayLearn() = !hidden && field?.learn != false
     fun incognito(on: Boolean) = handler.post { hidden = on; listen(); if (engine.lang >= 0) engine.configure(mayLearn()) }
@@ -191,13 +191,13 @@ class Controller(private val ctx: Context, private val out: Out) {
 
     /** [x], [y]: where it was touched, if it was, in the units of [Board]. [nine]: a digit stands for the letters of one of the nine keys, which only the key can tell. */
     fun type(text: String, near: Long, x: Float = Float.NaN, y: Float = Float.NaN, nine: Boolean = false) = handler.post {
-        val f = field ?: return@post; log?.key(text, near, x, y); val f0 = fix; fix = null; lastSpace = 0
+        val f = field ?: return@post; log?.key(text, near, x, y); if (mayLearn()) Habits.key(); val f0 = fix; fix = null; lastSpace = 0
         if (!f.compose && tr == null) { commit(text); caps(); return@post }
         if (hl >= 0) takeHighlighted()
         if (text.length == 1 && (nine || text[0] !in '0'..'9' || !Lang.han(engine.lang)) && engine.key(text[0].code, near)) { if (autoSpace) autoSpace = false; flush() } else { fix = null; other(if (text == ";" && Lang.han(engine.lang)) "；" else text) }
         if (f0 != null) fix = null
     }
-    private fun takeHighlighted() { if (hl >= 0) { val i = hl; hl = -1; engine.select(i); flushCommitOnly() } }
+    private fun takeHighlighted() { if (hl >= 0) { val i = hl; hl = -1; picked(i); engine.select(i); flushCommitOnly() } }
     private fun flushCommitOnly() { engine.read(0, 1); val c = engine.commit; if (c.isNotEmpty()) { commit(spaced(inner(c))); if (engine.lang != Lang.EN) east = engine.lang } }
 
     /** Punctuation, digits, emoji: finish the current word, then insert. */
@@ -206,7 +206,7 @@ class Controller(private val ctx: Context, private val out: Out) {
             if (engine.composing) when (engine.lang) {
                 Lang.EN -> finishWord()
                 Lang.JA -> { engine.raw(); flushCommitOnly() }
-                else -> takeAll()
+                else -> { picked(0); takeAll() }
             } else if (autoSpace && text.length == 1 && text[0] in ".,!?;:)" && before(1) == " ") erase(" ")
             // A digit right behind says that the full stop was a decimal point, and the colon one of a time.
             val dot = if (text.length == 1 && text[0] in '0'..'9' && engine.lang != Lang.EN) before(2).takeIf { it.length == 2 && it[0] in '0'..'9' }?.let { NARROW[it[1]] } else null
@@ -227,7 +227,7 @@ class Controller(private val ctx: Context, private val out: Out) {
         val f = field ?: return@post; val now = SystemClock.uptimeMillis(); log?.add("space")
         if (!f.compose && tr == null) { commit(" "); return@post }
         when {
-            engine.composing && Lang.han(engine.lang) -> { engine.select(0); flush() }
+            engine.composing && Lang.han(engine.lang) -> { picked(0); engine.select(0); flush() }
             engine.composing && engine.lang == Lang.JA -> { hl = (hl + 1) % maxOf(1, engine.total); val t = engineText(hl); batch { compose(t) }; show(Snap(Lang.JA, true, false, t, engine.total, engine.cands, Engine.NONE, hl)) }
             engine.composing -> { batch { val x = finishWord(); commit(" "); fix = x?.let { Fix(it.first, it.second, " ") } }; autoSpace = false; lastSpace = now; publish(); caps() }
             engine.lang == Lang.EN && Prefs.doubleSpace && field?.terminal != true && now - lastSpace < 700 && DOUBLE.containsMatchIn(before(2)) -> { batch { erase(" "); commit(". ") }; lastSpace = 0; engine.other(); publish(); caps() }
@@ -235,10 +235,12 @@ class Controller(private val ctx: Context, private val out: Out) {
             else -> { commit(if (engine.lang == Lang.JA) "　" else " "); lastSpace = now; if (engine.lang != Lang.EN) { engine.other(); publish() } else { wordContext(); publish(); caps() } }
         }
     }
+    /** English corrects itself instead of being chosen from. */
+    private fun picked(i: Int) { if (engine.lang != Lang.EN && mayLearn()) Habits.pick(i) }
     private fun engineText(i: Int): String { engine.read(i, 1); val t = engine.cands.firstOrNull() ?: ""; engine.read(maxOf(0, i - i % PAGE), PAGE); return t }
 
     fun select(i: Int) = handler.post {
-        if (field == null) return@post; log?.add("pick") { put("i", i) }; hl = -1; val en = engine.lang == Lang.EN; val typing = engine.composing; engine.select(i)
+        if (field == null) return@post; log?.add("pick") { put("i", i) }; hl = -1; val en = engine.lang == Lang.EN; val typing = engine.composing; if (typing) picked(i); engine.select(i)
         if (en) { batch { if (!typing && before(1).let { it.isNotEmpty() && !it[0].isWhitespace() }) commit(" "); flushCommitOnly(); commit(" ") }; autoSpace = true; publish(); caps() } else flush()
     }
     fun forget(i: Int) = handler.post { log?.add("forget") { put("i", i) }; engine.forget(i); publish(); engine.saveSoon() }
@@ -281,7 +283,7 @@ class Controller(private val ctx: Context, private val out: Out) {
     // ---------------------------------------------------------------- deleting and moving
 
     fun delete(repeat: Int = 0) = handler.post {
-        val f = field ?: return@post; lastSpace = 0; log?.add("delete") { put("held", repeat) }; if (repeat == 0) lost = ""
+        val f = field ?: return@post; lastSpace = 0; log?.add("delete") { put("held", repeat) }; if (repeat == 0) { lost = ""; if (mayLearn()) Habits.back() }
         if (hl >= 0) { hl = -1; engine.read(0, PAGE); compose(engine.preedit); publish(); return@post }
         if (engine.lang >= 0 && engine.composing) { engine.backspace(); flush(); if (!engine.composing) caps(); return@post }
         val x = fix; fix = null
@@ -684,11 +686,11 @@ class Controller(private val ctx: Context, private val out: Out) {
         done(ok || f != null && f.ic?.performContextMenuAction(android.R.id.paste) == true && f.info.contentMimeTypes?.isNotEmpty() == true); publish()
     }
     /** Everything learned so far is in its files when [done] runs. */
-    fun saved(done: () -> Unit) = handler.post { engine.save(); done() }
+    fun saved(done: () -> Unit) = handler.post { Habits.save(); engine.save(); done() }
     /** Lets [f] exchange the files that the engine works with. */
-    fun instead(f: () -> Unit, done: () -> Unit) = handler.post { val l = engine.lang; if (l >= 0) settle(); engine.close(); try { f() } finally { engine.open(); if (l >= 0) { use(l); engine.configure(mayLearn()); engine.reset(); publish() }; done() } }
+    fun instead(f: () -> Unit, done: () -> Unit) = handler.post { val l = engine.lang; if (l >= 0) settle(); engine.close(); try { f() } finally { Habits.drop(); engine.open(); if (l >= 0) { use(l); engine.configure(mayLearn()); engine.reset(); publish() }; done() } }
     fun booksChanged() = handler.post { engine.booksChanged() }
-    fun clearLearned(done: () -> Unit) = handler.post { engine.use(maxOf(0, engine.lang)); engine.clearLearned(); done() }
+    fun clearLearned(done: () -> Unit) = handler.post { engine.use(maxOf(0, engine.lang)); engine.clearLearned(); Habits.drop(); done() }
     fun textNearCursor(n: Int, done: (String) -> Unit) = handler.post { done(ic?.getSelectedText(0)?.toString()?.takeIf { it.isNotEmpty() } ?: "") }
 
     companion object {

@@ -88,6 +88,8 @@
     <string name="page_codes">認証コード</string>
     <string name="page_rules">ルールの管理</string>
     <string name="page_rule">リンクのルール</string>
+    <string name="page_touch">タッチの傾向</string>
+    <string name="page_learned">学習した単語</string>
 
     <!-- Languages and input -->
     <string name="languages">使う言語</string>
@@ -140,6 +142,14 @@
     <string name="forget_msg">学習した単語、頻度、タッチの癖が削除されます。元に戻せません。</string>
     <string name="forget_yes">消去</string>
     <string name="forgotten">消去しました</string>
+    <string name="learned_hint">単語または読み</string>
+    <string name="learned_words">よく使う順</string>
+    <string name="learned_none">まだ単語を学習していません。</string>
+    <string name="learned_no_match">該当する単語がありません。</string>
+    <string name="learned_most">最初の %1$d 件だけを表示しています。ほかは検索してください。</string>
+    <string name="learned_never">削除して候補に出さない</string>
+    <string name="learned_blocked">候補に出さない単語</string>
+    <string name="learned_again">候補に出す</string>
 
     <!-- Look and feel -->
     <string name="appearance">外観</string>
@@ -161,6 +171,22 @@
     <string name="haptic_light">弱</string>
     <string name="haptic_strong">強</string>
     <string name="sound">キー操作音</string>
+    <string name="adapt">押し方に合わせて判定</string>
+    <string name="adapt_sub">キーの境目だけが動きます。中央を押せば、必ずそのキーが入ります</string>
+    <string name="touch_where">押している位置</string>
+    <string name="touch_bent">カーブ</string>
+    <string name="touch_none">まだ記録がありません。しばらく入力してから確認してください。</string>
+    <string name="touch_slips">よく押し間違えるキー</string>
+    <string name="touch_slip">%2$s のつもりで %1$s</string>
+    <string name="touch_times">%1$d 回</string>
+    <string name="habit_week">過去 7 日間</string>
+    <string name="habit_back">バックスペース率</string>
+    <string name="habit_first">第一候補の採用率</string>
+    <string name="habit_before">その前の 7 日間：%1$s</string>
+    <string name="touch_data">記録</string>
+    <string name="touch_clear">タッチの傾向を消去</string>
+    <string name="touch_clear_ask">タッチの傾向を消去しますか？</string>
+    <string name="touch_clear_msg">押している位置、押し間違い、統計を削除します。学習した単語は残ります。</string>
     <string name="long_press">長押しの時間</string>
 
     <!-- Mascot -->

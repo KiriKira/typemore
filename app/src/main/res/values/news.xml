@@ -3,6 +3,13 @@
 <resources>
     <string name="news">What’s new</string>
     <string name="news_title">Updated to %1$s</string>
+    <!-- 0.2.8 -->
+    <string name="news_adapt">Keys adapt to where you tap</string>
+    <string name="news_adapt_sub">Taps on the border between two keys go to the one you usually hit there</string>
+    <string name="news_habits">See your touch habits</string>
+    <string name="news_habits_sub">Where you hit each key, which ones you mistype, and how often you go back</string>
+    <string name="news_learned">Look through learned words</string>
+    <string name="news_learned_sub">Search, delete, or stop them from being suggested</string>
     <!-- 0.2.7 -->
     <string name="news_moe">Moe mode</string>
     <string name="news_moe_sub">She covers her eyes when a password is about to be pasted</string>

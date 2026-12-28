@@ -278,7 +278,7 @@ class KeyboardView(ctx: Context, var theme: Theme, private val overlay: Overlay,
         if (glider != null) return
         // Two-thumb typing: the next finger landing completes the previous key.
         for (t in pool) if (t.mode == M.TAP) up(t) else if (t.mode == M.SHIFT) { t.used = true; if (t.cut) { t.cut = false; shift = 1 } }
-        val c = geo?.hit(x, y)?.takeIf { !gap(it, x, y) } ?: run { between(x, y); return }; gapAt = 0L; val t = pool.first { it.mode == M.IDLE }; val k = c.key
+        val c = geo?.let { g -> g.hit(x, y)?.let { if (Prefs.adapt) touches.aim(g, it, x, y) else it } }?.takeIf { !gap(it, x, y) } ?: run { between(x, y); return }; gapAt = 0L; val t = pool.first { it.mode == M.IDLE }; val k = c.key
         t.id = id; t.t0 = at; t.cell = c; t.x0 = x; t.y0 = y; t.x = x; t.y = y; t.mode = M.TAP; t.steps = 0; t.flick = -1; t.used = false; t.cut = false; t.bubble = 0; t.press = press(c); tap(HapticFeedbackConstants.KEYBOARD_TAP); if (Prefs.sound) playSoundEffect(0)
         when (k.code) {
             K.SHIFT -> if (cutting) { t.mode = M.SHIFT; t.cut = true; ui.postDelayed(t, Prefs.longPressMs.toLong()) } else { t.mode = M.SHIFT; val now = SystemClock.uptimeMillis(); t.steps = shift; shift = if (shift == 0) 1 else if (shift == 1 && now - lastShift < 320) 2 else 0; lastShift = now }
@@ -338,7 +338,7 @@ class KeyboardView(ctx: Context, var theme: Theme, private val overlay: Overlay,
         val c = t.cell; val k = c?.key; val mode = t.mode
         val g = geo; if (c != null && k != null && g != null) when (mode) {
             M.TAP -> if (k.code == K.ENTER && t.flick == 9) host.onEnterUp() else if (k.code != K.DEL) { val s = when { t.flick == 9 -> k.hint; t.flick >= 0 -> k.flick.getOrElse(t.flick) { "" }.ifEmpty { k.text }; shift != 0 && k.letter != 0 -> k.text.uppercase(); else -> k.text }
-                val near = if (k.near != 0 && t.flick < 0 && !c.extra) { val dx = t.x - c.x; val dy = t.y - c.y; touches.saw(k.near, c.across(dx, dy) / c.dw, c.down(dx, dy) / c.dh); near(c, t.x, t.y) } else 0L
+                val near = if (k.near != 0 && t.flick < 0 && !c.extra) { touches.saw(c, t.x, t.y, SystemClock.uptimeMillis()); near(c, t.x, t.y) } else { touches.other(); 0L }
                 tapX = g.flatX(t.x) / g.unit; tapY = t.y / g.rowH; host.onKey(k, s, near); tapX = Float.NaN; tapY = Float.NaN; if (shift == 1 && k.code == K.TEXT) shift = 0 }
             M.SHIFT -> if (t.cut) host.onKey(Key(K.SEP), "", 0) else if (t.used && shift == 1) shift = 0
             M.MENU -> overlay.closeMenu()?.let { host.onPick(it); if (shift == 1) shift = 0 }
@@ -347,7 +347,7 @@ class KeyboardView(ctx: Context, var theme: Theme, private val overlay: Overlay,
             M.SIDE -> if (!t.used) { val i = ((c.down(t.x - c.nx, t.y - c.ny) - dp(4.5f) + sideScroll) / sideStep(c)).toInt(); if (i in sideItems.indices) { if (side.isEmpty()) host.onKey(Key(text = sideItems[i]), sideItems[i], 0) else host.onSide(i) } }
             else -> {}
         }
-        if (k?.code == K.DEL) touches.undo()
+        if (k?.code == K.DEL) touches.undo(SystemClock.uptimeMillis())
         end(t)
     }
 
@@ -367,21 +367,4 @@ class KeyboardView(ctx: Context, var theme: Theme, private val overlay: Overlay,
         while (n < cap && who[n] != 0) { out = out or ((who[n].toLong() or ((best[n] * 8).toLong() shl 8)) shl (n * 16)); n++ }
         return out
     }
-}
-
-/**
- * Where this person really hits each key. Thumbs land low and towards the palm, differently for each
- * hand; the running mean of the offset shifts key centres when judging ambiguous touches.
- */
-class TouchModel {
-    private var bucket = ""; /** a to z, then ㄅ to ㄩ. */ private val o = FloatArray((26 + 37) * 2); private fun slot(near: Int) = if (near < 0x80) near - 'a'.code else near - 0x80 + 26; private var pend = -1; private var px = 0f; private var py = 0f; private var dirty = false
-    fun use(b: String) { if (b == bucket) return; save(); bucket = b; val s = Prefs.sp.getString("touch_$b", null)?.split(','); for (i in o.indices) o[i] = s?.getOrNull(i)?.toFloatOrNull() ?: 0f }
-    fun saw(near: Int, dx: Float, dy: Float) { apply(); pend = slot(near); px = dx; py = dy }
-    /** The user deleted it: that touch was a mistake and teaches nothing. */
-    fun undo() { pend = -1 }
-    private fun apply() { val i = pend; if (i < 0 || !Prefs.learn) return; pend = -1; dirty = true; o[i * 2] = (o[i * 2] + (px - o[i * 2]) * .03f).coerceIn(-.18f, .18f); o[i * 2 + 1] = (o[i * 2 + 1] + (py - o[i * 2 + 1]) * .03f).coerceIn(-.18f, .18f) }
-    fun dist(c: Cell, x: Float, y: Float): Float { val i = slot(c.key.near); val ex = x - c.x; val ey = y - c.y; val dx = c.across(ex, ey) / c.dw - o[i * 2]; val dy = c.down(ex, ey) / c.dh - o[i * 2 + 1]; return dx * dx + dy * dy }
-    fun forget() { o.fill(0f); pend = -1; dirty = false }
-    /** What is stored was exchanged. */ fun reload() { dirty = false; val b = bucket; bucket = ""; use(b) }
-    fun save() { if (!dirty || bucket.isEmpty()) return; dirty = false; Prefs.sp.edit().putString("touch_$bucket", o.joinToString(",") { "%.3f".format(java.util.Locale.ROOT, it) }).apply() }
 }
