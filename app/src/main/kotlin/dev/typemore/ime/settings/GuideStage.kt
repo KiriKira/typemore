@@ -188,7 +188,7 @@ class GuideStage(ctx: Context, private val theme: Theme, private val on: Posture
             while (i < last) { val m = wide(l[i], 20f) + 28f; if (x + m > f.second) { if (k < areas.size - 1) i = last; break }; if (i == 0) box(c, x, y - 18f, x + m, y + 18f, 10f, Theme.mix(theme.chip, theme.text, .16f * hit), a); words(c, l[i], x + 14f, y, 20f, theme.text, a); x += m; i++ } }
     }
     private fun tools(c: Canvas, a: Float) {
-        if (a <= 0f) return; val y = strip + Stage.STRIP / 2; val all = StripView.Tool.entries; val areas = board.halves; var i = 0
+        if (a <= 0f) return; val y = strip + Stage.STRIP / 2; val all = StripView.Tool.DEFAULT + StripView.Tool.HIDE; val areas = board.halves; var i = 0
         for ((k, f) in areas.withIndex()) { val n = if (areas.size == 1) all.size else if (k == 0) 3 else 4; val step = (f.second - f.first) / n; for (j in 0 until n) icon(c, all[i++].icon, dim(theme.textDim, a), f.first + step * (j + .5f), y, 21f) }
     }
     /** A few messages, as far down as [low]. */

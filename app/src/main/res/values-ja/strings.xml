@@ -482,6 +482,17 @@
     <string name="key_side">ピンイン選択欄</string>
     <string name="key_hole">空き</string>
 
+    <!-- The buttons above the keys, and choosing them -->
+    <string name="key_hant">簡体／繁体</string>
+    <string name="tool_clip">クリップ</string>
+    <string name="tool_hant">簡／繁</string>
+    <string name="tool_hand">モード</string>
+    <string name="tool_modes">配列</string>
+    <string name="tools_title">ツールバー</string>
+    <string name="tools_more">その他のボタン</string>
+    <string name="tools_tip">ドラッグで移動、タップで追加・削除</string>
+    <string name="tools_full">ボタンは %d 個までです</string>
+
     <!-- Debug log -->
     <string name="debug_record">記録</string>
     <string name="debug_on">入力を記録する</string>

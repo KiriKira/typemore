@@ -1,6 +1,7 @@
 package dev.typemore.ime.ime
 
 import android.content.ClipDescription
+import android.content.ClipboardManager
 import android.content.Context
 import android.content.pm.PackageManager
 import android.icu.text.BreakIterator
@@ -80,7 +81,7 @@ enum class Leap { LINE_START, LINE_END, START, END }
  * slow app can never make the keyboard drop a frame. Requests are handled strictly in order.
  */
 class Controller(private val ctx: Context, private val out: Out) {
-    interface Out { fun publish(s: Snap); fun caps(on: Boolean); fun cursorMoved(); /** The touchpad moved the cursor. */ fun roamed(); /** The app did not react to any way of sending. */ fun unsent(); fun outgoing(text: String, state: Outgoing.State, message: String, from: String); fun language(l: Int); fun dictionary(waiting: Boolean, ready: Boolean) }
+    interface Out { fun publish(s: Snap); fun caps(on: Boolean); fun cursorMoved(); /** The touchpad moved the cursor. */ fun roamed(); /** The app did not react to any way of sending. */ fun unsent(); fun outgoing(text: String, state: Outgoing.State, message: String, from: String); fun language(l: Int); /** What is selected now, if it is something to work with. */ fun chosen(c: Chosen?); /** Much is gone or changed at once, which the user may want to take back. */ fun undoable(); /** So many characters at the end of what is being translated are about to be deleted. */ fun marked(n: Int); fun dictionary(waiting: Boolean, ready: Boolean) }
 
     private val thread = HandlerThread("typemore-engine", Process.THREAD_PRIORITY_URGENT_DISPLAY).apply { start() }
     val handler: Handler = Handler.createAsync(thread.looper)
@@ -115,11 +116,11 @@ class Controller(private val ctx: Context, private val out: Out) {
         engine.posture = on
         if (!again || place(field) != place(f)) { dropEdits(); own = false; hushed = false } else stopUndo()
         field = f; shown = ""; base = ""; start = -1; hl = -1; fix = null; autoSpace = false; stroke = false; roaming = false; askedAt = 0L; climb = null; columnAt = -1; synchronized(way) { way.fill(0); more = false }; cursor = f.info.initialSelEnd; selection = abs(f.info.initialSelEnd - f.info.initialSelStart)
-        use(lang); listen(); engine.configure(mayLearn()); engine.reset(); wordContext(); publish(); caps()
+        use(lang); listen(); engine.configure(mayLearn()); engine.reset(); wordContext(); publish(); caps(); span = minOf(f.info.initialSelStart, f.info.initialSelEnd) to maxOf(f.info.initialSelStart, f.info.initialSelEnd); regard()
     }
     /** Keys typed while a dictionary is being unpacked, right after installing, queue up behind this. */
     private fun use(l: Int) { val wait = engine.waits(l); if (wait) out.dictionary(true, false); engine.use(l); if (wait) out.dictionary(false, engine.has(l)) }
-    fun end() = handler.post { settle(); log?.run { add("end"); flush() }; log = null; tr?.close(); tr = null; engine.reset(); dropEdits(); field = null; engine.saveSoon(); engine.release() }
+    fun end() = handler.post { settle(); log?.run { add("end"); flush() }; log = null; tr?.close(); tr = null; engine.reset(); dropEdits(); field = null; lost = ""; span = 0 to 0; regard(); engine.saveSoon(); engine.release() }
     private var hidden = false
     private fun mayLearn() = !hidden && field?.learn != false
     fun incognito(on: Boolean) = handler.post { hidden = on; listen(); if (engine.lang >= 0) engine.configure(mayLearn()) }
@@ -269,28 +270,30 @@ class Controller(private val ctx: Context, private val out: Out) {
         }
         engine.other(); publish(); caps()
     }
+    /** A new line where Enter does something else. */
+    fun newline() = handler.post { if (field == null) return@post; log?.add("line"); if (engine.lang >= 0 && engine.composing) { if (engine.lang == Lang.EN) finishWord(false) else { engine.raw(); flush() } }; commit("\n"); engine.other(); publish(); caps() }
     private fun key(code: Int, meta: Int = 0) { val c = ic ?: return; val t = SystemClock.uptimeMillis(); val fl = KeyEvent.FLAG_SOFT_KEYBOARD or KeyEvent.FLAG_KEEP_TOUCH_MODE
         c.sendKeyEvent(KeyEvent(t, t, KeyEvent.ACTION_DOWN, code, 0, meta, KeyCharacterMap.VIRTUAL_KEYBOARD, 0, fl)); c.sendKeyEvent(KeyEvent(t, t, KeyEvent.ACTION_UP, code, 0, meta, KeyCharacterMap.VIRTUAL_KEYBOARD, 0, fl)) }
 
     // ---------------------------------------------------------------- deleting and moving
 
     fun delete(repeat: Int = 0) = handler.post {
-        val f = field ?: return@post; lastSpace = 0; log?.add("delete") { put("held", repeat) }
+        val f = field ?: return@post; lastSpace = 0; log?.add("delete") { put("held", repeat) }; if (repeat == 0) lost = ""
         if (hl >= 0) { hl = -1; engine.read(0, PAGE); compose(engine.preedit); publish(); return@post }
         if (engine.lang >= 0 && engine.composing) { engine.backspace(); flush(); if (!engine.composing) caps(); return@post }
         val x = fix; fix = null
         if (x != null && repeat == 0 && before(x.fixed.length + x.tail.length) == x.fixed + x.tail) { batch { erase(x.fixed + x.tail); commit(x.typed) }; engine.reverted(x.typed); engine.other(); publish(); return@post }
         autoSpace = false
-        val t = tr; if (t != null && t.text.isNotEmpty()) { val n = last(t.text); val gone = letters(t.text.takeLast(n)); t.erase(n); engine.erased(gone); publish(); caps(); return@post }
+        val t = tr; if (t != null && t.text.isNotEmpty()) { val n = last(t.text); val s = t.text.takeLast(n); val gone = letters(s); lost = if (repeat > 0) s + lost else s; if (repeat >= MUCH) out.undoable(); t.erase(n); engine.erased(gone); publish(); caps(); return@post }
         var gone = 0
-        if (selection > 0) { val n = selection; val s = selected(); val c = before(History.CTX); ic?.commitText("", 1); cursor = if (cursor >= 0) cursor - n else -1; selection = 0; note(s, "", cursor, c) }
+        if (selection > 0) { val n = selection; val s = selected(); val c = before(History.CTX); ic?.commitText("", 1); cursor = if (cursor >= 0) cursor - n else -1; selection = 0; note(s, "", cursor, c); if (s.length >= MUCH && tracks()) out.undoable() }
         else { val long = ic?.getTextBeforeCursor(24 + History.CTX, 0)?.toString(); val b = long?.takeLast(24)
             when {
                 // Nothing before the cursor may still be a list that a real key press ends. A key held down stops here.
                 b.isNullOrEmpty() -> if (f.raw || b == null || cursor != 0 || repeat == 0) key(KeyEvent.KEYCODE_DEL)
                 // At the start of a line only the app knows what goes: the line break, or just the bullet or number in front, which is not in the text. Where the cursor ends up is reported.
                 b.last() == '\n' -> { key(KeyEvent.KEYCODE_DEL); note("\n", "", if (cursor > 0) cursor - 1 else -1, long!!.dropLast(1).takeLast(History.CTX)); cursor = -1 }
-                else -> { val n = if (repeat > 24) wordLength(b) else last(b); gone = letters(b.takeLast(n)); erase(b.takeLast(n), long!!.dropLast(n).takeLast(History.CTX)) }
+                else -> { val n = if (repeat > 24) wordLength(b) else last(b); gone = letters(b.takeLast(n)); erase(b.takeLast(n), long!!.dropLast(n).takeLast(History.CTX)); if (repeat >= MUCH && tracks()) out.undoable() }
             } }
         // Words deleted right after they were written were a mistake, and must not come first next time.
         if (gone > 0) engine.erased(gone) else engine.other(); if (engine.lang == Lang.EN && repeat == 0 && f.fixes) resume() else wordContext(); publish(); caps()
@@ -308,12 +311,17 @@ class Controller(private val ctx: Context, private val out: Out) {
         c.setComposingRegion(cursor - w.length, cursor); shown = w; base = w; start = cursor - w.length
     }
 
-    private var dragFrom = -1
+    private var dragFrom = -1; /** What the finger may still reach, from the end backwards, and where each character of it begins. */ private var dragged: String? = null; private val cuts = ArrayList<Int>()
+    /** How long the last [n] characters are, in what [String] counts. */
+    private fun reach(n: Int): Int { val s = dragged ?: return n; if (cuts.isEmpty()) { val b = BreakIterator.getCharacterInstance(); b.setText(s); var i = b.last(); while (i != BreakIterator.DONE) { cuts += s.length - i; i = b.previous() } }; return if (n < cuts.size) cuts[n] else s.length + if (s.length < REACH) 0 else n - cuts.size + 1 }
+    /** What was deleted last while translating. */ private var lost = ""
+    /** The last [n] characters are marked, and deleted once the finger is up. */
     fun deleteDrag(n: Int, done: Boolean) = handler.post {
-        val c = ic ?: return@post; if (tr != null) { if (done) tr!!.erase(n); return@post }
-        if (dragFrom < 0) { settle(); dragFrom = cursor }
+        val c = ic ?: return@post; val t = tr
+        if (t != null) { if (dragged == null) { if (shown.isNotEmpty() || engine.composing) settle(); dragged = t.text; cuts.clear() }; val k = reach(n); if (!done) { out.marked(k); return@post }; dragged = null; out.marked(0); if (k > 0) { lost = t.text.takeLast(k) + lost /* by the touch that the finger began with */; t.erase(k); out.undoable() }; engine.other(); publish(); caps(); return@post }
+        if (dragFrom < 0) { settle(); dragFrom = cursor; dragged = if (cursor >= 0) c.getTextBeforeCursor(REACH, 0)?.toString() else null; cuts.clear() }
         if (dragFrom < 0) return@post
-        val a = maxOf(0, dragFrom - n); if (!done) { c.setSelection(a, dragFrom); cursor = dragFrom; selection = dragFrom - a } else { if (n > 0) { c.setSelection(a, dragFrom); val s = if (tracks()) c.getSelectedText(0)?.toString() else null; c.commitText("", 1); if (s?.length == dragFrom - a) note(s, "", a, before(History.CTX)) else dropEdits() } else c.setSelection(dragFrom, dragFrom); cursor = a; selection = 0; dragFrom = -1; engine.other(); wordContext(); publish(); caps() }
+        val a = maxOf(0, dragFrom - reach(n)); if (done) dragged = null; if (!done) { c.setSelection(a, dragFrom); cursor = dragFrom; selection = dragFrom - a } else { if (n > 0) { c.setSelection(a, dragFrom); val s = if (tracks()) c.getSelectedText(0)?.toString() else null; c.commitText("", 1); if (s?.length == dragFrom - a) { note(s, "", a, before(History.CTX)); if (s.isNotEmpty()) out.undoable() } else dropEdits() } else c.setSelection(dragFrom, dragFrom); cursor = a; selection = 0; dragFrom = -1; engine.other(); wordContext(); publish(); caps() }
     }
     fun moveCursor(dx: Int) = handler.post { if (tr != null) return@post; if (engine.composing) { settle(); publish() } else if (engine.lang >= 0) { engine.other(); publish() }; repeat(minOf(abs(dx), 40)) { key(if (dx < 0) KeyEvent.KEYCODE_DPAD_LEFT else KeyEvent.KEYCODE_DPAD_RIGHT) }; cursor = -1 }
     /** The keys up and down. Where they do nothing the cursor gets there another way, see [Climb]. */
@@ -323,7 +331,7 @@ class Controller(private val ctx: Context, private val out: Out) {
     }
     fun press(code: Int, meta: Int = 0) = handler.post { settle(); publish(); key(code, meta); cursor = -1 }
     fun edit(menuId: Int) = handler.post { settle(); publish(); val gone = if (menuId == android.R.id.cut) selected() else ""; val c = if (gone.isEmpty()) "" else before(History.CTX)
-        if (menuId == android.R.id.paste) systemPaste() else ic?.performContextMenuAction(menuId); if (gone.isNotEmpty()) note(gone, "", if (cursor >= 0) cursor - gone.length else -1, c); cursor = -1 }
+        if (menuId == android.R.id.paste) { val s = clipped(); if (s != null) { pasteHere(s); return@post }; systemPaste() } else ic?.performContextMenuAction(menuId); if (gone.isNotEmpty()) { note(gone, "", if (cursor >= 0) cursor - gone.length else -1, c); out.undoable() }; cursor = -1 }
 
     // ---------------------------------------------------------------- undoing
 
@@ -346,6 +354,11 @@ class Controller(private val ctx: Context, private val out: Out) {
     private fun selected() = if (selection > 0 && tracks()) ic?.getSelectedText(0)?.toString() ?: "" else ""
 
     fun undo(again: Boolean) = handler.post { if (field == null) return@post; log?.add("undo") { put("again", again) }; stopSending(); settle(); publish(); asks.addLast(again); if (asks.size == 1) nextUndo() }
+    /** The same for the button that comes up after much was deleted or changed at once: what this keyboard did itself comes first. */
+    fun takeBack() = handler.post {
+        if (field == null) return@post; val t = tr; if (t != null) { if (lost.isNotEmpty()) { settle(); t.commit(lost, true); lost = ""; engine.other(); publish(); caps() }; return@post }
+        log?.add("undo") { put("back", true) }; stopUndo(); settle(); publish(); if (turn(false)) { own = true; undone() } else undo(false)
+    }
     private fun nextUndo() {
         val f = field ?: return; val again = asks.firstOrNull() ?: return; val web = f.web || gecko(f); val k = known[place(f)]; val mine = history.peek(again)
         val seen = look(); val empty = seen?.length == 1
@@ -547,6 +560,7 @@ class Controller(private val ctx: Context, private val out: Out) {
 
     fun selectionChanged(os: Int, oe: Int, ns: Int, ne: Int, cs: Int, ce: Int) = handler.post {
         if (field == null || dragFrom >= 0) return@post
+        span = minOf(ns, ne) to maxOf(ns, ne); regard()
         if (roaming) { cursor = ne; selection = abs(ne - ns); if (askedAt != 0L) { askedAt = 0L; handler.removeCallbacks(walk); walk.run() }; return@post }
         val was = cursor; val ours = ns == ne && (ne == was || shown.isNotEmpty() && ce >= 0 && ne == ce)
         // Reports about our own earlier edits arrive late; they lie between the old position and ours.
@@ -555,6 +569,34 @@ class Controller(private val ctx: Context, private val out: Out) {
         cursor = ne; selection = abs(ne - ns); if (was < 0 && shown.isEmpty()) return@post
         out.cursorMoved(); log?.add("moved"); fix = null; autoSpace = false
         if (tr == null) { if (shown.isNotEmpty() || engine.composing) { if (shown.isNotEmpty()) leave() else ic?.finishComposingText(); shown = ""; start = -1; hl = -1 }; engine.reset(); wordContext(); publish(); caps() }
+    }
+
+    // ---------------------------------------------------------------- what is selected
+
+    private var span = 0 to 0; private var regarded = false; /** What [cased] and [turned] began with, and what they made of it. */ private var origin = ""; private var made = ""
+    private fun regard() { if (!regarded && span.first == span.second) return; handler.removeCallbacks(regards); handler.postDelayed(regards, 100) }
+    /** A handle being dragged reports every step, and what we change ourselves comes in several: only what stays is looked at. */
+    private val regards = Runnable {
+        val (a, b) = span; val s = if (a < 0 || a == b || b - a > MOST || tr != null || dragFrom >= 0 || shown.isNotEmpty() || !tracks()) null else ic?.getSelectedText(0)?.toString()?.takeIf { it.isNotBlank() }
+        if (s != null || regarded) out.chosen(s?.let { Chosen(it, a, b) }); regarded = s != null
+    }
+    /** Puts [by] in the place of [c], with the part of it selected that lies [inside] both ends. False if something else is selected by now. */
+    private fun replace(c: Chosen, by: String, inside: Int = 0): Boolean {
+        val e = ic ?: return false; if (tr != null || span != c.from to c.to || e.getSelectedText(0)?.toString() != c.text) return false; val end = c.from + by.length
+        settle(); e.beginBatchEdit(); e.commitText(by, 1); e.setSelection(c.from + inside, end - inside); e.endBatchEdit(); note(c.text, by, end); span = c.from + inside to end - inside; cursor = end - inside; selection = by.length - inside * 2; engine.other(); regarded = true; regard(); if (by.length > inside * 2) out.chosen(Chosen(by.substring(inside, by.length - inside), span.first, span.second)); return true
+    }
+    /** Puts [text] in the place of what is selected, and says whether that worked. */
+    fun replace(c: Chosen, text: String, done: (Boolean) -> Unit) = handler.post { val ok = field != null && replace(c, text); if (ok) out.undoable(); done(ok) }
+    /** Between capitals and small letters, and in the end back to how it was. */
+    fun cased(c: Chosen) = handler.post { if (c.text != made) origin = c.text; val s = Chosen.cased(origin, c.text); if (replace(c, s)) { made = s; out.undoable() } }
+    /** Between traditional and simplified characters. The way back leads to what was there, whatever the tables say. */
+    fun turned(c: Chosen) = handler.post { val back = c.text == made; val s = if (back) origin else c.turned?.text ?: return@post; if (replace(c, s)) { origin = c.text; made = s; out.undoable() } }
+    /** Puts the two halves of [pair] around it, or takes them away if they are there. */
+    fun wrap(c: Chosen, pair: String) = handler.post {
+        val e = ic ?: return@post; val h = pair.length / 2; val a = pair.take(h); val b = pair.drop(h)
+        if (c.text.length > h * 2 && c.text.startsWith(a) && c.text.endsWith(b)) { if (replace(c, c.text.drop(h).dropLast(h))) out.undoable(); return@post }
+        if (span == c.from to c.to && e.getSelectedText(0)?.toString() == c.text && e.getTextBeforeCursor(h, 0)?.toString() == a && e.getTextAfterCursor(h, 0)?.toString() == b) { val all = Chosen(a + c.text + b, c.from - h, c.to + h); e.setSelection(all.from, all.to); span = all.from to all.to; if (replace(all, c.text)) out.undoable(); return@post }
+        if (replace(c, a + c.text + b, h)) out.undoable()
     }
 
     // ---------------------------------------------------------------- gliding
@@ -582,7 +624,7 @@ class Controller(private val ctx: Context, private val out: Out) {
             override fun final(s: String) { dropEdits(); ic?.commitText(s, 1); if (cursor >= 0) cursor = (if (liveShown.isNotEmpty() && liveStart >= 0) liveStart else cursor) + s.length; liveShown = ""; liveStart = -1 }
             override fun state(text: String, st: Outgoing.State, msg: String, from: String) = out.outgoing(text, st, msg, from)
         }) else { tr?.close(); tr = null; if (liveShown.isNotEmpty()) ic?.finishComposingText(); liveShown = ""; liveStart = -1 }
-        engine.reset(); publish(); caps()
+        lost = ""; engine.reset(); publish(); caps(); regard()
     }
     private var liveShown = ""; private var liveStart = -1
     private fun compose0(s: String) { if (liveShown.isEmpty()) liveStart = cursor; ic?.setComposingText(s, 1); if (liveStart >= 0) cursor = liveStart + s.length; liveShown = s }
@@ -605,14 +647,17 @@ class Controller(private val ctx: Context, private val out: Out) {
     /** Some apps write a code with a gap in the middle. */
     private fun says(code: String): Boolean { val c = ic ?: return false; return ("${c.getTextBeforeCursor(LONG, 0) ?: ""}${c.getTextAfterCursor(LONG, 0) ?: ""}").filter(Char::isLetterOrDigit).equals(code.filter(Char::isLetterOrDigit), true) }
     fun paste(text: String, secret: Boolean = false) = handler.post { if (field != null) pasted(text, secret) }
-    private fun pasted(text: String, secret: Boolean) { settle(); val l = log; log = null; put(text); if (secret) { hushed = true; l?.flush() } else { log = l; l?.add("paste") { put("n", text.length) } }; engine.other(); publish(); caps() }
+    private fun pasted(text: String, secret: Boolean) { settle(); if (tr != null) lost = ""; val l = log; log = null; put(text); if (secret) { hushed = true; l?.flush() } else { log = l; l?.add("paste") { put("n", text.length) } }; engine.other(); publish(); caps(); if (!secret && tracks()) out.undoable() }
     private val geckos = ConcurrentHashMap<String, Boolean>()
     /** Whether a field belongs to Firefox or another browser with its engine, which brings services of its own along. */
     fun gecko(f: Field?): Boolean { val p = f?.info?.packageName ?: return false; return geckos.getOrPut(p) { runCatching { ctx.packageManager.getPackageInfo(p, PackageManager.GET_SERVICES).services?.any { it.name.startsWith("org.mozilla.gecko.") } == true }.getOrDefault(false) } }
     /** Firefox answers an input method's paste by typing the plain text. For Ctrl+V it really pastes, as its own menu does. */
     private fun systemPaste(): Boolean = if (gecko(field)) { key(KeyEvent.KEYCODE_V, KeyEvent.META_CTRL_ON or KeyEvent.META_CTRL_LEFT_ON); true } else ic?.performContextMenuAction(android.R.id.paste) == true
     /** The app's own paste of what is on the system clipboard, which says [text]. */
-    fun pasteSystem(text: String) = handler.post { settle(); val l = log; log = null; if (tr != null || !systemPaste()) put(text) else if (selection == 0) note("", text, if (cursor >= 0) cursor + text.length else -1); cursor = -1; log = l; l?.add("paste") { put("n", text.length) }; engine.other(); publish() }
+    fun pasteSystem(text: String) = handler.post { pasteHere(text) }
+    /** What is on the clipboard of the system, if it is text and no secret, which would have no business with a translator or in the list of changes. */
+    private fun clipped() = runCatching { ctx.getSystemService(ClipboardManager::class.java).primaryClip?.takeIf { it.itemCount == 1 && it.description.extras?.getBoolean("android.content.extra.IS_SENSITIVE") != true }?.getItemAt(0)?.text?.toString() }.getOrNull()?.takeIf { it.isNotEmpty() }
+    private fun pasteHere(text: String) { settle(); val l = log; log = null; val gone = selected(); if (tr != null || !systemPaste()) put(text) else note(gone, text, if (cursor >= 0) cursor - selection + text.length else -1); cursor = -1; selection = 0; log = l; l?.add("paste") { put("n", text.length) }; engine.other(); publish(); if (tracks()) out.undoable() }
     fun pasteImage(uri: android.net.Uri, mime: String, done: (Boolean) -> Unit) = handler.post {
         settle(); val f = field; val ok = f != null && (f.info.contentMimeTypes?.any { ClipDescription.compareMimeTypes(mime, it) } == true) && f.ic?.commitContent(InputContentInfo(uri, ClipDescription("image", arrayOf(mime)), null), InputConnection.INPUT_CONTENT_GRANT_READ_URI_PERMISSION, null) == true
         done(ok || f != null && f.ic?.performContextMenuAction(android.R.id.paste) == true && f.info.contentMimeTypes?.isNotEmpty() == true); publish()
@@ -626,6 +671,8 @@ class Controller(private val ctx: Context, private val out: Out) {
     companion object {
         /** More than any code is long. */
         private const val LONG = 64
+        /** How much has to go at once to be offered back, and how much may be selected to be offered anything for it. */
+        private const val MUCH = 6; private const val MOST = 20_000
         /** How long an app may take to tell where the cursor went, in ms, before the next key is sent anyway; and how far a sentence reaches. */
         private const val PATIENCE = 90L; /** The same until a key counts as one that does nothing. */ private const val SLOW = 200L; /** Until a page has come to rest: Android scrolls for 250 ms. */ private const val SCROLL = 450L; private const val REACH = 2000
         /** The sentence at [pos] without the space around it. Behind the last one on a line it is still that one. Null on an empty line. */

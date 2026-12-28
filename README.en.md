@@ -28,9 +28,9 @@ An Android keyboard for Chinese, English and Japanese, made for foldables and on
 - **Chinese, Japanese and English, natively.** Type full pinyin, shuangpin or nine-key, drop English words into a pinyin sentence, and get Japanese words without switching: both `qianye` and `chiba` give 千葉. Traditional Chinese has its own dictionary from Taiwanese sources, not converted from simplified, and is typed in pinyin or zhuyin; turn it on in the settings.
 - **Made for foldables.** Unfold the phone and the keyboard splits, with candidates above your thumbs. Folded and unfolded each remember their own layout. Specially tuned for the Fold8.
 - **Easy with one hand.** One-handed mode works together with glide typing.
-- **Yours to shape.** Drag right on the keyboard to change its size, spacing and lettering, or to add keys. Pick one colour and the rest of the theme follows.
+- **Yours to shape.** Drag right on the keyboard to change its size, spacing and lettering, or to add keys, and choose the buttons on the toolbar. Pick one colour and the rest of the theme follows.
 - **A smarter clipboard.** What you just copied waits in the candidate bar, and links lose their tracking parameters.
-- **Translate as you type.** Type in your language and the translation appears in the text field. Bring your own API key.
+- **Translate as you type.** Type in your language and the translation appears in the text field, or select some text to have it replaced by its translation. Bring your own API key.
 - **Dictionaries built in.** Typing works offline. You can also import dictionaries from Sogou, Rime, Gboard and others.
 
 | English inside pinyin | Japanese from pinyin | One-handed |

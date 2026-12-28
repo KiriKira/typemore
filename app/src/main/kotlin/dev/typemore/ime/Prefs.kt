@@ -74,6 +74,8 @@ object Prefs {
         if (both && v.indexOf(Lang.HANT) > v.indexOf(Lang.ZH)) { v -= l; v.add(if (l == Lang.HANT) v.indexOf(Lang.ZH) else v.indexOf(Lang.HANT) + 1, l) }
         sp.edit().apply { if (v != was) putString("lang_order", v.joinToString("")); putInt("langs", if (on) langs or (1 shl l) else langs and (1 shl l).inv()) }.apply()
     }
+    /** Writes the other kind of Chinese, [to], in the place of the one that is switched on, if only that one is. */
+    fun swapHan(to: Int) { val was = if (to == Lang.ZH) Lang.HANT else Lang.ZH; if (enabled(to) || !enabled(was)) return; sp.edit().putString("lang_order", order.map { if (it == to) was else if (it == was) to else it }.joinToString("")).putInt("langs", langs or (1 shl to) and (1 shl was).inv()).apply() }
     /** What the language key goes through. The keyboard starts with the first one. */
     val languages get() = order.filter(::enabled).ifEmpty { listOf(Lang.ZH) }
     /** For the screens that none was chosen for: up to version 0.2.0 there was one for all of them. */ var scheme by I("scheme", 0)
@@ -99,6 +101,8 @@ object Prefs {
     /** The half that has the entries of a password manager while the other one can call them over. */
     var fillsRight by B("fills_right", false)
     var flickHand by B("flick_hand", true); /** 0 to 100: how hard a flick has to be. */ var flickLevel by I("flick_level", 17); var walkAssist by B("walk_assist", true)
+    /** The buttons above the keys, by the names of ui/StripView.Tool; empty for those it comes with. */ var tools by S("tools", "")
+    /** What was last put around selected text: Chinese or Japanese, and any other. */ var wrapWide by S("wrap_wide", "（）"); var wrapPlain by S("wrap_plain", "()")
     // clipboard
     var clip by B("clip", true); var clipImages by B("clip_images", true); var clipSensitive by B("clip_sensitive", true); var clipDays by I("clip_days", 0); var clipSuggest by B("clip_suggest", true)
     /** What a password manager has for the field, in the candidate strip. */

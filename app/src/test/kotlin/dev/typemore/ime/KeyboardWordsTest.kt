@@ -76,7 +76,7 @@ class KeyboardWordsTest {
         fun note(name: String, more: List<String> = emptyList()) { h.settle(300); out += Page(name, read(h.stage) + more); h.shot("kb_${tag}_$name", 0) }
         fun press(v: View, icon: Int) { val b = bar(v); val i = (field(b, "list") as List<Act>).indexOfFirst { it.icon == icon }; tap(b, ((field(b, "ls") as FloatArray)[i] + (field(b, "rs") as FloatArray)[i]) / 2, b.height / 2f); h.settle(50) }
 
-        h.service.onTool(StripView.Tool.MODES); note("modes"); h.service.closePanel()
+        h.service.onTool(StripView.Tool.MODES); note("modes"); h.service.closePanel(); h.service.onTools(); note("tools"); h.service.closePanel()
         Prefs.order = listOf(Lang.EN, Lang.ZH); Prefs.langs = 3; h.settle(); h.service.onTool(StripView.Tool.MODES); note("modes_zh"); h.service.javaClass.getDeclaredMethod("openSchemes").apply { isAccessible = true }.invoke(h.service); note("schemes"); h.service.closePanel(); Prefs.langs = 1 shl Lang.EN; h.settle()
         h.service.onCandHold(0, "hello"); note("forget"); h.stage.strip.prompt(null)
         Codes.forget(); Prefs.codesAlso = "org.example.mail"; Codes.read(app, "org.example.mail", android.app.Notification.Builder(app, "c").setContentText("Your code is 483920").build()); Codes.worker.submit {}.get(); note("code"); h.stage.strip.prompt(null); Codes.forget()
@@ -122,7 +122,7 @@ class KeyboardWordsTest {
     /** Nothing is left in Chinese, or in simplified characters, and nothing is too long for its place. */
     @Test fun keyboardInEveryLanguage() {
         val han = Regex("[\\u4e00-\\u9fff]"); val simple = Regex("[这们说设键词链贴备导选语规则页输应见无还单侧长时间显复网动读记录击译净钟图开关闭写约]")
-        val own = listOf("简体中文", "繁體中文", "日本語"); val wrong = LinkedHashSet<String>()
+        val own = listOf("简体中文", "繁體中文", "日本語", /* which characters are in use */ "简", "繁", "簡"); val wrong = LinkedHashSet<String>()
         for (q in listOf("en-rUS", "ja-rJP", "b+zh+Hant+TW", "zh-rCN")) for (split in listOf(false, true)) { RuntimeEnvironment.setQualifiers((if (split) INNER else OUTER).replace("zh-rCN", q)); val tag = (if ("Hant" in q) "hant" else q.take(2)) + if (split) "_split" else ""
             val whole = setOf(str(S.tr_busy), str(S.dicts_wait)); val pages = walk(tag, split); assertTrue(tag, pages.size > 20)
             for (p in pages) for (s in p.said) { var t = s; for (o in own) t = t.replace(o, ""); if (q == "en-rUS" && han.containsMatchIn(t) || q != "en-rUS" && q != "zh-rCN" && simple.containsMatchIn(t)) wrong += "$tag ${p.name}: $s"; if (s.endsWith("…") && s !in whole) wrong += "$tag ${p.name} is cut: $s" } }
