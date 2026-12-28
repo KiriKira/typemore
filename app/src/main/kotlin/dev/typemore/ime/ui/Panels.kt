@@ -159,8 +159,9 @@ class ClipPanel(ctx: Context, private var theme: Theme, private val store: ClipS
     /** One line on top, until it is answered, about something that needs a permission. */
     private var hint = false; private val o get() = if (hint) 1 else 0
     private val thumbs = object : LruCache<String, Bitmap>(6 shl 20) { override fun sizeOf(k: String, v: Bitmap) = v.byteCount }
+    private var cols = 2
     private val grid: RowList = object : RowList(ctx, theme) {
-        val p = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { textSize = dp(14f) }; val m = textPaint(dp(10.5f), align = Paint.Align.LEFT); val fill = Paint(Paint.ANTI_ALIAS_FLAG); val bmp = Paint(Paint.FILTER_BITMAP_FLAG); var cols = 2
+        val p = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { textSize = dp(14f) }; val m = textPaint(dp(10.5f), align = Paint.Align.LEFT); val fill = Paint(Paint.ANTI_ALIAS_FLAG); val bmp = Paint(Paint.FILTER_BITMAP_FLAG); 
         override fun arrange(w: Int) { cols = maxOf(if (slim) 1 else 2, w / dp(190)) }
         override fun rows() = o + (clips.size + cols - 1) / cols
         override fun rowHeight(i: Int) = if (i < o) dp(50) else dp(92)
@@ -170,7 +171,7 @@ class ClipPanel(ctx: Context, private var theme: Theme, private val store: ClipS
             if (at < o) { drawHint(c, w); return }; val i = at - o; val cw = (w - dp(8f)) / cols
             for (k in 0 until cols) { val x = clips.getOrNull(i * cols + k) ?: break; val l = dp(4f) + cw * k + dp(3f); val r = l + cw - dp(6f); val t = dp(3f); val b = dp(89f); fill.color = if (x === chosen) theme.chip else theme.card; c.drawRoundRect(l, t, r, b, dp(12f), dp(12f), fill)
                 if (x.image) { val bm = thumbs.get(x.file); if (bm == null) store.thumb(x, dp(180)) { g -> if (g != null) { thumbs.put(x.file, g); refresh(i + o) } } else { c.save(); c.clipRect(l + dp(6f), t + dp(6f), r - dp(6f), b - dp(20f)); val s = maxOf((r - l - dp(12f)) / bm.width, dp(60f) / bm.height); val bw = bm.width * s; val bh = bm.height * s; val cx = (l + r) / 2; val cy = t + dp(36f); c.drawBitmap(bm, null, RectF(cx - bw / 2, cy - bh / 2, cx + bw / 2, cy + bh / 2), bmp); c.restore() } }
-                else if (x.secret) { p.color = theme.text; p.textSize = dp(17f); c.drawText(DOTS, l + dp(10f), t + dp(27f), p); p.textSize = dp(14f) }
+                else if (x.secret) { val a = if (Prefs.moe) dp(28f) else 0f; if (a > 0f) Shy.draw(c, context, Shy.step(shyAt), l + dp(20f), t + dp(21f)); p.color = theme.text; p.textSize = dp(17f); c.drawText(DOTS, l + a + dp(10f), t + dp(27f), p); p.textSize = dp(14f) }
                 else { p.color = theme.text; val tw = (r - l - dp(20f)).toInt(); val s = StaticLayout.Builder.obtain(x.text, 0, x.text.length, p, maxOf(1, tw)).setMaxLines(3).setEllipsize(TextUtils.TruncateAt.END).setBreakStrategy(Layout.BREAK_STRATEGY_SIMPLE).build(); c.save(); c.translate(l + dp(10f), t + dp(8f)); s.draw(c); c.restore() }
                 m.color = theme.textDim; val about = if (x.brief) listOf(if (x.secret) str(S.clip_hidden) else x.name, left(x.time)) else listOfNotNull(ago(x.time), if (x.image) x.name else null, if (x.html != null) str(S.clip_rich) else null, if (x.raw != null) str(S.clip_cleaned) else null); c.drawText(m.ellipsize(about.joinToString(" · "), r - l - dp(if (x.pinned) 34f else 18f)), l + dp(10f), b - dp(7f), m); if (x.pinned) Icons.draw(c, context, R.drawable.ic_keep, theme.link, r - dp(14f), b - dp(11f), dp(14f)) }
         }
@@ -200,7 +201,8 @@ class ClipPanel(ctx: Context, private var theme: Theme, private val store: ClipS
     private fun drop() { val was = chosen != null; chosen = null; confirm = false; if (was) grid.reload(true); rebar() }
     override fun bounds(margin: Float, gap: Float) = bar.bounds(margin, gap)
     init { addView(grid); addView(bar) }
-    fun opened() { chosen = null; confirm = false; hint = !slim && Prefs.clip && Prefs.clipImages && Prefs.clipShots && Prefs.shotsHint && !Shots.allowed(context); rebar(); load(false) }
+    private var shyAt = 0L
+    fun opened() { shyAt = android.os.SystemClock.uptimeMillis(); if (Prefs.moe) Shy.play(this) { clips.indices.filter { clips[it].secret }.forEach { grid.refresh(it / cols + o) } }; chosen = null; confirm = false; hint = !slim && Prefs.clip && Prefs.clipImages && Prefs.clipShots && Prefs.shotsHint && !Shots.allowed(context); rebar(); load(false) }
     /** What is chosen stays so, unless it is gone. */
     fun load(keep: Boolean) { store.list("") { clips = it; val c = chosen; if (c != null) chosen = it.find { x -> x.id == c.id }; grid.reload(keep); rebar() } }
     fun closed() { thumbs.evictAll(); clips = emptyList(); grid.reload() }

@@ -21,7 +21,7 @@ class Overlay(ctx: Context, var theme: Theme) : View(ctx), Ticker.Anim {
 
     // menu
     private var items: List<String> = emptyList(); private var sel = 0; private var menuA = 0f; private var menuOn = false
-    private var mx = 0f; private var my = 0f; private var cw = 0f; private var ch = 0f; private var cols = 1
+    private var mx = 0f; private var my = 0f; private var cw = 0f; private var ch = 0f; private var cols = 1; /** Where the mark of what is chosen is on its way to that. */ private var sx = 0f; private var sy = 0f
 
     // something that is dragged, and where it can go
     class Drop(val area: RectF, val label: String)
@@ -61,10 +61,10 @@ class Overlay(ctx: Context, var theme: Theme) : View(ctx), Ticker.Anim {
         mx = (cx - cw * (start + .5f)).coerceIn(0f, maxOf(0f, width - cw * cols)); my = maxOf(top - ch * rows - dp(6f), 0f)
         val key = ((cx - mx) / cw).toInt().coerceIn(0, cols - 1); val inward = if (start > 0) -1 else 1; val cells = arrayOfNulls<String>(rows * cols)
         val order = cells.indices.sortedBy { i -> val d = (i % cols - key) * inward; (rows - 1 - i / cols) * 1000 + abs(d) * 2 + if (d < 0) 1 else 0 }; for ((n, s) in list.withIndex()) cells[order[n]] = s
-        items = cells.map { it ?: "" }; sel = order[0]; menuOn = true; menuA = .4f; Ticker.start(this); invalidate(); return true
+        items = cells.map { it ?: "" }; sel = order[0]; sx = (sel % cols).toFloat(); sy = (sel / cols).toFloat(); menuOn = true; menuA = .4f; Ticker.start(this); invalidate(); return true
     }
     fun moveMenu(x: Float, y: Float): Boolean { val rows = (items.size + cols - 1) / cols; val c = ((x - mx) / cw).toInt().coerceIn(0, cols - 1); val r = if (rows == 1) 0 else if (y < my + ch * rows + dp(10f)) ((y - my) / ch).toInt().coerceIn(0, rows - 1) else sel / cols
-        val s = (r * cols + c).coerceIn(0, items.size - 1); if (s != sel && items[s].isNotEmpty()) { sel = s; invalidate(); return true }; return false }
+        val s = (r * cols + c).coerceIn(0, items.size - 1); if (s != sel && items[s].isNotEmpty()) { sel = s; Ticker.start(this); invalidate(); return true }; return false }
     fun closeMenu(): String? { if (!menuOn) return null; menuOn = false; Ticker.start(this); return items.getOrNull(sel) }
 
     fun trailStart() { count = 0; trailing = true }
@@ -74,6 +74,7 @@ class Overlay(ctx: Context, var theme: Theme) : View(ctx), Ticker.Anim {
     override fun tick(dt: Float): Boolean {
         var live = false
         for (b in bubbles) { if (b.on) { if (b.s < 1f) { b.s = minOf(1f, b.s + dt * 5f); live = true } } else if (b.a > 0f) { b.a = maxOf(0f, b.a - dt * 11f); live = live || b.a > 0f } }
+        if (menuOn) { val tx = (sel % cols).toFloat(); val ty = (sel / cols).toFloat(); if (sx != tx || sy != ty) { val q = if (Ticker.still) 1f else minOf(1f, dt * 32f); sx += (tx - sx) * q; sy += (ty - sy) * q; if (abs(tx - sx) + abs(ty - sy) < .02f) { sx = tx; sy = ty } else live = true } }
         if (menuOn) { if (menuA < 1f) { menuA = minOf(1f, menuA + dt * 9f); live = true } } else if (menuA > 0f) { menuA = maxOf(0f, menuA - dt * 12f); live = live || menuA > 0f }
         if (count > 0) { val now = SystemClock.uptimeMillis(); while (count > 0 && now - pt[(head - count + n) % n] > TRAIL_MS) count--; live = live || count > 0 }
         invalidate(); return live
@@ -94,8 +95,8 @@ class Overlay(ctx: Context, var theme: Theme) : View(ctx), Ticker.Anim {
         if (menuA > 0f) {
             val a = (menuA * 255).toInt(); val rows = (items.size + cols - 1) / cols; val r = dp(14f); c.save(); c.translate(0f, (1 - menuA) * dp(8f))
             shade.color = theme.bubble; shade.alpha = a; shade.setShadowLayer(dp(5f), 0f, dp(2f), 0x50000000); c.drawRoundRect(mx, my, mx + cw * cols, my + ch * rows, r, r, shade)
+            val hx = mx + cw * sx; val hy = my + ch * sy; fill.color = theme.accent; fill.alpha = a; c.drawRoundRect(hx + dp(3f), hy + dp(3f), hx + cw - dp(3f), hy + ch - dp(3f), r - dp(3f), r - dp(3f), fill)
             for (i in items.indices) { val x = mx + cw * (i % cols); val y = my + ch * (i / cols); val on = i == sel
-                if (on) { fill.color = theme.accent; fill.alpha = a; c.drawRoundRect(x + dp(3f), y + dp(3f), x + cw - dp(3f), y + ch - dp(3f), r - dp(3f), r - dp(3f), fill) }
                 val s = items[i]; label.color = if (on) theme.onAccent else theme.onBubble; label.alpha = a; label.textSize = dp(22f); val w = label.measureText(s); if (w > cw - dp(6f)) label.textSize = dp(22f) * (cw - dp(6f)) / w; c.drawText(s, x + cw / 2 + label.nudge(s), label.baseline(y + ch / 2), label) }
             c.restore()
         }

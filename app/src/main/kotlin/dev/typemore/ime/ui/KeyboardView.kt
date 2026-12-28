@@ -63,7 +63,7 @@ class KeyboardView(ctx: Context, var theme: Theme, private val overlay: Overlay,
     /** Changing hands: the keys start from where they were and slide into place. */
     var slideX = 0f; set(v) { if (field != v) { field = v; invalidate() } }
     /** See [KeyBar.ctrl]. */ var ctrl = 0; set(v) { if (field != v) { field = v; relabel(false) } }
-    var shift = 0; set(v) { if (field != v) { field = v; relabel(false) } }
+    var shift = 0; set(v) { if (field != v) { field = v; if (!Ticker.still && isShown) { turning = 0f; geo?.cells?.forEach { if (it.key.letter != 0) it.turn() }; Ticker.start(this) }; relabel(false) } }
     var lang = Lang.ZH; private set
     private var enterIcon = R.drawable.ic_keyboard_return; private var enterText = ""; private var enterUp = 0; private var enterHold = false
     /** Something is being spelled that can be cut into syllables, which is what the shift key is for then. Held, it still makes capitals. */
@@ -90,7 +90,7 @@ class KeyboardView(ctx: Context, var theme: Theme, private val overlay: Overlay,
     private val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG); private val text = textPaint(dp(23f)); private val small = textPaint(dp(10.5f)); private val fn = textPaint(dp(14.5f), medium)
 
     // ---- animation state
-    private var morph = 1f; private var fade = 1f
+    private var morph = 1f; private var fade = 1f; /** Between small letters and capitals. */ private var turning = 1f
     private class Press { var cell: Cell? = null; var a = 0f; var down = false; val node = RenderNode("press") }
     private val presses = Array(10) { Press() }
 
@@ -108,9 +108,9 @@ class KeyboardView(ctx: Context, var theme: Theme, private val overlay: Overlay,
 
     private fun rebuild(animate: Boolean) {
         val l = layout ?: return; val a = arr ?: return; val s = screen ?: return; cancelTouches(); val prev = geo; val g = shape(l, lang, a, s, width.toFloat()); geo = g; for (c in g.cells) record(c)
-        old = null; morph = 1f; fade = 1f
-        if (animate && prev != null) {
-            if (prev.layout === l || prev.layout.id == l.id) { // same keys, new places: every key travels
+        old = null; morph = 1f; fade = 1f; turning = 1f
+        if (animate && prev != null && !Ticker.still) {
+            if ((prev.layout === l || prev.layout.id == l.id) && !g.sameAs(prev)) { // same keys, new places: every key travels
                 val used = BooleanArray(prev.cells.size)
                 for (c in g.cells) { var bi = -1; var bd = Float.MAX_VALUE; for ((i, p) in prev.cells.withIndex()) if (p.key.code == c.key.code && p.key.text == c.key.text) { val d = abs(p.x - c.x) + if (used[i]) 1f else 0f; if (d < bd) { bd = d; bi = i } }
                     if (bi >= 0) { used[bi] = true; val p = prev.cells[bi]; c.fx = p.nx - c.nx; c.fy = p.ny - c.ny; c.fsx = p.dw / c.dw; c.fsy = p.dh / c.dh; c.frot = p.rot - c.rot } else { c.fx = 0f; c.fy = 0f; c.fsx = 1f; c.fsy = 1f; c.frot = 0f } }
@@ -125,6 +125,7 @@ class KeyboardView(ctx: Context, var theme: Theme, private val overlay: Overlay,
         var live = false
         if (morph < 1f || mv != 0f) { var left = dt; while (left > 0) { val h = minOf(left, .004f); mv += (520f * (1f - morph) - 42f * mv) * h; morph += mv * h; left -= h }; if (abs(1f - morph) < .002f && abs(mv) < .02f) { morph = 1f; mv = 0f } else live = true; if (morph == 1f) place() }
         if (fade < 1f) { fade = minOf(1f, fade + dt * 11f); if (fade < 1f) live = true else old = null }
+        if (turning < 1f) { turning = minOf(1f, turning + dt * 11f); live = live || turning < 1f }
         for (p in presses) if (!p.down && p.a > 0f) { p.a = maxOf(0f, p.a - dt * 7f); if (p.a > 0f) live = true else p.cell = null }
         invalidate(); return live
     }
@@ -212,10 +213,10 @@ class KeyboardView(ctx: Context, var theme: Theme, private val overlay: Overlay,
         // Hiding the window frees its drawing resources, and what was recorded in these nodes goes with them.
         for (k in g.cells) if (!k.node.hasDisplayList()) record(k)
         val o = old
-        if (o != null && fade < 1f) for (k in o.cells) { k.node.alpha = 1f - fade; c.drawRenderNode(k.node) }
+        if (o != null && fade < 1f) for (k in o.cells) { if (!k.node.hasDisplayList()) continue; /* A key that another one covers stays until that is there, so that nothing shines through. */ k.node.alpha = if (g.covers(k)) 1f else 1f - fade; c.drawRenderNode(k.node) }
         if (morph != 1f || mv != 0f) for (k in g.cells) { val q = 1f - morph; val n = k.node; n.translationX = k.nx + k.fx * q; n.translationY = k.ny + k.fy * q; n.rotationZ = k.rot + k.frot * q; n.scaleX = 1f + (k.fsx - 1f) * q; n.scaleY = 1f + (k.fsy - 1f) * q }
         if (dx != 0f) { c.save(); c.translate(dx, 0f) }
-        for (k in g.cells) { if (k.extra) break; if (o != null) k.node.alpha = fade else if (k.node.alpha != 1f) k.node.alpha = 1f; c.drawRenderNode(k.node) }
+        for (k in g.cells) { if (k.extra) break; if (turning < 1f && k.key.letter != 0 && k.back.hasDisplayList()) { k.back.alpha = 1f; c.drawRenderNode(k.back); k.node.alpha = turning } else if (o != null) k.node.alpha = fade else if (k.node.alpha != 1f) k.node.alpha = 1f; c.drawRenderNode(k.node) }
         if (dx != 0f) c.restore()
         for (i in g.cells.indices.reversed()) { val k = g.cells[i]; if (!k.extra) break; val a = (if (o != null) fade else 1f) * apart * if (under(k)) 1f - covered else 1f; if (k.node.alpha != a) k.node.alpha = a; c.drawRenderNode(k.node) }
         for (p in presses) if (p.a > 0f) { p.node.alpha = p.a; c.drawRenderNode(p.node) }

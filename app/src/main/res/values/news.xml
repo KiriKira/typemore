@@ -3,6 +3,11 @@
 <resources>
     <string name="news">What’s new</string>
     <string name="news_title">Updated to %1$s</string>
+    <!-- 0.2.7 -->
+    <string name="news_moe">Moe mode</string>
+    <string name="news_moe_sub">She covers her eyes when a password is about to be pasted</string>
+    <string name="news_motion">Softer transitions</string>
+    <string name="news_motion_sub">For panels, layers and candidates. Typing never waits for them</string>
     <!-- 0.2.6 -->
     <string name="news_side">Toolbar beside the keys</string>
     <string name="news_side_sub">One-handed, the buttons move to the empty side and the candidates get the whole bar</string>

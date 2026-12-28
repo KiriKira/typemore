@@ -172,6 +172,8 @@
     <string name="girl_now">已换成%1$s</string>
     <string name="girl_failed">桌面图标更换失败：%1$s</string>
     <string name="girl_note">桌面图标会一起更换。如果主屏幕上的图标不见了，从应用列表里重新拖出来。</string>
+    <string name="moe">萌模式</string>
+    <string name="moe_sub">看到密码时，文乃会捂住眼睛</string>
 
     <!-- Keyboard layout -->
     <string name="mode_default">默认键盘形态</string>

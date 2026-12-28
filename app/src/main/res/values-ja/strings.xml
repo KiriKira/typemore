@@ -172,6 +172,8 @@
     <string name="girl_now">%1$sになりました</string>
     <string name="girl_failed">アイコンを変更できませんでした：%1$s</string>
     <string name="girl_note">ホーム画面のアイコンも変わります。消えてしまったら、アプリ一覧からもう一度置いてください。</string>
+    <string name="moe">萌えモード</string>
+    <string name="moe_sub">パスワードのそばで目を隠します</string>
 
     <!-- Keyboard layout -->
     <string name="mode_default">標準のキーボード</string>

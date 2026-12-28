@@ -357,10 +357,10 @@ class TypemoreService : InputMethodService(), KeyboardView.Host, StripView.Host,
         if (ClipStore.now() - c.time > ClipStore.FRESH) { fresh = null; return }
         val icon = if (c.secret) R.drawable.ic_key else if (c.image) R.drawable.ic_image else R.drawable.ic_content_paste
         // Next to what a password manager offers there is only room for a button.
-        stage?.fills?.let { f -> f.lead(icon, if (c.secret) str(S.paste_password) else str(S.key_paste), theme) { fresh = null; paste(c, false) }; ui.removeCallbacks(retract); ui.postDelayed(retract, 60_000); return }
+        stage?.fills?.let { f -> f.lead(icon, if (c.secret) str(S.paste_password) else str(S.key_paste), theme, c.secret && Prefs.moe) { fresh = null; paste(c, false) }; ui.removeCallbacks(retract); ui.postDelayed(retract, 60_000); return }
         val o = StripView.Offer(icon, if (c.secret) ClipPanel.DOTS else if (c.image) c.name else c.text.trim().take(120).replace(Regex("\\s+"), " "),
             { fresh = null; paste(c, false) }, if (c.image || c.secret) null else R.drawable.ic_translate to { fresh = null; translateIncoming(c.text) }) { fresh = null }
-        s.prompt(o); if (c.image) store.thumb(c, dp(28)) { o.thumb = it; s.invalidate() }; ui.removeCallbacks(retract); ui.postDelayed(retract, 60_000)
+        o.shy = c.secret && Prefs.moe; s.prompt(o); if (c.image) store.thumb(c, dp(28)) { o.thumb = it; s.invalidate() }; ui.removeCallbacks(retract); ui.postDelayed(retract, 60_000)
     }
     /** A code came while something was being typed. It must not take the place of the candidates just as one of them is tapped. */
     private var late = false
@@ -369,7 +369,7 @@ class TypemoreService : InputMethodService(), KeyboardView.Host, StripView.Host,
     /** Whatever came last is offered, a copy or a code. A code is a secret like a password: neither translated nor written down. */
     private fun offer(k: Code, s: StripView) {
         val text = str(S.code_offer, k.text); val take: () -> Unit = { Codes.done(k); if (translating) translate(false); val f = field; if (f != null && (f.code || f.digits)) ctl.fill(f, k.text, true) else ctl.paste(k.text, true) }
-        offered = k; stage?.fills?.lead(R.drawable.ic_key, text, theme, take) ?: s.prompt(StripView.Offer(R.drawable.ic_key, text, take, null) { Codes.done(k) }); ui.removeCallbacks(retract); ui.postDelayed(retract, 60_000)
+        offered = k; stage?.fills?.lead(R.drawable.ic_key, text, theme, f = take) ?: s.prompt(StripView.Offer(R.drawable.ic_key, text, take, null) { Codes.done(k) }); ui.removeCallbacks(retract); ui.postDelayed(retract, 60_000)
     }
     /** Typed in by itself where a code is asked for. A field for digits that does not say so has to be waiting for it: what was on the screen when it came. The offer stays until the code is really there. */
     private fun enter(k: Code, news: Boolean) {

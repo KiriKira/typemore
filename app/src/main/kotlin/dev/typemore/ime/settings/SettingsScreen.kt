@@ -160,7 +160,7 @@ class SettingsScreen : Activity() {
     private fun girl(p: Page) {
         lateinit var c: GirlCards; c = GirlCards(this, theme, Girls.now) { g -> try { Girls.pick(this, g); c.on = g; menu(); toast(str(S.girl_now, g.title)) } catch (e: Exception) { toast(str(S.girl_failed, e.message ?: e.javaClass.simpleName)) } }
         p.section(str(S.girl_pick)); p.list.addView(c, android.widget.LinearLayout.LayoutParams(-1, -2))
-        p.note(str(S.girl_note))
+        p.note(str(S.girl_note)); p.toggle(str(S.moe), str(S.moe_sub), Prefs.moe) { Prefs.moe = it }
     }
     private fun hasInner() = Prefs.foldable || resources.configuration.smallestScreenWidthDp >= 560
 

@@ -172,6 +172,8 @@
     <string name="girl_now">已換成%1$s</string>
     <string name="girl_failed">桌面圖示更換失敗：%1$s</string>
     <string name="girl_note">桌面圖示會一起更換。如果主畫面上的圖示不見了，請從應用程式列表重新拖出來。</string>
+    <string name="moe">萌模式</string>
+    <string name="moe_sub">看到密碼時，文乃會摀住眼睛</string>
 
     <!-- Keyboard layout -->
     <string name="mode_default">預設鍵盤型態</string>
