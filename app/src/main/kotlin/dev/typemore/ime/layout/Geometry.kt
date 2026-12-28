@@ -20,15 +20,22 @@ class Cell(val key: Key, @JvmField val l: Float, @JvmField val t: Float, @JvmFie
     /** Drawn as a bare symbol. */
     val ghost get() = half == EXTRA && (key.code == K.HAND || key.code == K.FULL)
     // Drawing state lives here so that a frame touches one array only.
-    @JvmField val node = RenderNode("key"); @JvmField var fx = 0f; @JvmField var fy = 0f; @JvmField var fsx = 1f; @JvmField var fsy = 1f; @JvmField var frot = 0f
+    @JvmField var node = RenderNode("key"); /** What it looked like before. */ @JvmField var back = NONE; @JvmField var fx = 0f; @JvmField var fy = 0f; @JvmField var fsx = 1f; @JvmField var fsy = 1f; @JvmField var frot = 0f
     /** Squared distance from a point on the screen to the key. */
     fun dist(x: Float, y: Float): Float { val ex = x - this.x; val ey = y - this.y; val dx = maxOf(kotlin.math.abs(ex * cos + ey * sin) - dw / 2, 0f); val dy = maxOf(kotlin.math.abs(ey * cos - ex * sin) - dh / 2, 0f); return dx * dx + dy * dy }
-    companion object { const val EXTRA = 2 }
+    /** What is drawn into [node] next takes the place of what is there now, which is kept in [back]. */
+    fun turn() { val n = if (back === NONE) RenderNode("key") else back; back = node; node = n }
+    companion object { const val EXTRA = 2; private val NONE = RenderNode("none") }
 }
 
 class Geometry(val layout: Layout, val cells: Array<Cell>, val w: Float, val h: Float, val unit: Float, val rowH: Float, private val l: Float, private val r: Float, private val gapL: Float, private val gap: Float, private val arches: List<Arch>? = null) {
     init { if (arches != null) for (c in cells) if (!c.extra) arches[c.half].set(c) }
     val bent get() = arches != null
+    private fun same(a: Cell, b: Cell) = kotlin.math.abs(a.x - b.x) < 1f && kotlin.math.abs(a.y - b.y) < 1f && kotlin.math.abs(a.dw - b.dw) < 1f && kotlin.math.abs(a.dh - b.dh) < 1f && a.rot == b.rot
+    /** Every key is where it is in [o]. */
+    fun sameAs(o: Geometry) = cells.size == o.cells.size && cells.indices.all { same(cells[it], o.cells[it]) }
+    /** One of the keys is exactly where [c] of another keyboard is. */
+    fun covers(c: Cell) = cells.any { same(it, c) }
     val split get() = gap > 0f
     /** Fingers are not precise: a touch beside a key still counts, but one in the middle of nowhere does not. */
     fun hit(x: Float, y: Float): Cell? {

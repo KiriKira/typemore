@@ -3,6 +3,11 @@
 <resources>
     <string name="news">更新介紹</string>
     <string name="news_title">已更新到 %1$s</string>
+    <!-- 0.2.7 -->
+    <string name="news_moe">萌模式</string>
+    <string name="news_moe_sub">準備貼上密碼時，文乃會摀住眼睛</string>
+    <string name="news_motion">切換更柔和</string>
+    <string name="news_motion_sub">面板、按鍵層和候選字醒目提示都有了過場，不耽誤打字</string>
     <!-- 0.2.6 -->
     <string name="news_side">單手時，工具列直著放</string>
     <string name="news_side_sub">按鈕排到空白的一側，上方整條都留給候選</string>

@@ -53,8 +53,10 @@ class Stage(ctx: Context, var theme: Theme, kbHost: KeyboardView.Host, private v
     private fun barW(w: Int) = if (screen.hand) minOf(w, dp(arrange!!.wide).toInt()) else w
 
     private val trSlide = Spring(620f, .92f) { val y = trH * (1 - it); translate.translationY = y; translate.alpha = it.coerceIn(0f, 1f); invalidate() }
-    private val panelIn = Spring(560f, .95f) { v -> panel?.let { it.translationY = (1 - v) * dp(28f); it.alpha = v.coerceIn(0f, 1f) } }
-    private val panelOut = Spring(900f, 1f) { v -> leaving?.let { it.alpha = v.coerceIn(0f, 1f); if (v <= .01f) { card.removeView(it); leaving = null } } }
+    // The keys and a panel take turns: one fades while the other comes, and whatever is on its way out no longer takes touches.
+    private var keysA = 1f; private var leftA = 1f
+    private val panelIn = Tween(160f) { v -> panel?.let { it.translationY = (1 - v) * dp(28f); it.alpha = v; keyboard.alpha = keysA * (1 - v); if (v == 1f) keyboard.visibility = INVISIBLE } }
+    private val panelOut = Tween(130f) { v -> leaving?.let { it.alpha = v * leftA; if (panel == null) keyboard.alpha = 1 - v * (1 - keysA); if (v == 0f) { card.removeView(it); leaving = null } } }
     private var fx = -1f; private var fy = -1f; private var floatH = 0
 
     init {
@@ -82,8 +84,8 @@ class Stage(ctx: Context, var theme: Theme, kbHost: KeyboardView.Host, private v
     fun setBottomInset(px: Int): Boolean { if (px == bottom) return false; bottom = px; requestLayout(); host.onInsetsChanged(); return true }
     fun showTranslate(on: Boolean) { if (on == trOn) return; trOn = on; translate.visibility = VISIBLE; trSlide.to(if (on) 1f else 0f); host.onInsetsChanged(); if (!on) translate.postDelayed({ if (!trOn) translate.visibility = GONE }, 260) }
 
-    fun openPanel(v: View) { if (panel === v) return; closePanel(); if (v === leaving) { panelOut.snap(0f) }; (v.parent as? ViewGroup)?.removeView(v); panel = v; halve(v); card.addView(v, card.indexOfChild(overlay)); v.translationX = handX; keyboard.cancelTouches(); panelIn.snap(0f); panelIn.to(1f); keyboard.visibility = INVISIBLE; pad?.let { it.cancel(); it.visibility = INVISIBLE }; mascot?.visibility = INVISIBLE; layPad() }
-    fun closePanel() { val p = panel ?: return; panel = null; panelOut.snap(0f); leaving = p; p.translationY = 0f; panelOut.snap(1f); panelOut.to(0f); keyboard.visibility = VISIBLE; pad?.visibility = VISIBLE; layPad(); showMascot() }
+    fun openPanel(v: View) { if (panel === v) return; val at = keyboard.alpha.takeIf { panel == null } ?: 0f; closePanel(); if (v === leaving) { panelOut.snap(0f) }; keysA = at; v.translationZ = 0f; (v.parent as? ViewGroup)?.removeView(v); panel = v; halve(v); card.addView(v, card.indexOfChild(overlay)); v.translationX = handX; keyboard.cancelTouches(); panelIn.snap(0f); panelIn.to(1f); pad?.let { it.cancel(); it.visibility = INVISIBLE }; mascot?.visibility = INVISIBLE; layPad() }
+    fun closePanel() { val p = panel ?: return; val a = p.alpha; val k = if (keyboard.visibility == VISIBLE) keyboard.alpha else 0f; Ticker.stop(panelIn); panel = null; panelOut.snap(0f); leaving = p; leftA = a; keysA = k; p.translationZ = -1f; keyboard.visibility = VISIBLE; panelOut.snap(1f); panelOut.to(0f); pad?.visibility = VISIBLE; layPad(); showMascot() }
 
     // What a password manager offers lies on the strip.
     var fills: FillBar? = null; private set
