@@ -16,6 +16,8 @@ class Cell(val key: Key, @JvmField val l: Float, @JvmField val t: Float, @JvmFie
     fun put(x: Float, y: Float, rot: Float, dw: Float, dh: Float) { this.x = x; this.y = y; this.rot = rot; this.dw = dw; this.dh = dh; val a = Math.toRadians(rot.toDouble()); sin = kotlin.math.sin(a).toFloat(); cos = kotlin.math.cos(a).toFloat(); nx = x - (dw * cos - dh * sin) / 2; ny = y - (dw * sin + dh * cos) / 2 }
     /** A distance on the screen as seen from the key: to its right, and down. */
     fun across(dx: Float, dy: Float) = dx * cos + dy * sin; fun down(dx: Float, dy: Float) = dy * cos - dx * sin
+    /** Back to the screen, from the middle of the key in its own widths and heights. */
+    fun px(u: Float, v: Float) = x + u * dw * cos - v * dh * sin; fun py(u: Float, v: Float) = y + u * dw * sin + v * dh * cos
     val w get() = r - l; val h get() = b - t; val extra get() = half == EXTRA
     /** Drawn as a bare symbol. */
     val ghost get() = half == EXTRA && (key.code == K.HAND || key.code == K.FULL)

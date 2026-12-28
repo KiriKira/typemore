@@ -32,7 +32,11 @@ gradle :app:assembleRelease -Pkeystore=你的.jks -PkeystorePass=密码
 - `minor`：加功能，0.0.4 → 0.1.0
 - `major`：大改，0.0.4 → 1.0.0
 
-版本号按 semver 从最新的标签往后数，`versionCode` 由它换算，都不用改源码。标签、发布页和安装包一起生成。同一个提交不会发两次，发布说明没有更新，或者没有写这一版的更新介绍，也不会发。要指定别的版本号（比如 `v1.0.0-beta.1`），推送那个标签即可。
+版本号按 semver 从最新的标签往后数，`versionCode` 由它换算，都不用改源码。标签、发布页和安装包一起生成。同一个提交不会发两次，发布说明没有更新，或者没有写这一版的更新介绍，也不会发。
+
+还在完善、不想让“检查新版本”提示所有人的版本，勾上 `prerelease`。版本号照常往后数，完善好了在发布页取消 “Set as a pre-release” 就是正式版。
+
+要指定别的版本号（比如 `v1.0.0-beta.1`），推送那个标签即可。
 
 自己编译时版本号是 `0.0.0-dev`，用 `-PappVersion=0.0.4` 指定。
 正式签名要用仓库的 Actions 密钥 `SIGNING_KEY`，格式见 `scripts/signing-key.sh`。

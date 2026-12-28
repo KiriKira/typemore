@@ -39,7 +39,7 @@ object Backup {
     private fun personal(k: String) = k == "emoji_recent" || k.startsWith("touch_")
     /** Whole numbers and what they may be. One that is not here is not taken from a file. */
     internal val RANGES = mapOf("theme" to 0..3, "girl" to Girls.entries.indices, "haptic" to 0..2, "scheme" to 0..5, "zh_japanese" to 0..2, "fuzzy" to 0..0xffff, "langs" to 1..(1 shl Lang.names.size) - 1, "long_press" to 150..600, "flick_level" to 0..100,
-        "clip_days" to 0..36500, "clip_brief" to 0..100000, "tr_delay" to 0..10000, "hand" to Mode.LEFT..Mode.RIGHT, "split_gap" to 0..80, "mode_" to 0..Mode.FLOAT, "scheme_" to 0..5, "height_" to 30..200, "hand_w_" to 30..100)
+        "clip_days" to 0..36500, "clip_brief" to 0..100000, "tr_delay" to 0..10000, "tune_most" to 50..5000, "tune_level" to 0..2, "hand" to Mode.LEFT..Mode.RIGHT, "split_gap" to 0..80, "mode_" to 0..Mode.FLOAT, "scheme_" to 0..5, "height_" to 30..200, "hand_w_" to 30..100)
     private fun range(k: String) = RANGES[k] ?: RANGES.entries.firstOrNull { it.key.endsWith("_") && k.startsWith(it.key) }?.value
     private val TEXTS = listOf("arr_", "layout_", "tr_home_")
     /** Whether [v] is something that [k] may be. */

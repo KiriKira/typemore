@@ -12,7 +12,7 @@ impl Format {
 }
 
 /// What the engine has learned, as it was last saved. Words with a reading of one syllable only say how characters are used.
-fn learned(dir: &Path, singles: bool) -> Vec<Entry> {
+pub(super) fn learned(dir: &Path, singles: bool) -> Vec<Entry> {
     let mut out = vec![]; let user = |n: &str| crate::store::peek(&dir.join(n));
     for (kind, file) in [(Kind::Zh, "zh.user"), (Kind::Zh, "hant.user"), (Kind::Ja, "ja.user"), (Kind::Raw, "en.user")] {
         let u = user(file); let mut v: Vec<Entry> = u.iter().filter(|(_, t, _)| !u.is_blocked(t) && !t.chars().any(char::is_control) && (singles || t.chars().count() > 1)).filter_map(|(k, t, n)| {

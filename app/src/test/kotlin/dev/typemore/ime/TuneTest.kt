@@ -1,0 +1,179 @@
+package dev.typemore.ime
+
+import android.content.Intent
+import android.os.Looper
+import android.view.View
+import android.view.ViewGroup
+import android.widget.EditText
+import android.widget.TextView
+import dev.typemore.ime.engine.Books
+import dev.typemore.ime.engine.Native
+import dev.typemore.ime.ime.Habits
+import dev.typemore.ime.ime.TypemoreService
+import dev.typemore.ime.llm.Agent
+import dev.typemore.ime.llm.Llm
+import dev.typemore.ime.llm.Profile
+import dev.typemore.ime.llm.Profiles
+import dev.typemore.ime.settings.SettingsScreen
+import dev.typemore.ime.tune.Knobs
+import dev.typemore.ime.tune.Mcp
+import dev.typemore.ime.tune.Plan
+import dev.typemore.ime.tune.Plans
+import dev.typemore.ime.tune.Share
+import dev.typemore.ime.tune.Tools
+import dev.typemore.ime.tune.Tuner
+import dev.typemore.ime.ui.Pairs
+import org.json.JSONArray
+import org.json.JSONObject
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowAlertDialog
+import java.io.File
+import java.net.InetAddress
+import java.net.ServerSocket
+import java.net.Socket
+import java.util.concurrent.CopyOnWriteArrayList
+import kotlin.concurrent.thread
+
+/** A model that plays its part: turn by turn it gets what was sent and says what comes back, as the events of a stream; a number is an HTTP error. */
+class FakeAgent(private vararg val turns: (JSONObject) -> List<Any>) : AutoCloseable {
+    private val ss = ServerSocket(0, 50, InetAddress.getByName("127.0.0.1")); val url = "http://127.0.0.1:${ss.localPort}/v1"; val seen = CopyOnWriteArrayList<JSONObject>()
+    init { thread(isDaemon = true) { while (!ss.isClosed) { val s = try { ss.accept() } catch (_: Exception) { break }; try { s.use(::serve) } catch (_: Exception) {} } } }
+    private fun serve(s: Socket) { val i = s.getInputStream().buffered(); fun line(): String { val b = java.io.ByteArrayOutputStream(); while (true) { val c = i.read(); if (c < 0 || c == 10) break; if (c != 13) b.write(c) }; return b.toString("UTF-8") }
+        line(); var n = 0; while (true) { val l = line(); if (l.isEmpty()) break; if (l.startsWith("content-length:", true)) n = l.substringAfter(':').trim().toInt() }; val b = JSONObject(String(i.readNBytes(n))); seen += b
+        val all = turns.getOrNull(seen.size - 1)?.invoke(b) ?: listOf(500, "no more turns"); val o = s.getOutputStream(); fun put(t: String) { o.write(t.toByteArray()); o.flush() }
+        if (all[0] is Int) { val t = JSONObject().put("error", JSONObject().put("message", all[1])).toString(); put("HTTP/1.1 ${all[0]} X\r\nContent-Type: application/json\r\nContent-Length: ${t.toByteArray().size}\r\nConnection: close\r\n\r\n$t"); return }
+        put("HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nConnection: close\r\n\r\n"); for (e in all) put("data: $e\n\n") }
+    /** Every plain-http request of this process ends up here. */
+    fun <T> everywhere(f: () -> T): T { System.setProperty("http.proxyHost", "127.0.0.1"); System.setProperty("http.proxyPort", "${ss.localPort}"); try { return f() } finally { System.clearProperty("http.proxyHost"); System.clearProperty("http.proxyPort") } }
+    override fun close() = ss.close()
+
+    companion object {
+        /** In the format of OpenAI: text, then calls, their arguments in pieces. */
+        fun open(text: String, vararg calls: Pair<String, JSONObject>, think: String = "", stop: String? = null): List<JSONObject> { fun d(x: JSONObject, f: String? = null) = JSONObject().put("choices", JSONArray().put(JSONObject().put("index", 0).put("delta", x).put("finish_reason", f ?: JSONObject.NULL)))
+            return listOf(d(JSONObject().put("role", "assistant").put("content", JSONObject.NULL))) + think.chunked(3).map { d(JSONObject().put("reasoning_content", it)) } + text.chunked(4).map { d(JSONObject().put("content", it)) } + calls.withIndex().flatMap { (i, c) ->
+                listOf(d(JSONObject().put("tool_calls", JSONArray().put(JSONObject().put("index", i).put("id", "c$i").put("type", "function").put("extra", "kept").put("function", JSONObject().put("name", c.first).put("arguments", "")))))) + c.second.toString().chunked(17).map { d(JSONObject().put("tool_calls", JSONArray().put(JSONObject().put("index", i).put("function", JSONObject().put("arguments", it))))) } } + d(JSONObject(), stop ?: if (calls.isEmpty()) "stop" else "tool_calls") }
+        /** In the format of Anthropic, with a signed thought in front. */
+        fun claude(text: String, vararg calls: Pair<String, String>, stop: String? = null): List<JSONObject> { val l = ArrayList<JSONObject>(); var i = 0; fun e(t: String) = JSONObject().put("type", t)
+            fun block(b: JSONObject, vararg d: JSONObject) { l += e("content_block_start").put("index", i).put("content_block", b); for (x in d) l += e("content_block_delta").put("index", i).put("delta", x); l += e("content_block_stop").put("index", i); i++ }
+            l += e("message_start").put("message", JSONObject()); block(e("thinking").put("thinking", "").put("signature", ""), e("thinking_delta").put("thinking", "hm"), e("signature_delta").put("signature", "sig-"), e("signature_delta").put("signature", "ned")); if (text.isNotEmpty()) block(e("text").put("text", ""), *text.chunked(5).map { e("text_delta").put("text", it) }.toTypedArray())
+            for ((n, c) in calls.withIndex()) block(e("tool_use").put("id", "t$n").put("name", c.first).put("input", JSONObject()), *c.second.chunked(11).map { e("input_json_delta").put("partial_json", it) }.toTypedArray()); l += e("ping"); l += e("message_delta").put("delta", JSONObject().put("stop_reason", stop ?: if (calls.isEmpty()) "end_turn" else "tool_use")); l += e("message_stop"); return l }
+    }
+}
+
+/** What a language model may see and propose, how that is carried out and undone, and the pages and the network that lead to it. */
+@RunWith(RobolectricTestRunner::class) @Config(sdk = [34], qualifiers = OUTER)
+class TuneTest {
+    private val app get() = RuntimeEnvironment.getApplication(); private val dir get() = app.filesDir.path
+    @Before fun fresh() { Prefs.init(app); Prefs.sp.edit().clear().commit(); Profiles.store(emptyList()); Habits.drop(); File(dir, "books").deleteRecursively(); Plans.init(app); Plans.clear(); Tuner.stop(); shadowOf(Looper.getMainLooper()).idle() }
+    @After fun end() { Mcp.stop(); Tuner.stop() }
+    private fun wait(what: String, f: () -> Boolean) { val end = System.nanoTime() + 15_000_000_000; while (!f()) { check(System.nanoTime() < end) { what }; Thread.sleep(5); shadowOf(Looper.getMainLooper()).idle() } }
+    private fun j(s: String) = JSONObject(s)
+    /** A keyboard that has learned a few words. */
+    private fun typed(vararg w: String = arrayOf("women ", "shijie ", "nihao ")): Harness { val h = Harness(); h.ctl.clearLearned {}; repeat(3) { for (x in w) { h.type(x); h.settle() } }; h.service.onFinishInputView(true); h.settle(); return h }
+    private fun learned() = Native.learned(dir, "", 999).lines().filter { it.isNotEmpty() }.map { it.split('\t')[0] + it.split('\t')[2] }
+    private fun word(t: String, k: String = "x", kind: String = "zh", doubt: Boolean = false) = Share.Word(kind, k, t, 3f, doubt)
+
+    // ---- settings and costs
+    @Test fun pairs() { assertTrue(Pairs.beside('f', 'g') && Pairs.beside('g', 't') && Pairs.beside('a', 'z') && Pairs.beside('q', 'a')); assertFalse(Pairs.beside('f', 'f') || Pairs.beside('f', 'h') || Pairs.beside('q', 'z') || Pairs.beside('p', 'q') || Pairs.beside('f', '1'))
+        assertEquals(0f, Pairs.cost('f'.code, 'g'.code)); Prefs.pairs = "fg:-1.5,xx:1,q:2,qw:NaN,gh:9"; assertEquals(-1.5f, Pairs.cost('f'.code, 'g'.code)); assertEquals(0f, Pairs.cost('g'.code, 'f'.code)); assertEquals(2f, Pairs.cost('g'.code, 'h'.code)); assertEquals(0f, Pairs.cost(0x80, 'g'.code)); assertEquals(setOf("fg", "gh"), Pairs.read().keys)
+        // f instead of g: the more often that happened, the sooner is guo thought of.
+        val h = Harness(); fun at(p: String): Int { Prefs.pairs = p; h.type("fuojia"); h.settle(); val c = h.cands(); repeat(6) { h.tap(h.code(dev.typemore.ime.layout.K.DEL)) }; h.settle(); return c.indexOf("国家").let { if (it < 0) 999 else it } }; val none = at(""); assertTrue("$none", at("fg:-2") <= none); assertTrue(at("fg:2") >= none); h.close() }
+    @Test fun knobs() { for (n in Knobs.names) { val was = Knobs.get(n)!!; val to = if (n == "japanese_in_chinese") "always" else if (was == "on") "off" else "on"; assertEquals(to, Knobs.fit(n, " ${to.uppercase()}")); Knobs.set(n, to); assertEquals(n, to, Knobs.get(n)); assertNull(Knobs.fit(n, "perhaps")); assertTrue(Knobs.title(n).isNotEmpty() && Knobs.say(n, to).isNotEmpty()); Knobs.set(n, was); assertEquals(was, Knobs.get(n)) }
+        assertEquals("0", Knobs.get("pair:fg")); Knobs.set("pair:fg", "-0.75"); assertEquals("-0.75", Knobs.get("pair:fg")); assertEquals("fg:-0.75", Prefs.pairs); Knobs.set("pair:fg", "0"); assertEquals("", Prefs.pairs); for (x in listOf("pair:fk", "pair:f", "pair:", "fuzzy:x=y", "theme", "")) assertNull(x, Knobs.get(x)); assertNull(Knobs.fit("pair:fg", "3")); assertNull(Knobs.fit("pair:fg", "NaN")); assertEquals(Knobs.VERSION, Knobs.now().getInt("version")) }
+
+    // ---- what may be seen
+    @Test fun kept() { for (x in listOf("13800138000", "a@b.c", "https://x", "example.com", "尾号4821", "+81 90-1234", "www.x")) assertTrue(x, Share.net(x)); for (x in listOf("你好", "K8s", "3D打印", "node", "第3章")) assertFalse(x, Share.net(x))
+        for (x in listOf("张伟", "王小明", "欧阳娜娜", "建设路", "幸福小区", "实验中学")) assertTrue(x, Share.doubtful("zh", x)); for (x in listOf("琪露诺", "单反", "手冲咖啡")) assertFalse(x, Share.doubtful("zh", x)); assertTrue(Share.doubtful("ja", "佐藤美咲")); assertFalse(Share.doubtful("ja", "食べる")); assertTrue(Share.doubtful("abc", "Kiri")); assertFalse(Share.doubtful("abc", "API")); assertFalse(Share.doubtful("abc", "kotlin")) }
+    @Test fun sharing() { val h = typed(); val l = Share.read(app); assertEquals(setOf("我们", "世界", "你好"), l.map { it.text }.toSet()); assertTrue(l.all { it.on }); Plans.choose(l[0].id, false); assertEquals(2, l.count { it.on }); Prefs.tuneMost = 50; val w = word("张伟", doubt = true); assertFalse(w.on); Plans.choose(w.id, true); assertTrue(w.on); h.close() }
+
+    // ---- proposing
+    @Test fun proposals() { val h = typed(); val w = Share.read(app); val t = Tools(app, { w }, { "m" }, true); assertTrue(t.overview().contains("\"visible\": 3")); assertTrue(t.run("list_words", j("{}")).text.contains("zh\t我们\two men\t")); assertTrue(t.run("list_words", j("{kind:'xx'}")).bad); assertEquals("No words.", t.run("list_words", j("{kind:'ja'}")).text); assertTrue(t.run("rm", j("{}")).bad)
+        val r = t.run("propose", j("""{"title":"试试","add":[{"why":"常用","words":[{"word":"梅鹿雾滩","reading":"mei lu wu tan"},{"word":"你好","reading":"ni hao"},{"word":"雾雨","reading":"wu"},{"word":"k8s","reading":"k8s"},{"word":"ドンキ","reading":"tangjihede"},{"word":"霊夢撮影","reading":"れいむさつえい"},{"word":"梅鹿雾滩","reading":"mei lu wu tan"}]}],"remove":[{"why":"错","how":"never","words":["世界","没有"]}],"settings":[{"name":"fuzzy:zh=z","value":"on","why":"数字"},{"name":"theme","value":"1","why":""},{"name":"pair:fg","value":"-7","why":""},{"name":"typo_correction","value":"on","why":""}]}"""))
+        assertFalse(r.text, r.bad); val o = j(r.text); assertEquals(5, o.getInt("accepted")); val no = o.getJSONArray("refused"); assertEquals(setOf("你好", "雾雨", "k8s", "没有", "theme", "pair:fg", "typo_correction"), (0 until no.length()).map { no.getJSONObject(it).getString("item") }.toSet())
+        val p = Plans.waiting.single(); assertEquals("试试", p.title); assertEquals(o.getString("id"), p.id); assertEquals(3, p.of(Plan.What.ADD).size); t.run("propose", j("""{"title":"","add":[{"why":"","words":[{"word":"雾滩梅鹿","reading":"wu tan mei lu"}]}]}""")); assertEquals("one run, one plan", 1, Plans.waiting.size); assertEquals(6, p.items.size); assertTrue(t.run("propose", j("""{"title":"x"}""")).bad)
+        assertEquals("waiting for the user", Plans.status(p.id).getString("status")); assertEquals("unknown", Plans.status("x").getString("status")); Plans.refuse(p); assertEquals("rejected", Plans.status(p.id).getString("status")); h.close() }
+    @Test fun tooMuch() { val t = Tools(app, { emptyList() }, { "m" }, false); val a = "abcdefghij"; val w = JSONArray(); for (i in 0 until 600) w.put(JSONObject().put("word", "Xq" + a[i / 100] + a[i / 10 % 10] + a[i % 10]).put("reading", "xq" + a[i / 100] + a[i / 10 % 10] + a[i % 10]))
+        val o = j(t.run("propose", JSONObject().put("title", "x".repeat(99)).put("add", JSONArray().put(JSONObject().put("why", "a\nb").put("words", w)))).text); assertEquals(Plans.WORDS, o.getInt("accepted")); assertEquals(40, o.getJSONArray("refused").length()); assertEquals(60, o.getInt("more_refused")); assertEquals(40, Plans.waiting[0].title.length); assertEquals("a b", Plans.waiting[0].items[0].why)
+        repeat(12) { t.run("propose", j("""{"title":"t$it","settings":[{"name":"fuzzy:zh=z","value":"on","why":""}]}""")) }; assertEquals(10, Plans.waiting.size) }
+
+    /** What is ticked happens, in the keyboard that is running, and all of it can be taken back. */
+    @Test fun applyAndUndo() { val h = typed(); val w = Share.read(app); val t = Tools(app, { w }, { "m" }, true); Prefs.days = "${java.time.LocalDate.now().toEpochDay() - 1},100,9,60,40"; Habits.drop()
+        t.run("propose", j("""{"title":"试试","add":[{"why":"","words":[{"word":"荷兰梅鹿雾滩","reading":"he lan mei lu wu tan"},{"word":"雾滩梅鹿荷兰","reading":"wu tan mei lu he lan"}]}],"remove":[{"why":"","how":"never","words":["世界"]},{"why":"","how":"forget","words":["我们"]}],"settings":[{"name":"fuzzy:zh=z","value":"on","why":""},{"name":"pair:fg","value":-0.5,"why":""}]}"""))
+        val p = Plans.waiting.single(); p.items.first { it.name == "雾滩梅鹿荷兰" }.on = false; var ok: Boolean? = null; Plans.apply(app, p) { ok = it }; wait("applied") { ok != null }; assertTrue(ok!!); assertEquals(1, Prefs.fuzzy); assertEquals("fg:-0.50", Prefs.pairs); assertEquals(listOf("!zh世界", "zh你好"), learned())
+        val b = Books.list(app).single(); assertEquals("试试", b.title); assertEquals("AI 调优", b.format); assertEquals(1, b.words); val s = Plans.status(p.id); assertEquals("applied", s.getString("status")); assertEquals(5, s.getJSONArray("applied").length()); assertTrue(Plans.waiting.isEmpty())
+        fun top(x: String): List<String> { h.type(x); h.settle(60); val c = h.cands(); h.ctl.clearComposing(); h.settle(30); return c }; h.start(); assertEquals("荷兰梅鹿雾滩", top("helanmeiluwutan")[0]); assertFalse("世界" in top("shijie")); h.service.onFinishInputView(true); h.settle()
+        val d = Plans.log.single(); assertEquals(listOf(100, 9, 60, 40), d.week); assertNull("no day has passed", Plans.after(d))
+        // Nothing of it is lost when the app is started again, and what the user has set since stays.
+        val f = File(dir, "tune/plans.json"); val saved = f.readText(); val again = dev.typemore.ime.tune.Done.of(j(saved).getJSONArray("done").getJSONObject(0)); assertEquals(d.json().toString(), again.json().toString()); Knobs.set("pair:fg", "1")
+        ok = null; Plans.undo(app, d) { ok = it }; wait("undone") { ok != null }; assertTrue(ok!!); assertEquals(0, Prefs.fuzzy); assertEquals("fg:1.00", Prefs.pairs); assertTrue(Books.list(app).isEmpty()); h.start(); h.type("a"); h.settle(); h.ctl.clearComposing(); val c = java.util.concurrent.CountDownLatch(1); TypemoreService.saved { c.countDown() }; c.await(); assertEquals(setOf("zh世界", "zh你好", "zh我们"), learned().toSet()); assertEquals("applied, then undone", Plans.status(p.id).getString("status"))
+        assertTrue("世界" in top("shijie")); val gone = java.util.concurrent.CountDownLatch(1); TypemoreService.clearLearned(app) { gone.countDown() }; gone.await(); assertTrue(Plans.log.isEmpty()); assertFalse(f.exists()); h.close() }
+    @Test fun afterwards() { val today = java.time.LocalDate.now().toEpochDay(); Prefs.days = (0L..20L).joinToString(";") { "${today - 20 + it},10,1,5,4" }; Habits.drop(); fun d(day: Long) = dev.typemore.ime.tune.Done(Plan("x", "", "", 0), day, emptyMap(), "", "", listOf(1, 1, 1, 1))
+        assertNull(Plans.after(d(today))); assertEquals(10, Plans.after(d(today - 1))!!.keys); assertEquals(70, Plans.after(d(today - 7))!!.keys); assertEquals(70, Plans.after(d(today - 12))!!.keys) }
+
+    // ---- talking to a model
+    private val tool = Agent.Tool("look", "Looks", j("""{"type":"object","properties":{"at":{"type":"string"}}}"""))
+    private fun profile(url: String, anthropic: Boolean = false, model: String = "m-1", extra: String = "") = Profile(7, "Fake", anthropic, url, model, "k", extra)
+    @Test fun openFormat() { FakeAgent({ FakeAgent.open("好的，", "look" to j("{at:'a'}"), "look" to j("{at:'b'}"), think = "let me see") }, { FakeAgent.open("done") }).use { f -> val a = Agent(profile(f.url), "sys", listOf(tool), 1, Llm.Call()); a.say("go"); var said = ""; val t = a.next { said = it }; assertEquals("好的，", said); assertEquals(listOf("a", "b"), t.uses.map { it.args!!.getString("at") })
+        a.answer(t.uses.map { Agent.Answer(it, "saw ${it.id}") }); assertEquals("done", a.next {}.text); val m = f.seen[1].getJSONArray("messages"); assertEquals(listOf("system", "user", "assistant", "tool", "tool"), (0 until m.length()).map { m.getJSONObject(it).getString("role") }); val r = m.getJSONObject(2); assertEquals("thoughts go back", "let me see", r.getString("reasoning_content")); val c = r.getJSONArray("tool_calls"); assertEquals("kept", c.getJSONObject(1).getString("extra")); assertEquals("{\"at\":\"b\"}", c.getJSONObject(1).getJSONObject("function").getString("arguments")); assertEquals("c1", m.getJSONObject(4).getString("tool_call_id")); assertFalse(f.seen[0].has("reasoning_effort")) } }
+    @Test fun anthropicFormat() { val u = "http://api.anthropic.com"; FakeAgent({ FakeAgent.claude("看看", "look" to "{\"at\":\"a\"}", "look" to "") }, { FakeAgent.claude("", "look" to "{\"at\":\"a") }, { FakeAgent.claude("完成") }).use { f -> f.everywhere { val a = Agent(profile(u, true, "claude-opus-5-6"), "sys", listOf(tool), 0, Llm.Call()); a.say("go"); val t = a.next {}; assertEquals("看看", t.text); assertEquals("a", t.uses[0].args!!.getString("at")); assertEquals(0, t.uses[1].args!!.length())
+        a.answer(t.uses.map { Agent.Answer(it, "x", it.id == "t1") }); val b = f.seen[0]; assertEquals("adaptive", b.getJSONObject("thinking").getString("type")); assertEquals("low", b.getJSONObject("output_config").getString("effort")); assertEquals("default", b.getString("fallbacks")); assertTrue(b.getJSONArray("tools").getJSONObject(0).getBoolean("eager_input_streaming"))
+        val cut = a.next {}; assertNull("cut off in the middle", cut.uses[0].args); a.answer(cut.uses.map { Agent.Answer(it, "bad", true) }); assertEquals("完成", a.next {}.text); val m = f.seen[2].getJSONArray("messages"); assertEquals(5, m.length()); val c = m.getJSONObject(1).getJSONArray("content"); assertEquals("sig-ned", c.getJSONObject(0).getString("signature")); assertEquals("hm", c.getJSONObject(0).getString("thinking")); assertEquals("a", c.getJSONObject(2).getJSONObject("input").getString("at")); val r = m.getJSONObject(2).getJSONArray("content"); assertEquals(2, r.length()); assertTrue(r.getJSONObject(1).getBoolean("is_error")); assertFalse(r.getJSONObject(0).has("is_error"))
+        // What was sent once is never changed.
+        assertEquals(f.seen[1].getJSONArray("messages").toString().dropLast(1), m.toString().take(f.seen[1].getJSONArray("messages").toString().length - 1)) } } }
+    private fun fails(what: String, vararg turns: (JSONObject) -> List<Any>, url: String? = null): String = FakeAgent(*turns).use { f -> val a = Agent(profile(url ?: f.url), "s", listOf(tool), 2, Llm.Call()); a.say("go"); try { f.everywhere { a.next {} }; error("$what: it worked") } catch (e: Llm.Failure) { e.message!! } }
+    @Test fun trouble() { assertTrue(fails("cut", { FakeAgent.open("abc", stop = "length") }).contains("截断")); assertTrue(fails("refused", { FakeAgent.open("abc", stop = "content_filter") }).isNotEmpty()); assertTrue(fails("tools", { listOf(400, "m-1 does not support tools") }).contains("不支持工具调用")); assertTrue(fails("key", { listOf(401, "bad key") }).contains("bad key"))
+        // Where the depth of thought cannot be set it is left alone.
+        FakeAgent({ assertEquals("high", it.getString("reasoning_effort")); listOf(400, "Function tools with reasoning_effort are not supported") }, { assertFalse(it.has("reasoning_effort")); FakeAgent.open("ok") }).use { f -> f.everywhere { val a = Agent(profile("http://api.openai.com/v1", model = "gpt-6"), "s", listOf(tool), 2, Llm.Call()); a.say("go"); assertEquals("ok", a.next {}.text) } }
+        FakeAgent({ listOf(503, "busy") }, { listOf(JSONObject().put("choices", JSONArray().put(JSONObject().put("delta", JSONObject().put("content", "ha"))))) }, { FakeAgent.open("ok") }).use { f -> val a = Agent(profile(f.url), "s", listOf(tool), 2, Llm.Call()); a.say("go"); assertEquals("ok", a.next {}.text); assertEquals("what was cut off is no answer", 1, f.seen[2].getJSONArray("messages").length() - 1) } }
+
+    // ---- the pages
+    private fun all(v: View): List<View> = listOf(v) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } } ?: emptyList())
+    private inner class Settings(page: String) { val c = Robolectric.buildActivity(SettingsScreen::class.java, Intent().putExtra("section", page)).setup(); val root: View get() = c.get().window.decorView
+        fun says() = all(root).filterIsInstance<TextView>().map { it.text.toString() }; fun has(s: String) = says().any { s in it }; fun until(s: String) = wait(s) { has(s) }.also { check(has(s)) }
+        fun find(s: String): View { val l = all(root).filter { it !is EditText && (it as? TextView)?.text?.toString()?.let { t -> t == s || t.startsWith("$s\n") } == true }; check(l.isNotEmpty()) { "$s in ${says()}" }; return l.last() }
+        fun tap(s: String) { var v = find(s); while (!v.hasOnClickListeners()) v = v.parent as View; v.performClick(); shadowOf(Looper.getMainLooper()).idle() }
+        fun pick(i: Int) { shadowOf(ShadowAlertDialog.getLatestAlertDialog()).clickOnItem(i); shadowOf(Looper.getMainLooper()).idle() }
+        fun shot(n: String) { val dir = System.getProperty("typemore.shots").orEmpty(); if (dir.isEmpty()) return; shadowOf(Looper.getMainLooper()).idle(); val b = android.graphics.Bitmap.createBitmap(root.width, root.height, android.graphics.Bitmap.Config.ARGB_8888); root.draw(android.graphics.Canvas(b)); File(dir, "$n.png").outputStream().use { b.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) } }
+        fun end() { c.pause().stop().destroy() } }
+    @Test fun wholeWay() { val h = typed(); FakeAgent({ FakeAgent.open("先看看设置。", "get_overview" to j("{}"), "list_words" to j("{}")) }, { FakeAgent.open("", "ask_user" to j("""{"questions":[{"question":"平时写什么比较多？","options":["工作","摄影","游戏"]},{"question":"还有别的吗？"}]}""")) },
+        { FakeAgent.open("", "propose" to j("""{"title":"摄影与打错","add":[{"why":"你说常写摄影","words":[{"word":"荷兰梅鹿雾滩","reading":"he lan mei lu wu tan"},{"word":"焦外雾散","reading":"jiao wai wu san"},{"word":"霊夢撮影","reading":"れいむさつえい"}]}],"remove":[{"why":"像是没打完的词","how":"forget","words":["世界"]}],"settings":[{"name":"fuzzy:zh=z","value":"on","why":"经常把 zh 打成 z"},{"name":"pair:fg","value":"-0.6","why":"过去几天有 12 次想按 g 却按到 f"}]}""")) }, { FakeAgent.open("加了几个摄影词，并打开了一个模糊音。") }).use { f ->
+        var s = Settings("tune"); assertTrue(s.has("先到翻译页")); s.end(); Profiles.store(listOf(profile(f.url, model = "m-1").also { it.on = false })); s = Settings("tune"); s.until("3 个词"); s.shot("tune_main"); assertFalse("this provider's ways are unknown", s.has("思考强度")); s.tap("学过的词"); s.until("我们"); s.tap("我们"); s.shot("tune_share"); s.c.get().back(); s.until("2 个词"); s.tap("开始")
+        s.until("平时写什么比较多？"); s.shot("tune_ask"); s.tap("摄影"); s.tap("提交回答"); s.until("查看方案"); s.shot("tune_done"); val sent = f.seen.joinToString("\n"); assertFalse("taken out", "我们" in sent); assertTrue("世界" in sent && "摄影" in sent && "(no answer)" in sent); assertTrue(f.seen[0].getJSONArray("messages").getJSONObject(1).getString("content").isNotEmpty())
+        s.tap("查看方案"); s.until("荷兰梅鹿雾滩"); s.shot("tune_plan"); s.tap("焦外雾散"); s.tap("应用选中的改动"); s.until("撤销这个方案"); s.shot("tune_applied"); assertEquals(1, Prefs.fuzzy); assertEquals(2, Books.list(app).single().words); assertFalse("zh世界" in learned()); s.tap("撤销这个方案"); ShadowAlertDialog.getLatestAlertDialog().getButton(android.content.DialogInterface.BUTTON_POSITIVE).performClick(); s.until("已撤销"); assertEquals(0, Prefs.fuzzy); assertTrue(Books.list(app).isEmpty()); s.end() }; h.close() }
+    @Test fun hurry() { val h = typed(); FakeAgent({ FakeAgent.open("", "ask_user" to j("""{"questions":[{"question":"什么？"}]}""")) }, { FakeAgent.open("", "ask_user" to j("""{"questions":[{"question":"再问？"}]}""")) }, { FakeAgent.open("没有要改的。") }, { FakeAgent.open("没有要改的。") }).use { f -> Profiles.store(listOf(profile(f.url))); val s = Settings("tune"); s.until("3 个词"); s.tap("开始"); s.until("什么？"); s.tap("就按现在的出方案"); s.until("没有要改的。"); wait("over") { Tuner.state == Tuner.State.DONE }; assertNull(Tuner.plan); assertTrue(f.seen[2].toString().contains("No more questions")); s.end() }; h.close() }
+    @Test fun stopping() { val h = typed(); FakeAgent({ FakeAgent.open("", "ask_user" to j("""{"questions":[{"question":"什么？"}]}""")) }).use { f -> Profiles.store(listOf(profile(f.url))); val s = Settings("tune"); s.until("3 个词"); s.tap("开始"); s.until("什么？"); s.tap("停止"); assertEquals(Tuner.State.IDLE, Tuner.state); s.until("开始"); Thread.sleep(100); assertEquals(1, f.seen.size); s.end() }; h.close() }
+
+    // ---- from a computer
+    private class Answer(val code: Int, val body: JSONObject?)
+    private fun post(body: String, head: Map<String, String> = emptyMap(), token: String = Mcp.token, method: String = "POST", path: String = "/mcp"): Answer { val at = Mcp.url.substringAfter("//").substringBefore("/"); Socket("127.0.0.1", at.substringAfter(':').toInt()).use { s -> val b = body.toByteArray(); val h = linkedMapOf("Host" to at, "Authorization" to "Bearer $token", "Content-Length" to "${b.size}") + head
+        s.getOutputStream().run { write("$method $path HTTP/1.1\r\n${h.entries.joinToString("") { "${it.key}: ${it.value}\r\n" }}\r\n".toByteArray()); write(b); flush() }; val r = s.getInputStream().readBytes().toString(Charsets.UTF_8); return Answer(r.split(' ')[1].toInt(), r.substringAfter("\r\n\r\n").takeIf { it.isNotEmpty() }?.let(::JSONObject)) } }
+    private fun modern(method: String, params: String = "{}", v: String = "2026-07-28", head: Map<String, String> = emptyMap()): Answer { val p = j(params); p.put("_meta", JSONObject().put("io.modelcontextprotocol/protocolVersion", v).put("io.modelcontextprotocol/clientCapabilities", JSONObject()).put("io.modelcontextprotocol/clientInfo", j("{name:'Claude Code',version:'9'}"))); return post(JSONObject().put("jsonrpc", "2.0").put("id", 1).put("method", method).put("params", p).toString(), mapOf("MCP-Protocol-Version" to v, "Mcp-Method" to method) + (if (p.has("name")) mapOf("Mcp-Name" to p.getString("name")) else emptyMap()) + head) }
+    private fun old(method: String, params: String = "{}", id: String = "\"id\":\"a\",", head: Map<String, String> = emptyMap()) = post("""{"jsonrpc":"2.0",$id"method":"$method","params":$params}""", head)
+    private fun serve(words: List<Share.Word> = listOf(word("世界", "shi jie"))) { Mcp.start(app, { words }, InetAddress.getByName("127.0.0.1")); assertTrue(Mcp.on) }
+    private fun code(a: Answer) = a.body!!.getJSONObject("error").getInt("code")
+    @Test fun mcpModern() { serve(); val d = modern("server/discover"); assertEquals(200, d.code); d.body!!.getJSONObject("result").run { assertEquals("complete", getString("resultType")); assertEquals("2026-07-28", getJSONArray("supportedVersions").getString(0)); assertTrue(getJSONObject("capabilities").has("tools")); assertEquals("private", getString("cacheScope")); assertTrue(has("ttlMs")); assertEquals("typemore", getJSONObject("_meta").getJSONObject("io.modelcontextprotocol/serverInfo").getString("name")) }; assertEquals("Claude Code", Mcp.client)
+        val l = modern("tools/list").body!!.getJSONObject("result"); assertEquals(listOf("get_overview", "list_words", "propose", "proposal_status"), (0 until 4).map { l.getJSONArray("tools").getJSONObject(it).getString("name") }); assertTrue(l.has("ttlMs"))
+        val r = modern("tools/call", "{name:'propose',arguments:{title:'从电脑',settings:[{name:'fuzzy:zh=z',value:'on',why:'x'}]}}").body!!.getJSONObject("result"); assertFalse(r.getBoolean("isError")); val id = j(r.getJSONArray("content").getJSONObject(0).getString("text")).getString("id"); assertEquals("nothing happens by itself", 0, Prefs.fuzzy); assertEquals("Claude Code", Plans.find(id)!!.from); Plans.refuse(Plans.find(id)!!); assertTrue(modern("tools/call", "{name:'proposal_status',arguments:{id:'$id'}}").body.toString().contains("rejected"))
+        assertEquals(400, modern("tools/list", v = "2099-01-01").run { assertEquals(-32022, code(this)); assertEquals("2026-07-28", body!!.getJSONObject("error").getJSONObject("data").getJSONArray("supported").getString(0)); code }); assertEquals(-32020, code(modern("tools/list", head = mapOf("Mcp-Method" to "x")))); assertEquals(-32020, code(modern("tools/call", "{name:'propose'}", head = mapOf("Mcp-Name" to "x")))); assertEquals(200, modern("tools/call", "{name:'get_overview'}", head = mapOf("Mcp-Name" to "=?base64?Z2V0X292ZXJ2aWV3?=")).code)
+        modern("nothing").run { assertEquals(404, code); assertEquals(-32601, code(this)) }; assertEquals(-32602, code(modern("tools/call", "{name:'x'}"))); assertEquals(400, old("tools/list", head = mapOf("MCP-Protocol-Version" to "2026-07-28")).code) }
+    @Test fun mcpBefore() { serve(); val i = old("initialize", "{protocolVersion:'2025-06-18',capabilities:{},clientInfo:{name:'Older'}}").body!!; assertEquals("a", i.getString("id")); assertEquals("2025-06-18", i.getJSONObject("result").getString("protocolVersion")); assertEquals("typemore", i.getJSONObject("result").getJSONObject("serverInfo").getString("name")); assertEquals("2025-11-25", old("initialize", "{protocolVersion:'2030-01-01'}").body!!.getJSONObject("result").getString("protocolVersion"))
+        old("notifications/initialized", id = "").run { assertEquals(202, code); assertNull(body) }; assertEquals(0, old("ping").body!!.getJSONObject("result").length()); val l = old("tools/list", head = mapOf("MCP-Protocol-Version" to "2025-06-18")).body!!.getJSONObject("result"); assertFalse(l.has("resultType")); assertEquals(4, l.getJSONArray("tools").length()); assertTrue(old("tools/call", "{name:'list_words',arguments:{}}").body.toString().contains("世界")); assertEquals(-32601, code(old("resources/list"))) }
+    @Test fun mcpDoor() { serve(); val b = """{"jsonrpc":"2.0","id":1,"method":"ping"}"""; assertEquals(200, post(b).code); assertEquals(401, post(b, token = "x").code); assertEquals(401, post(b, token = "").code); assertEquals(403, post(b, mapOf("Origin" to "http://evil.example")).code); assertEquals(403, post(b, mapOf("Host" to "evil.example")).code); assertEquals(405, post("", method = "GET").code); assertEquals(404, post(b, path = "/").code); assertEquals(-32700, code(post("{"))); assertEquals(400, post("[$b]").code); assertEquals(413, post("", mapOf("Content-Length" to "99999999")).code)
+        assertEquals(200, post("5\r\n${b.take(5)}\r\n${Integer.toHexString(b.length - 5)};x=y\r\n${b.drop(5)}\r\n0\r\n\r\n", mapOf("Transfer-Encoding" to "chunked")).code); val t = Mcp.token; val u = Mcp.url; Mcp.stop(); assertFalse(Mcp.on); assertTrue(runCatching { Socket("127.0.0.1", u.substringAfterLast(':').substringBefore('/').toInt()).close() }.isFailure); serve(); assertNotEquals("a new secret every time", t, Mcp.token) }
+    /** The door is open only as long as somebody looks at it. */
+    @Test fun mcpPage() { val s = Settings("tune"); s.tap("用电脑上的 AI 调优"); s.shot("tune_mcp_off"); serve(); s.c.get().show(false); s.until("claude mcp add"); modern("server/discover"); s.until("Claude Code"); s.shot("tune_mcp"); modern("tools/call", "{name:'propose',arguments:{title:'从电脑来的',settings:[{name:'fuzzy:zh=z',value:'on',why:'x'}]}}"); s.until("从电脑来的"); s.tap("从电脑来的"); assertTrue(Mcp.on); s.tap("全部不要"); assertTrue(Mcp.on); s.c.get().back(); assertFalse(Mcp.on)
+        s.tap("用电脑上的 AI 调优"); serve(); s.c.pause().stop(); assertFalse(Mcp.on); s.c.start().resume(); s.until("允许连接"); assertFalse(s.has("claude mcp add")); serve(); shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMinutes(11)); assertFalse(Mcp.on); assertTrue(s.has("10 分钟没有使用")); s.end() }
+}

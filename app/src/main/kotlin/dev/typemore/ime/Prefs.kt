@@ -95,6 +95,7 @@ object Prefs {
     var mixEnglish by B("mix_en", true); var pangu by B("pangu", true); var emojiCands by B("emoji_cands", true); var predict by B("predict", true)
     var learn by B("learn", true); var autocorrect by B("autocorrect", true); var autocap by B("autocap", true); var doubleSpace by B("double_space", true)
     var jaRomaji by B("ja_romaji", true); var inlinePreedit by B("inline_preedit", true)
+    /** The pinyin above the keyboard, see ui/Spelling. */ var pinyinLine by B("pinyin_line", false)
     // feel
     var glide by B("glide", true); var trail by B("trail", true); var preview by B("preview", true); var hints by B("hints", true); var numberRow by B("number_row", false)
     var haptic by I("haptic", 1); var sound by B("sound", false); var longPressMs by I("long_press", 300)
@@ -120,6 +121,10 @@ object Prefs {
     var fills by B("fills", true)
     /** Codes out of text messages and mail, there too. Does nothing until the system allows it, see code/Codes. */
     var codes by B("codes", true)
+    /** See ime/Habits. */ var days by S("touch_days", "")
+    /** The borders between keys go by where they are really hit. See ui/TouchModel. */ var adapt by B("adapt", true)
+    /** See ui/Pairs. */ var pairs by S("pairs", "")
+    /** How many of the learned words may be shown to a language model at most, which model that is and how long it thinks (0 to 2). See tune/. */ var tuneMost by I("tune_most", 300); var tuneModel by L("tune_model"); var tuneLevel by I("tune_level", 1)
     /** She turns up in more places than the space bar. */ var moe by B("moe", false)
     /** What is different in some apps, see [dev.typemore.ime.ime.Apps], and the languages they were left in. */ var apps by S("apps", ""); var appsLeft by S("apps_left", "")
     /** Apps they are read from besides those for text messages and mail, and which of these they are not; names of packages with spaces between. */ var codesAlso by S("codes_also", ""); var codesNot by S("codes_not", "")

@@ -3,6 +3,25 @@
 <resources>
     <string name="news">更新介紹</string>
     <string name="news_title">已更新到 %1$s</string>
+    <!-- 0.3.1 -->
+    <string name="news_rub">刪錯了，點一下就回來</string>
+    <string name="news_rub_sub">按退格後，候選列右邊會出現復原按鈕，連續刪的一次全部恢復</string>
+    <string name="news_line">拼音移到鍵盤上方</string>
+    <string name="news_line_sub">不再把候選字往下擠，預設關閉，要用在這裡打開</string>
+    <!-- 0.3.0 -->
+    <string name="news_tune">AI 調校</string>
+    <string name="news_tune_sub">讓大型語言模型照你的習慣清理詞、補充詞、調整設定</string>
+    <string name="news_undoable">每項都由你決定，隨時能復原</string>
+    <string name="news_undoable_sub">還能比較套用前後 7 天的數據</string>
+    <string name="news_mcp">用電腦上的 AI 調校</string>
+    <string name="news_mcp_sub">同一網路裡的 Claude Code 等 MCP 程式也能提方案</string>
+    <!-- 0.2.8 -->
+    <string name="news_adapt">依你的觸控位置判定按鍵</string>
+    <string name="news_adapt_sub">點在兩個按鍵的交界處時，依平時的習慣決定算哪個</string>
+    <string name="news_habits">觸控習慣看得見</string>
+    <string name="news_habits_sub">每個按鍵點在哪裡、常點錯哪些、最近的退格率</string>
+    <string name="news_learned">學過的詞可以查了</string>
+    <string name="news_learned_sub">能搜尋、刪除，或者不再推薦</string>
     <!-- 0.2.7 -->
     <string name="news_moe">萌模式</string>
     <string name="news_moe_sub">準備貼上密碼時，文乃會摀住眼睛</string>
@@ -19,7 +38,7 @@
     <string name="news_drag_sub">長按後不放開，拖到鍵盤上方懸浮，或拖到分離鍵盤中間</string>
     <!-- 0.2.5 -->
     <string name="news_syllable">點拼音，只改打錯的那個音節</string>
-    <string name="news_syllable_sub">候選字上方的小字就是拼音，點哪個就重打哪個</string>
+    <string name="news_syllable_sub">先打開「在鍵盤上方顯示拼音」，點哪個就重打哪個</string>
     <string name="news_backup">備份與還原</string>
     <string name="news_backup_sub">設定、鍵盤配置和配色匯出成一個檔案，詞庫也能一起帶走</string>
     <string name="news_forms">每種鍵盤各選配置</string>

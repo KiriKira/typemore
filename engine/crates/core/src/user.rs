@@ -210,6 +210,9 @@ impl User {
         if v.len() != self.words.len() { self.keep(&v); }
         self.blocked.insert(text.into()); self.dirty = true;
     }
+    /// What is never suggested, in no order.
+    pub fn blocked(&self) -> impl Iterator<Item = &str> { self.blocked.iter().map(|b| &**b) }
+    pub fn unblock(&mut self, text: &str) { if self.blocked.remove(text) { self.dirty = true; } }
     pub fn clear(&mut self) { *self = User { dirty: true, ..Default::default() }; }
 
     /// There is something to save again.

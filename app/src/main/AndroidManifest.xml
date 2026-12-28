@@ -15,7 +15,7 @@
     <uses-feature android:name="android.hardware.sensor.accelerometer" android:required="false"/>
     <uses-feature android:name="android.hardware.sensor.gyroscope" android:required="false"/>
 
-    <!-- Cleartext is allowed because people run translation models on their own LAN; besides the translator only clip/Links uses the network, to ask short links where they lead, and settings/Updates, when asked to look for a new version. -->
+    <!-- Cleartext is allowed because people run translation models on their own LAN; besides the translator and tune/, which asks the same models and answers a computer on the LAN while its page is open, only clip/Links uses the network, to ask short links where they lead, and settings/Updates, when asked to look for a new version. -->
     <application
         android:name=".App"
         android:allowBackup="false"

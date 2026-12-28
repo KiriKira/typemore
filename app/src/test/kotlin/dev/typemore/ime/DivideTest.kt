@@ -30,9 +30,10 @@ class DivideTest {
     @Test fun beforeTheEntriesOfAPasswordManager() { open().run {
         stage.strip.filled = true; assertTrue(stage.strip.filling); type("jintianwanshang"); assertFalse(stage.strip.filling); stripHold(stripAt("今天晚上")); assertTrue(stage.strip.dividing); assertFalse(stage.strip.filling)
         assertTrue(stage.strip.showingCands); stripTap(stripAt("天")); assertTrue(text, text.startsWith("今天wan")) } }
-    /** The syllables above the candidates step back while one is taken apart, and what was kept can be pointed at. */
-    @Test fun besideTheSyllables() { open().run {
-        type("jintianwanshangchifan"); shot("divide-line-0"); val x = stripAt("今天晚上吃饭"); stripHold(x); assertTrue(stage.strip.dividing); shot("divide-line-1"); stripTap(stage.strip.width - 20f); assertFalse(stage.strip.dividing); shot("divide-line-2")
+    /** The syllables above the keyboard step back while one is taken apart, and what was kept can be pointed at. */
+    @Test fun besideTheSyllables() { open { pinyinLine = true }.run {
+        fun line() = stage.spelling.visibility == android.view.View.VISIBLE
+        type("jintianwanshangchifan"); assertTrue(line()); shot("divide-line-0"); val x = stripAt("今天晚上吃饭"); stripHold(x); assertTrue(stage.strip.dividing); assertFalse(line()); shot("divide-line-1"); stripTap(stage.strip.width - 20f); assertFalse(stage.strip.dividing); assertTrue(line()); shot("divide-line-2")
         stripHold(x); stripTap(stripAt("上")); assertTrue(text, text.startsWith("今天晚上chi")); shot("divide-line-3")
         service.onPoint(1); settle(); assertTrue(text, text.startsWith("jin'tian'wan")); type("nian"); assertEquals("今年晚上吃饭", cands()[0]); shot("divide-line-4") } }
     @Test fun inTraditional() { open { langs = 9; lang = Lang.HANT }.run {

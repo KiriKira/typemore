@@ -110,7 +110,7 @@ class TypemoreService : InputMethodService(), KeyboardView.Host, StripView.Host,
         super.onStartInputView(info, restarting); visible = true; val f = Field(currentInputConnection, info).also { field = it }
         if (Layouts.version != layoutVersion) layoutVersion = Layouts.version
         if (!restarting) { page = if (f.numeric) Page.NUM else Page.MAIN; stage?.closePanel(); if (translating) translate(false) }
-        visit(f, info.packageName, restarting); val l = if (f.latin && lang != Lang.EN) Lang.EN else lang; debug(); posture = Posture.of(resources.configuration); ctl.begin(f, l, posture, restarting); shownLang = l; arrange(false); enterKey(f); if (adjustNext) { adjustNext = false; ui.post { adjust() } }; stage?.keyboard?.canGlide = f.compose; stage?.hushed = locked(); sense(); floatAsked(); beside()?.opened(); if (!restarting) { late = false; store.catchUp(); offer(); again(f) }
+        visit(f, info.packageName, restarting); val l = if (f.latin && lang != Lang.EN) Lang.EN else lang; debug(); posture = Posture.of(resources.configuration); ctl.begin(f, l, posture, restarting); attend(); shownLang = l; arrange(false); enterKey(f); if (adjustNext) { adjustNext = false; ui.post { adjust() } }; stage?.keyboard?.canGlide = f.compose; stage?.hushed = locked(); sense(); floatAsked(); beside()?.opened(); if (!restarting) { late = false; store.catchUp(); offer(); again(f) }
     }
     private var shownLang = 0
     // Some apps have keys of their own and keep their own language, see [Apps]. The one that all the others share waits meanwhile.
@@ -169,6 +169,7 @@ class TypemoreService : InputMethodService(), KeyboardView.Host, StripView.Host,
         breaks = f.acts; val up = !f.raw && !f.password && !f.numeric && f.lines; stage?.keyboard?.setEnter(i, "", if (!up) 0 else if (breaks) R.drawable.ic_keyboard_return else R.drawable.ic_send, up && !breaks) }
     /** Enter already does what the app asked for, so upwards it starts a new line. Otherwise that sends, and so does holding it. */ private var breaks = false
     override fun onEnterUp() { if (breaks) ctl.newline() else ctl.send() }
+    /** Whether the touches may be learned from. */ private fun attend() { stage?.keyboard?.touches?.quiet = incognito || field?.learn == false }
     private fun setPage(p: Page) { page = p; arrange(true) }
     private fun setLang(l: Int) { if (l != shownLang) { ctl.language(l); shownLang = l }; if (field?.latin != true) { lang = l; val a = home; if (rule == null || a == null) Prefs.lang = l else Apps.leave(a, l) }; page = Page.MAIN; stage?.keyboard?.shift = 0; arrange(true) }
     /** Between simplified and traditional. Whoever has only one of them switched on has the other one from then on. */
@@ -218,7 +219,8 @@ class TypemoreService : InputMethodService(), KeyboardView.Host, StripView.Host,
 
     // ---------------------------------------------------------------- keys
 
-    override fun onTouch(down: Boolean) { lastKey = SystemClock.uptimeMillis(); if (down) { retract.run(); settled.run() } }
+    override fun onTouch(down: Boolean) { lastKey = SystemClock.uptimeMillis(); if (down) { retract.run(); if (!erasing) settled.run() }; erasing = false }
+    /** Backspace was touched: the button to take it back stays where it is, instead of going and coming with every touch. */ private var erasing = false
     // ---- the touchpad between the halves
     override fun onGap(x: Float, y: Float) { stage?.openPad(x, y, this) }
     override fun onPad(dx: Int, dy: Int, on: Boolean) = ctl.roam(dx, dy, on)
@@ -237,7 +239,7 @@ class TypemoreService : InputMethodService(), KeyboardView.Host, StripView.Host,
         when (key.code) {
             K.CTRL -> ctrl = (ctrl + 1) % 3
             K.TEXT -> if (text.isNotEmpty()) { if (text.length > 1) ctl.insert(text) else { val k = stage?.keyboard; if (k == null) ctl.type(text, near, nine = key.nine) else ctl.type(text, near, k.tapX, k.tapY, key.nine) } }
-            K.DEL -> ctl.delete(); K.SPACE -> { ctl.space(); stage?.mascot?.jump(); if (page == Page.SYM1 || page == Page.SYM2) setPage(Page.MAIN) }; K.ENTER -> ctl.enter(); K.SEND -> ctl.send()
+            K.DEL -> { erasing = true; ctl.delete() }; K.SPACE -> { ctl.space(); stage?.mascot?.jump(); if (page == Page.SYM1 || page == Page.SYM2) setPage(Page.MAIN) }; K.ENTER -> ctl.enter(); K.SEND -> ctl.send()
             K.SYM -> setPage(Page.SYM1); K.SYM2 -> setPage(Page.SYM2); K.NUM -> setPage(Page.NUM); K.ABC -> setPage(Page.MAIN); K.LANG -> setLang(nextLang(shownLang)); K.HANT -> turnHan(); K.EMOJI -> openEmoji(); K.CLIP -> openClips(); K.TRANSLATE -> translate(!translating)
             K.KANA -> ctl.modify(); K.CLEAR -> ctl.clearComposing(); K.SEP -> ctl.type("'", 0); K.HAND -> { val m = Prefs.mode(posture); setMode(if (m == Mode.RIGHT) Mode.LEFT else if (m == Mode.LEFT) Mode.RIGHT else Prefs.lastHand) }
             K.LEFT -> ctl.press(KeyEvent.KEYCODE_DPAD_LEFT); K.RIGHT -> ctl.press(KeyEvent.KEYCODE_DPAD_RIGHT); K.UP -> ctl.climb(true); K.DOWN -> ctl.climb(false); K.HOME -> ctl.press(KeyEvent.KEYCODE_MOVE_HOME); K.END -> ctl.press(KeyEvent.KEYCODE_MOVE_END)
@@ -297,7 +299,7 @@ class TypemoreService : InputMethodService(), KeyboardView.Host, StripView.Host,
     private fun openEmoji() { val p = emoji ?: EmojiPanel(this, theme, stage!!.overlay, { settled.run(); ctl.insert(it) }, { ctl.delete() }, { closePanel() }).also { emoji = it }; p.restyle(theme); show(p); p.post { p.opened() } }
     private fun openClips() { if (locked()) { Toast.makeText(this, str(S.clip_locked), Toast.LENGTH_SHORT).show(); return }; retract.run(); val p = clips ?: ClipPanel(this, theme, store, this).also { clips = it }; p.restyle(theme); show(p); p.opened() }
     private fun openModes() { val p = tiles ?: TilePanel(this, theme).also { tiles = it }; p.theme = theme; show(p); fillTiles() }
-    private fun fillTiles() { tiles?.set(modeTiles(posture, ::setMode, { k -> when (k) { "flick" -> { Prefs.flickHand = !Prefs.flickHand; sense() }; "glide" -> Prefs.glide = !Prefs.glide; "numrow" -> Prefs.numberRow = !Prefs.numberRow; "incognito" -> { incognito = !incognito; ctl.incognito(incognito) } }; tiles?.post { fillTiles() } }, ::openSchemes, ::onTools, { adjust() }, { openSettings(null) }, incognito), true) }
+    private fun fillTiles() { tiles?.set(modeTiles(posture, ::setMode, { k -> when (k) { "flick" -> { Prefs.flickHand = !Prefs.flickHand; sense() }; "glide" -> Prefs.glide = !Prefs.glide; "numrow" -> Prefs.numberRow = !Prefs.numberRow; "incognito" -> { incognito = !incognito; ctl.incognito(incognito); attend() } }; tiles?.post { fillTiles() } }, ::openSchemes, ::onTools, { adjust() }, { openSettings(null) }, incognito), true) }
     override fun onTools() { val s = stage ?: return; val p = ToolPanel(this, theme, s.strip) { say(str(S.tools_full, StripView.Tool.MOST)) }; show(p); ask(p) }
     private fun ask(p: ToolPanel) { stage?.strip?.prompt(StripView.Prompt(R.drawable.ic_tune, str(S.tools_tip), null, listOf(str(S.arr_reset) to { p.reset(); ask(p) })) { closePanel() }) }
     /** For the screen as it is held now, like the modes. */
@@ -458,7 +460,9 @@ class TypemoreService : InputMethodService(), KeyboardView.Host, StripView.Host,
         /** The keyboard opens ready to be rearranged the next time it appears. */
         @Volatile var adjustNext = false
         /** The engine owns the learned data while the keyboard runs; otherwise the files are simply removed. */
-        fun clearLearned(c: android.content.Context, done: () -> Unit) { val e = Prefs.sp.edit(); for (k in Prefs.sp.all.keys) if (k.startsWith("touch_")) e.remove(k); e.apply(); val s = live; if (s != null) { s.stage?.keyboard?.touches?.forget(); s.ctl.clearLearned(done) } else { for (n in listOf("zh.user", "en.user", "ja.user", "hant.user", "zh.jp", "hant.jp")) for (x in listOf("", ".bak", ".damaged", ".tmp")) java.io.File(c.filesDir, n + x).delete(); for (n in listOf("zh", "en", "ja")) for (x in listOf(".damaged", ".tmp")) java.io.File(c.filesDir, n + x).delete(); java.io.File(c.filesDir, "books").listFiles()?.forEach { if (it.extension == "used") it.delete() }; done() } }
+        fun clearLearned(c: android.content.Context, done: () -> Unit) { dev.typemore.ime.tune.Plans.run { init(c); clear() }; val e = Prefs.sp.edit(); for (k in Prefs.sp.all.keys) if (k.startsWith("touch_")) e.remove(k); e.apply(); val s = live; if (s != null) { s.stage?.keyboard?.touches?.forget(); s.ctl.clearLearned(done) } else { for (n in listOf("zh.user", "en.user", "ja.user", "hant.user", "zh.jp", "hant.jp")) for (x in listOf("", ".bak", ".damaged", ".tmp")) java.io.File(c.filesDir, n + x).delete(); for (n in listOf("zh", "en", "ja")) for (x in listOf(".damaged", ".tmp")) java.io.File(c.filesDir, n + x).delete(); java.io.File(c.filesDir, "books").listFiles()?.forEach { if (it.extension == "used") it.delete() }; done() } }
+        /** Only how the keys are hit, and how the typing goes. */
+        fun clearTouch(done: () -> Unit) { val e = Prefs.sp.edit(); for (k in Prefs.sp.all.keys) if (k.startsWith("touch_")) e.remove(k); e.apply(); val s = live ?: return done(); s.stage?.keyboard?.touches?.forget(); s.ctl.run { Habits.drop(); done() } }
         /** Runs [done] once what the keyboard has learned is on disk; on whatever thread. */
         fun saved(done: () -> Unit) { val s = live; if (s != null) s.ctl.saved(done) else done() }
         /** Runs [f] while nothing uses the files with the learned words, and waits for it. */

@@ -27,5 +27,14 @@ internal object Native {
     @JvmStatic external fun importBook(dir: String, dicts: String, file: String, name: String): String
     @JvmStatic external fun prepareBooks(dir: String, dicts: String)
     @JvmStatic external fun books(dir: String): String
+    /** What was learned, as it was last saved, see the engine. */
+    @JvmStatic external fun learned(dir: String, query: String, max: Int): String
+    /** Only while nobody has the files open, see [dev.typemore.ime.ime.TypemoreService.instead]. */
+    @JvmStatic external fun relearn(dir: String, kind: String, words: String, how: Int): String
+    /** For what somebody suggests to add, see the engine. */
+    @JvmStatic external fun checkWords(dicts: String, rows: String): String
+    @JvmStatic external fun makeBook(dir: String, dicts: String, format: String, title: String, words: String): String
+    @JvmStatic external fun shipped(dicts: String, words: String): String
+    @JvmStatic external fun teach(dir: String, words: String): Boolean
     @JvmStatic external fun exportBook(dir: String, from: String, format: Int, file: String): Int
 }
