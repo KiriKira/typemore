@@ -3,7 +3,7 @@
 <resources>
     <string name="news">新機能</string>
     <string name="news_title">%1$s に更新しました</string>
-    <!-- 0.3.0 -->
+    <!-- 0.2.9 -->
     <string name="news_tune">AI チューニング</string>
     <string name="news_tune_sub">使い方に合わせて、単語の整理や追加、設定の変更を提案します</string>
     <string name="news_undoable">決めるのはあなた、取り消しも自由</string>

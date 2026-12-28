@@ -3,7 +3,7 @@
 <resources>
     <string name="news">What’s new</string>
     <string name="news_title">Updated to %1$s</string>
-    <!-- 0.3.0 -->
+    <!-- 0.2.9 -->
     <string name="news_tune">AI tuning</string>
     <string name="news_tune_sub">A language model proposes words and settings that suit you</string>
     <string name="news_undoable">You decide, and can undo it</string>

@@ -3,7 +3,7 @@
 <resources>
     <string name="news">更新介紹</string>
     <string name="news_title">已更新到 %1$s</string>
-    <!-- 0.3.0 -->
+    <!-- 0.2.9 -->
     <string name="news_tune">AI 調校</string>
     <string name="news_tune_sub">讓大型語言模型照你的習慣清理詞、補充詞、調整設定</string>
     <string name="news_undoable">每項都由你決定，隨時能復原</string>
