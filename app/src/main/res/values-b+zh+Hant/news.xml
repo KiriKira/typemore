@@ -3,6 +3,11 @@
 <resources>
     <string name="news">更新介紹</string>
     <string name="news_title">已更新到 %1$s</string>
+    <!-- 0.3.1 -->
+    <string name="news_rub">刪錯了，點一下就回來</string>
+    <string name="news_rub_sub">按退格後，候選列右邊會出現復原按鈕，連續刪的一次全部恢復</string>
+    <string name="news_line">拼音移到鍵盤上方</string>
+    <string name="news_line_sub">不再把候選字往下擠，預設關閉，要用在這裡打開</string>
     <!-- 0.3.0 -->
     <string name="news_tune">AI 調校</string>
     <string name="news_tune_sub">讓大型語言模型照你的習慣清理詞、補充詞、調整設定</string>
@@ -33,7 +38,7 @@
     <string name="news_drag_sub">長按後不放開，拖到鍵盤上方懸浮，或拖到分離鍵盤中間</string>
     <!-- 0.2.5 -->
     <string name="news_syllable">點拼音，只改打錯的那個音節</string>
-    <string name="news_syllable_sub">候選字上方的小字就是拼音，點哪個就重打哪個</string>
+    <string name="news_syllable_sub">先打開「在鍵盤上方顯示拼音」，點哪個就重打哪個</string>
     <string name="news_backup">備份與還原</string>
     <string name="news_backup_sub">設定、鍵盤配置和配色匯出成一個檔案，詞庫也能一起帶走</string>
     <string name="news_forms">每種鍵盤各選配置</string>

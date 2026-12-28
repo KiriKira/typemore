@@ -95,6 +95,7 @@ object Prefs {
     var mixEnglish by B("mix_en", true); var pangu by B("pangu", true); var emojiCands by B("emoji_cands", true); var predict by B("predict", true)
     var learn by B("learn", true); var autocorrect by B("autocorrect", true); var autocap by B("autocap", true); var doubleSpace by B("double_space", true)
     var jaRomaji by B("ja_romaji", true); var inlinePreedit by B("inline_preedit", true)
+    /** The pinyin above the keyboard, see ui/Spelling. */ var pinyinLine by B("pinyin_line", false)
     // feel
     var glide by B("glide", true); var trail by B("trail", true); var preview by B("preview", true); var hints by B("hints", true); var numberRow by B("number_row", false)
     var haptic by I("haptic", 1); var sound by B("sound", false); var longPressMs by I("long_press", 300)

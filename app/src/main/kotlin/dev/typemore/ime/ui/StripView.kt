@@ -149,29 +149,12 @@ class StripView(ctx: Context, var theme: Theme, private val host: Host) : View(c
     }
     fun restyle(t: Theme) { theme = t; lay(); invalidate() }
 
-    // Above the candidates, what is being typed, syllable by syllable: touching one types it anew.
-    private val small = textPaint(dp(12f), align = Paint.Align.LEFT); private var ends = FloatArray(32)
-    private val lined get() = showingCands && snap.let { it != null && it.composing && it.line.size > 1 }
-    /** The candidates make room for it without the strip becoming any higher. */
-    private val mid get() = if (snap.let { it != null && it.composing && it.line.size > 1 }) (height + LINE) / 2f else height / 2f
-    private val lift get() = if (mid > height / 2f) LINE + dp(1f) else dp(6f)
-    private fun measureLine(s: Snap) { val k = s.line; if (ends.size < k.size) ends = FloatArray(k.size * 2); var x = 0f; for (i in k.indices) { x += small.measureText(k[i]) + if (i + 1 < s.chosen) dp(1f) else dp(9f); ends[i] = x } }
-    /** Where it begins: what does not fit is hidden in front, unless keys go there. */
-    private fun lineX(s: Snap): Float { val w = to(0) - from(0) - dp(14f); val all = ends[s.line.size - 1]; val at = if (s.place in 1 until s.line.size) ends[s.place - 1] else if (s.place == 0) 0f else all; return from(0) + dp(12f) - if (all <= w) 0f else (at - w * if (s.place < 0) 1f else .6f).coerceIn(0f, all - w) }
-    private fun drawLine(c: Canvas, s: Snap) {
-        val cy = LINE / 2 + dp(.5f); val o = lineX(s); c.save(); c.clipRect(from(0), 0f, to(0), LINE + dp(3f))
-        for (i in s.line.indices) { val l = o + if (i == 0) 0f else ends[i - 1]; val on = s.anew && i == s.place - 1; val w = small.measureText(s.line[i])
-            if (on) { fill.color = theme.accent; c.drawRoundRect(l - dp(4f), cy - dp(8f), l + w + dp(4f), cy + dp(8f), dp(5f), dp(5f), fill) }
-            small.color = if (on) theme.onAccent else if (i < s.chosen) theme.text else theme.textDim; c.drawText(s.line[i], l, small.baseline(cy), small) }
-        if (s.place >= 0 && !s.anew) { val x = o + if (s.place == 0) -dp(4f) else ends[s.place - 1] - dp(5f); fill.color = theme.accent; c.drawRect(x - dp(.8f), cy - dp(7f), x + dp(.8f), cy + dp(7f), fill) }
-        c.restore()
-    }
-    /** The piece under the finger, or how many there are behind them; -1 where candidates are. */
-    private fun pieceAt(x: Float, y: Float): Int { val s = snap; if (!lined || s == null || y > LINE + dp(1f) || x < from(0) || x >= to(0)) return -1; val q = x - lineX(s) + dp(4f); val i = s.line.indices.firstOrNull { q < ends[it] }; return i ?: if (q < ends[s.line.size - 1] + dp(40f)) s.line.size else -1 }
+    /** What [Spelling] shows above the keyboard, if the user wants to see it, and between which ends. */
+    val spelled get() = snap?.takeIf { it.composing && it.line.isNotEmpty() && prompt == null && Prefs.pinyinLine }
+    val spellFrom get() = margin; val spellTo get() = if (split) to(0) else tail
 
     private fun lay() {
         val s = snap ?: return; n = s.cands.size; if (xs.size < n + 1) { xs = FloatArray(n * 2 + 2); ws = FloatArray(n * 2 + 2); part = IntArray(n * 2 + 2) }; text.textSize = dp(20f)
-        if (s.composing && s.line.size > 1) measureLine(s)
         if (n == 0 || height == 0) { nodes.forEach { it.discardDisplayList() }; return }
         if (split) { var g = 0; var x = 0f; var first = 0
             fun close(end: Int, fill: Boolean) { val p = g % 2; val more = if (fill) (span(p) - x) / (end - first) else 0f; var at = g / 2 * span(p); for (i in first until end) { xs[i] = at; ws[i] += more; part[i] = p; at += ws[i] } }
@@ -184,9 +167,9 @@ class StripView(ctx: Context, var theme: Theme, private val host: Host) : View(c
     private fun marked(s: Snap) = if (s.hl >= 0) s.hl else if (s.composing && (s.lang != dev.typemore.ime.Lang.EN || s.willFix)) 0 else -1
     /** The mark on its way from [markAt]. */ private var markAt = -1; private var mark = 1f
     /** Behind the candidate that space will take. */
-    private fun drawMark(c: Canvas, s: Snap, p: Int) { val i = marked(s); if (i !in 0 until n || part[i] != p) return; val j = if (markAt in 0 until n) markAt else i; val q = (1 - mark) * (1 - mark) * (1 - mark); val x = xs[i] + (xs[j] - xs[i]) * q; val w = ws[i] + (ws[j] - ws[i]) * q; val top = lift; fill.color = theme.chip; c.drawRoundRect(x + dp(3f), top, x + w - dp(3f), if (top > LINE) height - dp(3f) else height - dp(6f), dp(10f), dp(10f), fill) }
+    private fun drawMark(c: Canvas, s: Snap, p: Int) { val i = marked(s); if (i !in 0 until n || part[i] != p) return; val j = if (markAt in 0 until n) markAt else i; val q = (1 - mark) * (1 - mark) * (1 - mark); val x = xs[i] + (xs[j] - xs[i]) * q; val w = ws[i] + (ws[j] - ws[i]) * q; fill.color = theme.chip; c.drawRoundRect(x + dp(3f), dp(6f), x + w - dp(3f), height - dp(6f), dp(10f), dp(10f), fill) }
     private fun drawCands(c: Canvas, s: Snap, p: Int) {
-        val cy = mid; val pick = marked(s)
+        val cy = height / 2f; val pick = marked(s)
         for (i in 0 until n) { if (part[i] != p) continue; val x = xs[i]; val w = ws[i]
             if (i > 0 && i != pick && i - 1 != pick && part[i - 1] == p) { fill.color = theme.divider; c.drawRect(x - .5f, cy - dp(9f), x + dp(.7f), cy + dp(9f), fill) }
             text.color = theme.text; val t = if (split) text.ellipsize(s.cands[i], w - dp(12f)) else s.cands[i]; c.drawText(t, x + (w - text.measureText(t)) / 2, text.baseline(cy), text) }
@@ -211,11 +194,10 @@ class StripView(ctx: Context, var theme: Theme, private val host: Host) : View(c
             if (c.isHardwareAccelerated && !nodes[parts - 1].hasDisplayList()) snap?.let { record(it) }
             for (p in 0 until parts) { c.save(); c.clipRect(from(p), 0f, to(p), height.toFloat()); c.translate(from(p) - moved(p), 0f)
                 snap?.let { drawMark(c, it, p) }
-                if (hot in 0 until n && part[hot] == p && hotA > 0f) { fill.color = theme.press; fill.alpha = (fill.alpha * hotA).toInt(); c.drawRoundRect(xs[hot] + dp(3f), lift, xs[hot] + ws[hot] - dp(3f), height - if (lined) dp(3f) else dp(6f), dp(10f), dp(10f), fill) }
+                if (hot in 0 until n && part[hot] == p && hotA > 0f) { fill.color = theme.press; fill.alpha = (fill.alpha * hotA).toInt(); c.drawRoundRect(xs[hot] + dp(3f), dp(6f), xs[hot] + ws[hot] - dp(3f), height - dp(6f), dp(10f), dp(10f), fill) }
                 if (c.isHardwareAccelerated) { nodes[p].alpha = appear; c.drawRenderNode(nodes[p]) } else snap?.let { drawCands(c, it, p) }; c.restore() }
             // Half a word at the edge would read as another word.
             if (!split) { if (scroll < max - 1f) fade(c, right, 1f); if (scroll > 1f) fade(c, left, -1f) }
-            if (lined) snap?.let { drawLine(c, it) }
             val x = tail - side / 2; c.save(); c.rotate(180f * turn.x, x, cy); Icons.draw(c, context, R.drawable.ic_expand_more, theme.textDim, x, cy, dp(24f)); c.restore()
         } else {
             if (tooled) drawMenu(c)
@@ -246,7 +228,6 @@ class StripView(ctx: Context, var theme: Theme, private val host: Host) : View(c
         invalidate(); return run
     }
 
-    /** The piece of the line that is being touched. */ private var piece = -1
     private var x0 = 0f; private var s0 = 0f; private var drag = false; private var held = false; private var vt: VelocityTracker? = null
     /** The menu of a pick is open, and the finger slides over it. */ private var menu: Pick? = null
     private val hold = Runnable { val s = snap; if (down && !drag && choosing) { val p = picks.getOrNull(hot); val o = overlay; if (p != null && o != null && p.menu.isNotEmpty()) { val q = chips().first { it.i == hot && x0 < it.r + dp(3f) }; if (o.openMenu(left0 + (q.l + q.r) / 2, top.toFloat(), dp(44f), dp(46f), p.menu)) { menu = p; held = true } } else if (p?.onHold != null) { held = true; p.onHold.invoke() }; if (held) performHapticFeedback(HapticFeedbackConstants.LONG_PRESS); return@Runnable }
@@ -260,8 +241,8 @@ class StripView(ctx: Context, var theme: Theme, private val host: Host) : View(c
     override fun onTouchEvent(e: MotionEvent): Boolean {
         val v = vt ?: VelocityTracker.obtain().also { vt = it }; v.addMovement(e)
         when (e.actionMasked) {
-            MotionEvent.ACTION_DOWN -> { drag = !scroller.isFinished; scroller.abortAnimation(); x0 = e.x; s0 = scroll; down = true; held = false; hotA = 1f; piece = pieceAt(e.x, e.y)
-                hot = if (piece >= 0 || prompt != null || filling || undoable && e.x in right..edge) -1 else if (choosing) chips().firstOrNull { e.x >= it.l - dp(3f) && e.x < it.r + dp(3f) }?.i ?: -1 else if (showingCands) candAt(e.x) else toolAt(e.x); if (hot >= 0) postDelayed(hold, 420); if (Prefs.haptic > 0) performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP); invalidate() }
+            MotionEvent.ACTION_DOWN -> { drag = !scroller.isFinished; scroller.abortAnimation(); x0 = e.x; s0 = scroll; down = true; held = false; hotA = 1f
+                hot = if (prompt != null || filling || undoable && e.x in right..edge) -1 else if (choosing) chips().firstOrNull { e.x >= it.l - dp(3f) && e.x < it.r + dp(3f) }?.i ?: -1 else if (showingCands) candAt(e.x) else toolAt(e.x); if (hot >= 0) postDelayed(hold, 420); if (Prefs.haptic > 0) performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP); invalidate() }
             MotionEvent.ACTION_MOVE -> if (menu != null) { if (overlay!!.moveMenu(left0 + e.x, top + e.y)) performHapticFeedback(HapticFeedbackConstants.TEXT_HANDLE_MOVE) } else if (showingCands) { if (!drag && abs(e.x - x0) > dp(7f)) { drag = true; x0 = e.x; s0 = scroll; down = false; removeCallbacks(hold); Ticker.start(this) }; if (drag) { scroll = (s0 + x0 - e.x).coerceIn(0f, max); invalidate() } }
             MotionEvent.ACTION_UP -> { removeCallbacks(hold); down = false; Ticker.start(this); menu?.let { m -> menu = null; overlay!!.closeMenu()?.let(m.onMenu) }
                 if (drag) { v.computeCurrentVelocity(1000); if (showingCands && split) turnPage(-v.xVelocity) else if (showingCands) { scroller.fling(scroll.toInt(), 0, -v.xVelocity.toInt(), 0, 0, max.toInt(), 0, 0); Ticker.start(this) } } else if (!held) { tapped(e.x); changed() }; vt?.recycle(); vt = null }
@@ -276,14 +257,10 @@ class StripView(ctx: Context, var theme: Theme, private val host: Host) : View(c
         if (keying) { if (x > edge) host.onTool(Tool.HIDE) else if (x < head + side) toTools(); return }
         if (choosing) { if (x > edge) host.onTool(Tool.HIDE) else if (x < head + side) toTools() else picks.getOrNull(hot)?.run?.invoke(); return }
         if (filling) { if (x > edge) host.onFillsClosed() else if (x < head + side) toTools(); return }
-        if (piece >= 0) { if (lined) host.onPoint(piece); return }
         if (showingCands) { if (x > edge) host.onExpand() else if (idle && x < head + side) toTools() else if (hot >= 0) host.onPick(hot) }
         else if (x > edge) host.onTool(Tool.HIDE) else if (tooled && x < head + side) toTools() else if (hot in tools.indices) host.onTool(tools[hot])
     }
 }
-
-/** How much of the strip the syllables take. */
-private val LINE get() = dp(15f)
 
 /** Shows what is being typed while the app receives the translation. */
 @SuppressLint("ViewConstructor")

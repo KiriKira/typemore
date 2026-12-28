@@ -3,6 +3,11 @@
 <resources>
     <string name="news">What’s new</string>
     <string name="news_title">Updated to %1$s</string>
+    <!-- 0.3.1 -->
+    <string name="news_rub">Take back a backspace</string>
+    <string name="news_rub_sub">After deleting, tap the arrow at the right end above the keys. Several in a row come back together</string>
+    <string name="news_line">Pinyin above the keyboard</string>
+    <string name="news_line_sub">It no longer pushes the candidates down, and is off unless you turn it on</string>
     <!-- 0.3.0 -->
     <string name="news_tune">AI tuning</string>
     <string name="news_tune_sub">A language model proposes words and settings that suit you</string>
@@ -33,7 +38,7 @@
     <string name="news_drag_sub">Hold one, then drag it above the keyboard or between its halves</string>
     <!-- 0.2.5 -->
     <string name="news_syllable">Tap a syllable to retype just that one</string>
-    <string name="news_syllable_sub">The small letters above the candidates are the pinyin you typed</string>
+    <string name="news_syllable_sub">Turn on “Show pinyin above the keyboard” first</string>
     <string name="news_backup">Backup and restore</string>
     <string name="news_backup_sub">Save settings, layouts and themes in one file, with your dictionaries if you like</string>
     <string name="news_forms">A layout for every kind of keyboard</string>

@@ -3,6 +3,11 @@
 <resources>
     <string name="news">更新介绍</string>
     <string name="news_title">已更新到 %1$s</string>
+    <!-- 0.3.1 -->
+    <string name="news_rub">删错了，点一下就回来</string>
+    <string name="news_rub_sub">按退格后，候选栏右边会出现撤销按钮，连续删的一次全部恢复</string>
+    <string name="news_line">拼音移到键盘上方</string>
+    <string name="news_line_sub">不再把候选词往下挤，默认关闭，要用在这里打开</string>
     <!-- 0.3.0 -->
     <string name="news_tune">AI 调优</string>
     <string name="news_tune_sub">让大模型按你的习惯清理词、补充词、调整设置</string>
@@ -33,7 +38,7 @@
     <string name="news_drag_sub">长按后不松手，拖到键盘上方悬浮，或拖到分离键盘中间</string>
     <!-- 0.2.5 -->
     <string name="news_syllable">点拼音，只改打错的那个音节</string>
-    <string name="news_syllable_sub">候选上方的小字就是拼音，点哪个就重打哪个</string>
+    <string name="news_syllable_sub">先打开“在键盘上方显示拼音”，点哪个就重打哪个</string>
     <string name="news_backup">备份与恢复</string>
     <string name="news_backup_sub">设置、布局和配色导出成一个文件，词库也能一起带走</string>
     <string name="news_forms">每种键盘各选布局</string>

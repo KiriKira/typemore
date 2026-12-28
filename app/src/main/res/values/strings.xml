@@ -197,6 +197,8 @@
     <string name="scheme_sogou">Sogou Double Pinyin</string>
     <string name="scheme_t9">9-key</string>
     <string name="fuzzy">Fuzzy Pinyin</string>
+    <string name="pinyin_line">Show pinyin above the keyboard</string>
+    <string name="pinyin_line_sub">Tap a syllable to retype just that one</string>
     <string name="typos">Fix mistyped keys</string>
     <string name="mix_english">English words in Pinyin</string>
     <string name="pangu">Space between Chinese and English</string>

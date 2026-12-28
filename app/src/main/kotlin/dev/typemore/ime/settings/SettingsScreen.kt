@@ -142,6 +142,7 @@ class SettingsScreen : Activity() {
     private fun input(p: Page) {
         p.section(str(S.languages)); lateinit var hant: (Boolean) -> Unit; p.languages(::toast) { hant(Prefs.enabled(Lang.HANT)) }
         p.section(Lang.names[Lang.ZH]); p.multi(str(S.fuzzy), null, FUZZY, Prefs.fuzzy, false) { Prefs.fuzzy = it; show() }
+        p.toggle(str(S.pinyin_line), str(S.pinyin_line_sub), Prefs.pinyinLine) { Prefs.pinyinLine = it }
         p.toggle(str(S.typos), null, Prefs.typos) { Prefs.typos = it }; p.toggle(str(S.mix_english), null, Prefs.mixEnglish) { Prefs.mixEnglish = it }; p.toggle(str(S.pangu), null, Prefs.pangu) { Prefs.pangu = it }
         p.choice(str(S.japanese), str(S.japanese_sub), listOf(str(S.off), str(S.japanese_alone), str(S.japanese_always)), Prefs.japanese) { Prefs.japanese = it; show() }
         hant = p.part(Prefs.enabled(Lang.HANT)) { p.section(Lang.names[Lang.HANT]); p.toggle(str(S.zhuyin), null, Prefs.zhuyin) { Prefs.zhuyin = it } }

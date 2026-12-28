@@ -219,7 +219,8 @@ class TypemoreService : InputMethodService(), KeyboardView.Host, StripView.Host,
 
     // ---------------------------------------------------------------- keys
 
-    override fun onTouch(down: Boolean) { lastKey = SystemClock.uptimeMillis(); if (down) { retract.run(); settled.run() } }
+    override fun onTouch(down: Boolean) { lastKey = SystemClock.uptimeMillis(); if (down) { retract.run(); if (!erasing) settled.run() }; erasing = false }
+    /** Backspace was touched: the button to take it back stays where it is, instead of going and coming with every touch. */ private var erasing = false
     // ---- the touchpad between the halves
     override fun onGap(x: Float, y: Float) { stage?.openPad(x, y, this) }
     override fun onPad(dx: Int, dy: Int, on: Boolean) = ctl.roam(dx, dy, on)
@@ -238,7 +239,7 @@ class TypemoreService : InputMethodService(), KeyboardView.Host, StripView.Host,
         when (key.code) {
             K.CTRL -> ctrl = (ctrl + 1) % 3
             K.TEXT -> if (text.isNotEmpty()) { if (text.length > 1) ctl.insert(text) else { val k = stage?.keyboard; if (k == null) ctl.type(text, near, nine = key.nine) else ctl.type(text, near, k.tapX, k.tapY, key.nine) } }
-            K.DEL -> ctl.delete(); K.SPACE -> { ctl.space(); stage?.mascot?.jump(); if (page == Page.SYM1 || page == Page.SYM2) setPage(Page.MAIN) }; K.ENTER -> ctl.enter(); K.SEND -> ctl.send()
+            K.DEL -> { erasing = true; ctl.delete() }; K.SPACE -> { ctl.space(); stage?.mascot?.jump(); if (page == Page.SYM1 || page == Page.SYM2) setPage(Page.MAIN) }; K.ENTER -> ctl.enter(); K.SEND -> ctl.send()
             K.SYM -> setPage(Page.SYM1); K.SYM2 -> setPage(Page.SYM2); K.NUM -> setPage(Page.NUM); K.ABC -> setPage(Page.MAIN); K.LANG -> setLang(nextLang(shownLang)); K.HANT -> turnHan(); K.EMOJI -> openEmoji(); K.CLIP -> openClips(); K.TRANSLATE -> translate(!translating)
             K.KANA -> ctl.modify(); K.CLEAR -> ctl.clearComposing(); K.SEP -> ctl.type("'", 0); K.HAND -> { val m = Prefs.mode(posture); setMode(if (m == Mode.RIGHT) Mode.LEFT else if (m == Mode.LEFT) Mode.RIGHT else Prefs.lastHand) }
             K.LEFT -> ctl.press(KeyEvent.KEYCODE_DPAD_LEFT); K.RIGHT -> ctl.press(KeyEvent.KEYCODE_DPAD_RIGHT); K.UP -> ctl.climb(true); K.DOWN -> ctl.climb(false); K.HOME -> ctl.press(KeyEvent.KEYCODE_MOVE_HOME); K.END -> ctl.press(KeyEvent.KEYCODE_MOVE_END)

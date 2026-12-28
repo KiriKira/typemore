@@ -196,6 +196,8 @@
     <string name="scheme_sogou">搜狗雙拼</string>
     <string name="scheme_t9">九宮格</string>
     <string name="fuzzy">模糊音</string>
+    <string name="pinyin_line">在鍵盤上方顯示拼音</string>
+    <string name="pinyin_line_sub">點一下某個音節，可以只重打它</string>
     <string name="typos">自動修正誤觸</string>
     <string name="mix_english">中英混打</string>
     <string name="pangu">中英文之間自動加空格</string>

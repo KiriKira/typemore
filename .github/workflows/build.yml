@@ -16,6 +16,10 @@ on:
         description: 测试通过后发布到 Releases
         type: boolean
         default: true
+      prerelease:
+        description: 发布为 pre-release（“检查新版本”不会提示）
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -142,8 +146,9 @@ jobs:
       - name: 发布
         env:
           GH_TOKEN: ${{ github.token }}
+          PRE: ${{ inputs.prerelease || false }}
         run: |
           APK=typemore-$V-arm64.apk; sed "s/{version}/$V/g" docs/releases/next.md > next.md
           { tail -n +2 next.md; printf '\nSHA-256 `%s`\n' "$(sha256sum "$APK" | cut -d' ' -f1)"; } > notes.md
-          case $V in *-*) PRE=true;; *) PRE=false;; esac
+          case $V in *-*) PRE=true;; esac
           gh release create "v$V" "$APK" --target "$GITHUB_SHA" --prerelease=$PRE --title "$(head -1 next.md | sed 's/^# //')" --notes-file notes.md

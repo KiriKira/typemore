@@ -196,6 +196,8 @@
     <string name="scheme_sogou">搜狗双拼</string>
     <string name="scheme_t9">12 キー</string>
     <string name="fuzzy">あいまい音</string>
+    <string name="pinyin_line">キーボードの上にピンインを表示</string>
+    <string name="pinyin_line_sub">音節をタップすると、そこだけ打ち直せます</string>
     <string name="typos">打ち間違いを自動修正</string>
     <string name="mix_english">ピンインに英単語を混ぜる</string>
     <string name="pangu">中国語と英語の間に空白を入れる</string>
