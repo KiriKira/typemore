@@ -144,8 +144,8 @@ class TypemoreService : InputMethodService(), KeyboardView.Host, StripView.Host,
         s.configure(if (bare) Bare.of(l) else l, shownLang, if (bare) Bare.of(a) else a, c, animate); if (page != Page.MAIN || !Lang.han(shownLang)) s.keyboard.side = emptyArray()
     }
     private fun enterKey(f: Field) { val i = when (f.action) { EditorInfo.IME_ACTION_SEARCH -> R.drawable.ic_search; EditorInfo.IME_ACTION_SEND -> R.drawable.ic_send; EditorInfo.IME_ACTION_GO, EditorInfo.IME_ACTION_NEXT -> R.drawable.ic_arrow_forward; EditorInfo.IME_ACTION_DONE -> R.drawable.ic_done; else -> R.drawable.ic_keyboard_return }
-        breaks = f.acts; val up = !f.raw && !f.password && !f.numeric && f.lines; stage?.keyboard?.setEnter(i, "", if (!up) 0 else if (breaks) R.drawable.ic_keyboard_return else R.drawable.ic_send) }
-    /** Enter already does what the app asked for, so upwards it starts a new line. Otherwise that sends. */ private var breaks = false
+        breaks = f.acts; val up = !f.raw && !f.password && !f.numeric && f.lines; stage?.keyboard?.setEnter(i, "", if (!up) 0 else if (breaks) R.drawable.ic_keyboard_return else R.drawable.ic_send, up && !breaks) }
+    /** Enter already does what the app asked for, so upwards it starts a new line. Otherwise that sends, and so does holding it. */ private var breaks = false
     override fun onEnterUp() { if (breaks) ctl.newline() else ctl.send() }
     private fun setPage(p: Page) { page = p; arrange(true) }
     private fun setLang(l: Int) { if (l != shownLang) { ctl.language(l); shownLang = l }; if (field?.latin != true) { lang = l; Prefs.lang = l }; page = Page.MAIN; stage?.keyboard?.shift = 0; arrange(true) }
@@ -221,7 +221,7 @@ class TypemoreService : InputMethodService(), KeyboardView.Host, StripView.Host,
     private var heard = ""
     /** Among the symbols it is meant as it stands: the engine must not make a full-width ； of ; or a ー of -. */
     override fun onPick(text: String) { if (text.isNotEmpty() && (page == Page.SYM1 || page == Page.SYM2)) { heard = ""; ctl.insert(text) } else onKey(Key(text = text), text, 0) }
-    override fun onHold(key: Key) { when (key.code) { K.LANG, K.SPACE -> getSystemService(InputMethodManager::class.java).showInputMethodPicker(); K.SYM -> setPage(Page.NUM); K.CLEAR -> ctl.clearComposing(); K.LEFT -> ctl.press(KeyEvent.KEYCODE_MOVE_HOME); K.RIGHT -> ctl.press(KeyEvent.KEYCODE_MOVE_END) } }
+    override fun onHold(key: Key) { when (key.code) { K.ENTER -> ctl.send(); K.LANG, K.SPACE -> getSystemService(InputMethodManager::class.java).showInputMethodPicker(); K.SYM -> setPage(Page.NUM); K.CLEAR -> ctl.clearComposing(); K.LEFT -> ctl.press(KeyEvent.KEYCODE_MOVE_HOME); K.RIGHT -> ctl.press(KeyEvent.KEYCODE_MOVE_END) } }
     override fun onRepeat(key: Key, count: Int) { if (key.code == K.DEL) ctl.delete(count) }
     override fun onCursor(dx: Int) = ctl.moveCursor(dx).let {}
     override fun onDeleteDrag(chars: Int, done: Boolean) { ctl.deleteDrag(chars, done) }

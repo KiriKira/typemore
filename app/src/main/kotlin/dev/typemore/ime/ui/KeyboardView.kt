@@ -64,7 +64,7 @@ class KeyboardView(ctx: Context, var theme: Theme, private val overlay: Overlay,
     var slideX = 0f; set(v) { if (field != v) { field = v; invalidate() } }
     var shift = 0; set(v) { if (field != v) { field = v; relabel(false) } }
     var lang = Lang.ZH; private set
-    private var enterIcon = R.drawable.ic_keyboard_return; private var enterText = ""; private var enterUp = 0
+    private var enterIcon = R.drawable.ic_keyboard_return; private var enterText = ""; private var enterUp = 0; private var enterHold = false
     /** Something is being spelled that can be cut into syllables, which is what the shift key is for then. Held, it still makes capitals. */
     var spelling = false; set(v) { if (field != v) { field = v; geo?.cells?.forEach { if (it.key.code == K.SHIFT) record(it) }; invalidate() } }
     private val cutting get() = spelling && shift == 0 && layout?.kind == Layout.Kind.QWERTY && Lang.han(lang)
@@ -95,8 +95,8 @@ class KeyboardView(ctx: Context, var theme: Theme, private val overlay: Overlay,
         val was = screen; if (l === layout && language == lang && a === arr && s == was) return
         lang = language; layout = l; arr = a; screen = s; if (width > 0) rebuild(animate && !(s.hand && was != null && was.hand && was.mode != s.mode))
     }
-    /** [up]: the icon of what a stroke upwards does, or 0 if nothing. */
-    fun setEnter(icon: Int, label: String, up: Int = 0) { enterUp = up; if (icon != enterIcon || label != enterText) { enterIcon = icon; enterText = label; relabel(true) } }
+    /** [up]: the icon of what a stroke upwards does, or 0 if nothing; [hold]: whether holding it does something, too. */
+    fun setEnter(icon: Int, label: String, up: Int = 0, hold: Boolean = false) { enterUp = up; enterHold = hold; if (icon != enterIcon || label != enterText) { enterIcon = icon; enterText = label; relabel(true) } }
     fun restyle(t: Theme) { theme = t; geo?.cells?.forEach(::record); invalidate() }
     val geometry get() = geo
     val current get() = layout
@@ -278,8 +278,7 @@ class KeyboardView(ctx: Context, var theme: Theme, private val overlay: Overlay,
             K.SHIFT -> if (cutting) { t.mode = M.SHIFT; t.cut = true; ui.postDelayed(t, Prefs.longPressMs.toLong()) } else { t.mode = M.SHIFT; val now = SystemClock.uptimeMillis(); t.steps = shift; shift = if (shift == 0) 1 else if (shift == 1 && now - lastShift < 320) 2 else 0; lastShift = now }
             K.SIDE -> { t.mode = M.SIDE; t.scroll0 = sideScroll }
             K.DEL -> { host.onKey(k, "", 0); ui.postDelayed(t, 340) }
-            // Held for a moment it is still a line break, or on its way upwards.
-            K.ENTER -> {}
+            K.ENTER -> if (enterHold) ui.postDelayed(t, Prefs.longPressMs.toLong())
             else -> { if (k.code == K.TEXT && Prefs.preview) t.bubble = overlay.show(ox + c.x, oy + c.y - c.dh / 2, c.dw, c.dh, shown(k)); ui.postDelayed(t, Prefs.longPressMs.toLong()) }
         }
     }

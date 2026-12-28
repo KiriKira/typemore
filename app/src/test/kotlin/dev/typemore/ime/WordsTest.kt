@@ -33,8 +33,9 @@ class WordsTest {
     private fun shot(a: Activity, name: String) { val dir = System.getProperty("typemore.shots").orEmpty(); if (dir.isEmpty()) return; val v = a.window.decorView; val b = Bitmap.createBitmap(v.width, v.height, Bitmap.Config.ARGB_8888); v.draw(Canvas(b)); File(dir, "$name.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) } }
 
     /** Every text by its name; those of a plural end in how many. */
-    private fun texts(dir: String): Map<String, String> { val d = javax.xml.parsers.DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(File("src/main/res/$dir/strings.xml")); val out = LinkedHashMap<String, String>()
-        for (tag in listOf("string", "item")) { val l = d.getElementsByTagName(tag); for (i in 0 until l.length) { val e = l.item(i) as org.w3c.dom.Element; if (e.getAttribute("translatable") != "false") out[if (tag == "item") (e.parentNode as org.w3c.dom.Element).getAttribute("name") + "/" + e.getAttribute("quantity") else e.getAttribute("name")] = e.textContent } }; return out }
+    private fun texts(dir: String): Map<String, String> { val out = LinkedHashMap<String, String>()
+        for (f in listOf("strings", "news")) { val d = javax.xml.parsers.DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(File("src/main/res/$dir/$f.xml"))
+        for (tag in listOf("string", "item")) { val l = d.getElementsByTagName(tag); for (i in 0 until l.length) { val e = l.item(i) as org.w3c.dom.Element; if (e.getAttribute("translatable") != "false") out[if (tag == "item") (e.parentNode as org.w3c.dom.Element).getAttribute("name") + "/" + e.getAttribute("quantity") else e.getAttribute("name")] = e.textContent } } }; return out }
     @Test fun nothingIsMissing() {
         val slot = Regex("%\\d\\$[sd]"); val en = texts("values") - "subtype"; assertTrue(en.size > 500)
         for ((_, dir) in languages) { val t = texts(dir) - "subtype"; assertEquals(dir, en.keys.filter { !it.endsWith("/one") }.toSet(), t.keys.filter { !it.endsWith("/one") }.toSet())
