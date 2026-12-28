@@ -33,19 +33,28 @@ object Lang { const val ZH = 0; const val EN = 1; const val JA = 2; const val HA
     /** The language whose keyboard and settings [l] uses: both kinds of Chinese are typed the same way, only the words differ. */
     fun base(l: Int) = if (l == HANT) ZH else l }
 
+/** The kinds of keyboard that letters are typed on. Each has a layout of its own, and sizes too if that is wanted. */
+enum class Form(val id: String, val lang: Int) { PINYIN("zh", Lang.ZH), NINE("t9", Lang.ZH), ZHUYIN("zhuyin", Lang.HANT), ENGLISH("en", Lang.EN), ROMAJI("ja", Lang.JA), KANA("kana", Lang.JA);
+    companion object { fun of(l: Int, p: Posture) = when { l == Lang.EN -> ENGLISH; l == Lang.JA -> if (Prefs.jaRomaji) ROMAJI else KANA; Prefs.zhuyin(l) -> ZHUYIN; Prefs.scheme(p) == 5 -> NINE; else -> PINYIN } } }
+
 object Prefs {
     lateinit var sp: SharedPreferences; private set
     var foldable = false; private set
+    /** Which settings there are, and whether each is on or off (b), a whole number (i), a time (l) or text (s). */ val kinds = HashMap<String, Char>()
 
     fun init(ctx: Context) {
         if (::sp.isInitialized) return
         sp = ctx.applicationContext.getSharedPreferences("typemore", Context.MODE_PRIVATE)
         upgrade()
         foldable = ctx.packageManager.hasSystemFeature(PackageManager.FEATURE_SENSOR_HINGE_ANGLE)
-        if (guide == 0) first(fresh(ctx))
+        if (guide == 0) start(ctx)
     }
     /** Whether the guide through the first settings is still to come: only for those who are new here, not after an update. */ var guide by I("guide", 0); const val GUIDE_DUE = 1; const val GUIDE_DONE = 2
+    /** The version whose news were last seen, or that this began with; empty for whoever comes from a version that did not keep it. See settings/News. */ var news by S("news", "")
+    fun version(ctx: Context) = ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName ?: "0"
     private fun fresh(ctx: Context) = runCatching { ctx.packageManager.getPackageInfo(ctx.packageName, 0).let { it.firstInstallTime == it.lastUpdateTime } }.getOrDefault(false)
+    /** The first time this version or a later one runs. To someone new nothing is news. */
+    internal fun start(ctx: Context) { val new = fresh(ctx); first(new); if (new) news = version(ctx) }
     /** Up to version 0.2.2 a folded phone started with one hand on the right. Whoever has been typing that way since keeps it. */
     internal fun first(new: Boolean) { guide = if (new) GUIDE_DUE else GUIDE_DONE; val k = "mode_${Posture.OUTER_PORT.id}"; if (!new && foldable && k !in sp) sp.edit().putInt(k, Mode.RIGHT).apply() }
     internal fun upgrade() { twins(); homes() }
@@ -54,10 +63,10 @@ object Prefs {
     /** Up to version 0.1.9 there was one switch for what was copied and one for passwords. Whoever had either on keeps it on. */
     private fun twins() { val old = listOf("twin_clip", "twin_fills"); if (old.none { it in sp }) return; val on = old.any { sp.getBoolean(it, false) }; sp.edit().apply { old.forEach { remove(it) }; putBoolean("twin", on) }.apply() }
 
-    class B(private val k: String, private val d: Boolean) { operator fun getValue(o: Any?, p: KProperty<*>) = sp.getBoolean(k, d); operator fun setValue(o: Any?, p: KProperty<*>, v: Boolean) = sp.edit().putBoolean(k, v).apply() }
-    class I(private val k: String, private val d: Int) { operator fun getValue(o: Any?, p: KProperty<*>) = sp.getInt(k, d); operator fun setValue(o: Any?, p: KProperty<*>, v: Int) = sp.edit().putInt(k, v).apply() }
-    class L(private val k: String) { operator fun getValue(o: Any?, p: KProperty<*>) = sp.getLong(k, 0); operator fun setValue(o: Any?, p: KProperty<*>, v: Long) = sp.edit().putLong(k, v).apply() }
-    class S(private val k: String, private val d: String) { operator fun getValue(o: Any?, p: KProperty<*>) = sp.getString(k, d)!!; operator fun setValue(o: Any?, p: KProperty<*>, v: String) = sp.edit().putString(k, v).apply() }
+    class B(private val k: String, private val d: Boolean) { init { kinds[k] = 'b' }; operator fun getValue(o: Any?, p: KProperty<*>) = sp.getBoolean(k, d); operator fun setValue(o: Any?, p: KProperty<*>, v: Boolean) = sp.edit().putBoolean(k, v).apply() }
+    class I(private val k: String, private val d: Int) { init { kinds[k] = 'i' }; operator fun getValue(o: Any?, p: KProperty<*>) = sp.getInt(k, d); operator fun setValue(o: Any?, p: KProperty<*>, v: Int) = sp.edit().putInt(k, v).apply() }
+    class L(private val k: String) { init { kinds[k] = 'l' }; operator fun getValue(o: Any?, p: KProperty<*>) = sp.getLong(k, 0); operator fun setValue(o: Any?, p: KProperty<*>, v: Long) = sp.edit().putLong(k, v).apply() }
+    class S(private val k: String, private val d: String) { init { kinds[k] = 's' }; operator fun getValue(o: Any?, p: KProperty<*>) = sp.getString(k, d)!!; operator fun setValue(o: Any?, p: KProperty<*>, v: String) = sp.edit().putString(k, v).apply() }
 
     // languages
     /** Japanese names and words while typing Chinese: 0 never, 1 in front when typed on their own, 2 in sentences too. */ var japanese by I("zh_japanese", 1)
@@ -132,8 +141,11 @@ object Prefs {
     /** Set by version 0.0.1; now only the starting point of an arrangement, see layout/Arrange. */
     fun height(p: Posture) = sp.getInt("height_${p.id}", 100)
     fun oneHandWidth(p: Posture) = sp.getInt("hand_w_${p.id}", 82)
-    fun layoutId(lang: Int, inner: Boolean) = sp.getString("layout_${Lang.base(lang)}_${if (inner) "i" else "o"}", null)
-    fun setLayoutId(lang: Int, inner: Boolean, id: String?) = sp.edit().apply { val k = "layout_${Lang.base(lang)}_${if (inner) "i" else "o"}"; if (id == null) remove(k) else putString(k, id) }.apply()
+    /** Null for the one that comes with the app. Up to version 0.2.4 a language had one layout, however it was typed; that still holds where no other was chosen. */
+    fun layoutId(f: Form, inner: Boolean) = (sp.getString(layoutKey(f, inner), null) ?: sp.getString("layout_${Lang.base(f.lang)}_${if (inner) "i" else "o"}", null).takeIf { f != Form.ZHUYIN })?.ifEmpty { null }
+    fun setLayoutId(f: Form, inner: Boolean, id: String?) = sp.edit().putString(layoutKey(f, inner), id ?: "").apply()
+    private fun layoutKey(f: Form, inner: Boolean) = "layout_${f.id}_${if (inner) "i" else "o"}"
+    /** Whether each [Form] is arranged on its own, see layout/Arrange. */ var perForm by B("per_form", false)
 }
 
 fun nextLang(l: Int): Int { val v = Prefs.languages; return v[(v.indexOf(l) + 1) % v.size] }

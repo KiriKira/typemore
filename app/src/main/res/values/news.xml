@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- What is new in each release, see settings/News.kt. The texts of a release that is no longer listed there can go. -->
+<resources>
+    <string name="news">What’s new</string>
+    <string name="news_title">Updated to %1$s</string>
+    <!-- 0.2.5 -->
+    <string name="news_syllable">Tap a syllable to retype just that one</string>
+    <string name="news_syllable_sub">The small letters above the candidates are the pinyin you typed</string>
+    <string name="news_backup">Backup and restore</string>
+    <string name="news_backup_sub">Save settings, layouts and themes in one file, with your dictionaries if you like</string>
+    <string name="news_forms">A layout for every kind of keyboard</string>
+    <string name="news_forms_sub">Pinyin, nine keys, zhuyin, English and Japanese can each use their own</string>
+    <string name="news_key">Edit built-in keys directly</string>
+    <string name="news_key_sub">Tap a key while adjusting the keyboard, then “Edit key”</string>
+    <string name="news_hold">Hold Enter to send</string>
+    <string name="news_hold_sub">Same as swiping it up. It no longer opens emoji</string>
+    <!-- 0.2.4 -->
+    <string name="news_tools">Choose the buttons of the toolbar</string>
+    <string name="news_tools_sub">Hold any button above the keys to add, remove or sort them</string>
+    <string name="news_chosen">Buttons for selected text</string>
+    <string name="news_chosen_sub">Translate, change case or add brackets. Translation needs an API key</string>
+    <string name="news_undo">An undo button</string>
+    <string name="news_undo_sub">Shows above the keys for 8 seconds after you delete, cut or paste</string>
+    <string name="news_enter">Swipe up on Enter to send</string>
+    <string name="news_enter_sub">Where Enter sends already, swiping up starts a new line</string>
+    <string name="news_shift">Shift separates syllables in pinyin</string>
+    <string name="news_shift_sub">For a capital letter, hold Shift, or hold it and tap the letter</string>
+</resources>

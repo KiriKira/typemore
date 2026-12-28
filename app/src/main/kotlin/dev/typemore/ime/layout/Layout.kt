@@ -55,29 +55,29 @@ class Layout(val id: String, val name: String, val kind: Kind, val rows: List<Ro
     /** What the left and the right thumb get when split; without it both get everything. */
     val halves: Pair<List<Block>, List<Block>>? = null) {
     /** What to call it: those that came with the app go by the language of the system. */
-    val title get() = when (id) { "zh_qwerty" -> str(S.layout_zh_qwerty); "zh_t9" -> str(S.layout_zh_t9); "en_qwerty" -> str(S.layout_en_qwerty); "ja_romaji" -> str(S.layout_ja_romaji); "ja_kana" -> str(S.layout_ja_kana); else -> name }
+    val title get() = when (id) { "zh_qwerty" -> str(S.layout_zh_qwerty); "zh_t9" -> str(S.layout_zh_t9); "en_qwerty" -> str(S.layout_en_qwerty); "ja_romaji" -> str(S.layout_ja_romaji); "ja_kana" -> str(S.layout_ja_kana); "zh_zhuyin" -> str(S.zhuyin); else -> name }
     enum class Kind { QWERTY, T9, KANA, SYMBOL, NUMBER, ZHUYIN }
     /** The comma or the full stop beside the space bar. The same character among the symbols is one of many. */
     fun mark(k: Key) = k.code == K.TEXT && k.text.length == 1 && k.text[0] in "，。、,." && (kind == Kind.QWERTY || kind == Kind.ZHUYIN || kind == Kind.SYMBOL && rows.last().keys.any { it.text == k.text })
     val heightUnits: Float get() { var s = 0f; for (r in rows) s += r.h; return s }
 
     fun toJson(): JSONObject = JSONObject().put("id", id).put("name", name).put("kind", kind.name).put("units", units.toDouble()).put("rows", JSONArray().also { a ->
-        for (r in rows) a.put(JSONObject().put("split", r.split).put("h", r.h.toDouble()).also { j -> if (r.tuck) j.put("tuck", true) }.put("keys", JSONArray().also { ks ->
-            for (k in r.keys) ks.put(k.toJson())
-        }))
-    })
+        for (r in rows) a.put(json(r))
+    }).also { j -> halves?.let { h -> j.put("halves", JSONArray(h.toList().map { b -> JSONArray(b.map { JSONObject().put("units", it.units.toDouble()).put("at", it.at.toDouble()).put("w", it.w.toDouble()).put("bleed", it.bleed).put("rows", JSONArray(it.rows.map(::json))) }) })) } }
+    private fun json(r: Row) = JSONObject().put("split", r.split).put("h", r.h.toDouble()).also { j -> if (r.tuck) j.put("tuck", true) }.put("keys", JSONArray(r.keys.map { it.toJson() }))
 
     companion object {
         /** Throws on anything that could make the keyboard unusable: a bad import must not lock the user out. */
         fun fromJson(j: JSONObject): Layout {
-            val rs = j.getJSONArray("rows"); require(rs.length() in 1..8) { str(S.layout_bad_rows) }
-            val rows = List(rs.length()) { i ->
+            fun rows(rs: JSONArray): List<Row> { require(rs.length() in 1..8) { str(S.layout_bad_rows) }; return List(rs.length()) { i ->
                 val r = rs.getJSONObject(i); val ks = r.getJSONArray("keys"); require(ks.length() in 1..20) { str(S.layout_bad_keys) }
                 val keys = List(ks.length()) { n -> keyFromJson(ks.getJSONObject(n)) }
                 Row(keys, r.optInt("split", -1).coerceIn(-1, keys.size), num(r, "h", 1.0, 0.4, 2.0), r.optBoolean("tuck"))
-            }
+            } }
+            val rows = rows(j.getJSONArray("rows"))
+            val halves = j.optJSONArray("halves")?.takeIf { it.length() == 2 }?.let { h -> List(2) { i -> val b = h.getJSONArray(i); require(b.length() in 1..4) { str(S.layout_bad_rows) }; List(b.length()) { n -> val o = b.getJSONObject(n); Block(rows(o.getJSONArray("rows")), num(o, "units", 5.0, .5, 20.0), num(o, "at", 0.0, 0.0, 5.0), num(o, "w", 5.0, .3, 5.0), o.optBoolean("bleed")) } }.let { it[0] to it[1] } }
             val all = rows.flatMap { it.keys }; require(all.any { it.code == K.DEL } && all.any { it.code == K.ENTER } && all.any { it.code == K.LANG || it.code == K.SYM || it.code == K.ABC || it.code == K.SETTINGS }) { str(S.layout_bad_missing) }
-            return Layout(j.getString("id").take(64), j.optString("name", str(S.layout_custom)).take(40), Kind.valueOf(j.optString("kind", "QWERTY")), rows, num(j, "units", 10.0, 3.0, 20.0), true)
+            return Layout(j.getString("id").take(64), j.optString("name", str(S.layout_custom)).take(40), Kind.valueOf(j.optString("kind", "QWERTY")), rows, num(j, "units", 10.0, 3.0, 20.0), true, halves)
         }
     }
 }

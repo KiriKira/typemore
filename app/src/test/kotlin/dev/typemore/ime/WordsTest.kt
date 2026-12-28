@@ -28,20 +28,21 @@ import java.io.File
 class WordsTest {
     private val app get() = RuntimeEnvironment.getApplication()
     private val languages = listOf("zh-rCN" to "values-zh", "b+zh+Hant+TW" to "values-b+zh+Hant", "en-rUS" to "values", "ja-rJP" to "values-ja")
-    @Before fun clean() { File(app.filesDir, "engine-errors.txt").writeText("a.rs:1:2\n"); Prefs.init(app); Prefs.sp.edit().clear().commit(); Layouts::class.java.getDeclaredField("customs").apply { isAccessible = true }.set(Layouts, null) }
+    @Before fun clean() { File(app.filesDir, "engine-errors.txt").writeText("a.rs:1:2\n"); Prefs.init(app); Prefs.sp.edit().clear().commit(); dev.typemore.ime.llm.Profiles.store(emptyList()); Layouts::class.java.getDeclaredField("customs").apply { isAccessible = true }.set(Layouts, null) }
     private fun all(v: View): List<View> = listOf(v) + if (v is ViewGroup) (0 until v.childCount).flatMap { all(v.getChildAt(it)) } else emptyList()
     private fun shot(a: Activity, name: String) { val dir = System.getProperty("typemore.shots").orEmpty(); if (dir.isEmpty()) return; val v = a.window.decorView; val b = Bitmap.createBitmap(v.width, v.height, Bitmap.Config.ARGB_8888); v.draw(Canvas(b)); File(dir, "$name.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) } }
 
     /** Every text by its name; those of a plural end in how many. */
-    private fun texts(dir: String): Map<String, String> { val d = javax.xml.parsers.DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(File("src/main/res/$dir/strings.xml")); val out = LinkedHashMap<String, String>()
-        for (tag in listOf("string", "item")) { val l = d.getElementsByTagName(tag); for (i in 0 until l.length) { val e = l.item(i) as org.w3c.dom.Element; if (e.getAttribute("translatable") != "false") out[if (tag == "item") (e.parentNode as org.w3c.dom.Element).getAttribute("name") + "/" + e.getAttribute("quantity") else e.getAttribute("name")] = e.textContent } }; return out }
+    private fun texts(dir: String): Map<String, String> { val out = LinkedHashMap<String, String>()
+        for (f in listOf("strings", "news")) { val d = javax.xml.parsers.DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(File("src/main/res/$dir/$f.xml"))
+        for (tag in listOf("string", "item")) { val l = d.getElementsByTagName(tag); for (i in 0 until l.length) { val e = l.item(i) as org.w3c.dom.Element; if (e.getAttribute("translatable") != "false") out[if (tag == "item") (e.parentNode as org.w3c.dom.Element).getAttribute("name") + "/" + e.getAttribute("quantity") else e.getAttribute("name")] = e.textContent } } }; return out }
     @Test fun nothingIsMissing() {
         val slot = Regex("%\\d\\$[sd]"); val en = texts("values") - "subtype"; assertTrue(en.size > 500)
         for ((_, dir) in languages) { val t = texts(dir) - "subtype"; assertEquals(dir, en.keys.filter { !it.endsWith("/one") }.toSet(), t.keys.filter { !it.endsWith("/one") }.toSet())
             for ((k, v) in t) { assertTrue("$dir $k", v.isNotBlank()); assertEquals("$dir $k", slot.findAll(en.getValue(k)).map { it.value }.toSet(), slot.findAll(v).map { it.value }.toSet()) } }
     }
 
-    private val pages = listOf(null, "input", "feel", "girl", "hands", "adjust", "pad", "clip", "codes", "links", "rules", "rule", "words", "translate", "profile", "layouts", "debug", "about", "looks")
+    private val pages = listOf(null, "input", "feel", "girl", "hands", "adjust", "pad", "clip", "codes", "links", "rules", "rule", "words", "backup", "translate", "profile", "layouts", "debug", "about", "looks")
     private fun page(p: String?): Activity { val a = Robolectric.buildActivity(SettingsScreen::class.java, Intent().putExtra("section", if (p == "profile") "translate" else p)).setup().get()
         if (p == "profile") { SettingsScreen::class.java.getDeclaredField("editing").apply { isAccessible = true }.set(a, dev.typemore.ime.llm.Profile(1, "Claude", true, "https://api.anthropic.com", "claude-opus-5-6", "", "")); SettingsScreen::class.java.getDeclaredMethod("go", String::class.java, Boolean::class.java).invoke(a, p, false) }
         org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle(); return a }

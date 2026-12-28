@@ -1,6 +1,7 @@
 package dev.typemore.ime.layout
 
 import android.content.Context
+import dev.typemore.ime.Form
 import dev.typemore.ime.Lang
 import dev.typemore.ime.Posture
 import dev.typemore.ime.Prefs
@@ -110,15 +111,19 @@ object Layouts {
     private fun file(ctx: Context) = File(ctx.filesDir, "layouts.json")
     fun custom(ctx: Context): List<Layout> = customs ?: runCatching { val a = JSONArray(file(ctx).readText()); List(a.length()) { runCatching { Layout.fromJson(a.getJSONObject(it)) }.getOrNull() }.filterNotNull() }.getOrDefault(emptyList()).also { customs = it }
     fun save(ctx: Context, l: Layout) = store(ctx, custom(ctx).filter { it.id != l.id } + l)
-    fun delete(ctx: Context, id: String) { store(ctx, custom(ctx).filter { it.id != id }); for (g in 0..2) for (i in listOf(true, false)) if (Prefs.layoutId(g, i) == id) Prefs.setLayoutId(g, i, null) }
+    fun delete(ctx: Context, id: String) { store(ctx, custom(ctx).filter { it.id != id }); for (f in Form.entries) for (i in listOf(true, false)) if (Prefs.layoutId(f, i) == id) Prefs.setLayoutId(f, i, null) }
+    fun replace(ctx: Context, v: List<Layout>) = store(ctx, v)
     private fun store(ctx: Context, v: List<Layout>) { val f = file(ctx); val t = File(f.path + ".tmp"); t.writeText(JSONArray(v.map(Layout::toJson)).toString()); t.renameTo(f); customs = v; version++ }
-    fun import(ctx: Context, text: String): Layout { val l = Layout.fromJson(JSONObject(text)); val n = Layout("c" + System.currentTimeMillis(), l.name, l.kind, l.rows, l.units, true); save(ctx, n); return n }
+    fun import(ctx: Context, text: String): Layout { val l = Layout.fromJson(JSONObject(text)); val n = own(l, l.name); save(ctx, n); return n }
+    /** A copy of [l] to change. */
+    fun own(l: Layout, name: String) = Layout("c" + System.currentTimeMillis(), name, l.kind, l.rows, l.units, true, l.halves)
 
     fun byId(ctx: Context, id: String?): Layout? = if (id == null) null else builtin.find { it.id == id } ?: custom(ctx).find { it.id == id }
-    fun main(ctx: Context, lang: Int, p: Posture): Layout = if (Prefs.zhuyin(lang)) zhuyin else chosen(ctx, lang, p).let { if (lang == Lang.HANT) hant[it] ?: it else it }
-    /** A layout picked for Chinese is for both ways of holding the phone, the input scheme for one: it is left out where the scheme has no use for its keys, digits or letters. */
-    private fun chosen(ctx: Context, lang: Int, p: Posture): Layout { val l = byId(ctx, Prefs.layoutId(lang, p.inner)); if (!Lang.han(lang)) return l ?: if (lang == Lang.EN) builtin[2] else if (Prefs.jaRomaji) builtin[3] else builtin[4]
-        val s = Prefs.scheme(p); return l?.takeIf { (it.kind == Layout.Kind.T9) == (s == 5) } ?: if (s == 5) builtin[1] else if (s in 3..4) semicolon else builtin[0] }
+    fun main(ctx: Context, lang: Int, p: Posture): Layout { val f = Form.of(lang, p); return (chosen(ctx, f, p.inner) ?: if (f == Form.PINYIN && Prefs.scheme(p) in 3..4) semicolon else standard(f)).let { if (lang == Lang.HANT) hant[it] ?: it else it } }
+    /** What was picked for [f], unless its keys are of no use there: digits where letters are typed. */
+    fun chosen(ctx: Context, f: Form, inner: Boolean): Layout? = byId(ctx, Prefs.layoutId(f, inner))?.takeIf { Lang.base(f.lang) != Lang.ZH || (it.kind == Layout.Kind.T9) == (f == Form.NINE) }
+    /** What [f] comes with. */
+    fun standard(f: Form): Layout = when (f) { Form.PINYIN -> builtin[0]; Form.NINE -> builtin[1]; Form.ENGLISH -> builtin[2]; Form.ROMAJI -> builtin[3]; Form.KANA -> builtin[4]; Form.ZHUYIN -> zhuyin }
     /** Microsoft and Sogou double pinyin type "ing" with the key right of L. */
     private val semicolon by lazy { semicolon(builtin[0]) }
     private fun semicolon(b: Layout) = Layout(b.id + "+s", b.name, b.kind, b.rows.mapIndexed { i, r -> if (i == 1) Row(r.keys + Key(text = ";", label = "；", more = listOf("；", "：")), 5, tuck = true) else r }, b.units)

@@ -20,6 +20,7 @@ import android.view.inputmethod.InlineSuggestionsRequest
 import android.view.inputmethod.InlineSuggestionsResponse
 import android.view.inputmethod.InputMethodManager
 import android.widget.Toast
+import dev.typemore.ime.Form
 import dev.typemore.ime.Lang
 import dev.typemore.ime.Mode
 import dev.typemore.ime.Posture
@@ -39,6 +40,7 @@ import dev.typemore.ime.layout.Key
 import dev.typemore.ime.layout.Layout
 import dev.typemore.ime.layout.Layouts
 import dev.typemore.ime.layout.Screen
+import dev.typemore.ime.settings.LayoutEditorActivity
 import dev.typemore.ime.llm.Incoming
 import dev.typemore.ime.llm.Into
 import dev.typemore.ime.llm.Langs
@@ -136,14 +138,14 @@ class TypemoreService : InputMethodService(), KeyboardView.Host, StripView.Host,
     private fun arrange(animate: Boolean) {
         val s = stage ?: return; val c = screen(); val m = c.mode
         // A terminal has no text to undo changes in. While the keys are being arranged all of them are there.
-        val a = trial ?: Arranges.get(posture, c, insetDp()); val l = layout(); val bare = field?.raw == true && s.adjust == null
+        val a = trial ?: Arranges.get(posture, c, insetDp(), Form.of(shownLang, posture)); val l = layout(); val bare = field?.raw == true && s.adjust == null
         // Thumbs miss the keys of bent rows in other ways than those of straight ones.
         s.keyboard.touches.use(posture.id + when (m) { Mode.LEFT -> "l"; Mode.RIGHT -> "r"; Mode.SPLIT -> if (a.arches(c) != null) "b" else "s"; else -> "" })
         s.configure(if (bare) Bare.of(l) else l, shownLang, if (bare) Bare.of(a) else a, c, animate); if (page != Page.MAIN || !Lang.han(shownLang)) s.keyboard.side = emptyArray()
     }
     private fun enterKey(f: Field) { val i = when (f.action) { EditorInfo.IME_ACTION_SEARCH -> R.drawable.ic_search; EditorInfo.IME_ACTION_SEND -> R.drawable.ic_send; EditorInfo.IME_ACTION_GO, EditorInfo.IME_ACTION_NEXT -> R.drawable.ic_arrow_forward; EditorInfo.IME_ACTION_DONE -> R.drawable.ic_done; else -> R.drawable.ic_keyboard_return }
-        breaks = f.acts; val up = !f.raw && !f.password && !f.numeric && f.lines; stage?.keyboard?.setEnter(i, "", if (!up) 0 else if (breaks) R.drawable.ic_keyboard_return else R.drawable.ic_send) }
-    /** Enter already does what the app asked for, so upwards it starts a new line. Otherwise that sends. */ private var breaks = false
+        breaks = f.acts; val up = !f.raw && !f.password && !f.numeric && f.lines; stage?.keyboard?.setEnter(i, "", if (!up) 0 else if (breaks) R.drawable.ic_keyboard_return else R.drawable.ic_send, up && !breaks) }
+    /** Enter already does what the app asked for, so upwards it starts a new line. Otherwise that sends, and so does holding it. */ private var breaks = false
     override fun onEnterUp() { if (breaks) ctl.newline() else ctl.send() }
     private fun setPage(p: Page) { page = p; arrange(true) }
     private fun setLang(l: Int) { if (l != shownLang) { ctl.language(l); shownLang = l }; if (field?.latin != true) { lang = l; Prefs.lang = l }; page = Page.MAIN; stage?.keyboard?.shift = 0; arrange(true) }
@@ -166,9 +168,10 @@ class TypemoreService : InputMethodService(), KeyboardView.Host, StripView.Host,
     private var trial: Arrange? = null; private var picker: KeyPicker? = null
     fun adjust() { val s = stage ?: return; if (s.adjust != null) return; closePanel(); if (translating) translate(false); s.keyboard.shift = 0; if (page != Page.MAIN) setPage(Page.MAIN); s.startAdjust(Adjust(this, theme, s, this)); if (field?.raw == true) arrange(false) }
     override fun adjusted() { val s = stage ?: return; if (s.adjust == null) return; trial = null; if (s.panel === picker) closePanel(); s.stopAdjust(); arrange(false) }
-    override fun arranged(a: Arrange, keep: Boolean) { if (keep) { trial = null; Arranges.put(posture, Prefs.mode(posture), a) } else trial = a; arrange(false) }
+    override fun arranged(a: Arrange, keep: Boolean) { if (keep) { trial = null; Arranges.put(posture, Prefs.mode(posture), a, Form.of(shownLang, posture)) } else trial = a; arrange(false) }
     override fun shape(m: Int): String { trial = null; setMode(m); return posture.title }
     override fun startingArrange() = Arranges.default(posture, screen(), insetDp())
+    override fun editKey(k: Key) { if (locked()) return; val l = layout(); adjusted(); requestHideSelf(0); startActivity(LayoutEditorActivity.ask(this, l, shownLang, posture, k).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
     override fun asExtra(k: Key) = Layouts.asExtra(k, shownLang)
     override fun pickKey(then: (Key) -> Unit) {
         val s = stage ?: return; val p = picker ?: KeyPicker(this, theme) { c, k, r -> stage?.keyboard?.paint(c, k, r) }.also { picker = it }; fun f(vararg k: Int) = k.map { Key(it) }
@@ -218,7 +221,7 @@ class TypemoreService : InputMethodService(), KeyboardView.Host, StripView.Host,
     private var heard = ""
     /** Among the symbols it is meant as it stands: the engine must not make a full-width ； of ; or a ー of -. */
     override fun onPick(text: String) { if (text.isNotEmpty() && (page == Page.SYM1 || page == Page.SYM2)) { heard = ""; ctl.insert(text) } else onKey(Key(text = text), text, 0) }
-    override fun onHold(key: Key) { when (key.code) { K.ENTER -> openEmoji(); K.LANG, K.SPACE -> getSystemService(InputMethodManager::class.java).showInputMethodPicker(); K.SYM -> setPage(Page.NUM); K.CLEAR -> ctl.clearComposing(); K.LEFT -> ctl.press(KeyEvent.KEYCODE_MOVE_HOME); K.RIGHT -> ctl.press(KeyEvent.KEYCODE_MOVE_END) } }
+    override fun onHold(key: Key) { when (key.code) { K.ENTER -> ctl.send(); K.LANG, K.SPACE -> getSystemService(InputMethodManager::class.java).showInputMethodPicker(); K.SYM -> setPage(Page.NUM); K.CLEAR -> ctl.clearComposing(); K.LEFT -> ctl.press(KeyEvent.KEYCODE_MOVE_HOME); K.RIGHT -> ctl.press(KeyEvent.KEYCODE_MOVE_END) } }
     override fun onRepeat(key: Key, count: Int) { if (key.code == K.DEL) ctl.delete(count) }
     override fun onCursor(dx: Int) = ctl.moveCursor(dx).let {}
     override fun onDeleteDrag(chars: Int, done: Boolean) { ctl.deleteDrag(chars, done) }
@@ -241,6 +244,7 @@ class TypemoreService : InputMethodService(), KeyboardView.Host, StripView.Host,
 
     // ---------------------------------------------------------------- strip and panels
 
+    override fun onPoint(i: Int) { settled.run(); ctl.point(i) }
     override fun onPick(i: Int) { settled.run(); ctl.select(i); collapse() }
     /** From all candidates back to the keys. */
     private fun collapse() { if (cands != null && stage?.panel === cands) closePanel() }
@@ -425,9 +429,11 @@ class TypemoreService : InputMethodService(), KeyboardView.Host, StripView.Host,
         fun clearLearned(c: android.content.Context, done: () -> Unit) { val e = Prefs.sp.edit(); for (k in Prefs.sp.all.keys) if (k.startsWith("touch_")) e.remove(k); e.apply(); val s = live; if (s != null) { s.stage?.keyboard?.touches?.forget(); s.ctl.clearLearned(done) } else { for (n in listOf("zh.user", "en.user", "ja.user", "hant.user", "zh.jp", "hant.jp")) for (x in listOf("", ".bak", ".damaged", ".tmp")) java.io.File(c.filesDir, n + x).delete(); for (n in listOf("zh", "en", "ja")) for (x in listOf(".damaged", ".tmp")) java.io.File(c.filesDir, n + x).delete(); java.io.File(c.filesDir, "books").listFiles()?.forEach { if (it.extension == "used") it.delete() }; done() } }
         /** Runs [done] once what the keyboard has learned is on disk; on whatever thread. */
         fun saved(done: () -> Unit) { val s = live; if (s != null) s.ctl.saved(done) else done() }
+        /** Runs [f] while nothing uses the files with the learned words, and waits for it. */
+        fun instead(f: () -> Unit) { val s = live ?: return f(); val w = java.util.concurrent.CountDownLatch(1); s.ui.post { s.stage?.keyboard?.touches?.reload() }; s.ctl.instead(f) { w.countDown() }; w.await() }
         fun booksChanged() { live?.ctl?.booksChanged() }
         private val ENGINE = setOf("langs", "lang_order", "scheme_", "zhuyin", "fuzzy", "typos", "mix_en", "zh_japanese", "emoji_cands", "predict", "learn", "autocorrect", "inline_preedit")
-        private val KEYS = setOf("ja_romaji", "number_row", "arr_", "layout_")
+        private val KEYS = setOf("ja_romaji", "number_row", "per_form", "arr_", "layout_")
         /** Those that end in _ stand for all that begin with them. */ private fun Set<String>.has(k: String) = k in this || any { it.endsWith("_") && k.startsWith(it) }
     }
 }

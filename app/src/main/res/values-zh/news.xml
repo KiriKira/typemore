@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- What is new in each release, see settings/News.kt. The texts of a release that is no longer listed there can go. -->
+<resources>
+    <string name="news">更新介绍</string>
+    <string name="news_title">已更新到 %1$s</string>
+    <!-- 0.2.5 -->
+    <string name="news_syllable">点拼音，只改打错的那个音节</string>
+    <string name="news_syllable_sub">候选上方的小字就是拼音，点哪个就重打哪个</string>
+    <string name="news_backup">备份与恢复</string>
+    <string name="news_backup_sub">设置、布局和配色导出成一个文件，词库也能一起带走</string>
+    <string name="news_forms">每种键盘各选布局</string>
+    <string name="news_forms_sub">全拼双拼、九宫格、注音、英文和日文可以各用一套</string>
+    <string name="news_key">自带的键也能直接改</string>
+    <string name="news_key_sub">在“调整键盘”里点一个键，再点“编辑这个键”</string>
+    <string name="news_hold">长按回车直接发送</string>
+    <string name="news_hold_sub">和往上滑一样，不再打开表情</string>
+    <!-- 0.2.4 -->
+    <string name="news_tools">工具栏自己选按钮</string>
+    <string name="news_tools_sub">长按键盘上方任意一个按钮，就能增减和排序</string>
+    <string name="news_chosen">选中文字后，工具栏换成处理它的按钮</string>
+    <string name="news_chosen_sub">翻译、改大小写、加括号。翻译要先填好接口</string>
+    <string name="news_undo">撤销按钮</string>
+    <string name="news_undo_sub">删除、剪切或粘贴以后，工具栏右边会出现 8 秒</string>
+    <string name="news_enter">在回车上往上滑，直接发送</string>
+    <string name="news_enter_sub">回车本来就是发送时，上滑是换行</string>
+    <string name="news_shift">打拼音时，Shift 是“分词”</string>
+    <string name="news_shift_sub">要打大写字母，长按它，或者按住它再点字母</string>
+</resources>

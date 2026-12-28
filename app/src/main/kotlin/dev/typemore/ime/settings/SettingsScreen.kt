@@ -27,6 +27,7 @@ import dev.typemore.ime.str
 import dev.typemore.ime.clip.ClipStore
 import dev.typemore.ime.clip.Shots
 import dev.typemore.ime.code.Codes
+import dev.typemore.ime.Form
 import dev.typemore.ime.engine.Books
 import dev.typemore.ime.ime.Diary
 import dev.typemore.ime.ime.TypemoreService
@@ -50,8 +51,13 @@ import org.json.JSONObject
 class SettingsScreen : Activity() {
     private val name get() = getString(R.string.app_name)
     private val stack = ArrayList<String>(); lateinit var theme: Theme; private set
-     private var editing: Profile? = null; private var exporting: Layout? = null
-    override fun onCreate(b: Bundle?) { super.onCreate(b); Prefs.init(this); if (b == null && Prefs.guide == Prefs.GUIDE_DUE && intent.getStringExtra("section") == null) { startActivity(Intent(this, GuideActivity::class.java)); finish(); return }; runCatching { Girls.settle(this) }; dev.typemore.ime.engine.Dicts.prepare(this); theme = Theme(this); Page.bars(this, theme); size = resources.configuration.let { Triple(it.screenWidthDp, it.screenHeightDp, it.densityDpi) }; val s = b?.getStringArrayList("stack")?.filter { it != "profile" && it != "rule" }; if (s.isNullOrEmpty()) { stack += "home"; intent.getStringExtra("section")?.let { stack += it } } else stack += s; show(); if (b == null) asked(intent) }
+     private var editing: Profile? = null; private var exporting: Layout? = null; private var withWords = false
+    override fun onCreate(b: Bundle?) { super.onCreate(b); Prefs.init(this); if (b == null && Prefs.guide == Prefs.GUIDE_DUE && intent.getStringExtra("section") == null) { Prefs.news = version; startActivity(Intent(this, GuideActivity::class.java)); finish(); return }; runCatching { Girls.settle(this) }; dev.typemore.ime.engine.Dicts.prepare(this); theme = Theme(this); Page.bars(this, theme); size = resources.configuration.let { Triple(it.screenWidthDp, it.screenHeightDp, it.densityDpi) }; val s = b?.getStringArrayList("stack")?.filter { it != "profile" && it != "rule" }; if (s.isNullOrEmpty()) { stack += "home"; intent.getStringExtra("section")?.let { stack += it } } else stack += s; show(); if (b == null) asked(intent); updated() }
+    override fun onDestroy() { super.onDestroy(); news?.drop() }
+    /** The first time after an update: what is new. Whoever was sent here to answer a question is not asked to read it now. */
+    private fun updated() { if (Prefs.news == version || intent.getStringExtra("ask") != null || intent.getBooleanExtra("only", false)) return; val l = News.since(Prefs.news, version); if (l.isEmpty()) Prefs.news = version else tell(str(S.news_title, News.plain(version)), l) }
+    private var news: NewsWindow? = null; private var again: (() -> Unit)? = null
+    private fun tell(title: String, l: List<News.Release>) { again = { tell(title, l) }; news?.drop(); news = NewsWindow(this, theme, title, l, { n -> stack.clear(); stack += "home"; stack += n; show() }) { news = null; again = null; Prefs.news = version } }
     override fun onNewIntent(i: Intent) { super.onNewIntent(i); stack.clear(); stack += "home"; i.getStringExtra("section")?.let { stack += it }; show(); asked(i) }
     /** Straight to a question the keyboard cannot ask itself. */
     private fun asked(i: Intent) { if (i.getStringExtra("ask") == "shots") shots(true) }
@@ -90,7 +96,7 @@ class SettingsScreen : Activity() {
     private fun build(n: String): Page {
         val title = if (n.startsWith("look:")) dev.typemore.ime.ui.Looks.byId(n.substring(5))?.name ?: str(S.page_looks) else titles[n]?.let { str(it) } ?: name
         val p = Page(this, theme, title, if (n != "home" && stack.size > base) ({ back() }) else null)
-        when (n) { "home" -> home(p); "input" -> input(p); "feel" -> feel(p); "girl" -> girl(p); "hands" -> hands(p); "adjust" -> adjust(p); "pad" -> pad(p); "clip" -> clip(p); "words" -> words(p); "translate" -> translate(p); "profile" -> profile(p); "layouts" -> layouts(p); "debug" -> debug(p); "about" -> about(p); "licenses" -> licenses(p); "looks" -> colours.list(p); "links" -> links.main(p); "codes" -> codes.main(p); "rules" -> links.rules(p); "rule" -> links.edit(p); else -> if (n.startsWith("look:")) colours.edit(p, n.substring(5)) else home(p) }
+        when (n) { "home" -> home(p); "input" -> input(p); "feel" -> feel(p); "girl" -> girl(p); "hands" -> hands(p); "adjust" -> adjust(p); "pad" -> pad(p); "clip" -> clip(p); "words" -> words(p); "backup" -> backup(p); "translate" -> translate(p); "profile" -> profile(p); "layouts" -> layouts(p); "debug" -> debug(p); "about" -> about(p); "licenses" -> licenses(p); "looks" -> colours.list(p); "links" -> links.main(p); "codes" -> codes.main(p); "rules" -> links.rules(p); "rule" -> links.edit(p); else -> if (n.startsWith("look:")) colours.edit(p, n.substring(5)) else home(p) }
         pages[n]?.let { p.resume(it) }; p.scroll = scroll[n] ?: 0; return p
     }
     /** With [menu] false, a menu that is there already stays as it is. */
@@ -109,7 +115,7 @@ class SettingsScreen : Activity() {
     private fun menu() { val f = frame; if (f == null) { if (top == "home") show(); return }
         scroll["home"] = pages.getValue("home").scroll; val m = build("home"); m.mark(stack.getOrNull(1) ?: FIRST); pages = pages + ("home" to m); f.removeViewAt(0); f.addView(m.root, 0, LinearLayout.LayoutParams(dp(menuWidth), -1)) }
     /** Folding and unfolding end up here, and so does every other change of size. */
-    override fun onConfigurationChanged(c: Configuration) { super.onConfigurationChanged(c); val s = Triple(c.screenWidthDp, c.screenHeightDp, c.densityDpi); if (s == size) return; if (s.third != size.third) Icons.clear(); size = s; show() }
+    override fun onConfigurationChanged(c: Configuration) { super.onConfigurationChanged(c); val s = Triple(c.screenWidthDp, c.screenHeightDp, c.densityDpi); if (s == size) return; if (s.third != size.third) Icons.clear(); size = s; show(); again?.invoke() }
     private lateinit var size: Triple<Int, Int, Int>
 
     fun retheme() { theme = Theme(this); Page.bars(this, theme) }
@@ -126,7 +132,7 @@ class SettingsScreen : Activity() {
         else if (!picked) p.button(str(S.switch_ime, name)) { m.showInputMethodPicker() }
         else { p.section(str(S.try_it)); p.field(str(S.type_here), "", "", lines = 2) }
         p.section(str(S.settings)); for (n in listOf("input", "words", "feel", "hands", "clip", "translate")) p.open(n); p.open("girl", null, Girls.now.title)
-        p.section(str(S.advanced)); p.open("layouts"); p.open("debug", null, if (Prefs.debug) str(S.recording) else null); p.open("about"); p.row(str(S.guide)) { startActivity(Intent(this, GuideActivity::class.java)) }
+        p.section(str(S.advanced)); p.open("layouts"); p.open("backup"); p.open("debug", null, if (Prefs.debug) str(S.recording) else null); p.open("about"); p.row(str(S.guide)) { startActivity(Intent(this, GuideActivity::class.java)) }
     }
 
     private fun input(p: Page) {
@@ -190,6 +196,7 @@ class SettingsScreen : Activity() {
         p.section(str(S.try_it)); val e = p.field(str(S.type_here), "", "", lines = 2)
         p.button(str(S.adjust_start)) { val m = getSystemService(InputMethodManager::class.java); val on = Settings.Secure.getString(contentResolver, Settings.Secure.DEFAULT_INPUT_METHOD)?.startsWith("$packageName/") == true
             if (!on) toast(str(S.switch_first, name)) else { TypemoreService.adjustNext = true; e.requestFocus(); m.hideSoftInputFromWindow(e.windowToken, 0); e.postDelayed({ m.showSoftInput(e, 0) }, 250) } }
+        p.toggle(str(S.per_form), str(S.per_form_sub), Prefs.perForm) { Prefs.perForm = it }
         p.section(str(S.adjust_how)); p.note(str(S.adjust_note))
         p.section(str(S.adjust_reset_section)); p.row(str(S.adjust_reset)) { p.confirm(str(S.adjust_reset_ask), str(S.adjust_reset_msg), str(S.adjust_reset_yes)) { dev.typemore.ime.layout.Arranges.clear(); toast(str(S.adjust_reset_done)) } }
     }
@@ -221,11 +228,21 @@ class SettingsScreen : Activity() {
         p.section(str(S.export)); p.row(str(S.books_export_own)) { if (Books.busy == null) format("", str(S.books_file_own)) }; if (all.isNotEmpty()) p.row(str(S.books_export_all)) { if (Books.busy == null) format("*", str(S.books_file_all)) }
         p.note(str(S.books_own_note, Books.formats[Books.OWN].title))
     }
+    private fun backup(p: Page) {
+        val busy = Books.busy; if (busy != null) p.note(busy); fun free(f: () -> Unit) { if (Books.busy == null) f() }
+        p.section(str(S.export)); p.toggle(str(S.backup_words), null, withWords) { withWords = it }
+        p.button(str(S.export)) { free { @Suppress("DEPRECATION") startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("application/zip").putExtra(Intent.EXTRA_TITLE, "typemore-${java.text.SimpleDateFormat("yyyyMMdd", java.util.Locale.ROOT).format(java.util.Date())}.zip"), 8) } }
+        p.note(str(S.backup_never)); p.section(str(S.import_)); p.row(str(S.import_file)) { free { @Suppress("DEPRECATION") startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"), 9) } }
+        val f = Backup.before(this); if (f.exists()) p.row(str(S.backup_before), java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.MEDIUM, java.text.DateFormat.SHORT).format(java.util.Date(f.lastModified()))) { free { restore { f.inputStream() } } }
+    }
+    /** Asks before anything is replaced. */
+    private fun restore(open: () -> java.io.InputStream) = Books.job(str(S.backup_importing)) { val n = open().use { Backup.read(this, it) }; runOnUiThread { if (isDestroyed) n.drop() else ask(n) }; null }
+    private fun ask(n: Backup.Content) { AlertDialog.Builder(this).setTitle(str(S.backup_ask)).setMessage(str(if (n.dir != null) S.backup_ask_all else S.backup_ask_msg)).setPositiveButton(str(S.backup_yes)) { _, _ -> Backup.import(this, n) }.setNegativeButton(str(S.cancel)) { _, _ -> n.drop() }.setOnCancelListener { n.drop() }.show() }
     private fun format(from: String, title: String) { val f = Books.formats; val order = listOf(Books.OWN) + f.indices.filter { it != Books.OWN }
         AlertDialog.Builder(this).setTitle(str(S.books_format)).setItems(order.map { if (f[it].zh && f[it].ja) f[it].title else str(if (f[it].zh) S.books_only_zh else S.books_only_ja, f[it].title) }.toTypedArray()) { _, i -> val x = f[order[i]]; saving = from to order[i]
             @Suppress("DEPRECATION") startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType(x.mime).putExtra(Intent.EXTRA_TITLE, "${title.replace(Regex("[/\\\\:*?\"<>|]"), " ")}.${x.ext}"), 4) }.show() }
     /** A job began or ended, maybe while this was in the background. */
-    private fun books() { if (stack.last() == "words") show(); val (t, m) = Books.news ?: return; Books.read(); AlertDialog.Builder(this).setTitle(t).setMessage(m).setPositiveButton(str(S.got_it), null).show() }
+    private fun books() { if (stack.last() == "words") show() else if (stack.last() == "backup") { runCatching { dev.typemore.ime.ui.Girls.settle(this) }; retheme(); show() }; val (t, m) = Books.news ?: return; Books.read(); AlertDialog.Builder(this).setTitle(t).setMessage(m.ifEmpty { null }).setPositiveButton(str(S.got_it), null).show() }
 
     private fun translate(p: Page) {
         p.section(str(S.tr_providers)); val all = Profiles.all()
@@ -281,15 +298,17 @@ class SettingsScreen : Activity() {
     }
 
     private fun layouts(p: Page) {
-        for (l in 0..2) { p.section(Lang.names[l]); for (inner in if (hasInner()) listOf(false, true) else listOf(false)) { val opts = listOf<Layout?>(null) + Layouts.builtin + Layouts.custom(this); val now = opts.indexOfFirst { it?.id == Prefs.layoutId(l, inner) }.coerceAtLeast(0); p.choice(str(if (inner) S.layout_inner else S.layout_outer), null, opts.map { it?.title ?: str(S.standard) }, now) { Prefs.setLayoutId(l, inner, opts[it]?.id); show() } } }
+        val on = Prefs.languages; for (f in Form.entries) { if (!(if (f == Form.ZHUYIN) Prefs.zhuyin && Lang.HANT in on else on.any { Lang.base(it) == f.lang })) continue; val s = Layouts.standard(f); p.section(s.title)
+            for (inner in if (hasInner()) listOf(false, true) else listOf(false)) { val now = Layouts.chosen(this, f, inner); val opts = listOf<Layout?>(null) + (listOfNotNull(now) + Layouts.custom(this).filter { it.kind == s.kind }).distinctBy { it.id }; p.choice(str(if (inner) S.layout_inner else S.layout_outer), null, opts.map { it?.title ?: str(S.standard) }, opts.indexOfFirst { it?.id == now?.id }.coerceAtLeast(0)) { Prefs.setLayoutId(f, inner, opts[it]?.id); show() } } }
         p.section(str(S.layouts_mine)); val mine = Layouts.custom(this); for (x in mine) p.row(x.name, str(S.layout_size, x.rows.size, x.rows.sumOf { it.keys.size })) { AlertDialog.Builder(this).setTitle(x.name).setItems(arrayOf(str(S.edit), str(S.export), str(S.delete))) { _, i -> when (i) { 0 -> edit(x.id); 1 -> { exporting = x; @Suppress("DEPRECATION") startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("application/json").putExtra(Intent.EXTRA_TITLE, "${x.name}.json"), 2) }; else -> p.confirm(str(S.delete_ask, x.name), str(S.layout_delete_msg), str(S.delete)) { Layouts.delete(this, x.id); show() } } }.show() }
-        p.row(str(S.layout_new)) { val b = Layouts.builtin; AlertDialog.Builder(this).setTitle(str(S.layout_base)).setItems(b.map { it.title }.toTypedArray()) { _, i -> val n = Layout("c" + System.currentTimeMillis(), str(S.mine, b[i].title), b[i].kind, b[i].rows, b[i].units, true); Layouts.save(this, n); edit(n.id) }.show() }
+        p.row(str(S.layout_new)) { val b = Form.entries.map(Layouts::standard); AlertDialog.Builder(this).setTitle(str(S.layout_base)).setItems(b.map { it.title }.toTypedArray()) { _, i -> val n = Layouts.own(b[i], str(S.mine, b[i].title)); Layouts.save(this, n); edit(n.id) }.show() }
         p.row(str(S.import_file)) { @Suppress("DEPRECATION") startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"), 1) }
     }
     private fun edit(id: String) = startActivity(Intent(this, LayoutEditorActivity::class.java).putExtra("id", id))
     /** Every way of opening another app ends up here; some devices lack the one asked for. */
     @Suppress("OVERRIDE_DEPRECATION", "DEPRECATION") override fun startActivityForResult(i: Intent, req: Int, o: Bundle?) { try { super.startActivityForResult(i, req, o) } catch (_: android.content.ActivityNotFoundException) { toast(if (i.action == Settings.ACTION_INPUT_METHOD_SETTINGS) str(S.enable_by_hand, name) else str(S.no_app)) } }
     @Suppress("OVERRIDE_DEPRECATION") override fun onActivityResult(req: Int, res: Int, d: Intent?) { @Suppress("DEPRECATION") super.onActivityResult(req, res, d); if (res != RESULT_OK) return
+        if (req == 8) { d?.data?.let { Backup.export(this, withWords, it) }; return }; if (req == 9) { d?.data?.let { u -> restore { contentResolver.openInputStream(u) ?: throw java.io.IOException(str(S.cannot_read)) } }; return }
         if (req == 3) { val many = d?.clipData; val l = if (many != null) List(many.itemCount) { many.getItemAt(it).uri }.filterNotNull() else listOfNotNull(d?.data); if (l.isNotEmpty()) Books.import(this, l); return }
         val u = d?.data ?: return; if (req == 5 || req == 6) { colours.file(req, u); return }; if (req == 7) { Diary.export(this, u) { e -> runOnUiThread { toast(if (e == null) str(S.exported) else str(S.failed, e)) } }; return }; if (req == 4) { val (from, f) = saving ?: return; Books.export(this, from, f, u); return }
         try { if (req == 1) { val t = contentResolver.openInputStream(u)!!.use { val b = it.readNBytesCompat(1 shl 20); String(b) }; val l = Layouts.import(this, t); toast(str(S.imported, l.name)); show() } else if (req == 2) { val x = exporting ?: return; contentResolver.openOutputStream(u, "wt")!!.use { it.write(x.toJson().toString(2).toByteArray()) }; toast(str(S.exported)) } } catch (e: Exception) { toast(str(S.failed, e.message ?: str(S.cannot_read))) } }
@@ -304,14 +323,14 @@ class SettingsScreen : Activity() {
     }
 
     private fun about(p: Page) {
-        p.section(if (name == "Typemore") name else "$name · Typemore"); p.row(str(S.version), null, version) {}
+        p.section(if (name == "Typemore") name else "$name · Typemore"); p.row(str(S.version), null, version, f = null); News.since("", version).let { l -> if (l.isNotEmpty()) p.row(str(S.news)) { tell(str(S.news), l) } }
         update = p.row(str(S.update_check), null, "") { look() }.findViewWithTag<TextView>("value").apply { accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE }; found()
         p.row(str(S.source), Updates.HOME.substringAfter("//")) { web(Updates.HOME) }
         // Written by the engine, see engine/crates/jni/src/host.rs: places in the source, nothing of what was typed.
         val broke = java.io.File(filesDir, "engine-errors.txt").takeIf { it.exists() }?.readLines().orEmpty(); if (broke.isNotEmpty()) p.row(str(S.engine_errors), str(S.engine_errors_sub), "×${broke.size}") { getSystemService(android.content.ClipboardManager::class.java).setPrimaryClip(android.content.ClipData.newPlainText("", "Typemore $version\n" + broke.groupingBy { it }.eachCount().entries.joinToString("\n") { (l, n) -> "$l ×$n" })); toast(str(S.copied)) }
         p.section(str(S.about_data)); p.note(resources.openRawResource(R.raw.notice).bufferedReader().use { it.readText() }); p.open("licenses")
     }
-    private val version get() = packageManager.getPackageInfo(packageName, 0).versionName ?: "0"
+    private val version get() = Prefs.version(this)
     /** What came of looking for a new version: here and not on the page, which folding builds again. */
     private var found: () -> Unit = {}; private var update: TextView? = null; private var looking = false
     private fun look() {
@@ -325,7 +344,7 @@ class SettingsScreen : Activity() {
 
     companion object {
         private const val FIRST = "input"
-        private val titles = mapOf("input" to S.page_input, "feel" to S.page_feel, "girl" to S.page_girl, "hands" to S.page_hands, "adjust" to S.page_adjust, "pad" to S.pad_what, "clip" to S.page_clip, "words" to S.page_words, "translate" to S.page_translate, "profile" to S.page_profile, "layouts" to S.page_layouts, "debug" to S.page_debug, "about" to S.page_about, "licenses" to S.page_licenses, "looks" to S.page_looks, "links" to S.page_links, "codes" to S.page_codes, "rules" to S.page_rules, "rule" to S.page_rule)
+        internal val titles = mapOf("input" to S.page_input, "feel" to S.page_feel, "girl" to S.page_girl, "hands" to S.page_hands, "adjust" to S.page_adjust, "pad" to S.pad_what, "clip" to S.page_clip, "words" to S.page_words, "backup" to S.page_backup, "translate" to S.page_translate, "profile" to S.page_profile, "layouts" to S.page_layouts, "debug" to S.page_debug, "about" to S.page_about, "licenses" to S.page_licenses, "looks" to S.page_looks, "links" to S.page_links, "codes" to S.page_codes, "rules" to S.page_rules, "rule" to S.page_rule)
         private val FUZZY = listOf("zh = z", "ch = c", "sh = s", "n = l", "f = h", "r = l", "ang = an", "eng = en", "ing = in")
     }
 }

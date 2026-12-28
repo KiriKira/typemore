@@ -68,8 +68,8 @@ class SchemesTest {
     /** A layout of one's own is for both ways of holding the phone. With a scheme that types on other keys it steps aside. */
     @Test fun ownLayouts() {
         val app = RuntimeEnvironment.getApplication(); Prefs.init(app); Prefs.sp.edit().clear().commit(); val b = Layouts.builtin[0]; Layouts.save(app, Layout("own", "自己的", b.kind, b.rows, b.units, true)); fun id(p: Posture) = Layouts.main(app, Lang.ZH, p).id
-        Prefs.setLayoutId(Lang.ZH, false, "own"); Prefs.setScheme(Posture.OUTER_PORT, 5); assertEquals("zh_t9", id(Posture.OUTER_PORT)); assertEquals("own", id(Posture.OUTER_LAND)); Prefs.setScheme(Posture.OUTER_PORT, 1); assertEquals("own", id(Posture.OUTER_PORT))
-        Prefs.setLayoutId(Lang.ZH, false, "zh_t9"); assertEquals("zh_qwerty", id(Posture.OUTER_PORT)); Layouts.delete(app, "own")
+        Prefs.setLayoutId(Form.PINYIN, false, "own"); Prefs.setScheme(Posture.OUTER_PORT, 5); assertEquals("zh_t9", id(Posture.OUTER_PORT)); assertEquals("own", id(Posture.OUTER_LAND)); Prefs.setScheme(Posture.OUTER_PORT, 1); assertEquals("own", id(Posture.OUTER_PORT))
+        Prefs.setLayoutId(Form.PINYIN, false, "zh_t9"); assertEquals("zh_qwerty", id(Posture.OUTER_PORT)); Layouts.delete(app, "own")
     }
 
     private fun texts(v: View): List<TextView> = if (v is TextView) listOf(v) else if (v is ViewGroup) (0 until v.childCount).flatMap { texts(v.getChildAt(it)) } else emptyList()
