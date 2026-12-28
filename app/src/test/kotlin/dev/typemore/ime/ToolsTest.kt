@@ -122,6 +122,9 @@ class ToolsTest {
 
     private fun Harness.enterUp() { val e = code(K.ENTER); flick(e, 0f, -1f); settle(20) }
     @Test fun upToSend() { val h = Harness(); h.onSend = { h.edit.setText("") }; h.type("nihao "); val e = h.code(K.ENTER); h.touch(MotionEvent.ACTION_DOWN, e.x, e.y); h.touch(MotionEvent.ACTION_MOVE, e.x, e.y - e.dh * .9f); h.shot("enter_up", 50); h.touch(MotionEvent.ACTION_MOVE, e.x, e.y); h.touch(MotionEvent.ACTION_UP, e.x, e.y); h.settle(); assertEquals("back down it is Enter", "你好\n", h.text); assertEquals(emptyList<String>(), h.asked); h.enterUp(); repeat(20) { h.settle(20) }; assertEquals("action ${EditorInfo.IME_ACTION_SEND}", h.asked[0]); h.close() }
+    /** Resting on it opens nothing and does not spoil the way up. */
+    @Test fun enterHeld() { val h = Harness(); h.onSend = { h.edit.setText("") }; h.type("nihao "); val e = h.code(K.ENTER); h.touch(MotionEvent.ACTION_DOWN, e.x, e.y); h.settle(900); assertEquals(null, h.stage.panel); h.touch(MotionEvent.ACTION_UP, e.x, e.y); h.settle(); assertEquals("你好\n", h.text)
+        h.touch(MotionEvent.ACTION_DOWN, e.x, e.y); h.settle(900); h.touch(MotionEvent.ACTION_MOVE, e.x, e.y - e.dh * .9f); h.touch(MotionEvent.ACTION_UP, e.x, e.y - e.dh * .9f); h.settle(); assertEquals("", h.text) }
     @Test fun upForANewLine() { val h = Harness(send, EditorInfo.IME_ACTION_SEND); h.info.imeOptions = EditorInfo.IME_ACTION_SEND /* a text field of the system would keep Enter for new lines */; h.start(); h.type("nihao "); h.shot("enter_line", 50); h.enterUp(); assertEquals("你好\n", h.text); assertEquals(emptyList<String>(), h.asked); h.tap(h.code(K.ENTER)); h.settle(); assertEquals(1, h.asked.size); h.close() }
     @Test fun upForNothing() { val h = Harness(InputType.TYPE_CLASS_TEXT, EditorInfo.IME_ACTION_SEARCH); h.enterUp(); assertEquals(listOf("action ${EditorInfo.IME_ACTION_SEARCH}"), h.asked); h.close() }
 

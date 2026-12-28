@@ -96,7 +96,7 @@ class KeyboardView(ctx: Context, var theme: Theme, private val overlay: Overlay,
         lang = language; layout = l; arr = a; screen = s; if (width > 0) rebuild(animate && !(s.hand && was != null && was.hand && was.mode != s.mode))
     }
     /** [up]: the icon of what a stroke upwards does, or 0 if nothing. */
-    fun setEnter(icon: Int, label: String, up: Int = 0) { if (icon != enterIcon || label != enterText || up != enterUp) { enterIcon = icon; enterText = label; enterUp = up; relabel(true) } }
+    fun setEnter(icon: Int, label: String, up: Int = 0) { enterUp = up; if (icon != enterIcon || label != enterText) { enterIcon = icon; enterText = label; relabel(true) } }
     fun restyle(t: Theme) { theme = t; geo?.cells?.forEach(::record); invalidate() }
     val geometry get() = geo
     val current get() = layout
@@ -169,11 +169,11 @@ class KeyboardView(ctx: Context, var theme: Theme, private val overlay: Overlay,
             K.SHIFT -> if (shift == 2) R.drawable.ic_shift_lock else R.drawable.ic_shift; K.DEL -> R.drawable.ic_backspace; K.ENTER -> if (enterText.isEmpty()) enterIcon else 0; K.EMOJI -> R.drawable.ic_emoji; K.CLIP -> R.drawable.ic_content_paste
             K.TRANSLATE -> R.drawable.ic_translate; K.LEFT -> R.drawable.ic_chevron_left; K.RIGHT -> R.drawable.ic_chevron_right; K.UP -> R.drawable.ic_expand_less; K.DOWN -> R.drawable.ic_expand_more; K.UNDO -> R.drawable.ic_undo; K.REDO -> R.drawable.ic_redo; K.SEND -> R.drawable.ic_send; K.SETTINGS -> R.drawable.ic_settings; K.HIDE -> R.drawable.ic_keyboard_hide; K.HAND -> when (screen?.mode) { dev.typemore.ime.Mode.RIGHT -> R.drawable.ic_chevron_left; dev.typemore.ime.Mode.LEFT -> R.drawable.ic_chevron_right; else -> R.drawable.ic_back_hand }; K.FULL -> R.drawable.ic_open_in_full; else -> 0 }
         if (k.code == K.SIDE) { drawSide(cv, c, ix, iy); return }
-        if (k.code == K.SHIFT && cutting && k.label.isEmpty()) { fn.color = fg; fn.textSize = type(14.5f, room * .7f); lines(cv, if (lang == Lang.HANT) "分詞" else "分词", cx, cy, fn, w - ix * 2 - dp(4f)); return }
+        if (k.code == K.SHIFT && cutting && k.label.isEmpty()) { // the mark it puts between two syllables, and what for
+            fn.color = dim; fn.textSize = type(17f, room * .7f); val s = if (lang == Lang.HANT) "‘詞" else "‘词"; val fit = (w - ix * 2 - dp(4f)) / fn.measureText(s); if (fit < 1f) fn.textSize *= fit; cv.drawText(s, cx, fn.baseline(cy), fn); return }
         if (k.code == K.HANT && k.label.isEmpty()) { // the kind of Chinese in use, then the other one
             val old = lang == Lang.HANT; val s = if (old) "繁" else "简"; val o = if (old) "簡" else "繁"; fn.color = fg; fn.textSize = type(16f, room * .7f); small.textSize = type(11.5f, room * .5f); small.color = dim; var a = fn.measureText(s); var b = small.measureText(o)
             val fit = (w - ix * 2 - dp(5f)) / (a + b); if (fit < 1f) { fn.textSize *= fit; small.textSize *= fit; a *= fit; b *= fit }; val x = cx - (a + b) / 2; cv.drawText(s, x + a / 2, fn.baseline(cy), fn); cv.drawText(o, x + a + b / 2, small.baseline(cy + dp(5f)), small); return }
-        if (k.code == K.ENTER && enterUp != 0 && Prefs.hints && room > dp(28f)) { val z = minOf(dp(10.5f), room * .26f); Icons.draw(cv, context, enterUp, (fg and 0xFFFFFF) or (0xB0 shl 24), cx, iy + z * .85f, z) }
         if (icon != 0 && k.label.isEmpty()) { Icons.draw(cv, context, icon, if (k.code == K.SHIFT && shift == 1) theme.link else if (c.ghost) theme.textDim else fg, cx, cy, if (c.ghost && k.code == K.HAND) dp(30f) else minOf(dp(23f * (arr?.font ?: 1f).coerceIn(.8f, 1.4f)), room * .8f, (w - ix * 2) * .8f)); return }
         if (k.code == K.LANG && k.label.isEmpty()) { // current language, then the one a tap leads to, centred together
             val nx = nextLang(lang); fn.color = fg; fn.textSize = type(16f, room * .7f); small.textSize = type(11.5f, room * .5f); small.color = dim; var a = fn.measureText(Lang.short[lang]); var b = if (nx == lang) 0f else small.measureText(Lang.short[nx])
@@ -278,6 +278,8 @@ class KeyboardView(ctx: Context, var theme: Theme, private val overlay: Overlay,
             K.SHIFT -> if (cutting) { t.mode = M.SHIFT; t.cut = true; ui.postDelayed(t, Prefs.longPressMs.toLong()) } else { t.mode = M.SHIFT; val now = SystemClock.uptimeMillis(); t.steps = shift; shift = if (shift == 0) 1 else if (shift == 1 && now - lastShift < 320) 2 else 0; lastShift = now }
             K.SIDE -> { t.mode = M.SIDE; t.scroll0 = sideScroll }
             K.DEL -> { host.onKey(k, "", 0); ui.postDelayed(t, 340) }
+            // Held for a moment it is still a line break, or on its way upwards.
+            K.ENTER -> {}
             else -> { if (k.code == K.TEXT && Prefs.preview) t.bubble = overlay.show(ox + c.x, oy + c.y - c.dh / 2, c.dw, c.dh, shown(k)); ui.postDelayed(t, Prefs.longPressMs.toLong()) }
         }
     }
