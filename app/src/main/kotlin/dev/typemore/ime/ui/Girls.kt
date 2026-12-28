@@ -12,9 +12,20 @@ import dev.typemore.ime.R.string as S
 import dev.typemore.ime.str
 
 /** Who is on the launcher icon and lives in the space bar. [entry] is the activity-alias in the manifest that carries her [icon]. */
-enum class Girls(private val label: Int, private val looks: Int, val icon: Int, val sheet: Int, private val entry: String, val puppet: (IntArray) -> Puppet) {
-    GOLD(S.girl_gold, S.girl_gold_note, R.mipmap.ic_launcher, R.drawable.ayano, "dev.typemore.ime.settings.SettingsActivity", ::Gold),
-    SILVER(S.girl_silver, S.girl_silver_note, R.mipmap.ic_launcher_silver, R.drawable.ayano_silver, "dev.typemore.ime.settings.Silver", ::Silver);
+enum class Girls(
+    private val label: Int,
+    private val looks: Int,
+    val icon: Int,
+    val sheet: Int,
+    private val entry: String,
+    val puppet: (IntArray) -> Puppet,
+    val hi: Int,
+    val think: Int,
+    val ask: Int,
+    val done: Int,
+) {
+    GOLD(S.girl_gold, S.girl_gold_note, R.mipmap.ic_launcher, R.drawable.ayano, "dev.typemore.ime.settings.SettingsActivity", ::Gold, R.drawable.ayano_gold_hi, R.drawable.ayano_gold_think, R.drawable.ayano_gold_ask, R.drawable.ayano_gold_done),
+    SILVER(S.girl_silver, S.girl_silver_note, R.mipmap.ic_launcher_silver, R.drawable.ayano_silver, "dev.typemore.ime.settings.Silver", ::Silver, R.drawable.ayano_silver_hi, R.drawable.ayano_silver_think, R.drawable.ayano_silver_ask, R.drawable.ayano_silver_done);
 
     val title get() = str(label); val note get() = str(looks)
 

@@ -11,7 +11,7 @@ import java.util.TreeMap
  * One conversation with a model that may use tools, in either wire format. What the model said goes back to it exactly as it came, thinking included, and nothing
  * that was sent is ever changed: some providers refuse to go on otherwise. All of it happens on the calling thread.
  */
-class Agent(private val p: Profile, private val system: String, private val tools: List<Tool>, /** 0 to 2, see [Providers.depth]. */ private val level: Int, private val call: Llm.Call) {
+class Agent(private val p: Profile, private val system: String, private val tools: List<Tool>, /** 0 to 2, see [Providers.depth]. */ private val level: Int, @Volatile var call: Llm.Call) {
     class Tool(val name: String, val about: String, val schema: JSONObject)
     /** [args] is null if they were no JSON, which then is [raw]. */ class Use(val id: String, val name: String, val args: JSONObject?, val raw: String)
     class Answer(val use: Use, val text: String, val bad: Boolean = false)
@@ -65,7 +65,9 @@ class Agent(private val p: Profile, private val system: String, private val tool
         private fun settle(i: Int) { val s = parts.remove(i)?.toString() ?: return; val b = all[i] ?: return; if (s.isNotBlank()) try { b.put("input", strict(s)) } catch (_: Exception) { raws[i] = s; b.put("input", JSONObject()) } }
         override fun whole(o: JSONObject) { val a = o.optJSONArray("content") ?: JSONArray(); for (i in 0 until a.length()) all[i] = a.getJSONObject(i); if (!o.isNull("stop_reason")) stop = o.getString("stop_reason"); over = true; if (text().isNotEmpty()) onText(text()) }
         private fun text() = all.values.filter { it.optString("type") == "text" }.joinToString("") { it.optString("text") }
-        override fun turn(): Turn { if (!over) throw Llm.Failure(str(S.llm_broken_off), true); return Turn(text(), if (stop != "tool_use") emptyList() else all.entries.filter { it.value.optString("type") == "tool_use" }.map { (i, b) -> Use(b.getString("id"), b.getString("name"), if (i in raws) null else b.optJSONObject("input") ?: JSONObject(), raws[i] ?: "") }) }
+        override fun turn(): Turn { if (!over) throw Llm.Failure(str(S.llm_broken_off), true)
+            val uses = all.entries.filter { it.value.optString("type") == "tool_use" }.map { (i, b) -> Use(b.getString("id"), b.getString("name"), if (i in raws) null else b.optJSONObject("input") ?: JSONObject(), raws[i] ?: "") }
+            return Turn(text(), uses) }
         override fun message() = JSONObject().put("role", "assistant").put("content", JSONArray(all.values.toList())) }
 
     /** The other format: one message in pieces. Whatever a provider adds to it, such as how it was reasoned, stays with it. */

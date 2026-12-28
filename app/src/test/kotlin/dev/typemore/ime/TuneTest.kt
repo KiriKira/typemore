@@ -77,8 +77,8 @@ class FakeAgent(private vararg val turns: (JSONObject) -> List<Any>) : AutoClose
 @RunWith(RobolectricTestRunner::class) @Config(sdk = [34], qualifiers = OUTER)
 class TuneTest {
     private val app get() = RuntimeEnvironment.getApplication(); private val dir get() = app.filesDir.path
-    @Before fun fresh() { Prefs.init(app); Prefs.sp.edit().clear().commit(); Profiles.store(emptyList()); Habits.drop(); File(dir, "books").deleteRecursively(); Plans.init(app); Plans.clear(); Tuner.stop(); shadowOf(Looper.getMainLooper()).idle() }
-    @After fun end() { Mcp.stop(); Tuner.stop() }
+    @Before fun fresh() { Prefs.init(app); Prefs.sp.edit().clear().commit(); Profiles.store(emptyList()); Habits.drop(); File(dir, "books").deleteRecursively(); Plans.init(app); Plans.clear(); Tuner.reset(); shadowOf(Looper.getMainLooper()).idle() }
+    @After fun end() { Mcp.stop(); Tuner.reset() }
     private fun wait(what: String, f: () -> Boolean) { val end = System.nanoTime() + 15_000_000_000; while (!f()) { check(System.nanoTime() < end) { what }; Thread.sleep(5); shadowOf(Looper.getMainLooper()).idle() } }
     private fun j(s: String) = JSONObject(s)
     /** A keyboard that has learned a few words. */
@@ -105,6 +105,28 @@ class TuneTest {
         assertFalse(r.text, r.bad); val o = j(r.text); assertEquals(5, o.getInt("accepted")); val no = o.getJSONArray("refused"); assertEquals(setOf("你好", "雾雨", "k8s", "没有", "theme", "pair:fg", "typo_correction"), (0 until no.length()).map { no.getJSONObject(it).getString("item") }.toSet())
         val p = Plans.waiting.single(); assertEquals("试试", p.title); assertEquals(o.getString("id"), p.id); assertEquals(3, p.of(Plan.What.ADD).size); t.run("propose", j("""{"title":"","add":[{"why":"","words":[{"word":"雾滩梅鹿","reading":"wu tan mei lu"}]}]}""")); assertEquals("one run, one plan", 1, Plans.waiting.size); assertEquals(6, p.items.size); assertTrue(t.run("propose", j("""{"title":"x"}""")).bad)
         assertEquals("waiting for the user", Plans.status(p.id).getString("status")); assertEquals("unknown", Plans.status("x").getString("status")); Plans.refuse(p); assertEquals("rejected", Plans.status(p.id).getString("status")); h.close() }
+    @Test fun boostReplaceAndQuery() {
+        val h = typed(); val w = Share.read(app); val t = Tools(app, { w }, { "m" }, true)
+        assertTrue(t.overview().contains("\"usage_maturity\""))
+        assertTrue(t.run("list_words", j("""{"query":"我们"}""")).text.contains("我们"))
+        assertEquals("No words.", t.run("list_words", j("""{"query":"不存在"}""")).text)
+        // boost works even for words already shipped in the built-in dictionary!
+        val r = t.run("propose", j("""{"title":"后端词汇提权","boost":[{"why":"提高常用技术词权重","weight":12,"words":[{"word":"你好","reading":"ni hao"},{"word":"架构","reading":"jia gou"}]}]}"""))
+        assertFalse(r.text, r.bad); val p = Plans.waiting.single(); assertEquals(2, p.of(Plan.What.BOOST).size)
+        // replace=true revises the waiting plan cleanly instead of only appending
+        val r2 = t.run("propose", j("""{"title":"只要架构","replace":true,"boost":[{"why":"只提权架构","weight":10,"words":[{"word":"架构","reading":"jia gou"}]}]}"""))
+        assertFalse(r2.text, r2.bad); assertEquals(1, Plans.waiting.size); assertEquals(1, p.items.size); assertEquals("架构", p.items[0].name)
+        var ok: Boolean? = null; Plans.apply(app, p) { ok = it }; wait("boost applied") { ok != null }; assertTrue(ok!!)
+        h.start(); h.type("a"); h.settle(); h.ctl.clearComposing()
+        val s1 = java.util.concurrent.CountDownLatch(1); TypemoreService.saved { s1.countDown() }; s1.await()
+        assertTrue("boosted word learned", "zh架构" in learned())
+        val d = Plans.log.single(); val saved = File(dir, "tune/plans.json").readText()
+        assertEquals(d.json().toString(), dev.typemore.ime.tune.Done.of(j(saved).getJSONArray("done").getJSONObject(0)).json().toString())
+        ok = null; Plans.undo(app, d) { ok = it }; wait("boost undone") { ok != null }; assertTrue(ok!!)
+        h.start(); h.type("a"); h.settle(); h.ctl.clearComposing()
+        val s2 = java.util.concurrent.CountDownLatch(1); TypemoreService.saved { s2.countDown() }; s2.await()
+        assertFalse("boosted word cleanly undone", "zh架构" in learned()); h.close()
+    }
     @Test fun tooMuch() { val t = Tools(app, { emptyList() }, { "m" }, false); val a = "abcdefghij"; val w = JSONArray(); for (i in 0 until 600) w.put(JSONObject().put("word", "Xq" + a[i / 100] + a[i / 10 % 10] + a[i % 10]).put("reading", "xq" + a[i / 100] + a[i / 10 % 10] + a[i % 10]))
         val o = j(t.run("propose", JSONObject().put("title", "x".repeat(99)).put("add", JSONArray().put(JSONObject().put("why", "a\nb").put("words", w)))).text); assertEquals(Plans.WORDS, o.getInt("accepted")); assertEquals(40, o.getJSONArray("refused").length()); assertEquals(60, o.getInt("more_refused")); assertEquals(40, Plans.waiting[0].title.length); assertEquals("a b", Plans.waiting[0].items[0].why)
         repeat(12) { t.run("propose", j("""{"title":"t$it","settings":[{"name":"fuzzy:zh=z","value":"on","why":""}]}""")) }; assertEquals(10, Plans.waiting.size) }
@@ -149,12 +171,18 @@ class TuneTest {
         fun shot(n: String) { val dir = System.getProperty("typemore.shots").orEmpty(); if (dir.isEmpty()) return; shadowOf(Looper.getMainLooper()).idle(); val b = android.graphics.Bitmap.createBitmap(root.width, root.height, android.graphics.Bitmap.Config.ARGB_8888); root.draw(android.graphics.Canvas(b)); File(dir, "$n.png").outputStream().use { b.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) } }
         fun end() { c.pause().stop().destroy() } }
     @Test fun wholeWay() { val h = typed(); FakeAgent({ FakeAgent.open("先看看设置。", "get_overview" to j("{}"), "list_words" to j("{}")) }, { FakeAgent.open("", "ask_user" to j("""{"questions":[{"question":"平时写什么比较多？","options":["工作","摄影","游戏"]},{"question":"还有别的吗？"}]}""")) },
-        { FakeAgent.open("", "propose" to j("""{"title":"摄影与打错","add":[{"why":"你说常写摄影","words":[{"word":"荷兰梅鹿雾滩","reading":"he lan mei lu wu tan"},{"word":"焦外雾散","reading":"jiao wai wu san"},{"word":"霊夢撮影","reading":"れいむさつえい"}]}],"remove":[{"why":"像是没打完的词","how":"forget","words":["世界"]}],"settings":[{"name":"fuzzy:zh=z","value":"on","why":"经常把 zh 打成 z"},{"name":"pair:fg","value":"-0.6","why":"过去几天有 12 次想按 g 却按到 f"}]}""")) }, { FakeAgent.open("加了几个摄影词，并打开了一个模糊音。") }).use { f ->
-        var s = Settings("tune"); assertTrue(s.has("先到翻译页")); s.end(); Profiles.store(listOf(profile(f.url, model = "m-1").also { it.on = false })); s = Settings("tune"); s.until("3 个词"); s.shot("tune_main"); assertFalse("this provider's ways are unknown", s.has("思考强度")); s.tap("学过的词"); s.until("我们"); s.tap("我们"); s.shot("tune_share"); s.c.get().back(); s.until("2 个词"); s.tap("开始")
+        { FakeAgent.open("", "propose" to j("""{"title":"摄影与打错","add":[{"why":"你说常写摄影","words":[{"word":"荷兰梅鹿雾滩","reading":"he lan mei lu wu tan"},{"word":"焦外雾散","reading":"jiao wai wu san"},{"word":"霊夢撮影","reading":"れいむさつえい"}]}],"remove":[{"why":"像是没打完的词","how":"forget","words":["世界"]}],"settings":[{"name":"fuzzy:zh=z","value":"on","why":"经常把 zh 打成 z"},{"name":"pair:fg","value":"-0.6","why":"过去几天有 12 次想按 g 却按到 f"}]}""")) }, { FakeAgent.open("加了几个摄影词，并打开了一个模糊音。") },
+        { FakeAgent.open("", "propose" to j("""{"title":"补充架构提权","boost":[{"why":"提高常用技术词权重","words":[{"word":"架构","reading":"jia gou"}]}]}""")) }, { FakeAgent.open("已把架构加入提权方案啦！") }).use { f ->
+        var s = Settings("tune"); assertTrue(s.has("翻译设置")); s.end(); Profiles.store(listOf(profile(f.url, model = "m-1").also { it.on = false })); s = Settings("tune"); s.until("3 个词"); s.shot("tune_main"); assertFalse("this provider's ways are unknown", s.has("思考强度")); assertTrue("intro explains capabilities", s.has("我是文乃")); s.tap("学过的词 · 3 个词"); s.until("我们"); s.tap("我们"); s.shot("tune_share"); s.c.get().back(); s.until("2 个词"); s.tap("常规套餐（全面体检）")
         s.until("平时写什么比较多？"); s.shot("tune_ask"); s.tap("摄影"); s.tap("提交回答"); s.until("查看方案"); s.shot("tune_done"); val sent = f.seen.joinToString("\n"); assertFalse("taken out", "我们" in sent); assertTrue("世界" in sent && "摄影" in sent && "(no answer)" in sent); assertTrue(f.seen[0].getJSONArray("messages").getJSONObject(1).getString("content").isNotEmpty())
-        s.tap("查看方案"); s.until("荷兰梅鹿雾滩"); s.shot("tune_plan"); s.tap("焦外雾散"); s.tap("应用选中的改动"); s.until("撤销这个方案"); s.shot("tune_applied"); assertEquals(1, Prefs.fuzzy); assertEquals(2, Books.list(app).single().words); assertFalse("zh世界" in learned()); s.tap("撤销这个方案"); ShadowAlertDialog.getLatestAlertDialog().getButton(android.content.DialogInterface.BUTTON_POSITIVE).performClick(); s.until("已撤销"); assertEquals(0, Prefs.fuzzy); assertTrue(Books.list(app).isEmpty()); s.end() }; h.close() }
-    @Test fun hurry() { val h = typed(); FakeAgent({ FakeAgent.open("", "ask_user" to j("""{"questions":[{"question":"什么？"}]}""")) }, { FakeAgent.open("", "ask_user" to j("""{"questions":[{"question":"再问？"}]}""")) }, { FakeAgent.open("没有要改的。") }, { FakeAgent.open("没有要改的。") }).use { f -> Profiles.store(listOf(profile(f.url))); val s = Settings("tune"); s.until("3 个词"); s.tap("开始"); s.until("什么？"); s.tap("就按现在的出方案"); s.until("没有要改的。"); wait("over") { Tuner.state == Tuner.State.DONE }; assertNull(Tuner.plan); assertTrue(f.seen[2].toString().contains("No more questions")); s.end() }; h.close() }
-    @Test fun stopping() { val h = typed(); FakeAgent({ FakeAgent.open("", "ask_user" to j("""{"questions":[{"question":"什么？"}]}""")) }).use { f -> Profiles.store(listOf(profile(f.url))); val s = Settings("tune"); s.until("3 个词"); s.tap("开始"); s.until("什么？"); s.tap("停止"); assertEquals(Tuner.State.IDLE, Tuner.state); s.until("开始"); Thread.sleep(100); assertEquals(1, f.seen.size); s.end() }; h.close() }
+        // Multi-turn follow-up in the same chat session!
+        val box = all(s.root).filterIsInstance<EditText>().last(); box.setText("再帮我提高架构权重"); shadowOf(Looper.getMainLooper()).idle(); s.tap("发送"); s.until("已把架构加入提权方案啦！")
+        assertTrue("same conversation continues", f.seen.last().getJSONArray("messages").toString().contains("再帮我提高架构权重"))
+        s.tap("查看方案"); s.until("荷兰梅鹿雾滩"); s.until("架构"); s.shot("tune_plan"); s.tap("焦外雾散"); s.tap("应用选中的改动"); s.until("撤销这个方案"); s.shot("tune_applied"); assertEquals(1, Prefs.fuzzy); assertEquals(2, Books.list(app).single().words); assertFalse("zh世界" in learned()); s.tap("撤销这个方案"); ShadowAlertDialog.getLatestAlertDialog().getButton(android.content.DialogInterface.BUTTON_POSITIVE).performClick(); s.until("已撤销"); assertEquals(0, Prefs.fuzzy); assertTrue(Books.list(app).isEmpty()); s.end() }; h.close() }
+    @Test fun domainPickerFlow() { val h = typed(); FakeAgent({ FakeAgent.open("", "propose" to j("""{"title":"技术词提权","boost":[{"why":"编程领域","words":[{"word":"架构","reading":"jia gou"}]}]}""")) }, { FakeAgent.open("已为你提高编程词权重！") }).use { f ->
+        Profiles.store(listOf(profile(f.url))); val s = Settings("tune"); s.until("3 个词"); s.tap("提高领域词权重 / 扩词"); s.until("编程与技术"); s.tap("编程与技术"); s.tap("开始"); s.until("已为你提高编程词权重！"); assertTrue(f.seen[0].toString().contains("编程与技术")); s.end() }; h.close() }
+    @Test fun hurry() { val h = typed(); FakeAgent({ FakeAgent.open("", "ask_user" to j("""{"questions":[{"question":"什么？"}]}""")) }, { FakeAgent.open("", "ask_user" to j("""{"questions":[{"question":"再问？"}]}""")) }, { FakeAgent.open("没有要改的。") }, { FakeAgent.open("没有要改的。") }).use { f -> Profiles.store(listOf(profile(f.url))); val s = Settings("tune"); s.until("3 个词"); s.tap("让文乃来问我"); s.until("什么？"); s.tap("就按现在的出方案"); s.until("没有要改的。"); wait("over") { Tuner.state == Tuner.State.DONE }; assertNull(Tuner.plan); assertTrue(f.seen[2].toString().contains("No more questions")); s.end() }; h.close() }
+    @Test fun stopping() { val h = typed(); FakeAgent({ FakeAgent.open("", "ask_user" to j("""{"questions":[{"question":"什么？"}]}""")) }).use { f -> Profiles.store(listOf(profile(f.url))); val s = Settings("tune"); s.until("3 个词"); s.tap("让文乃来问我"); s.until("什么？"); s.tap("停止"); assertEquals(Tuner.State.IDLE, Tuner.state); s.until("发送"); Thread.sleep(100); assertEquals(1, f.seen.size); s.end() }; h.close() }
 
     // ---- from a computer
     private class Answer(val code: Int, val body: JSONObject?)
