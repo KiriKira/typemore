@@ -83,13 +83,13 @@ object Tuner {
     private fun go(ctx: Context, p: Profile, words: List<Share.Word>, shown: String?, text: String?, nudge: Boolean) {
         if (active) return
         val c = Llm.Call()
-        val s = session?.also { if (!same(it.profile, p)) { it.profile = p.copy(); val before = told(); it.agent = agent(it.profile, c); if (before.isNotEmpty()) it.agent.say(before) } } ?: Session(ctx.applicationContext).also { it.profile = p.copy(); it.agent = agent(it.profile, c); session = it }
+        val s = session?.also { if (!same(it.profile, p)) { it.profile = p.copy(); val before = told(); it.agent = agent(it.profile, c); if (before.isNotEmpty()) it.agent.queue(before) } } ?: Session(ctx.applicationContext).also { it.profile = p.copy(); it.agent = agent(it.profile, c); session = it }
         s.words = words; s.nudge = nudge; call = c; state = State.RUNNING; steps.clear(); said = ""; questions = emptyList(); error = ""; plan = null
         if (shown != null) chat += Msg(seq.getAndIncrement(), true, text = shown.take(400)) else chat.lastOrNull()?.let { if (it.error && it.steps.isEmpty() && it.planId == null) chat.remove(it) }
         val live = Msg(seq.getAndIncrement(), false, Mood.THINK); chat += live; watchers.forEach { it() }
-        val a = s.agent
+        val a = s.agent; if (text != null) a.queue(text)
         // What was stopped just now may take a moment to notice; two at once would mix up what was said.
-        Llm.pool.execute { synchronized(a) { a.call = c; a.level = Prefs.tuneLevel; if (text != null) a.say(text) else if (a.waiting) a.settle() else a.say("Please go on."); drive(c, a, s.tools, live, nudge) } }
+        Llm.pool.execute { synchronized(a) { val new = a.sayQueued(); if (c.cancelled) return@execute; a.call = c; a.level = Prefs.tuneLevel; if (!new) { if (a.waiting) a.settle() else a.say("Please go on.") }; drive(c, a, s.tools, live, nudge) } }
     }
 
     /** The conversation in words, for a model that was not there. */

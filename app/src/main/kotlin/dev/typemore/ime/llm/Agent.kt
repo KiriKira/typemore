@@ -6,10 +6,11 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.IOException
 import java.util.TreeMap
+import java.util.concurrent.ConcurrentLinkedQueue
 
 /**
  * One conversation with a model that may use tools, in either wire format. What the model said goes back to it exactly as it came, thinking included, and nothing
- * that was sent is ever changed: some providers refuse to go on otherwise. All of it happens on the calling thread.
+ * that was answered is ever changed: some providers refuse to go on otherwise. All of it happens on the calling thread, but for [queue].
  */
 class Agent(private val p: Profile, private val system: String, private val tools: List<Tool>, /** 0 to 2, see [Providers.depth]. */ var level: Int, /** What [next] can be cancelled with. */ var call: Llm.Call) {
     class Tool(val name: String, val about: String, val schema: JSONObject)
@@ -22,7 +23,15 @@ class Agent(private val p: Profile, private val system: String, private val tool
     /** Whether it is the model's turn. */ val waiting get() = said.optJSONObject(said.length() - 1)?.optString("role") != "assistant" || open.isNotEmpty()
     /** Whatever the model still waits for is answered first: a conversation with a question left open is refused by every provider. */
     fun settle() { if (open.isNotEmpty()) answer(open.map { Answer(it, "The user stopped this before it was done.", true) }) }
-    fun say(text: String) { settle(); said.put(JSONObject().put("role", "user").put("content", text)) }
+    /** What has had no answer yet goes into one message with it: many a provider wants the two sides to take turns. */
+    fun say(text: String) { settle(); val m = said.optJSONObject(said.length() - 1)?.takeIf { it.optString("role") == "user" }
+        if (m == null) said.put(JSONObject().put("role", "user").put("content", text))
+        else if (p.anthropic) m.put("content", (m.optJSONArray("content") ?: JSONArray().put(words(m.getString("content")))).put(words(text)))
+        else m.put("content", m.getString("content") + "\n\n" + text) }
+    private fun words(t: String) = JSONObject().put("type", "text").put("text", t)
+    private val queued = ConcurrentLinkedQueue<String>()
+    /** To be said in this order once whoever talks to the model now is done. From any thread. */ fun queue(text: String) { queued += text }
+    /** Whether there was anything in the queue. */ fun sayQueued(): Boolean { var any = false; while (true) { say(queued.poll() ?: return any); any = true } }
     /** All that was asked for in one turn is answered in one. */
     fun answer(l: List<Answer>) { open = emptyList(); if (p.anthropic) said.put(JSONObject().put("role", "user").put("content", JSONArray(l.map { a -> JSONObject().put("type", "tool_result").put("tool_use_id", a.use.id).put("content", a.text).also { if (a.bad) it.put("is_error", true) } })))
         else for (a in l) said.put(JSONObject().put("role", "tool").put("tool_call_id", a.use.id).put("content", a.text)) }
@@ -47,7 +56,7 @@ class Agent(private val p: Profile, private val system: String, private val tool
         return b }
 
     private fun ask(onText: (String) -> Unit): Turn {
-        val b = body().toString().toByteArray(); val c = Llm.open(p, Llm.endpoint(p, if (p.anthropic) "messages" else "chat/completions")); call.conn = c
+        val b = body().toString().toByteArray(); val c = Llm.open(p, Llm.endpoint(p, if (p.anthropic) "messages" else "chat/completions")); call.conn = c; if (call.cancelled) throw IOException("cancelled")
         // It may think for minutes without a word.
         c.readTimeout = 300_000; c.requestMethod = "POST"; c.doOutput = true; c.outputStream.use { it.write(b) }; Llm.check(c); val m = if (p.anthropic) Blocks(onText) else Choice(onText)
         c.inputStream.bufferedReader().use { r -> if (c.contentType?.contains("event-stream") != true) m.whole(JSONObject(r.readText())) else Llm.events(r) { d -> if (call.cancelled) throw IOException("cancelled"); val o = try { JSONObject(d) } catch (_: Exception) { return@events true }

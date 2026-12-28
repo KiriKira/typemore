@@ -95,7 +95,7 @@ class Tools(private val ctx: Context, /** What may be seen. */ private val words
         fun take(i: Plan.Item) { if (have.add(i.id)) { if (i.id in off) i.on = false; new += i } }
         val dicts = Books.dicts(ctx)
         // What the user never wants to see is not told to the model, it only learns that this one word is no use.
-        val never by lazy { Native.learned(ctx.filesDir.path, "", 0).lines().filter { it.startsWith("!") }.mapTo(HashSet()) { it.split('\t').getOrElse(2) { "" } } }
+        val never by lazy { Native.learned(ctx.filesDir.path, "", 0).lines().filter { it.startsWith("!") }.mapTo(HashSet()) { val f = it.split('\t'); f[0].drop(1) to f.getOrElse(2) { "" } } }
         val existingWords = if (replace || old == null) 0 else old.of(Plan.What.ADD).size + old.of(Plan.What.BOOST).size
         var room = Plans.WORDS - existingWords
 
@@ -111,8 +111,8 @@ class Tools(private val ctx: Context, /** What may be seen. */ private val words
         for ((i, r) in addRows.withIndex()) {
             val l = addLines.getOrElse(i) { "" }
             if (l.isEmpty()) { no(r.first, "cannot be typed as \"${r.second}\""); continue }
-            if (known.getOrNull(n++) == '1') { no(r.first, "comes with the app already; use boost to raise its priority"); continue }
-            if (r.first in never) { no(r.first, "is of no use to this person"); continue }
+            when (known.getOrNull(n++)) { '1' -> { no(r.first, "comes with the app already; use boost to raise its priority"); continue }; '2' -> { no(r.first, "is not read \"${r.second}\""); continue } }
+            if (l.substringBefore('\t') to r.first in never) { no(r.first, "is of no use to this person"); continue }
             if (room-- <= 0) { no(r.first, "more than ${Plans.WORDS} words in one plan"); continue }
             val f = l.split('\t'); take(Plan.Item(Plan.What.ADD, r.first, f[1], l, r.third))
         }
@@ -135,7 +135,7 @@ class Tools(private val ctx: Context, /** What may be seen. */ private val words
             val l = boostLines.getOrElse(i) { "" }
             if (l.isEmpty()) { no(r.first, "cannot be typed as \"${r.second}\""); continue }
             if (how.getOrNull(m++) == '2') { no(r.first, "is not read \"${r.second}\""); continue }
-            if (r.first in never) { no(r.first, "is of no use to this person"); continue }
+            if (l.substringBefore('\t') to r.first in never) { no(r.first, "is of no use to this person"); continue }
             if (room-- <= 0) { no(r.first, "more than ${Plans.WORDS} words in one plan"); continue }
             val f = l.split('\t'); val wStr = String.format(Locale.ROOT, "%.1f", wt).trimEnd('0').trimEnd('.')
             val weightedLine = "${f[0]}\t${f[1]}\t${f[2]}\t$wStr"

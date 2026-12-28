@@ -170,5 +170,9 @@ fn suggested() {
     // Still there the next time, and what is learned meanwhile stays when the book goes.
     drop(s); let mut s = session(&t.0, &d); assert_eq!(cands(&mut s, Lang::Zh, "shijian")[0], "实践"); s.set_lang(Lang::Zh); for c in "helanmeilu".chars() { s.key(c, &[]); } assert!(s.select(0)); s.reset();
     std::fs::remove_file(book::books(&t.0).join(format!("{id}.book"))).unwrap(); s.books_changed(); assert_eq!(cands(&mut s, Lang::Zh, "shijian"), was); assert_eq!(cands(&mut s, Lang::Ja, "kikai"), ja); assert_eq!(cands(&mut s, Lang::Zh, "shishi"), mine); assert_eq!(cands(&mut s, Lang::Zh, "helanmeilu")[0], "荷兰梅鹿");
+    // Before the word is complete as well, and the more so the more uses it is given.
+    let mut at = |w: &str, lang: Lang, typed: &str, line: &str, word: &str| { let id = make(&t.0, &known, book::TUNED, "x", &book::lines(&format!("{line}\t{w}\n"))).unwrap(); s.books_changed(); let c = cands(&mut s, lang, typed); std::fs::remove_file(book::books(&t.0).join(format!("{id}.book"))).unwrap(); s.books_changed(); c.iter().position(|x| x == word).unwrap_or(99) };
+    let (none, much) = (at("0", Lang::En, "comm", "abc\tcommitlintx\tcommitlintx", "commitlintx"), at("20", Lang::En, "comm", "abc\tcommitlintx\tcommitlintx", "commitlintx")); assert!(much < none, "{much} {none}");
+    let (none, much) = (at("0", Lang::Ja, "kik", "ja\tきかいがく\t機械学", "機械学"), at("20", Lang::Ja, "kik", "ja\tきかいがく\t機械学", "機械学")); assert!(much < none, "{much} {none}");
     let m = |t: &str, k: &str| misread(&known, &book::lines(&format!("zh\t{k}\t{t}\t0")))[0]; assert!(m("银行", "yin xing") && m("音乐", "yin le")); assert!(!m("银行", "yin hang") && !m("荷兰梅鹿", "he lan mei lu"));
 }

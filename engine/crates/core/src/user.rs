@@ -62,8 +62,10 @@ impl User {
     pub fn has_blocked(&self) -> bool { !self.blocked.is_empty() }
     pub fn is_blocked(&self, t: &str) -> bool { !self.blocked.is_empty() && self.blocked.contains(t) }
     #[inline] pub fn eff(&self, i: u32) -> f32 { let w = &self.words[i as usize]; decay(w.count, self.tick - w.last) }
+    /// How much it is used, with what it is given on top.
+    #[inline] pub fn worth(&self, i: u32) -> f32 { self.eff(i) + self.words[i as usize].lift }
     fn total(&self) -> f32 { decay(self.total, self.tick - self.total_at) }
-    #[inline] pub fn p_uni(&self, i: u32) -> f32 { (self.eff(i) + self.words[i as usize].lift) / (self.total() + 60.0) }
+    #[inline] pub fn p_uni(&self, i: u32) -> f32 { self.worth(i) / (self.total() + 60.0) }
     #[inline] pub fn p_bi(&self, prev: u32, i: u32) -> f32 {
         if prev == NONE { return 0.0; }
         let Some(v) = self.next.get(&prev) else { return 0.0 };
@@ -194,7 +196,7 @@ impl User {
         self.settle(); for w in &mut self.words { w.lift = 0.0; }
         let mut fresh = vec![]; for ((key, text), (sid, n)) in want { match self.find(&key, &text) { NONE => fresh.push(Word { text: text.into(), key: key.into(), sid, count: 0.0, last: self.tick, lift: n }), i => self.words[i as usize].lift = n } }
         fresh.sort_by(|a, b| a.key.cmp(&b.key).then_with(|| a.text.cmp(&b.text))); self.words.extend(fresh);
-        let v: Vec<u32> = (0..self.words.len() as u32).filter(|&i| { let w = &self.words[i as usize]; w.count > 0.0 || w.lift > 0.0 }).collect(); if v.len() != self.words.len() { self.keep(&v); } else { self.reindex(); }
+        let v: Vec<u32> = (0..self.words.len() as u32).filter(|&i| { let w = &self.words[i as usize]; w.count > 0.0 || w.lift > 0.0 }).collect(); if v.len() != self.words.len() { let d = self.dirty; self.keep(&v); self.dirty = d; } else { self.reindex(); }
     }
     /// Everything learned: key, text, and what is left of its uses.
     pub fn iter(&self) -> impl Iterator<Item = (&[u16], &str, f32)> { (0..self.words.len()).filter(|&i| self.words[i].count > 0.0).map(|i| (&*self.words[i].key, &*self.words[i].text, self.eff(i as u32))) }
@@ -202,7 +204,7 @@ impl User {
     /// Drops the least useful quarter once the table is full. Indices change, so call between compositions.
     pub fn compact(&mut self) {
         let mut v: Vec<u32> = (0..self.words.len() as u32).collect();
-        let worth = |i: u32| self.eff(i) + self.words[i as usize].lift; v.sort_by(|&a, &b| worth(b).total_cmp(&worth(a)));
+        v.sort_by(|&a, &b| self.worth(b).total_cmp(&self.worth(a)));
         v.truncate(MAX_WORDS * 3 / 4);
         self.keep(&v);
     }
@@ -230,16 +232,19 @@ impl User {
 
     /// There is something to save again.
     pub fn touch(&mut self) { self.dirty = true; }
-    /// What `load` reads, but for the checksum that `seal` adds. Counts as saved from here on.
+    /// What `load` reads, but for the checksum that `seal` adds. Counts as saved from here on. Words that were never used, only lifted, are left out.
     pub fn image(&mut self, dict_id: u32) -> Vec<u8> {
         let mut o: Vec<u8> = Vec::with_capacity(64 + self.words.len() * 40);
         o.extend(MAGIC);
         let u32s = |o: &mut Vec<u8>, x: u32| o.extend(x.to_le_bytes());
         let strs = |o: &mut Vec<u8>, s: &str| { o.extend((s.len() as u16).to_le_bytes()); o.extend(s.as_bytes()); };
-        for x in [dict_id, self.tick, self.total.to_bits(), self.total_at, self.words.len() as u32] { u32s(&mut o, x); }
-        for w in &self.words { strs(&mut o, &w.text); o.push(w.key.len() as u8); for k in w.key.iter() { o.extend(k.to_le_bytes()); } for x in [w.sid, w.count.to_bits(), w.last] { u32s(&mut o, x); } }
-        u32s(&mut o, self.next.len() as u32);
-        for (p, v) in &self.next { u32s(&mut o, *p); o.push(v.len() as u8); for n in v { for x in [n.w, n.count.to_bits(), n.last] { u32s(&mut o, x); } } }
+        let mut n = 0; let at: Vec<u32> = self.words.iter().map(|w| if w.count > 0.0 { n += 1; n - 1 } else { NONE }).collect();
+        for x in [dict_id, self.tick, self.total.to_bits(), self.total_at, n] { u32s(&mut o, x); }
+        for w in self.words.iter().filter(|w| w.count > 0.0) { strs(&mut o, &w.text); o.push(w.key.len() as u8); for k in w.key.iter() { o.extend(k.to_le_bytes()); } for x in [w.sid, w.count.to_bits(), w.last] { u32s(&mut o, x); } }
+        // One of them may have been what the cursor was put behind, so that something follows on it.
+        let used = |w: u32| at[w as usize] != NONE; let next: Vec<(u32, Vec<&Next>)> = self.next.iter().filter(|(p, _)| used(**p)).map(|(p, v)| (at[*p as usize], v.iter().filter(|n| used(n.w)).collect())).collect();
+        u32s(&mut o, next.len() as u32);
+        for (p, v) in &next { u32s(&mut o, *p); o.push(v.len() as u8); for n in v { for x in [at[n.w as usize], n.count.to_bits(), n.last] { u32s(&mut o, x); } } }
         u32s(&mut o, self.blocked.len() as u32);
         for b in &self.blocked { strs(&mut o, b); }
         self.dirty = false; o
@@ -299,6 +304,13 @@ mod tests {
         u.lift(vec![e(&[4], "new", 9.0), e(&[8], "never used", 9.0)]); let mut o = u.image(1); User::seal(&mut o); let p = std::env::temp_dir().join(format!("typemore-lift-{}", std::process::id())); std::fs::write(&p, o).unwrap(); let mut v = User::load(&p, 1, |_, _| NONE).unwrap(); std::fs::remove_file(p).unwrap();
         v.lift(vec![]); u.lift(vec![]); for u in [&u, &v] { assert_eq!(u.len(), 3); assert_eq!(u.find(&[8], "never used"), NONE); let n = u.find(&[4], "new"); assert!((u.eff(n) - 1.0).abs() < 0.01 && u.p_uni(n) < 0.02); assert!(u.p_bi(u.find(&[3, 5], "ab"), u.find(&[3, 9], "ac")) > 0.0); }
         u.forget("ab"); u.lift(vec![e(&[3, 5], "ab", 8.0)]); assert!(u.is_blocked("ab"), "what is never to be suggested stays so");
+    }
+    /// A word that has only a lift is not in the file, and what follows on what is still right without it.
+    #[test] fn lifts_stay_out_of_the_file() {
+        let e = |k: &[u16], t: &str| (k.to_vec(), t.to_string(), NONE, 9.0); let load = |u: &mut User| { let mut o = u.image(1); User::seal(&mut o); let p = std::env::temp_dir().join(format!("typemore-lift-file-{}", std::process::id())); std::fs::write(&p, o).unwrap(); let v = User::load(&p, 1, |_, _| NONE).unwrap(); std::fs::remove_file(p).unwrap(); v };
+        let mut u = User::default(); let a = u.observe(NONE, &[1], "a", NONE, 1.0); u.lift(vec![e(&[2], "only lifted"), e(&[3], "lifted too")]); let l = u.find(&[2], "only lifted"); let b = u.observe(a, &[4], "b", NONE, 1.0); u.observe(l, &[5], "c", NONE, 1.0); assert!(l < b);
+        let v = load(&mut u); assert_eq!(v.len(), 3); assert_eq!(v.find(&[2], "only lifted"), NONE); let (x, y) = (v.find(&[1], "a"), v.find(&[4], "b")); assert_eq!(v.p_bi(x, y), u.p_bi(a, b)); assert!(v.p_bi(x, y) > 0.0); assert_eq!(v.nexts(x).len(), 1);
+        assert!(!u.is_dirty()); u.lift(vec![]); assert_eq!(u.len(), 3); assert!(!u.is_dirty(), "there is nothing new to save");
     }
     #[test] fn learn_save_load_forget() {
         let mut u = User::default();
