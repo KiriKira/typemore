@@ -11,7 +11,7 @@ import kotlin.math.abs
 /** Key previews, long-press menus and the glide trail. Sits above everything and never takes touches. */
 @SuppressLint("ViewConstructor")
 class Overlay(ctx: Context, var theme: Theme) : View(ctx), Ticker.Anim {
-    private class Bubble { var on = false; var a = 0f; var s = 1f; var cx = 0f; var top = 0f; var w = 0f; var h = 0f; var text = ""; var since = 0L; var token = 0 }
+    private class Bubble { var on = false; var a = 0f; var s = 1f; var cx = 0f; var top = 0f; var w = 0f; var h = 0f; var text = ""; var icon = 0; var since = 0L; var token = 0 }
     private val bubbles = Array(6) { Bubble() }
     private var tokens = 0
     /** Size of the characters on the keys: what pops up above them is never smaller. */
@@ -30,10 +30,12 @@ class Overlay(ctx: Context, var theme: Theme) : View(ctx), Ticker.Anim {
 
     fun show(cx: Float, top: Float, keyW: Float, keyH: Float, text: String): Int {
         val b = bubbles.firstOrNull { !it.on && it.a == 0f } ?: bubbles.minBy { it.since }
-        b.on = true; b.a = 1f; b.s = .86f; b.w = maxOf(keyW * 1.12f, dp(40f)); b.h = keyH * 1.02f; b.cx = cx.coerceIn(b.w / 2, maxOf(b.w / 2, width - b.w / 2)); b.top = maxOf(top - b.h + dp(2f), 0f); b.text = text; b.since = SystemClock.uptimeMillis(); b.token = ++tokens
+        b.on = true; b.a = 1f; b.s = .86f; b.w = maxOf(keyW * 1.12f, dp(40f)); b.h = keyH * 1.02f; b.cx = cx.coerceIn(b.w / 2, maxOf(b.w / 2, width - b.w / 2)); b.top = maxOf(top - b.h + dp(2f), 0f); b.text = text; b.icon = 0; b.since = SystemClock.uptimeMillis(); b.token = ++tokens
         Ticker.start(this); invalidate(); return b.token
     }
     fun retext(token: Int, text: String) { for (b in bubbles) if (b.token == token && b.on) { if (b.text != text) { b.text = text; invalidate() }; return } }
+    /** Shows [icon] in place of the text. */
+    fun picture(token: Int, icon: Int) { for (b in bubbles) if (b.token == token) { b.icon = icon; invalidate() } }
     fun hide(token: Int) { for (b in bubbles) if (b.token == token) { b.on = false; Ticker.start(this) } }
 
     /** The first item opens right above the key, where lifting the finger picks it; the others follow in order of distance. */
@@ -72,6 +74,7 @@ class Overlay(ctx: Context, var theme: Theme) : View(ctx), Ticker.Anim {
             val a = (b.a * 255).toInt(); c.save(); c.scale(b.s, b.s, b.cx, b.top + b.h); val r = dp(10f); val l = b.cx - b.w / 2
             shade.color = 0; shade.setShadowLayer(dp(3f), 0f, dp(1f), 0x40000000); fill.color = theme.bubble; fill.alpha = a
             if (b.a == 1f) { shade.color = theme.bubble; c.drawRoundRect(l, b.top, l + b.w, b.top + b.h, r, r, shade) } else c.drawRoundRect(l, b.top, l + b.w, b.top + b.h, r, r, fill)
+            if (b.icon != 0) { Icons.draw(c, context, b.icon, theme.onBubble and 0xFFFFFF or (a shl 24), b.cx, b.top + b.h / 2, minOf(dp(26f), b.h * .6f)); c.restore(); continue }
             label.color = theme.onBubble; label.alpha = a; label.textSize = minOf(dp((if (b.text.length > 2) 19f else 29f) * maxOf(1f, font)), b.h * .72f); val tw = label.measureText(b.text); if (tw > b.w - dp(4f)) label.textSize *= (b.w - dp(4f)) / tw; c.drawText(b.text, b.cx + label.nudge(b.text), label.baseline(b.top + b.h / 2), label); c.restore()
         }
         if (menuA > 0f) {

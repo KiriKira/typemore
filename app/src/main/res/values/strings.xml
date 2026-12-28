@@ -483,6 +483,17 @@
     <string name="key_side">Pinyin column</string>
     <string name="key_hole">Empty</string>
 
+    <!-- The buttons above the keys, and choosing them -->
+    <string name="key_hant">Simplified/Traditional</string>
+    <string name="tool_clip">Clipboard</string>
+    <string name="tool_hant">Script</string>
+    <string name="tool_hand">Mode</string>
+    <string name="tool_modes">Layout</string>
+    <string name="tools_title">Toolbar</string>
+    <string name="tools_more">More</string>
+    <string name="tools_tip">Drag to sort, tap to add or remove</string>
+    <string name="tools_full">No more than %d buttons</string>
+
     <!-- Debug log -->
     <string name="debug_record">Recording</string>
     <string name="debug_on">Record what I type</string>

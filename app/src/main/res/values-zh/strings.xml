@@ -482,6 +482,17 @@
     <string name="key_side">拼音选择栏</string>
     <string name="key_hole">空位</string>
 
+    <!-- The buttons above the keys, and choosing them -->
+    <string name="key_hant">简繁切换</string>
+    <string name="tool_clip">剪贴板</string>
+    <string name="tool_hant">简繁切换</string>
+    <string name="tool_hand">切换模式</string>
+    <string name="tool_modes">键盘布局</string>
+    <string name="tools_title">工具栏</string>
+    <string name="tools_more">更多按钮</string>
+    <string name="tools_tip">拖动排序，点一下添加或移除</string>
+    <string name="tools_full">最多 %d 个按钮</string>
+
     <!-- Debug log -->
     <string name="debug_record">记录</string>
     <string name="debug_on">保存输入记录</string>

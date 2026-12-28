@@ -218,8 +218,9 @@ class TilePanel(ctx: Context, t: Theme) : RowList(ctx, t) {
     fun set(t: List<Tile>, keep: Boolean = false, roomy: Boolean = false) { tiles = t; this.roomy = roomy; reload(keep) }
     override fun arrange(w: Int) { cols = if (roomy) (tiles.size downTo 3).firstOrNull { tiles.size % it == 0 && w / it >= dp(150) } ?: 2 else maxOf(4, w / dp(110)) }
     override fun rows() = (tiles.size + cols - 1) / cols
-    override fun rowHeight(i: Int) = dp(if (tiles[0].icon == 0) 52 else 74)
-    override fun drawRow(c: Canvas, i: Int, w: Int) { val cw = w.toFloat() / cols; val h = rowHeight(i).toFloat(); for (k in 0 until cols) { val t = tiles.getOrNull(i * cols + k) ?: break; val x = cw * (k + .5f); f.color = if (t.on) theme.accent else theme.card; c.drawRoundRect(cw * k + dp(4f), dp(4f), cw * (k + 1) - dp(4f), h - dp(4f), dp(16f), dp(16f), f); val fg = if (t.on) theme.onAccent else theme.text; p.color = fg; p.textSize = dp(12.5f); val s = p.fit(t.label, cw - dp(14f)); if (t.icon != 0) { Icons.draw(c, context, t.icon, fg, x, dp(27f), dp(22f)); c.drawText(s, x, dp(55f), p) } else c.drawText(s, x, p.baseline(h / 2), p) } }
+    /** One more row of switches is better squeezed in than cut in half. */
+    override fun rowHeight(i: Int) = if (tiles[0].icon == 0) dp(52) else if (rows() * dp(54) <= height) (height / rows()).coerceAtMost(dp(74)) else dp(74)
+    override fun drawRow(c: Canvas, i: Int, w: Int) { val cw = w.toFloat() / cols; val h = rowHeight(i).toFloat(); for (k in 0 until cols) { val t = tiles.getOrNull(i * cols + k) ?: break; val x = cw * (k + .5f); f.color = if (t.on) theme.accent else theme.card; c.drawRoundRect(cw * k + dp(4f), dp(4f), cw * (k + 1) - dp(4f), h - dp(4f), dp(16f), dp(16f), f); val fg = if (t.on) theme.onAccent else theme.text; p.color = fg; p.textSize = dp(12.5f); val s = p.fit(t.label, cw - dp(14f)); if (t.icon != 0) { Icons.draw(c, context, t.icon, fg, x, h * .365f, dp(22f)); c.drawText(s, x, h * .743f, p) } else c.drawText(s, x, p.baseline(h / 2), p) } }
     private fun at(i: Int, x: Float) = tiles.getOrNull(i * cols + (x / (width.toFloat() / cols)).toInt())
     override fun hot(i: Int, x: Float, y: Float): RectF? { if (at(i, x) == null) return null; val cw = width.toFloat() / cols; val k = (x / cw).toInt(); return RectF(cw * k + dp(4f), dp(4f), cw * (k + 1) - dp(4f), rowHeight(i) - dp(4f)) }
     override fun onTap(i: Int, x: Float, y: Float) { at(i, x)?.run?.invoke() }
@@ -288,10 +289,49 @@ class ResultPanel(ctx: Context, private var theme: Theme, private val insert: (S
 }
 
 /** Tiles for the mode panel. */
-fun modeTiles(p: Posture, set: (Int) -> Unit, toggle: (String) -> Unit, schemes: () -> Unit, adjust: () -> Unit, open: () -> Unit, incognito: Boolean): List<TilePanel.Tile> { val m = Prefs.mode(p); fun t(i: Int, l: String, on: Boolean, f: () -> Unit) = TilePanel.Tile(i, l, on, f)
+fun modeTiles(p: Posture, set: (Int) -> Unit, toggle: (String) -> Unit, schemes: () -> Unit, tools: () -> Unit, adjust: () -> Unit, open: () -> Unit, incognito: Boolean): List<TilePanel.Tile> { val m = Prefs.mode(p); fun t(i: Int, l: String, on: Boolean, f: () -> Unit) = TilePanel.Tile(i, l, on, f)
     return listOfNotNull(t(R.drawable.ic_keyboard, str(S.mode_full), m == Mode.FULL) { set(Mode.FULL) }, t(R.drawable.ic_splitscreen_right, str(S.mode_split), m == Mode.SPLIT) { set(Mode.SPLIT) }, t(R.drawable.ic_dock_to_left, str(S.tile_left), m == Mode.LEFT) { set(Mode.LEFT) }, t(R.drawable.ic_dock_to_right, str(S.tile_right), m == Mode.RIGHT) { set(Mode.RIGHT) },
-        t(R.drawable.ic_picture_in_picture_alt, str(S.mode_float), m == Mode.FLOAT) { set(Mode.FLOAT) }, if (Prefs.languages.any { Lang.han(it) && !Prefs.zhuyin(it) }) t(R.drawable.ic_text_fields, str(S.scheme), false) { schemes() } else null, t(R.drawable.ic_tune, str(S.tile_adjust), false) { adjust() }, t(R.drawable.ic_swipe, str(S.tile_flick), Prefs.flickHand) { toggle("flick") },
+        t(R.drawable.ic_picture_in_picture_alt, str(S.mode_float), m == Mode.FLOAT) { set(Mode.FLOAT) }, if (Prefs.languages.any { Lang.han(it) && !Prefs.zhuyin(it) }) t(R.drawable.ic_text_fields, str(S.scheme), false) { schemes() } else null, t(R.drawable.ic_tune, str(S.tile_adjust), false) { adjust() }, t(R.drawable.ic_more_horiz, str(S.tools_title), false) { tools() }, t(R.drawable.ic_swipe, str(S.tile_flick), Prefs.flickHand) { toggle("flick") },
         t(R.drawable.ic_gesture, str(S.glide), Prefs.glide) { toggle("glide") }, t(R.drawable.ic_grid_view, str(S.number_row), Prefs.numberRow) { toggle("numrow") }, t(R.drawable.ic_history, str(S.tile_incognito), incognito) { toggle("incognito") }, t(R.drawable.ic_settings, str(S.settings), false) { open() }) }
+
+/** Which buttons are above the keys: those that are on top, the others below. A tap moves one over, and any can be dragged to its place. */
+@SuppressLint("ViewConstructor")
+class ToolPanel(ctx: Context, private var theme: Theme, private val strip: StripView, private val full: () -> Unit) : View(ctx) {
+    private var on = StripView.Tool.chosen; private val off get() = StripView.Tool.entries.filter { it != StripView.Tool.HIDE && it !in on && it != held }
+    private val p = textPaint(dp(11f)); private val head = textPaint(dp(12.5f), medium, Paint.Align.LEFT); private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
+    private var held: StripView.Tool? = null; private var moved = false; private var told = false; private var x0 = 0f; private var y0 = 0f; private var x = 0f; private var y = 0f
+    fun restyle(t: Theme) { theme = t; invalidate() }
+    fun reset() { keep(StripView.Tool.DEFAULT) }
+    private fun keep(l: List<StripView.Tool>) { if (l == on) return; on = l; StripView.Tool.chosen = l; invalidate() }
+
+    private val title = dp(25f); private val cw get() = minOf((width - dp(12f)) / StripView.Tool.MOST, dp(96f)); private val left0 get() = (width - cw * StripView.Tool.MOST) / 2
+    private val ch get() = minOf(dp(60f), (height - title * 2 - dp(6f)) / 3); private val low get() = title + ch
+    private fun cell(i: Int, top: Float) = RectF(left0 + cw * (i % StripView.Tool.MOST), top + ch * (i / StripView.Tool.MOST), left0 + cw * (i % StripView.Tool.MOST + 1), top + ch * (i / StripView.Tool.MOST + 1))
+    private fun places() = on.mapIndexed { i, t -> t to cell(i, title) } + off.mapIndexed { i, t -> t to cell(i, low + title) }
+    override fun onDraw(c: Canvas) {
+        head.color = theme.textDim; c.drawText(str(S.tools_title), left0 + dp(8f), head.baseline(title / 2), head); c.drawText(str(S.tools_more), left0 + dp(8f), head.baseline(low + title / 2), head)
+        for ((t, r) in places()) if (t !== held || !moved) draw(c, t, r, 1f) else { fill.color = theme.card; fill.alpha = 90; c.drawRoundRect(r.left + dp(3f), r.top + dp(3f), r.right - dp(3f), r.bottom - dp(3f), dp(12f), dp(12f), fill) }
+        held?.takeIf { moved }?.let { draw(c, it, RectF(x - cw / 2, y - ch / 2, x + cw / 2, y + ch / 2), 1.12f) }
+    }
+    private fun draw(c: Canvas, t: StripView.Tool, r: RectF, s: Float) {
+        c.save(); c.scale(s, s, r.centerX(), r.centerY()); val g = dp(3f); fill.color = if (s > 1f) theme.chip else theme.card; c.drawRoundRect(r.left + g, r.top + g, r.right - g, r.bottom - g, dp(12f), dp(12f), fill); val say = ch > dp(44f)
+        strip.draw(c, t, r.centerX(), if (say) r.top + ch * .4f else r.centerY(), dp(21f), theme.text, theme.textDim); if (say) { p.color = theme.textDim; p.textSize = dp(11f); c.drawText(p.fit(str(t.label), cw - g * 2 - dp(4f)), r.centerX(), p.baseline(r.bottom - ch * .23f), p) }
+        if (t != StripView.Tool.MODES && s == 1f) Icons.draw(c, context, if (t in on) R.drawable.ic_close else R.drawable.ic_add, theme.textDim, r.right - dp(10f), r.top + dp(10f), dp(10f)); c.restore()
+    }
+    @SuppressLint("ClickableViewAccessibility")
+    override fun onTouchEvent(e: MotionEvent): Boolean {
+        x = e.x; y = e.y
+        when (e.actionMasked) {
+            MotionEvent.ACTION_DOWN -> { held = places().firstOrNull { it.second.contains(x, y) }?.first; moved = false; told = false; x0 = x; y0 = y; if (held != null && Prefs.haptic > 0) performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP) }
+            MotionEvent.ACTION_MOVE -> { val t = held ?: return true; if (!moved && kotlin.math.hypot(x - x0, y - y0) > dp(8f)) moved = true; if (moved) carry(t) }
+            MotionEvent.ACTION_UP -> { val t = held; held = null; if (t != null && !moved) { if (t !in on) add(t, on.size) else if (t != StripView.Tool.MODES) keep(on - t) }; moved = false; invalidate() }
+            MotionEvent.ACTION_CANCEL -> { held = null; moved = false; invalidate() }
+        }
+        return true
+    }
+    private fun carry(t: StripView.Tool) { if (y > low + title / 2) { if (t != StripView.Tool.MODES) keep(on - t) } else add(t, ((x - left0) / cw).toInt()); invalidate() }
+    private fun add(t: StripView.Tool, at: Int) { val l = on - t; if (l.size >= StripView.Tool.MOST) { if (!told) { told = true; full() }; return }; keep(l.take(at.coerceIn(0, l.size)) + t + l.drop(at.coerceIn(0, l.size))) }
+}
 
 /** Keys to put into empty space, drawn the way they will look. */
 @SuppressLint("ViewConstructor")

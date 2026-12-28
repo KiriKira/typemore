@@ -26,6 +26,10 @@ class DivideTest {
         stripHold(x); type("c"); assertFalse(stage.strip.dividing); type(" "); type("wo"); stripHold(stripAt("我")); assertFalse(stage.strip.dividing); assertTrue(stage.strip.prompting) } }
     @Test fun canStillBeForgotten() { open().run {
         type("shishi"); val t = cands()[1]; assertEquals(2, t.length); stripHold(stripAt(t)); stripTap(30f); assertFalse(stage.strip.dividing); assertTrue(stage.strip.prompting); shot("divide-forget"); stripTap(stage.strip.width - 170f); assertFalse(cands().toString(), t in cands()) } }
+    /** The entries of a password manager wait for an empty strip, also when a candidate is taken apart. */
+    @Test fun beforeTheEntriesOfAPasswordManager() { open().run {
+        stage.strip.filled = true; assertTrue(stage.strip.filling); type("jintianwanshang"); assertFalse(stage.strip.filling); stripHold(stripAt("今天晚上")); assertTrue(stage.strip.dividing); assertFalse(stage.strip.filling)
+        assertTrue(stage.strip.showingCands); stripTap(stripAt("天")); assertTrue(text, text.startsWith("今天wan")) } }
     @Test fun inTraditional() { open { langs = 9; lang = Lang.HANT }.run {
         type("womenmingtianyiqiquchifan"); val t = cands()[0]; assertEquals("我們明天一起去吃飯", t); stripHold(stripAt(t)); assertTrue(stage.strip.dividing); stripTap(stripAt("們")); assertTrue(text, text.startsWith("我們ming")) } }
     @Test fun onASplitKeyboard() { open { setMode(Posture.OUTER_PORT, Mode.SPLIT) }.run {

@@ -11,9 +11,9 @@ object K {
     const val EMOJI = -9; const val KANA = -10; const val LEFT = -11; const val RIGHT = -12; const val CLEAR = -13; const val SIDE = -14; const val NUM = -15; const val CLIP = -16
     const val TRANSLATE = -17; const val SEP = -18; const val HOLE = -19; const val UNDO = -20; const val REDO = -21; const val HOME = -22; const val END = -23; const val ALL = -24
     const val COPY = -25; const val CUT = -26; const val PASTE = -27; const val SETTINGS = -28; const val HIDE = -29; const val UP = -30; const val DOWN = -31; const val TAB = -32
-    const val ESC = -33; const val HAND = -34; const val FULL = -35; const val SEND = -36
+    const val ESC = -33; const val HAND = -34; const val FULL = -35; const val SEND = -36; const val HANT = -37
 
-    val names = linkedMapOf(TEXT to S.key_text, SHIFT to S.key_shift, DEL to S.key_del, ENTER to S.key_enter, SEND to S.key_send, SPACE to S.key_space, SYM to S.key_sym, SYM2 to S.key_sym2, ABC to S.key_abc, LANG to S.key_lang, EMOJI to S.key_emoji, CLIP to S.key_clip,
+    val names = linkedMapOf(TEXT to S.key_text, SHIFT to S.key_shift, DEL to S.key_del, ENTER to S.key_enter, SEND to S.key_send, SPACE to S.key_space, SYM to S.key_sym, SYM2 to S.key_sym2, ABC to S.key_abc, LANG to S.key_lang, HANT to S.key_hant, EMOJI to S.key_emoji, CLIP to S.key_clip,
         TRANSLATE to S.key_translate, NUM to S.key_num, KANA to S.key_kana, CLEAR to S.key_clear, SEP to S.key_sep, LEFT to S.key_left, RIGHT to S.key_right, UP to S.key_up, DOWN to S.key_down, HOME to S.key_home, END to S.key_end, ALL to S.key_all, COPY to S.key_copy, CUT to S.key_cut, PASTE to S.key_paste,
         UNDO to S.key_undo, REDO to S.key_redo, TAB to S.key_tab, ESC to S.key_esc, HAND to S.key_hand, FULL to S.key_full, SETTINGS to S.key_settings, HIDE to S.key_hide, SIDE to S.key_side, HOLE to S.key_hole)
     fun name(code: Int) = names[code]?.let { str(it) } ?: ""
