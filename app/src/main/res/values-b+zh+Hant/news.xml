@@ -3,6 +3,13 @@
 <resources>
     <string name="news">更新介紹</string>
     <string name="news_title">已更新到 %1$s</string>
+    <!-- 0.3.0 -->
+    <string name="news_tune">AI 調校</string>
+    <string name="news_tune_sub">讓大型語言模型照你的習慣清理詞、補充詞、調整設定</string>
+    <string name="news_undoable">每項都由你決定，隨時能復原</string>
+    <string name="news_undoable_sub">還能比較套用前後 7 天的數據</string>
+    <string name="news_mcp">用電腦上的 AI 調校</string>
+    <string name="news_mcp_sub">同一網路裡的 Claude Code 等 MCP 程式也能提方案</string>
     <!-- 0.2.8 -->
     <string name="news_adapt">依你的觸控位置判定按鍵</string>
     <string name="news_adapt_sub">點在兩個按鍵的交界處時，依平時的習慣決定算哪個</string>

@@ -80,11 +80,13 @@ pub fn import(dir: &Path, known: &Known, bytes: &[u8], name: &str) -> Result<Rep
     if !book.is_empty() {
         for e in &book { match e.kind { Kind::Zh => rep.zh += 1, Kind::Ja => rep.ja += 1, Kind::Raw => rep.raw += 1 } }
         rep.known = book.iter().filter(|e| known.has(e)).count();
-        let t = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis()); let id = (t..).map(|t| t.to_string()).find(|n| !at.join(format!("{n}.book")).exists()).unwrap();
+        let id = fresh(&at);
         save(&at.join(format!("{id}.book")), &rep, &book).map_err(|_| Refused::Io)?; rep.id = id;
     }
     Ok(rep)
 }
+/// Books are listed in the order of their names.
+fn fresh(at: &Path) -> String { let t = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis()); (t..).map(|t| t.to_string()).find(|n| !at.join(format!("{n}.book")).exists()).unwrap() }
 fn clean(s: &str) -> String { s.split(|c: char| c.is_control()).collect::<Vec<_>>().join(" ").trim().chars().take(60).collect() }
 
 fn read(b: &[u8], depth: u8) -> Option<Source> {
@@ -215,6 +217,33 @@ pub fn shelf(dir: &Path) -> Vec<Report> {
     let mut v: Vec<Report> = list(dir).iter().filter_map(|p| { let mut l = String::new(); io::BufRead::read_line(&mut io::BufReader::new(fs::File::open(p).ok()?), &mut l).ok()?; let f: Vec<&str> = l.trim_end().split('\t').collect(); let n = |i: usize| f.get(i).and_then(|x| x.parse().ok()).unwrap_or(0);
         Some(Report { id: p.file_stem()?.to_str()?.into(), format: f.first()?.to_string(), title: f.get(1)?.to_string(), zh: n(2), ja: n(3), raw: n(4), known: n(5), ..Report::default() }) }).collect(); v.reverse(); v
 }
+/// Words somebody suggests, each with how it is to be typed, as far as that can be typed at all: characters with a reading they have, kana, or plain letters.
+/// Unlike in a file, where it may be a shortcut, characters with any other code are a mistake.
+pub fn check(known: &Known, rows: &[(&str, &str)]) -> Vec<Option<Entry>> {
+    let rd = known.zh.as_ref().map(Reader::new);
+    rows.iter().map(|&(text, code)| {
+        let text = text.trim(); let code = code.trim(); let n = text.chars().count(); if n == 0 || n > MAX_TEXT || text.chars().any(char::is_control) || code.is_empty() || code.len() > 120 { return None; } let e = |kind, key| Some(Entry { kind, key, text: text.into(), weight: 0.0 });
+        if code.chars().all(text::is_kana) && code.chars().count() <= 40 { return e(Kind::Ja, hiragana(code)); }
+        let syl = syllables(code); let joined = syl.concat(); if !joined.bytes().all(|b| b.is_ascii_lowercase()) || code.bytes().any(|b| b.is_ascii_digit()) { return None; }
+        if text.chars().all(text::is_han) {
+            if n > MAX_SYL { return None; } let t: Vec<u16> = text.chars().map(|c| u16::try_from(c as u32).ok()).collect::<Option<_>>()?; let rd = rd.as_ref()?;
+            if let Some(k) = rd.spelled(&t, &joined) { return e(Kind::Zh, spell(&k)); }
+            // A rare character, of which nobody here knows how it is read.
+            return if t.iter().any(|c| !rd.chars.contains_key(c)) && syl.len() == n && syl.iter().all(|s| pinyin::id(s).is_some()) { e(Kind::Zh, syl.join(" ")) } else { None };
+        }
+        if (2..=48).contains(&joined.len()) { e(Kind::Raw, joined) } else { None }
+    }).collect()
+}
+/// A book made here. Returns its id.
+pub fn make(dir: &Path, known: &Known, format: &str, title: &str, es: &[Entry]) -> io::Result<String> {
+    let at = books(dir); fs::create_dir_all(&at)?; let n = |k| es.iter().filter(|e| e.kind == k).count(); let r = Report { format: format.into(), title: clean(title), zh: n(Kind::Zh), ja: n(Kind::Ja), raw: n(Kind::Raw), known: es.iter().filter(|e| known.has(e)).count(), ..Report::default() };
+    let id = fresh(&at); save(&at.join(format!("{id}.book")), &r, es)?; Ok(id)
+}
+/// Which of these come with the app, in either kind of Chinese.
+pub fn shipped(known: &Known, es: &[Entry]) -> Vec<bool> { es.iter().map(|e| known.has(e) || e.kind == Kind::Zh && known.hant.as_ref().is_some_and(|d| zh_key(&e.key).is_some_and(|k| d.find(&k, &e.text).is_some()))).collect() }
+/// Has the engine learn words as if they had been used this often, the next time it looks.
+pub fn teach(dir: &Path, es: &[Entry]) -> io::Result<()> { let at = books(dir); fs::create_dir_all(&at)?; queue(&at, es) }
+pub fn lines(s: &str) -> Vec<Entry> { parse(s).collect() }
 /// Make the indexes that are missing or old, so that the keyboard does not have to.
 pub fn prepare(dir: &Path, known: &Known) { for d in known.zh.iter().chain(&known.hant) { index::chinese(dir, d); } if let Some(d) = &known.ja { index::japanese(dir, d); } index::Letters::load(dir); }
 /// Books in the order they came.

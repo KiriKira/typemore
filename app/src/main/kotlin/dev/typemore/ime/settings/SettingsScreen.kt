@@ -63,8 +63,10 @@ class SettingsScreen : Activity() {
     private fun asked(i: Intent) { if (i.getStringExtra("ask") == "shots") shots(true) }
     override fun onSaveInstanceState(o: Bundle) { super.onSaveInstanceState(o); o.putStringArrayList("stack", stack) }
     override fun onWindowFocusChanged(has: Boolean) { super.onWindowFocusChanged(has); if (has) menu() }
-    override fun onResume() { super.onResume(); front = true; Books.watcher = { books() }; books(); if (top == "layouts" || top == "clip" || top == "codes") show(); ClipStore.get(this).watch(); listen() }
-    override fun onPause() { super.onPause(); front = false; Books.watcher = null; listen() }
+    override fun onStop() { super.onStop(); if (door && !isChangingConfigurations) dev.typemore.ime.tune.Mcp.stop() }
+    /** The page that lets a computer in is open here, or was before the one that is. */ private var door = false
+    override fun onResume() { super.onResume(); front = true; tune.watch(true); if (top == "tune" || top == "run" || top == "mcp" || top.startsWith("plan:")) show(false); Books.watcher = { books() }; books(); if (top == "layouts" || top == "clip" || top == "codes") show(); ClipStore.get(this).watch(); listen() }
+    override fun onPause() { super.onPause(); front = false; tune.watch(false); Books.watcher = null; listen() }
     /** The page with the flick setting shows how hard the phone was just flicked. */
     private var front = false; private var flicked: ((HandLogic.Side, Float) -> Unit)? = null; private var hands: HandDetector? = null
     private fun listen() { val on = front && Prefs.flickHand && stack.last() == "hands"; if (!on && hands == null) return
@@ -74,6 +76,8 @@ class SettingsScreen : Activity() {
     /** With [instead], in place of a page of the same kind: a copy does not lie on top of what it was copied from. */
     fun go(s: String, instead: Boolean = false) { if (pages["home"]?.has(s) == true) while (stack.size > 1) stack.removeAt(stack.size - 1)
         if (instead && ':' in s && stack.last().substringBefore(':') == s.substringBefore(':')) stack.removeAt(stack.size - 1); stack += s; show(false) }
+    /** Another page in the place of this one. */ fun turn(s: String) { stack[stack.size - 1] = s; show(false) }
+    fun at(s: String) = top == s
     @Suppress("DEPRECATION") fun back() = onBackPressed()
     fun toast(s: String) = Toast.makeText(this, s, Toast.LENGTH_SHORT).show()
 
@@ -94,14 +98,14 @@ class SettingsScreen : Activity() {
     private var pages = emptyMap<String, Page>(); private var frame: LinearLayout? = null
 
     private fun build(n: String): Page {
-        val title = if (n.startsWith("app:")) apps.name(n.substring(4)) else if (n.startsWith("look:")) dev.typemore.ime.ui.Looks.byId(n.substring(5))?.name ?: str(S.page_looks) else titles[n]?.let { str(it) } ?: name
+        val title = if (n.startsWith("app:")) apps.name(n.substring(4)) else if (n.startsWith("look:")) dev.typemore.ime.ui.Looks.byId(n.substring(5))?.name ?: str(S.page_looks) else if (n.startsWith("plan:")) dev.typemore.ime.tune.Plans.find(n.substring(5))?.title ?: str(S.page_plan) else if (n.startsWith("done:")) dev.typemore.ime.tune.Plans.past(n.substring(5))?.plan?.title ?: str(S.page_done) else titles[n]?.let { str(it) } ?: name
         val p = Page(this, theme, title, if (n != "home" && stack.size > base) ({ back() }) else null)
-        when (n) { "home" -> home(p); "input" -> input(p); "feel" -> feel(p); "girl" -> girl(p); "hands" -> hands(p); "adjust" -> adjust(p); "pad" -> pad(p); "clip" -> clip(p); "words" -> words(p); "backup" -> backup(p); "translate" -> translate(p); "profile" -> profile(p); "layouts" -> layouts(p); "debug" -> debug(p); "about" -> about(p); "licenses" -> licenses(p); "looks" -> colours.list(p); "links" -> links.main(p); "codes" -> codes.main(p); "apps" -> apps.main(p); "touch" -> habits.touch(p); "learned" -> habits.words(p); "rules" -> links.rules(p); "rule" -> links.edit(p); else -> if (n.startsWith("look:")) colours.edit(p, n.substring(5)) else if (n.startsWith("app:")) apps.edit(p, n.substring(4)) else home(p) }
+        when (n) { "home" -> home(p); "input" -> input(p); "feel" -> feel(p); "girl" -> girl(p); "hands" -> hands(p); "adjust" -> adjust(p); "pad" -> pad(p); "clip" -> clip(p); "words" -> words(p); "backup" -> backup(p); "translate" -> translate(p); "profile" -> profile(p); "layouts" -> layouts(p); "debug" -> debug(p); "about" -> about(p); "licenses" -> licenses(p); "looks" -> colours.list(p); "links" -> links.main(p); "codes" -> codes.main(p); "apps" -> apps.main(p); "touch" -> habits.touch(p); "learned" -> habits.words(p); "tune" -> tune.main(p); "share" -> tune.share(p); "run" -> tune.run(p); "mcp" -> tune.mcp(p); "rules" -> links.rules(p); "rule" -> links.edit(p); else -> if (n.startsWith("look:")) colours.edit(p, n.substring(5)) else if (n.startsWith("app:")) apps.edit(p, n.substring(4)) else if (n.startsWith("plan:")) tune.plan(p, n.substring(5)) else if (n.startsWith("done:")) tune.done(p, n.substring(5)) else home(p) }
         pages[n]?.let { p.resume(it) }; p.scroll = scroll[n] ?: 0; return p
     }
     /** With [menu] false, a menu that is there already stays as it is. */
     fun show(menu: Boolean = true) {
-        for ((k, p) in pages) scroll[k] = p.scroll; val n = top; if (n != "profile") editing = null; guard.on = stack.size > base
+        for ((k, p) in pages) scroll[k] = p.scroll; val n = top; if (n != "profile") editing = null; if ("mcp" in stack) door = true else if (door) { door = false; dev.typemore.ime.tune.Mcp.stop() }; guard.on = stack.size > base
         val p = build(n); page = p
         if (!paned) { pages = mapOf(n to p); frame = null; setContentView(p.root) }
         else {
@@ -119,7 +123,7 @@ class SettingsScreen : Activity() {
     private lateinit var size: Triple<Int, Int, Int>
 
     fun retheme() { theme = Theme(this); Page.bars(this, theme) }
-    private val colours = LookPages(this); private val links = LinkPages(this); private val codes = CodePage(this); private val apps = AppPage(this); private val habits = HabitPages(this)
+    private val colours = LookPages(this); private val links = LinkPages(this); private val codes = CodePage(this); private val apps = AppPage(this); private val habits = HabitPages(this); private val tune by lazy { TunePages(this) }
     /** Whether [p] is still what the user is looking at. */
     fun showing(p: Page) = page === p && !isDestroyed
     /** A row that leads to the page [n], under the title that page has. */
@@ -131,7 +135,7 @@ class SettingsScreen : Activity() {
         if (!on) { p.note(str(S.home_enable, name)); p.button(str(S.enable_ime, name)) { startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS)) } }
         else if (!picked) p.button(str(S.switch_ime, name)) { m.showInputMethodPicker() }
         else { p.section(str(S.try_it)); p.field(str(S.type_here), "", "", lines = 2) }
-        p.section(str(S.settings)); for (n in listOf("input", "words", "feel", "hands", "clip", "translate")) p.open(n); p.open("girl", null, Girls.now.title)
+        p.section(str(S.settings)); for (n in listOf("input", "words", "feel", "hands", "clip", "translate")) p.open(n); p.open("tune", str(S.tune_sub)); p.open("girl", null, Girls.now.title)
         p.section(str(S.advanced)); p.open("layouts"); p.open("backup"); p.open("debug", null, if (Prefs.debug) str(S.recording) else null); p.open("about"); p.row(str(S.guide)) { startActivity(Intent(this, GuideActivity::class.java)) }
     }
 
@@ -342,7 +346,7 @@ class SettingsScreen : Activity() {
 
     companion object {
         private const val FIRST = "input"
-        internal val titles = mapOf("input" to S.page_input, "feel" to S.page_feel, "girl" to S.page_girl, "hands" to S.page_hands, "adjust" to S.page_adjust, "pad" to S.pad_what, "clip" to S.page_clip, "words" to S.page_words, "backup" to S.page_backup, "translate" to S.page_translate, "profile" to S.page_profile, "layouts" to S.page_layouts, "debug" to S.page_debug, "about" to S.page_about, "licenses" to S.page_licenses, "looks" to S.page_looks, "links" to S.page_links, "codes" to S.page_codes, "apps" to S.page_apps, "touch" to S.page_touch, "learned" to S.page_learned, "rules" to S.page_rules, "rule" to S.page_rule)
-        private val FUZZY = listOf("zh = z", "ch = c", "sh = s", "n = l", "f = h", "r = l", "ang = an", "eng = en", "ing = in")
+        internal val titles = mapOf("input" to S.page_input, "feel" to S.page_feel, "girl" to S.page_girl, "hands" to S.page_hands, "adjust" to S.page_adjust, "pad" to S.pad_what, "clip" to S.page_clip, "words" to S.page_words, "backup" to S.page_backup, "translate" to S.page_translate, "profile" to S.page_profile, "layouts" to S.page_layouts, "debug" to S.page_debug, "about" to S.page_about, "licenses" to S.page_licenses, "looks" to S.page_looks, "links" to S.page_links, "codes" to S.page_codes, "apps" to S.page_apps, "touch" to S.page_touch, "learned" to S.page_learned, "tune" to S.page_tune, "share" to S.page_share, "run" to S.page_run, "mcp" to S.page_mcp, "rules" to S.page_rules, "rule" to S.page_rule)
+        internal val FUZZY = listOf("zh = z", "ch = c", "sh = s", "n = l", "f = h", "r = l", "ang = an", "eng = en", "ing = in")
     }
 }

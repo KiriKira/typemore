@@ -116,11 +116,35 @@ pub extern "system" fn Java_dev_typemore_ime_engine_Native_learned<'a>(mut env: 
     let mut get = |s: &JString| env.get_string(s).map(String::from).unwrap_or_default(); let (dir, query) = (get(&dir), get(&query)); let (words, never) = book::learned::find(Path::new(&dir), &query, max.max(0) as usize);
     let s: String = never.iter().map(|(k, t)| format!("!{}\t\t{t}\t0\n", k.tag())).chain(words.iter().map(|e| format!("{}\t{}\t{}\t{:.2}\n", e.kind.tag(), e.key, e.text, e.weight))).collect(); env.new_string(s).unwrap_or_default()
 }
-/// `how`: 0 forgets how `word` was used, 1 does and never suggests it again, 2 suggests it again. Nobody may have the files open.
+/// `how`: 0 forgets how `words`, one a line, were used, 1 does and never suggests them again, 2 suggests them again. Nobody may have the files open.
+/// Returns what `teach` needs to bring back the first two, or `!` if it did not work.
 #[no_mangle]
-pub extern "system" fn Java_dev_typemore_ime_engine_Native_relearn(mut env: JNIEnv, _: JClass, dir: JString, kind: JString, word: JString, how: jint) -> jboolean {
-    let mut get = |s: &JString| env.get_string(s).map(String::from).unwrap_or_default(); let (dir, kind, word) = (get(&dir), get(&kind), get(&word)); use book::learned::Change::*;
-    let (Some(k), Some(&c)) = (book::Kind::of(&kind), [Forget, Never, Again].get(how as usize)) else { return 0 }; book::learned::change(Path::new(&dir), k, &word, c).is_ok() as jboolean
+pub extern "system" fn Java_dev_typemore_ime_engine_Native_relearn<'a>(mut env: JNIEnv<'a>, _: JClass, dir: JString, kind: JString, words: JString, how: jint) -> JString<'a> {
+    let mut get = |s: &JString| env.get_string(s).map(String::from).unwrap_or_default(); let (dir, kind, words) = (get(&dir), get(&kind), get(&words)); use book::learned::Change::*; let dir = Path::new(&dir); let v: Vec<&str> = words.lines().collect();
+    let r = match (book::Kind::of(&kind), [Forget, Never, Again].get(how as usize)) { (Some(k), Some(&c)) => { let was = if c == Again { vec![] } else { book::learned::of(dir, k, &v) }; book::learned::change(dir, k, &v, c).ok().map(|_| was) } _ => None };
+    env.new_string(r.map_or("!".into(), |v| v.iter().map(|e| format!("{}\t{}\t{}\t{}", e.kind.tag(), e.key, e.text, e.weight)).collect::<Vec<_>>().join("\n"))).unwrap_or_default()
+}
+/// `rows`: word and reading, one a line. The same lines come back the way `makeBook` wants them, empty for what nobody could type.
+#[no_mangle]
+pub extern "system" fn Java_dev_typemore_ime_engine_Native_checkWords<'a>(mut env: JNIEnv<'a>, _: JClass, dicts: JString, rows: JString) -> JString<'a> {
+    let mut get = |s: &JString| env.get_string(s).map(String::from).unwrap_or_default(); let (dicts, rows) = (get(&dicts), get(&rows)); let v: Vec<(&str, &str)> = rows.lines().map(|l| l.split_once('\t').unwrap_or((l, ""))).collect();
+    env.new_string(book::check(&known(&dicts), &v).iter().map(|e| e.as_ref().map_or(String::new(), |e| format!("{}\t{}\t{}\t0", e.kind.tag(), e.key, e.text))).collect::<Vec<_>>().join("\n")).unwrap_or_default()
+}
+/// `words` as they come from `checkWords` and `learned`. Returns the id of the book, or nothing.
+#[no_mangle]
+pub extern "system" fn Java_dev_typemore_ime_engine_Native_makeBook<'a>(mut env: JNIEnv<'a>, _: JClass, dir: JString, dicts: JString, format: JString, title: JString, words: JString) -> JString<'a> {
+    let mut get = |s: &JString| env.get_string(s).map(String::from).unwrap_or_default(); let (dir, dicts, format, title, words) = (get(&dir), get(&dicts), get(&format), get(&title), get(&words));
+    env.new_string(book::make(Path::new(&dir), &known(&dicts), &format, &title, &book::lines(&words)).unwrap_or_default()).unwrap_or_default()
+}
+/// For every one of `words` a 1 if it comes with the app, otherwise a 0.
+#[no_mangle]
+pub extern "system" fn Java_dev_typemore_ime_engine_Native_shipped<'a>(mut env: JNIEnv<'a>, _: JClass, dicts: JString, words: JString) -> JString<'a> {
+    let mut get = |s: &JString| env.get_string(s).map(String::from).unwrap_or_default(); let (dicts, words) = (get(&dicts), get(&words)); env.new_string(book::shipped(&known(&dicts), &book::lines(&words)).iter().map(|&b| if b { '1' } else { '0' }).collect::<String>()).unwrap_or_default()
+}
+/// `words` with how often they are to count as used. The engine takes them in the next time it opens or hears of new books.
+#[no_mangle]
+pub extern "system" fn Java_dev_typemore_ime_engine_Native_teach(mut env: JNIEnv, _: JClass, dir: JString, words: JString) -> jboolean {
+    let mut get = |s: &JString| env.get_string(s).map(String::from).unwrap_or_default(); let (dir, words) = (get(&dir), get(&words)); book::teach(Path::new(&dir), &book::lines(&words)).is_ok() as jboolean
 }
 /// Returns the number of words written, or -1.
 #[no_mangle]

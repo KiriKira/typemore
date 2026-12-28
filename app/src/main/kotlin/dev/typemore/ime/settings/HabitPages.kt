@@ -61,7 +61,7 @@ class HabitPages(private val act: SettingsScreen) {
         if (never.isNotEmpty()) { p.section(str(S.learned_blocked)); for ((kind, _, word) in never) p.row(word) { AlertDialog.Builder(act).setTitle(word).setItems(arrayOf(str(S.learned_again))) { _, _ -> change(kind.drop(1), word, 2) }.show() } }
         box.removeAllViews(); box.addView(v)
     }
-    companion object { /** Fewer say nothing. */ private const val FEW = 50; private const val MOST = 200 }
+    companion object { private const val FEW = Habits.FEW; private const val MOST = 200 }
 }
 
 /** The letter keys, and in each of them where it is hit: the dot is the middle, two out of three touches are within the shape around it. */

@@ -3,6 +3,13 @@
 <resources>
     <string name="news">What’s new</string>
     <string name="news_title">Updated to %1$s</string>
+    <!-- 0.3.0 -->
+    <string name="news_tune">AI tuning</string>
+    <string name="news_tune_sub">A language model proposes words and settings that suit you</string>
+    <string name="news_undoable">You decide, and can undo it</string>
+    <string name="news_undoable_sub">Tick each change; afterwards the week before and since are compared</string>
+    <string name="news_mcp">Tune from a computer</string>
+    <string name="news_mcp_sub">Claude Code and other MCP programs on the same network can propose too</string>
     <!-- 0.2.8 -->
     <string name="news_adapt">Keys adapt to where you tap</string>
     <string name="news_adapt_sub">Taps on the border between two keys go to the one you usually hit there</string>

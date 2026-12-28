@@ -32,6 +32,7 @@ An Android keyboard for Chinese, English and Japanese, made for foldables and on
 - **Keys for terminals and notes.** Esc, Ctrl and arrows in Termux, Markdown marks in Obsidian, and each app can remember its own language.
 - **Learns how you tap.** Taps on the border between two keys go to the one you usually hit there. Your tap positions, mistyped keys and learned words are there to look at, and stay on the phone.
 - **A smarter clipboard.** What you just copied waits in the candidate bar, and links lose their tracking parameters.
+- **Tuned by AI, decided by you.** A language model looks at your learned words and typing mistakes and proposes changes: words to remove or add, settings to adjust. You tick what you want and can undo it later. Claude Code on your computer can do the same over [MCP](docs/ai-tuning.md).
 - **Translate as you type.** Type in your language and the translation appears in the text field, or select some text to have it replaced by its translation. Bring your own API key.
 - **Dictionaries built in.** Typing works offline. You can also import dictionaries from Sogou, Rime, Gboard and others, and take them along with your settings to another phone.
 
@@ -57,8 +58,11 @@ The settings are in Chinese for now.
 Your clipboard, what the keyboard learns and the debug log (off by default) are stored only on your phone. The app goes online only when:
 
 - you translate, or fetch the model list in the translation settings. It connects only to the API you set up.
+- you use AI tuning. It sends the learned words you agree to, your mistyped keys and some settings to the API you set up, never what you wrote. You can take out single words first.
 - you copy a short link. It asks the link's own site where the link leads. You can turn this off.
 - you tap “Check for updates” under About. It asks GitHub.
+
+While “Tune from a computer” is open, one device on the same network that has the token can see the same information. It ends when you leave that page.
 
 Verification codes work only after you allow them in the system settings, and typemore only looks at notifications from the apps you choose, at first your messaging and email apps. A code stays in memory for 5 minutes and is never saved or uploaded.
 

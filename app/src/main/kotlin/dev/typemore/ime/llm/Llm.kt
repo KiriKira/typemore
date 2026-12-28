@@ -19,7 +19,7 @@ import dev.typemore.ime.str
  */
 object Llm {
     class Call { @Volatile var cancelled = false; @Volatile internal var conn: HttpURLConnection? = null; fun cancel() { cancelled = true; conn?.let { c -> pool.execute { runCatching { c.disconnect() } } } } }
-    class Failure(message: String, val retry: Boolean = false, val code: Int = 0, val gone: Boolean = false) : IOException(message)
+    class Failure(message: String, val retry: Boolean = false, val code: Int = 0, val gone: Boolean = false, /** What the provider said, if anything. */ val said: String = "") : IOException(message)
     /** [onSwitch] comes with the first text when another provider than usual had to answer. */
     interface Listener { fun onSwitch(note: String) {}; fun onText(soFar: String); fun onDone(text: String); fun onError(message: String) }
 
@@ -72,7 +72,7 @@ object Llm {
             } finally { runCatching { call.conn?.disconnect() }; call.conn = null }
         }
     }
-    private fun explain(e: Exception) = when (e) { is Failure -> e.message!!; is java.net.UnknownHostException -> str(S.llm_no_host); is java.net.SocketTimeoutException -> str(S.llm_timeout); is javax.net.ssl.SSLException -> str(S.llm_ssl, e.message ?: ""); is java.net.MalformedURLException -> str(S.llm_bad_url); else -> e.message ?: e.javaClass.simpleName }
+    internal fun explain(e: Exception) = when (e) { is Failure -> e.message!!; is java.net.UnknownHostException -> str(S.llm_no_host); is java.net.SocketTimeoutException -> str(S.llm_timeout); is javax.net.ssl.SSLException -> str(S.llm_ssl, e.message ?: ""); is java.net.MalformedURLException -> str(S.llm_bad_url); else -> e.message ?: e.javaClass.simpleName }
 
     internal fun endpoint(p: Profile, tail: String): String { var u = p.url.trim().trimEnd('/')
         for (x in listOf("/chat/completions", "/messages", "/models")) u = u.removeSuffix(x)
@@ -89,22 +89,22 @@ object Llm {
         if (p.extra.isNotBlank()) { val x = try { JSONObject(p.extra) } catch (_: Exception) { throw Failure(str(S.llm_bad_extra)) }; for (k in x.keys()) b.put(k, x.get(k)) }
         return b
     }
-    private fun official(p: Profile) = runCatching { URL(p.url.trim()).host == "api.anthropic.com" }.getOrDefault(false)
-    private val EFFORT = Regex("^claude-(opus-(4-[5-9]|[5-9])|sonnet-(4-6|[5-9])|haiku-[5-9]|fable|mythos)"); private val FALLBACK = Regex("^claude-(fable-5-[12]|opus-5(-[56])?$|sonnet-5-[56])")
+    internal fun official(p: Profile) = runCatching { URL(p.url.trim()).host == "api.anthropic.com" }.getOrDefault(false)
+    internal val EFFORT = Regex("^claude-(opus-(4-[5-9]|[5-9])|sonnet-(4-6|[5-9])|haiku-[5-9]|fable|mythos)"); internal val FALLBACK = Regex("^claude-(fable-5-[12]|opus-5(-[56])?$|sonnet-5-[56])")
 
-    private fun open(p: Profile, url: String, last: Boolean = true): HttpURLConnection = (URL(url).openConnection() as HttpURLConnection).apply {
+    internal fun open(p: Profile, url: String, last: Boolean = true): HttpURLConnection = (URL(url).openConnection() as HttpURLConnection).apply {
         connectTimeout = if (last) 10_000 else 5_000; readTimeout = if (last) 90_000 else 20_000; instanceFollowRedirects = false; setRequestProperty("Content-Type", "application/json"); setRequestProperty("User-Agent", "Typemore")
         val k = p.key.trim()
         if (p.anthropic) { if (k.isNotEmpty()) setRequestProperty("x-api-key", k); setRequestProperty("anthropic-version", if (official(p)) "2026-10-21" else "2023-06-01"); if (official(p) && FALLBACK.containsMatchIn(p.model)) setRequestProperty("anthropic-beta", "server-side-fallback-2026-07-01") }
         else if (k.isNotEmpty()) setRequestProperty("Authorization", "Bearer $k")
     }
-    private fun check(c: HttpURLConnection) {
+    internal fun check(c: HttpURLConnection) {
         val code = c.responseCode; if (code in 200..299) return
         val t = runCatching { c.errorStream?.bufferedReader()?.use { it.readText().take(4000) } }.getOrNull() ?: ""
         val m = runCatching { val o = JSONObject(t); (o.opt("error") as? JSONObject)?.optString("message") ?: o.optString("error").ifEmpty { o.optString("message") } }.getOrNull()?.takeIf { it.isNotBlank() }?.take(200)
         val gone = code == 404 || code == 410 || code in 400..422 && GONE.containsMatchIn(t)
         val why = str(when { gone -> S.llm_code_gone; code == 401 || code == 403 -> S.llm_code_denied; code == 402 -> S.llm_code_broke; code == 429 -> S.llm_code_busy; code in 300..399 -> S.llm_code_moved; else -> S.llm_code_down }, code)
-        throw Failure(if (m != null) str(S.llm_from, why, m) else why, code == 429 || code >= 500, code, gone)
+        throw Failure(if (m != null) str(S.llm_from, why, m) else why, code == 429 || code >= 500, code, gone, m ?: "")
     }
     private val GONE = Regex("(?i)model[^{}]{0,120}(not (exist|found|available)|deprecat|retired|decommission|no longer|discontinued)|not a valid model|model_not_found|模型[^{}]{0,60}(不存在|下线|下架|停用|弃用)")
 

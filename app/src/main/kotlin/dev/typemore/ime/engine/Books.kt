@@ -24,7 +24,7 @@ object Books {
     }
     /** What the engine calls the formats it reads. */
     private val NAMES = mapOf("苹果文本替换" to S.book_plist, "微软输入法扩展词典" to S.book_dctx, "Rime 用户词典" to S.book_rime_user, "Rime 词典" to S.book_rime, "Gboard 个人词典" to S.book_gboard, "微软日文输入法词典" to S.book_msime, "ATOK 单词列表" to S.book_atok, "搜狗拼音文本" to S.book_sogou_text,
-        "词表文本" to S.book_text, "SKK 辞書" to S.book_skk, "文乃个人词" to S.books_file_own, "搜狗细胞词库" to S.book_scel, "百度分类词库" to S.book_bdict, "QQ 拼音分类词库" to S.book_qcel, "微软自定义短语" to S.book_ms_phrases, "微软拼音自学习词库" to S.book_ms_learned)
+        "词表文本" to S.book_text, "SKK 辞書" to S.book_skk, "文乃个人词" to S.books_file_own, "搜狗细胞词库" to S.book_scel, "百度分类词库" to S.book_bdict, "QQ 拼音分类词库" to S.book_qcel, "微软自定义短语" to S.book_ms_phrases, "微软拼音自学习词库" to S.book_ms_learned, "AI 词本" to S.page_tune)
     /** In the order of the engine's list. */
     class Format(private val label: Int, val ext: String, val mime: String, val zh: Boolean, val ja: Boolean) { val title get() = str(label) }
     val formats = listOf(
@@ -41,7 +41,7 @@ object Books {
     fun read() { news = null }
 
     fun list(c: Context): List<Book> = Native.books(c.filesDir.path).lines().filter { it.isNotEmpty() }.map { Book(it) }
-    private fun dicts(c: Context) = listOf("zh", "moe", "ja", "en", "hant").joinToString("\n") { if (Dicts.wanted(it)) Dicts.await(c, it)?.path ?: "" else "" }
+    internal fun dicts(c: Context) = listOf("zh", "moe", "ja", "en", "hant").joinToString("\n") { if (Dicts.wanted(it)) Dicts.await(c, it)?.path ?: "" else "" }
     /** [f] says what to tell in the end, if anything. */
     internal fun job(what: String, f: () -> Pair<String, String>?) { busy = what; watcher?.invoke(); work.execute { val r = try { f() } catch (e: Exception) { str(S.books_failed) to (e.message ?: str(S.cannot_read)) }; ui.post { busy = null; if (r != null) news = r; watcher?.invoke() } } }
 

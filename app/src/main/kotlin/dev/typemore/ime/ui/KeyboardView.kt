@@ -363,7 +363,7 @@ class KeyboardView(ctx: Context, var theme: Theme, private val overlay: Overlay,
         // Chinese weighs every reading of every touch, so standing still it only gets the plausible ones; while walking it gets them all.
         val tight = Lang.han(lang) && !walking; val limit = if (tight) 5f else 31f; val cap = if (tight) 2 else 4; val best = FloatArray(4) { 99f }; val who = IntArray(4)
         for (c in g.cells) { if (c === hit || c.extra || c.key.near == 0 || c.key.near == hit.key.near || abs(c.x - x) > c.w * 1.6f || abs(c.y - y) > c.h * 1.6f) continue
-            val cost = (.3f + (touches.dist(c, x, y) - d0) * inv).coerceIn(.25f, 31f); if (cost > limit) continue; var i = 3; if (cost >= best[3]) continue; while (i > 0 && best[i - 1] > cost) { best[i] = best[i - 1]; who[i] = who[i - 1]; i-- }; best[i] = cost; who[i] = c.key.near }
+            val cost = (.3f + (touches.dist(c, x, y) - d0) * inv + Pairs.cost(hit.key.near, c.key.near)).coerceIn(.25f, 31f); if (cost > limit) continue; var i = 3; if (cost >= best[3]) continue; while (i > 0 && best[i - 1] > cost) { best[i] = best[i - 1]; who[i] = who[i - 1]; i-- }; best[i] = cost; who[i] = c.key.near }
         while (n < cap && who[n] != 0) { out = out or ((who[n].toLong() or ((best[n] * 8).toLong() shl 8)) shl (n * 16)); n++ }
         return out
     }

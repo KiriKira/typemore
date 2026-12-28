@@ -3,6 +3,13 @@
 <resources>
     <string name="news">更新介绍</string>
     <string name="news_title">已更新到 %1$s</string>
+    <!-- 0.3.0 -->
+    <string name="news_tune">AI 调优</string>
+    <string name="news_tune_sub">让大模型按你的习惯清理词、补充词、调整设置</string>
+    <string name="news_undoable">每条都由你决定，随时能撤销</string>
+    <string name="news_undoable_sub">还能对比应用前后 7 天的数据</string>
+    <string name="news_mcp">用电脑上的 AI 调优</string>
+    <string name="news_mcp_sub">同一网络里的 Claude Code 等 MCP 程序也能提方案</string>
     <!-- 0.2.8 -->
     <string name="news_adapt">按你的落点判定按键</string>
     <string name="news_adapt_sub">点在两个键的交界处时，按平时的习惯决定算哪个</string>

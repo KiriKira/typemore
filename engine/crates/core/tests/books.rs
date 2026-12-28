@@ -1,6 +1,6 @@
 //! Importing and exporting word lists. Needs the dictionaries: TYPEMORE_DICT=dir cargo test --release
 use std::path::{Path, PathBuf};
-use typemore_core::{bin::Container, book::{self, export, import, Entry, Format, Kind, Known, Refused}, session::{Lang, Session}};
+use typemore_core::{bin::Container, book::{self, check, export, import, make, shelf, shipped, take_queue, teach, Entry, Format, Kind, Known, Refused}, session::{Lang, Session}};
 
 fn dicts() -> Option<PathBuf> { std::env::var("TYPEMORE_DICT").ok().map(PathBuf::from) }
 struct Tmp(PathBuf);
@@ -144,4 +144,15 @@ fn samples() -> Vec<(&'static str, &'static str, Vec<u8>, Vec<(Kind, &'static st
         assert_eq!(has(Kind::Zh, "ni hao", "你好") && has(Kind::Zh, "he lan mei lu", "荷兰梅鹿") && has(Kind::Zh, "lv dou", "绿豆"), zh, "{f:?} {v:?}"); assert_eq!(has(Kind::Ja, "とうきょう", "東京") && has(Kind::Ja, "れいむ", "麗夢"), ja, "{f:?} {v:?}"); if f == Format::Gboard { assert!(has(Kind::Raw, "dz", "上野一丁目") && has(Kind::Raw, "hello", "hello"), "{v:?}"); }
     }
     assert_eq!(export(&t.0, &b.id, Format::Fcitx).unwrap().1, 2); assert_eq!(export(&t.0, "", Format::Mozc).unwrap().1, 1); assert!(export(&t.0, "../zh", Format::Rime).is_err());
+}
+
+/// What somebody else suggests is taken only if it can be typed.
+#[test]
+fn suggested() {
+    let Some(d) = dicts() else { return }; let known = Known::open(&d); let k = |t: &str, c: &str| check(&known, &[(t, c)]).pop().unwrap().map(|e| (e.kind, e.key));
+    assert_eq!(k("琪露诺", "qi lu nuo"), Some((Kind::Zh, "qi lu nuo".into()))); assert_eq!(k("琪露诺", "qilunuo"), Some((Kind::Zh, "qi lu nuo".into()))); assert_eq!(k("银行", "yín háng"), Some((Kind::Zh, "yin hang".into())));
+    assert_eq!(k("琪露诺", "qi lu"), None); assert_eq!(k("琪露诺", "ni hao ma"), None); assert_eq!(k("你好", "ni3 hao3"), None); assert_eq!(k("你好", ""), None); assert_eq!(k("你\n好", "ni hao"), None);
+    assert_eq!(k("東京", "トウキョウ"), Some((Kind::Ja, "とうきょう".into()))); assert_eq!(k("Kotlin", "kotlin"), Some((Kind::Raw, "kotlin".into()))); assert_eq!(k("维生素C", "weishengsuc"), Some((Kind::Raw, "weishengsuc".into()))); assert_eq!(k("K", "k"), None);
+    let t = Tmp::new("suggested"); let es: Vec<Entry> = check(&known, &[("琪露诺", "qi lu nuo"), ("你好", "ni hao")]).into_iter().flatten().collect(); assert_eq!(shipped(&known, &es)[1], true);
+    let id = make(&t.0, &known, "调优", "一\t二", &es).unwrap(); let s = shelf(&t.0); assert_eq!((s[0].id.clone(), s[0].zh, s[0].format.as_str()), (id, 2, "调优")); teach(&t.0, &es).unwrap(); assert_eq!(take_queue(&t.0, Kind::Zh).len(), 2);
 }

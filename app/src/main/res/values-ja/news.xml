@@ -3,6 +3,13 @@
 <resources>
     <string name="news">新機能</string>
     <string name="news_title">%1$s に更新しました</string>
+    <!-- 0.3.0 -->
+    <string name="news_tune">AI チューニング</string>
+    <string name="news_tune_sub">使い方に合わせて、単語の整理や追加、設定の変更を提案します</string>
+    <string name="news_undoable">決めるのはあなた、取り消しも自由</string>
+    <string name="news_undoable_sub">適用前後の 7 日間を比べられます</string>
+    <string name="news_mcp">パソコンの AI でチューニング</string>
+    <string name="news_mcp_sub">同じネットワークの Claude Code など MCP 対応プログラムからも提案できます</string>
     <!-- 0.2.8 -->
     <string name="news_adapt">押し方に合わせてキーを判定</string>
     <string name="news_adapt_sub">キーの境目を押したときは、ふだんの押し方からどちらかを決めます</string>

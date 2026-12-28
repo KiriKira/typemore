@@ -7,7 +7,7 @@ import dev.typemore.ime.Prefs
  * Nothing is counted in passwords and in private mode. Used on the thread of the [Controller].
  */
 object Habits {
-    const val DAYS = 60
+    const val DAYS = 60; /** Fewer keys or candidates than this say nothing. */ const val FEW = 50
     class Day(@JvmField val day: Long, @JvmField var keys: Int = 0, @JvmField var back: Int = 0, @JvmField var picks: Int = 0, @JvmField var first: Int = 0)
     private var today: Day? = null; private var dirty = false
     private fun date() = java.time.LocalDate.now().toEpochDay()

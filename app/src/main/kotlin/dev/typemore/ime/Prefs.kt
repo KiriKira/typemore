@@ -121,6 +121,8 @@ object Prefs {
     var codes by B("codes", true)
     /** See ime/Habits. */ var days by S("touch_days", "")
     /** The borders between keys go by where they are really hit. See ui/TouchModel. */ var adapt by B("adapt", true)
+    /** See ui/Pairs. */ var pairs by S("pairs", "")
+    /** How many of the learned words may be shown to a language model at most, which model that is and how long it thinks (0 to 2). See tune/. */ var tuneMost by I("tune_most", 300); var tuneModel by L("tune_model"); var tuneLevel by I("tune_level", 1)
     /** She turns up in more places than the space bar. */ var moe by B("moe", false)
     /** What is different in some apps, see [dev.typemore.ime.ime.Apps], and the languages they were left in. */ var apps by S("apps", ""); var appsLeft by S("apps_left", "")
     /** Apps they are read from besides those for text messages and mail, and which of these they are not; names of packages with spaces between. */ var codesAlso by S("codes_also", ""); var codesNot by S("codes_not", "")
