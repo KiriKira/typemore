@@ -1,0 +1,70 @@
+package dev.typemore.ime.settings
+
+import android.app.Activity
+import android.app.Dialog
+import android.graphics.drawable.ColorDrawable
+import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.InsetDrawable
+import android.os.Build
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup
+import android.view.Window
+import android.widget.FrameLayout
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import dev.typemore.ime.R
+import dev.typemore.ime.R.string as S
+import dev.typemore.ime.str
+import dev.typemore.ime.ui.Mascot
+import dev.typemore.ime.ui.Theme
+import dev.typemore.ime.ui.dp
+import dev.typemore.ime.ui.medium
+
+/** What each release brought, for the window that opens with the settings after an update. How to write one: docs/development.md, "更新介绍". */
+object News {
+    /** One line of it, and the page of the settings it is about, by its name in SettingsScreen, if it has one. */
+    class Item(@JvmField val title: Int, @JvmField val sub: Int, @JvmField val page: String? = null)
+    class Release(@JvmField val version: String, @JvmField vararg val items: Item)
+
+    /** The newest first. The release workflow looks for the version it is about to publish here. */
+    val all = listOf(
+        Release("0.2.4", Item(S.news_tools, S.news_tools_sub), Item(S.news_chosen, S.news_chosen_sub, "translate"), Item(S.news_undo, S.news_undo_sub), Item(S.news_enter, S.news_enter_sub), Item(S.news_shift, S.news_shift_sub)),
+    )
+
+    /** A test build comes with everything the release after it will have. */
+    fun plain(version: String) = version.substringBefore('-')
+    /** What came after the version [seen], empty for an unknown one, up to [now]. */
+    fun since(seen: String, now: String, from: List<Release> = all) = from.filter { !Updates.newer(it.version, plain(now)) && Updates.newer(it.version, seen) }
+}
+
+/** The window with [releases] in it. [open] leads to a page; [closed] is told once the user is done with it, however that came about. */
+class NewsWindow(act: Activity, theme: Theme, title: String, releases: List<News.Release>, open: (String) -> Unit, closed: () -> Unit) {
+    private val dialog = Dialog(act)
+    init {
+        val c = act.resources.configuration; val p = Page(act, theme, "", null); val list = p.list; (list.parent as ViewGroup).removeView(list); list.setPadding(0, 0, 0, dp(4))
+        for (r in releases) { if (releases.size > 1) p.section(r.version)
+            for (i in r.items) { val page = i.page; val v = p.row(str(i.title), str(i.sub), f = if (page == null) null else ({ dialog.dismiss(); closed(); open(page) }))
+                if (page != null) (v as LinearLayout).addView(ImageView(act).apply { setImageDrawable(act.getDrawable(R.drawable.ic_chevron_right)!!.mutate().apply { setTint(theme.textDim) }) }, LinearLayout.LayoutParams(dp(22), dp(22)).apply { marginStart = dp(8) }) } }
+        val all = LinearLayout(act).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(20), dp(20), dp(20)); background = GradientDrawable().apply { setColor(theme.bg); cornerRadius = dp(28f) }; clipToOutline = true }
+        // A phone on its side has no room to spare for her.
+        if (c.screenHeightDp >= 480) all.addView(Greeter(act, theme), LinearLayout.LayoutParams(-1, dp(112)))
+        all.addView(p.label(title, 22f, theme.text).apply { typeface = medium; gravity = Gravity.CENTER; if (Build.VERSION.SDK_INT >= 28) isAccessibilityHeading = true }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12); bottomMargin = dp(if (releases.size > 1) 0 else 16) })
+        // Shrinks when there is more than fits, so that the button stays in sight.
+        all.addView(ScrollView(act).apply { addView(list) }, LinearLayout.LayoutParams(-1, -2, 1f))
+        val foot = Page(act, theme, "", null); foot.button(str(S.got_it)) { dialog.dismiss(); closed() }; (foot.list.parent as ViewGroup).removeView(foot.list); foot.list.setPadding(0, 0, 0, 0); all.addView(foot.list, LinearLayout.LayoutParams(-1, -2))
+        dialog.requestWindowFeature(Window.FEATURE_NO_TITLE); dialog.setTitle(title); dialog.setContentView(all); dialog.setOnCancelListener { closed() }
+        dialog.window!!.apply { setBackgroundDrawable(InsetDrawable(ColorDrawable(0), 0, dp(16), 0, dp(16))); setLayout(dp(minOf(c.screenWidthDp - 40, 420)), ViewGroup.LayoutParams.WRAP_CONTENT); attributes = attributes.apply { this.title = title } }
+        dialog.show()
+    }
+    /** Takes it away without the user having seen to it. */
+    fun drop() = dialog.dismiss()
+
+    /** The girl of the space bar, on it. */
+    @android.annotation.SuppressLint("ViewConstructor") private class Greeter(act: Activity, theme: Theme) : FrameLayout(act) {
+        private val guest = Mascot(act, theme)
+        init { importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS; addView(View(act).apply { background = GradientDrawable().apply { setColor(theme.key); cornerRadius = dp(8f) } }, LayoutParams(dp(180), dp(26), Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL)); addView(guest); setOnClickListener { guest.jump() } }
+        override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) { super.onLayout(changed, l, t, r, b); guest.stand((r - l) / 2f, b - t - dp(26f), dp(76f)) }
+    }
+}

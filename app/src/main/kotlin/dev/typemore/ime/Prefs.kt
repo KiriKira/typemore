@@ -42,10 +42,14 @@ object Prefs {
         sp = ctx.applicationContext.getSharedPreferences("typemore", Context.MODE_PRIVATE)
         upgrade()
         foldable = ctx.packageManager.hasSystemFeature(PackageManager.FEATURE_SENSOR_HINGE_ANGLE)
-        if (guide == 0) first(fresh(ctx))
+        if (guide == 0) start(ctx)
     }
     /** Whether the guide through the first settings is still to come: only for those who are new here, not after an update. */ var guide by I("guide", 0); const val GUIDE_DUE = 1; const val GUIDE_DONE = 2
+    /** The version whose news were last seen, or that this began with; empty for whoever comes from a version that did not keep it. See settings/News. */ var news by S("news", "")
+    fun version(ctx: Context) = ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName ?: "0"
     private fun fresh(ctx: Context) = runCatching { ctx.packageManager.getPackageInfo(ctx.packageName, 0).let { it.firstInstallTime == it.lastUpdateTime } }.getOrDefault(false)
+    /** The first time this version or a later one runs. To someone new nothing is news. */
+    internal fun start(ctx: Context) { val new = fresh(ctx); first(new); if (new) news = version(ctx) }
     /** Up to version 0.2.2 a folded phone started with one hand on the right. Whoever has been typing that way since keeps it. */
     internal fun first(new: Boolean) { guide = if (new) GUIDE_DUE else GUIDE_DONE; val k = "mode_${Posture.OUTER_PORT.id}"; if (!new && foldable && k !in sp) sp.edit().putInt(k, Mode.RIGHT).apply() }
     internal fun upgrade() { twins(); homes() }

@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- What is new in each release, see settings/News.kt. The texts of a release that is no longer listed there can go. -->
+<resources>
+    <string name="news">What’s new</string>
+    <string name="news_title">Updated to %1$s</string>
+    <!-- 0.2.4 -->
+    <string name="news_tools">Choose the buttons of the toolbar</string>
+    <string name="news_tools_sub">Hold any button above the keys to add, remove or sort them</string>
+    <string name="news_chosen">Buttons for selected text</string>
+    <string name="news_chosen_sub">Translate, change case or add brackets. Translation needs an API key</string>
+    <string name="news_undo">An undo button</string>
+    <string name="news_undo_sub">Shows above the keys for 8 seconds after you delete, cut or paste</string>
+    <string name="news_enter">Swipe up on Enter to send</string>
+    <string name="news_enter_sub">Where Enter sends already, swiping up starts a new line</string>
+    <string name="news_shift">Shift separates syllables in pinyin</string>
+    <string name="news_shift_sub">For a capital letter, hold Shift, or hold it and tap the letter</string>
+</resources>

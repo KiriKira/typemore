@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- What is new in each release, see settings/News.kt. The texts of a release that is no longer listed there can go. -->
+<resources>
+    <string name="news">新機能</string>
+    <string name="news_title">%1$s に更新しました</string>
+    <!-- 0.2.4 -->
+    <string name="news_tools">ツールバーのボタンを選べます</string>
+    <string name="news_tools_sub">上部のボタンを長押しすると、追加・削除・並べ替えができます</string>
+    <string name="news_chosen">文字を選択すると、専用のボタンに変わります</string>
+    <string name="news_chosen_sub">翻訳、大文字と小文字の切り替え、かっこの追加。翻訳には API キーが必要です</string>
+    <string name="news_undo">元に戻すボタン</string>
+    <string name="news_undo_sub">削除、切り取り、貼り付けのあと、上部の右側に 8 秒間表示されます</string>
+    <string name="news_enter">Enter を上にスワイプして送信</string>
+    <string name="news_enter_sub">Enter がもともと送信の場合は、上スワイプで改行します</string>
+    <string name="news_shift">ピンインの入力中は Shift が「区切り」に</string>
+    <string name="news_shift_sub">大文字は、長押しするか、押したまま文字をタップします</string>
+</resources>

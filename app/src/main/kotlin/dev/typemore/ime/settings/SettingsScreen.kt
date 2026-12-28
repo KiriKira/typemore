@@ -51,7 +51,12 @@ class SettingsScreen : Activity() {
     private val name get() = getString(R.string.app_name)
     private val stack = ArrayList<String>(); lateinit var theme: Theme; private set
      private var editing: Profile? = null; private var exporting: Layout? = null
-    override fun onCreate(b: Bundle?) { super.onCreate(b); Prefs.init(this); if (b == null && Prefs.guide == Prefs.GUIDE_DUE && intent.getStringExtra("section") == null) { startActivity(Intent(this, GuideActivity::class.java)); finish(); return }; runCatching { Girls.settle(this) }; dev.typemore.ime.engine.Dicts.prepare(this); theme = Theme(this); Page.bars(this, theme); size = resources.configuration.let { Triple(it.screenWidthDp, it.screenHeightDp, it.densityDpi) }; val s = b?.getStringArrayList("stack")?.filter { it != "profile" && it != "rule" }; if (s.isNullOrEmpty()) { stack += "home"; intent.getStringExtra("section")?.let { stack += it } } else stack += s; show(); if (b == null) asked(intent) }
+    override fun onCreate(b: Bundle?) { super.onCreate(b); Prefs.init(this); if (b == null && Prefs.guide == Prefs.GUIDE_DUE && intent.getStringExtra("section") == null) { Prefs.news = version; startActivity(Intent(this, GuideActivity::class.java)); finish(); return }; runCatching { Girls.settle(this) }; dev.typemore.ime.engine.Dicts.prepare(this); theme = Theme(this); Page.bars(this, theme); size = resources.configuration.let { Triple(it.screenWidthDp, it.screenHeightDp, it.densityDpi) }; val s = b?.getStringArrayList("stack")?.filter { it != "profile" && it != "rule" }; if (s.isNullOrEmpty()) { stack += "home"; intent.getStringExtra("section")?.let { stack += it } } else stack += s; show(); if (b == null) asked(intent); updated() }
+    override fun onDestroy() { super.onDestroy(); news?.drop() }
+    /** The first time after an update: what is new. Whoever was sent here to answer a question is not asked to read it now. */
+    private fun updated() { if (Prefs.news == version || intent.getStringExtra("ask") != null || intent.getBooleanExtra("only", false)) return; val l = News.since(Prefs.news, version); if (l.isEmpty()) Prefs.news = version else tell(str(S.news_title, News.plain(version)), l) }
+    private var news: NewsWindow? = null; private var again: (() -> Unit)? = null
+    private fun tell(title: String, l: List<News.Release>) { again = { tell(title, l) }; news?.drop(); news = NewsWindow(this, theme, title, l, { n -> stack.clear(); stack += "home"; stack += n; show() }) { news = null; again = null; Prefs.news = version } }
     override fun onNewIntent(i: Intent) { super.onNewIntent(i); stack.clear(); stack += "home"; i.getStringExtra("section")?.let { stack += it }; show(); asked(i) }
     /** Straight to a question the keyboard cannot ask itself. */
     private fun asked(i: Intent) { if (i.getStringExtra("ask") == "shots") shots(true) }
@@ -109,7 +114,7 @@ class SettingsScreen : Activity() {
     private fun menu() { val f = frame; if (f == null) { if (top == "home") show(); return }
         scroll["home"] = pages.getValue("home").scroll; val m = build("home"); m.mark(stack.getOrNull(1) ?: FIRST); pages = pages + ("home" to m); f.removeViewAt(0); f.addView(m.root, 0, LinearLayout.LayoutParams(dp(menuWidth), -1)) }
     /** Folding and unfolding end up here, and so does every other change of size. */
-    override fun onConfigurationChanged(c: Configuration) { super.onConfigurationChanged(c); val s = Triple(c.screenWidthDp, c.screenHeightDp, c.densityDpi); if (s == size) return; if (s.third != size.third) Icons.clear(); size = s; show() }
+    override fun onConfigurationChanged(c: Configuration) { super.onConfigurationChanged(c); val s = Triple(c.screenWidthDp, c.screenHeightDp, c.densityDpi); if (s == size) return; if (s.third != size.third) Icons.clear(); size = s; show(); again?.invoke() }
     private lateinit var size: Triple<Int, Int, Int>
 
     fun retheme() { theme = Theme(this); Page.bars(this, theme) }
@@ -304,12 +309,12 @@ class SettingsScreen : Activity() {
     }
 
     private fun about(p: Page) {
-        p.section(if (name == "Typemore") name else "$name · Typemore"); p.row(str(S.version), null, version) {}
+        p.section(if (name == "Typemore") name else "$name · Typemore"); p.row(str(S.version), null, version, f = null); News.since("", version).let { l -> if (l.isNotEmpty()) p.row(str(S.news)) { tell(str(S.news), l) } }
         update = p.row(str(S.update_check), null, "") { look() }.findViewWithTag<TextView>("value").apply { accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE }; found()
         p.row(str(S.source), Updates.HOME.substringAfter("//")) { web(Updates.HOME) }
         p.section(str(S.about_data)); p.note(resources.openRawResource(R.raw.notice).bufferedReader().use { it.readText() }); p.open("licenses")
     }
-    private val version get() = packageManager.getPackageInfo(packageName, 0).versionName ?: "0"
+    private val version get() = Prefs.version(this)
     /** What came of looking for a new version: here and not on the page, which folding builds again. */
     private var found: () -> Unit = {}; private var update: TextView? = null; private var looking = false
     private fun look() {
@@ -323,7 +328,7 @@ class SettingsScreen : Activity() {
 
     companion object {
         private const val FIRST = "input"
-        private val titles = mapOf("input" to S.page_input, "feel" to S.page_feel, "girl" to S.page_girl, "hands" to S.page_hands, "adjust" to S.page_adjust, "pad" to S.pad_what, "clip" to S.page_clip, "words" to S.page_words, "translate" to S.page_translate, "profile" to S.page_profile, "layouts" to S.page_layouts, "debug" to S.page_debug, "about" to S.page_about, "licenses" to S.page_licenses, "looks" to S.page_looks, "links" to S.page_links, "codes" to S.page_codes, "rules" to S.page_rules, "rule" to S.page_rule)
+        internal val titles = mapOf("input" to S.page_input, "feel" to S.page_feel, "girl" to S.page_girl, "hands" to S.page_hands, "adjust" to S.page_adjust, "pad" to S.pad_what, "clip" to S.page_clip, "words" to S.page_words, "translate" to S.page_translate, "profile" to S.page_profile, "layouts" to S.page_layouts, "debug" to S.page_debug, "about" to S.page_about, "licenses" to S.page_licenses, "looks" to S.page_looks, "links" to S.page_links, "codes" to S.page_codes, "rules" to S.page_rules, "rule" to S.page_rule)
         private val FUZZY = listOf("zh = z", "ch = c", "sh = s", "n = l", "f = h", "r = l", "ang = an", "eng = en", "ing = in")
     }
 }

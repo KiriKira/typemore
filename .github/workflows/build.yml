@@ -60,6 +60,7 @@ jobs:
           head -1 "$N" | grep -q '^# .*{version}' || fail "发布说明 $N 的第一行应该是标题，版本号写成 {version}"
           gh api "repos/$GITHUB_REPOSITORY/contents/$N?ref=v$LAST" -H 'Accept: application/vnd.github.raw+json' > "$RUNNER_TEMP/old.md" 2> /dev/null || true
           ! cmp -s "$N" "$RUNNER_TEMP/old.md" || fail "发布说明 $N 还是 v$LAST 的，请先更新"
+          grep -q "Release(\"${V%%-*}\"" app/src/main/kotlin/dev/typemore/ime/settings/News.kt || fail "News.kt 里没有 ${V%%-*} 的更新介绍，写法见 docs/development.md"
           { scripts/signing-key.sh "$RUNNER_TEMP" && keytool -list -keystore "$RUNNER_TEMP/k.jks" -storepass:file "$RUNNER_TEMP/k.pass" -alias typemore > /dev/null; } || fail "SIGNING_KEY 打不开，可能没有粘贴完整"
 
   test:

@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- What is new in each release, see settings/News.kt. The texts of a release that is no longer listed there can go. -->
+<resources>
+    <string name="news">更新介紹</string>
+    <string name="news_title">已更新到 %1$s</string>
+    <!-- 0.2.4 -->
+    <string name="news_tools">工具列自己選按鈕</string>
+    <string name="news_tools_sub">長按鍵盤上方任何一個按鈕，就能增減和排序</string>
+    <string name="news_chosen">選取文字後，工具列換成處理它的按鈕</string>
+    <string name="news_chosen_sub">翻譯、改大小寫、加括號。翻譯要先填好 API 金鑰</string>
+    <string name="news_undo">復原按鈕</string>
+    <string name="news_undo_sub">刪除、剪下或貼上以後，工具列右邊會出現 8 秒</string>
+    <string name="news_enter">在 Enter 上往上滑，直接傳送</string>
+    <string name="news_enter_sub">Enter 本來就是傳送時，上滑是換行</string>
+    <string name="news_shift">打拼音時，Shift 是「分詞」</string>
+    <string name="news_shift_sub">要打大寫字母，長按它，或者按住它再點字母</string>
+</resources>
