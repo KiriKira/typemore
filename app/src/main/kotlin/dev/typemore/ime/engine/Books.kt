@@ -42,7 +42,8 @@ object Books {
 
     fun list(c: Context): List<Book> = Native.books(c.filesDir.path).lines().filter { it.isNotEmpty() }.map { Book(it) }
     private fun dicts(c: Context) = listOf("zh", "moe", "ja", "en", "hant").joinToString("\n") { if (Dicts.wanted(it)) Dicts.await(c, it)?.path ?: "" else "" }
-    private fun job(what: String, f: () -> Pair<String, String>?) { busy = what; watcher?.invoke(); work.execute { val r = try { f() } catch (e: Exception) { str(S.books_failed) to (e.message ?: str(S.cannot_read)) }; ui.post { busy = null; if (r != null) news = r; watcher?.invoke() } } }
+    /** [f] says what to tell in the end, if anything. */
+    internal fun job(what: String, f: () -> Pair<String, String>?) { busy = what; watcher?.invoke(); work.execute { val r = try { f() } catch (e: Exception) { str(S.books_failed) to (e.message ?: str(S.cannot_read)) }; ui.post { busy = null; if (r != null) news = r; watcher?.invoke() } } }
 
     fun import(ctx: Context, files: List<Uri>) { val c = ctx.applicationContext; job(str(S.books_importing)) {
         val d = dicts(c); val out = ArrayList<String>(); var got = false; var asked = false
@@ -72,6 +73,8 @@ object Books {
             str(S.books_export_done) to count(R.plurals.n_words, n) } finally { tmp.delete() }
     } }
 
+    /** After the files were exchanged. */
+    internal fun prepare(c: Context) = Native.prepareBooks(c.filesDir.path, dicts(c))
     private class Big : IOException()
     private fun copy(c: Context, u: Uri, to: File) { (c.contentResolver.openInputStream(u) ?: throw IOException()).use { i -> to.outputStream().use { o -> val b = ByteArray(1 shl 16); var n = 0L; while (true) { val k = i.read(b); if (k < 0) break; n += k; if (n > 128L shl 20) throw Big(); o.write(b, 0, k) } } } }
     private fun name(c: Context, u: Uri): String = runCatching { c.contentResolver.query(u, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { if (it.moveToFirst()) it.getString(0) else null } }.getOrNull() ?: u.lastPathSegment?.substringAfterLast('/') ?: str(S.book_named)

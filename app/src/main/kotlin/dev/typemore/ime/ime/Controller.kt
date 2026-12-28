@@ -27,7 +27,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.abs
 
 /** Everything the UI needs to draw one state of the candidate bar. Immutable, handed over by reference. */
-class Snap(@JvmField val lang: Int, @JvmField val composing: Boolean, @JvmField val willFix: Boolean, @JvmField val preedit: String, @JvmField val total: Int, @JvmField val cands: Array<String>, @JvmField val side: Array<String>, @JvmField val hl: Int, /** Which one of [side] was picked. */ @JvmField val picked: Int = -1)
+class Snap(@JvmField val lang: Int, @JvmField val composing: Boolean, @JvmField val willFix: Boolean, @JvmField val preedit: String, @JvmField val total: Int, @JvmField val cands: Array<String>, @JvmField val side: Array<String>, @JvmField val hl: Int, /** Which one of [side] was picked. */ @JvmField val picked: Int = -1, /** See [Engine.line]. */ @JvmField val line: Array<String> = Engine.NONE, @JvmField val chosen: Int = 0, @JvmField val place: Int = -1, @JvmField val anew: Boolean = false)
 
 /** What kind of field we are typing into. */
 class Field(val ic: InputConnection?, val info: EditorInfo) {
@@ -179,7 +179,7 @@ class Controller(private val ctx: Context, private val out: Out) {
     /** Push engine output to the editor and the UI. */
     private fun flush() { engine.read(0, PAGE); val c = engine.commit; batch { if (c.isNotEmpty()) commit(spaced(inner(c))); compose(engine.preedit) }; if (c.isNotEmpty() && engine.lang != Lang.EN) east = engine.lang; publish() }
     private fun publish() { if (engine.lang < 0) return; if (field?.compose == false) { out.publish(Snap(engine.lang, false, false, "", 0, Engine.NONE, Engine.NONE, -1)); return }
-        engine.read(0, PAGE); show(Snap(engine.lang, engine.composing, engine.willFix && field?.fixes == true, engine.preedit, engine.total, engine.cands, engine.side, hl, engine.picked)) }
+        engine.read(0, PAGE); show(Snap(engine.lang, engine.composing, engine.willFix && field?.fixes == true, engine.preedit, engine.total, engine.cands, engine.side, hl, engine.picked, engine.line, engine.chosen, engine.place, engine.anew)) }
     /** What the stroke that is still being drawn looks like so far is not worth a note. */
     private fun show(s: Snap) { out.publish(s); if (!stroke) log?.shown(s) }
     private fun caps() { val f = field ?: return; out.caps(engine.lang == Lang.EN && Prefs.autocap && !f.latin && !engine.composing && (tr?.let { it.text.isEmpty() || END.containsMatchIn(it.text) } ?: ((ic?.getCursorCapsMode(f.caps) ?: 0) != 0))) }
@@ -241,6 +241,8 @@ class Controller(private val ctx: Context, private val out: Out) {
         if (en) { batch { if (!typing && before(1).let { it.isNotEmpty() && !it[0].isWhitespace() }) commit(" "); flushCommitOnly(); commit(" ") }; autoSpace = true; publish(); caps() } else flush()
     }
     fun forget(i: Int) = handler.post { log?.add("forget") { put("i", i) }; engine.forget(i); publish(); engine.saveSoon() }
+    /** The user pointed at a piece of what is being composed. */
+    fun point(i: Int) = handler.post { if (!engine.composing) return@post; log?.add("point") { put("i", i) }; engine.point(i); flush() }
     fun syllable(i: Int) = handler.post { log?.add("syllable") { put("i", i); put("s", engine.side.getOrElse(i) { "" }) }; engine.syllable(i); flush() }
     /** All candidates are on screen, with what their characters may be read as, or no longer. */
     fun firsts(on: Boolean) = handler.post { engine.firsts(on); if (on && Lang.han(engine.lang) && engine.composing) publish() }
@@ -664,6 +666,8 @@ class Controller(private val ctx: Context, private val out: Out) {
     }
     /** Everything learned so far is in its files when [done] runs. */
     fun saved(done: () -> Unit) = handler.post { engine.save(); done() }
+    /** Lets [f] exchange the files that the engine works with. */
+    fun instead(f: () -> Unit, done: () -> Unit) = handler.post { val l = engine.lang; if (l >= 0) settle(); engine.close(); try { f() } finally { engine.open(); if (l >= 0) { use(l); engine.configure(mayLearn()); engine.reset(); publish() }; done() } }
     fun booksChanged() = handler.post { engine.booksChanged() }
     fun clearLearned(done: () -> Unit) = handler.post { engine.use(maxOf(0, engine.lang)); engine.clearLearned(); done() }
     fun textNearCursor(n: Int, done: (String) -> Unit) = handler.post { done(ic?.getSelectedText(0)?.toString()?.takeIf { it.isNotEmpty() } ?: "") }

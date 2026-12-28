@@ -10,6 +10,7 @@ fn never_panics() {
         let mut s = Session::new(&dir); if let Ok(p) = Container::open(&Path::new(&dict).join("moe.bin")) { s.add_pack(p); } if let Ok(p) = Container::open(&Path::new(&dict).join("jp.bin")) { s.add_japan(p).unwrap(); } for (l, f) in [(Lang::Zh, "zh.bin"), (Lang::En, "en.bin"), (Lang::Ja, "ja.bin"), (Lang::Hant, "hant.bin")] { s.load(l, Container::open(&Path::new(dict).join(f)).unwrap()).unwrap(); }
         let mut r = seed.wrapping_mul(0x9E3779B97F4A7C15); let mut rnd = move |n: usize| { r ^= r << 13; r ^= r >> 7; r ^= r << 17; (r >> 11) as usize % n }; let mut buf = vec![0u16; 65536]; s.firsts = true;
         for _ in 0..rounds {
+            if rnd(12) == 0 { s.point(rnd(12)); }
             match rnd(130) {
                 0 => { s.set_lang([Lang::Zh, Lang::En, Lang::Ja, Lang::Hant][rnd(4)]); if rnd(3) == 0 { s.zh.as_mut().unwrap().configure(Scheme::from_u8(rnd(7) as u8), if rnd(2) == 0 { 0 } else { 0x1ff }, rnd(4) > 0); } }
                 104..=130 if s.zh.as_ref().unwrap().scheme() == Scheme::Zhuyin => { let near: Vec<(u8, f32)> = (0..rnd(5)).map(|_| (0x80 + rnd(37) as u8, 0.25 + rnd(100) as f32 / 10.0)).collect(); s.key(ZHUYIN[rnd(ZHUYIN.len())], &near); }
@@ -74,5 +75,23 @@ fn candidates_do_not_depend_on_the_way_there() {
             // The same with syllables picked by hand, after which everything starts over.
             if rnd(8) == 0 && scheme != Scheme::T9 { for _ in 0..4 { let i = z.told().len() + rnd(3); let i = if rnd(5) == 0 { rnd(i + 1) } else { i }; assert_eq!(z.pick_syllable(i), fresh.pick_syllable(i)); assert_eq!((all(&z), z.next_syllables()), (all(&fresh), fresh.next_syllables()), "{scheme:?} {} {i}", String::from_utf8_lossy(&keys)); } z.committed_other(); keys.clear(); }
         }
+    }); });
+}
+/// Nor does it show that keys were typed in the middle.
+#[test]
+fn candidates_after_typing_in_the_middle() {
+    use typemore_core::{user::User, zh::Zh, zhdict::ZhDict};
+    let Ok(dict) = std::env::var("TYPEMORE_DICT") else { return }; let d = std::sync::Arc::new(ZhDict::open(&Path::new(&dict).join("zh.bin")).unwrap());
+    std::thread::scope(|sc| for scheme in [Scheme::Full, Scheme::T9, Scheme::Flypy, Scheme::Zhuyin] { let d = &d; sc.spawn(move || {
+        let new = || { let mut z = Zh::new(d.clone(), User::default()); z.configure(scheme, 0, true); z }; let (mut z, mut fresh) = (new(), new()); let mut r = 0x9E3779B97F4A7C15u64; let mut rnd = |n: usize| { r ^= r << 13; r ^= r >> 7; r ^= r << 17; (r >> 11) as usize % n };
+        let words: [&[&str]; 4] = [&["wo", "men", "ming", "tian", "qu", "shang", "hai", "an", "xi", "zh"], &["96", "636", "6464", "8426", "78", "74264", "424", "26", "94"], &["wo", "mf", "mk", "tm", "qu", "uh", "hd", "aj", "xi", "v"], &["ㄨㄛˇ", "ㄇㄣ˙", "ㄇㄧㄥˊ", "ㄊㄧㄢ", "ㄑㄩˋ", "ㄕㄤ", "ㄏㄞˇ", "ㄢ", "ㄒㄧ"]];
+        let words = words[match scheme { Scheme::Full => 0, Scheme::T9 => 1, Scheme::Flypy => 2, _ => 3 }]; let byte = |c: char| if scheme == Scheme::Zhuyin { typemore_core::zhuyin::byte(c).unwrap() } else { c as u8 }; let mut same = 0;
+        for _ in 0..250 {
+            z.committed_other(); for _ in 0..2 + rnd(5) { for c in words[rnd(words.len())].chars() { z.push(byte(c), &[]); } }
+            for _ in 0..3 { let n = z.line().len(); z.point(rnd(n + 1)); for _ in 0..rnd(4) { z.backspace(); } if rnd(4) > 0 { for c in words[rnd(words.len())].chars() { z.push(byte(c), &[]); } } }
+            fresh.committed_other(); let keys = z.input().to_vec(); assert!(!keys.windows(2).any(|w| w == b"''") && keys.first() != Some(&b'\''), "{}", String::from_utf8_lossy(&keys)); for &k in &keys { fresh.push(k, &[]); } if keys.is_empty() || fresh.strain() > 3.0 { continue; }
+            let all = |z: &Zh| (0..z.count()).map(|i| z.text(i)).collect::<Vec<_>>(); assert_eq!(all(&z), all(&fresh), "{scheme:?} {}", String::from_utf8_lossy(&keys)); same += 1;
+        }
+        assert!(same > 80, "{scheme:?} {same}");
     }); });
 }

@@ -1,5 +1,6 @@
 package dev.typemore.ime.layout
 
+import dev.typemore.ime.Form
 import dev.typemore.ime.Mode
 import dev.typemore.ime.Posture
 import dev.typemore.ime.Prefs
@@ -125,14 +126,16 @@ data class Arrange(val row: Float, /** Empty space below the keys. */ val chin: 
     }
 }
 
-/** Every screen and mode has its own arrangement; the hands share one. */
+/** Every screen and mode has its own arrangement; the hands share one. With [Prefs.perForm] a [Form] that was arranged has one as well, and the others go by the common one. */
 object Arranges {
     private val cache = HashMap<String, Arrange?>()
+    private fun own(k: String, f: Form?) = if (Prefs.perForm && f != null) "${k}_${f.id}" else k
     private fun name(p: Posture, mode: Int) = "arr_${p.id}_${when (mode) { Mode.SPLIT -> "s"; Mode.LEFT, Mode.RIGHT -> "h"; Mode.FLOAT -> "p"; else -> "f" }}"
-    fun get(p: Posture, s: Screen, inset: Float): Arrange { val k = name(p, s.mode); if (k !in cache) cache[k] = Prefs.sp.getString(k, null)?.let { runCatching { Arrange.fromJson(JSONObject(it)) }.getOrNull() }
-        val c = cache[k]; if (c != null) return c.sane(s); val d = name(p, s.mode) + s + inset + Prefs.height(p); if (d != defaultFor) { default = default(p, s, inset); defaultFor = d }; return default!! }
+    private fun kept(k: String): Arrange? { if (k !in cache) cache[k] = Prefs.sp.getString(k, null)?.let { runCatching { Arrange.fromJson(JSONObject(it)) }.getOrNull() }; return cache[k] }
+    fun get(p: Posture, s: Screen, inset: Float, f: Form? = null): Arrange { val n = name(p, s.mode)
+        val c = kept(own(n, f)) ?: kept(n); if (c != null) return c.sane(s); val d = name(p, s.mode) + s + inset + Prefs.height(p); if (d != defaultFor) { default = default(p, s, inset); defaultFor = d }; return default!! }
     private var default: Arrange? = null; private var defaultFor = ""
-    fun put(p: Posture, mode: Int, a: Arrange?) { val k = name(p, mode); cache[k] = a; Prefs.sp.edit().apply { if (a == null) remove(k) else putString(k, a.toJson().toString()) }.apply() }
+    fun put(p: Posture, mode: Int, a: Arrange?, f: Form? = null) { val k = own(name(p, mode), f); cache[k] = a; Prefs.sp.edit().apply { if (a == null) remove(k) else putString(k, a.toJson().toString()) }.apply() }
     fun changed(p: Posture, mode: Int) = Prefs.sp.contains(name(p, mode))
     fun clear() { cache.clear(); defaultFor = ""; Prefs.sp.edit().apply { for (k in Prefs.sp.all.keys) if (k.startsWith("arr_") || k.startsWith("height_") || k.startsWith("hand_w_") || k == "split_gap") remove(k) }.apply() }
     fun forget() { cache.clear(); defaultFor = "" }

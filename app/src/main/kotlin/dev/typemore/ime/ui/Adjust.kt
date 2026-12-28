@@ -43,7 +43,7 @@ import kotlin.math.sin
 class Adjust(ctx: Context, var theme: Theme, private val stage: Stage, private val host: Host) : View(ctx) {
     interface Host {
         /** Show [a] now; [keep] it once the finger is up. */
-        fun arranged(a: Arrange, keep: Boolean); fun startingArrange(): Arrange; fun asExtra(k: Key): Key; fun pickKey(then: (Key) -> Unit); fun adjusted()
+        fun arranged(a: Arrange, keep: Boolean); fun startingArrange(): Arrange; fun asExtra(k: Key): Key; fun pickKey(then: (Key) -> Unit); /** Opens the editor at one of the keys of the layout. */ fun editKey(k: Key); fun adjusted()
         /** Changes to mode [m] on this screen, and says which screen that is. */
         fun shape(m: Int): String
     }
@@ -52,7 +52,7 @@ class Adjust(ctx: Context, var theme: Theme, private val stage: Stage, private v
     private val label = textPaint(dp(14f), medium); private val note = TextPaint(textPaint(dp(12.5f), align = Paint.Align.LEFT))
     /** What to go back to: another mode, or in that mode another arrangement. */
     private class Step(val mode: Int, val a: Arrange?)
-    private val undo = ArrayList<Step>(); private var sel = -1; private var hint = ""
+    private val undo = ArrayList<Step>(); private var sel = -1; private var hint = ""; /** One of the layout's own keys that was tapped. */ private var own: Key? = null
 
     // ---- places. "Dp" is the arrangement's own space: x counts from the edge the hand is on.
     private val a get() = stage.arrange!!; private val s get() = stage.screen
@@ -100,6 +100,7 @@ class Adjust(ctx: Context, var theme: Theme, private val stage: Stage, private v
         sample()?.let { k -> val r = stage.keyboard.face(k); r.offset(stage.keysX, stage.keysY); line.color = theme.link; outline(c, k, r, dp(8f)) }
         spelled()?.let { k -> val r = frame(k); line.color = theme.link; line.strokeWidth = dp(1.2f); outline(c, k, r, dp(3f)); line.strokeWidth = dp(1.8f) }
         if (sel in placed.indices && !carrying) { val v = toView(placed[sel].second); fill.color = theme.danger; val (bx, by) = badge(v); c.drawCircle(bx, by, dp(11f), fill); Icons.draw(c, context, R.drawable.ic_close, -1, bx, by, dp(15f)); val (kx, ky) = pull(v); knob(c, kx, ky) }
+        own?.let { k -> for (q in stage.keyboard.geometry?.cells.orEmpty()) if (q.key === k) { val r = stage.keyboard.face(q); r.offset(stage.keysX, stage.keysY); line.color = theme.link; line.strokeWidth = dp(2.6f); c.save(); c.rotate(q.rot, stage.keysX + q.x, stage.keysY + q.y); c.drawRoundRect(r, dp(8f), dp(8f), line); c.restore(); line.strokeWidth = dp(1.8f) } }
         if (carrying) { line.color = theme.link; val f = toView(Area(0f, 0f, a.width(s), a.height(s))); guideX?.let { val x = toView(Area(it, 0f, it, 0f)).left; c.drawLine(x, f.top, x, f.bottom, line) }; guideY?.let { val y = toView(Area(0f, it, 0f, it)).top; c.drawLine(f.left, y, f.right, y, line) }
             if (over < 0) loose?.let { v -> stage.keyboard.paint(c, carried!!, v); line.color = if (from >= 0) theme.danger else theme.link; val o = RectF(v); o.inset(dp(1.5f), dp(3f)); c.drawRoundRect(o, dp(9f), dp(9f), line) } }
         bar(c); if (s.split) for (i in 0..1) { val (x, y) = bow(i); knob(c, x, y) }
@@ -117,7 +118,7 @@ class Adjust(ctx: Context, var theme: Theme, private val stage: Stage, private v
 
     private class Btn(val text: String, val on: Boolean, val main: Boolean, /** One of the modes to choose from. */ val part: Boolean = false, val run: () -> Unit) { var l = 0f; var r = 0f; var cy = 0f; fun has(x: Float, y: Float, reach: Float) = x >= l && x < r && abs(y - cy) < reach }
     private fun buttons(): List<Btn> { val cy = barTop + dp(23f)
-        val b = if (sweeping) listOf(Btn(str(S.look_undo), undo.isNotEmpty(), false) { back() }, Btn(str(S.arr_straight), !a.left.flat || !a.right.flat, false) { level() }) else if (sel >= 0) listOf(Btn(str(S.arr_swap), true, false) { swap() })
+        val b = if (sweeping) listOf(Btn(str(S.look_undo), undo.isNotEmpty(), false) { back() }, Btn(str(S.arr_straight), !a.left.flat || !a.right.flat, false) { level() }) else if (sel >= 0) listOf(Btn(str(S.arr_swap), true, false) { swap() }) else if (own != null) listOf(Btn(str(S.arr_edit), true, false) { own?.let(host::editKey) })
             else listOf(Btn(str(S.look_undo), undo.isNotEmpty(), false) { back() }, Btn(str(S.arr_reset), true, false) { fresh() }) + if (s.split) listOf(Btn(str(S.arr_arcs), true, false) { sweep(true) }) else emptyList()
         var x = stage.keysX + dp(8f); for (q in b) { q.l = x; q.r = x + label.measureText(q.text) + dp(24f); x = q.r + dp(6f) }; val e = if (sweeping) Btn(str(S.arr_drawn), true, true) { sweep(false) } else Btn(str(S.done), true, true) { host.adjusted() }; e.r = minOf(width.toFloat(), stage.keysX + a.width(s) * density) - dp(8f); e.l = e.r - label.measureText(e.text) - dp(32f); for (q in b + e) q.cy = cy; if (sweeping) return b + e
         // The modes are in the middle of the bar, or above it where that is too short.
@@ -194,15 +195,15 @@ class Adjust(ctx: Context, var theme: Theme, private val stage: Stage, private v
     private var act = Act.NONE; private var x0 = 0f; private var y0 = 0f; private var lx = 0f; private var ly = 0f; private var start: Arrange? = null; private var moved = false; private var value = ""
     private var grip: Grip? = null; private var press: Btn? = null; private var pad0 = 0f to 0f; private var stuck = false; private var half = 0
     // A key in the hand: a copy of one on the keyboard ([from] < 0) or an extra one.
-    private var carried: Key? = null; private var from = -1; private var rest: Arrange? = null; private var cw = 0f; private var ch = 0f; private var gx = 0f; private var gy = 0f; private var over = -1; private var loose: RectF? = null; private var guideX: Float? = null; private var guideY: Float? = null
+    private var carried: Key? = null; private var tapped: Key? = null; private var from = -1; private var rest: Arrange? = null; private var cw = 0f; private var ch = 0f; private var gx = 0f; private var gy = 0f; private var over = -1; private var loose: RectF? = null; private var guideX: Float? = null; private var guideY: Float? = null
     private fun tick() { performHapticFeedback(HapticFeedbackConstants.TEXT_HANDLE_MOVE) }
 
     @SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(e: MotionEvent): Boolean {
         if (sweeping && act == Act.NONE && !(e.actionMasked == MotionEvent.ACTION_DOWN && e.y >= barTop && buttons().any { it.has(e.x, e.y, dp(23f)) })) { sweeps(e); return true }
         when (e.actionMasked) {
-            MotionEvent.ACTION_DOWN -> { x0 = e.x; y0 = e.y; lx = e.x; ly = e.y; moved = false; start = a; stuck = false; hint = ""; act = grab(e.x, e.y); if (act != Act.NONE) performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP); invalidate() }
-            MotionEvent.ACTION_MOVE -> { lx = e.x; ly = e.y; if (!moved && hypot(e.x - x0, e.y - y0) > dp(6f)) moved = true; if (moved) move(e.x, e.y); invalidate() }
+            MotionEvent.ACTION_DOWN -> { x0 = e.x; y0 = e.y; lx = e.x; ly = e.y; moved = false; start = a; stuck = false; hint = ""; act = grab(e.x, e.y); if (act != Act.BUTTON && act != Act.CARRY || act == Act.CARRY && from >= 0) own = null; if (act != Act.NONE) performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP); invalidate() }
+            MotionEvent.ACTION_MOVE -> { lx = e.x; ly = e.y; if (!moved && hypot(e.x - x0, e.y - y0) > dp(6f)) moved = true; if (moved) { if (act == Act.CARRY) own = null; move(e.x, e.y) }; invalidate() }
             MotionEvent.ACTION_UP -> { lx = e.x; ly = e.y; up(e.x, e.y); act = Act.NONE; value = ""; carried = null; guideX = null; guideY = null; over = -1; loose = null; invalidate() }
             MotionEvent.ACTION_CANCEL -> { start?.let { if (it !== a) host.arranged(it, false) }; act = Act.NONE; value = ""; carried = null; over = -1; loose = null; guideX = null; guideY = null; invalidate() }
         }
@@ -223,7 +224,7 @@ class Adjust(ctx: Context, var theme: Theme, private val stage: Stage, private v
         if (i >= 0) { val r = placed[i].second; take(a.keys(s)[i].key, i, r.w, r.h, u - r.cx, v - r.cy); return Act.CARRY }
         gs.firstOrNull { if (it.upright) abs(it.x - x) < dp(9f) && y > it.r.top && y < it.r.bottom else abs(it.y - y) < dp(9f) && x > it.r.left && x < it.r.right }?.let { grip = it; return Act.EDGE }
         val c = stage.keyboard.geometry?.cells?.firstOrNull { !it.extra && it.key.code != K.HOLE && it.key.code != K.SIDE && it.dist(x - stage.keysX, y - stage.keysY) == 0f }
-        if (c != null) { take(host.asExtra(c.key), -1, minOf(c.w / density, a.row * 1.7f), a.row, 0f, 0f); return Act.CARRY }
+        if (c != null) { tapped = c.key; take(host.asExtra(c.key), -1, minOf(c.w / density, a.row * 1.7f), a.row, 0f, 0f); return Act.CARRY }
         return if (a.zones(s).any { it.has(u, v) && it.w >= Arrange.MIN && it.h >= Arrange.MIN }) Act.EMPTY else Act.NONE
     }
     private fun take(k: Key, i: Int, w: Float, h: Float, dx: Float, dy: Float) { carried = k; from = i; cw = w; ch = h; gx = dx; gy = dy; over = -1; loose = null; rest = if (i < 0) a else a.copy(extras = a.keys(s).filterIndexed { j, _ -> j != i }) }
@@ -252,7 +253,7 @@ class Adjust(ctx: Context, var theme: Theme, private val stage: Stage, private v
         when (act) {
             Act.BUTTON -> press?.let { if (it.on && x >= it.l && x < it.r) it.run() }
             Act.EDGE, Act.BEND, Act.SPACING, Act.FONT, Act.SIZE -> { hint = ""; commit(b) }
-            Act.CARRY -> if (!moved) { if (from >= 0) sel = if (sel == from) -1 else from else { sel = -1; hint = str(S.arr_hold) } }
+            Act.CARRY -> if (!moved) { if (from >= 0) sel = if (sel == from) -1 else from else { sel = -1; own = if (own === tapped) null else tapped; hint = str(S.arr_hold) } }
                 else if (over >= 0) commit(b) else if (from >= 0 && b.zones(s).none { it.has(u, v) }) { hint = ""; commit(b) } else { hint = ""; host.arranged(b, false) }
             Act.EMPTY -> { sel = -1; if (!moved) host.pickKey { add(it, u, v) } }
             else -> sel = -1

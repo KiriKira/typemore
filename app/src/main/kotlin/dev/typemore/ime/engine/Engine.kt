@@ -20,9 +20,14 @@ class Engine(private val ctx: Context) {
     var preedit = ""; private set
     /** The syllables that were picked, and what the next one may be; [picked] is the last of the former. */ var side: Array<String> = NONE; private set
     var picked = -1; private set
+    /** What is being composed, in pieces to point at: characters that were chosen, [chosen] pieces of them, then syllables. */ var line: Array<String> = NONE; private set
+    var chosen = 0; private set
+    /** How many pieces stand before the place where keys go, -1 at the end of them all; [anew]: the last of those is typed anew. */ var place = -1; private set
+    var anew = false; private set
     var cands: Array<String> = NONE; private set
 
-    fun open() { h = Native.create(ctx.filesDir.path, buf) }
+    private var centres: FloatArray? = null; private var lists = false
+    fun open() { h = Native.create(ctx.filesDir.path, buf); centres?.let { Native.keys(h, it) }; if (lists) firsts(true) }
     fun has(l: Int) = loaded shr l and 1 == 1
     /** True when using [l] has to wait for its dictionary to be unpacked. */
     fun waits(l: Int) = !has(l) && Dicts.find(ctx, NAMES[l]) == null
@@ -44,7 +49,7 @@ class Engine(private val ctx: Context) {
     fun use(l: Int) { ensure(l); if (Lang.han(l) && Prefs.mixEnglish) ensure(Lang.EN); if (Lang.han(l) && Prefs.japanese > 0 && !waits(Lang.JA)) ensure(Lang.JA, false); if (l != lang) { lang = l; Native.lang(h, l) } }
 
     fun key(c: Int, near: Long) = Native.key(h, c, near)
-    fun keys(xy: FloatArray) = Native.keys(h, xy)
+    fun keys(xy: FloatArray) { centres = xy; Native.keys(h, xy) }
     fun glide(xy: FloatArray, n: Int, caps: Boolean) = Native.glide(h, xy, n, caps)
     fun backspace() = Native.op(h, 0, 0)
     fun select(i: Int) = Native.op(h, 1, i)
@@ -59,8 +64,10 @@ class Engine(private val ctx: Context) {
     /** The same while typing goes on. */
     fun saveSoon() = Native.op(h, 15, 0)
     fun syllable(i: Int) = Native.op(h, 9, i)
+    /** Keys go to piece [i] of [line] from now on, or behind them all. */
+    fun point(i: Int) = Native.op(h, 16, i)
     /** Whether [side] is wanted on keyboards with letters too. */
-    fun firsts(on: Boolean) = Native.op(h, 13, if (on) 1 else 0)
+    fun firsts(on: Boolean) { lists = on; Native.op(h, 13, if (on) 1 else 0) }
     fun endStroke() = Native.op(h, 10, 0)
     /** Give dictionary pages back to the system while nobody types. */
     fun release() = Native.op(h, 11, 0)
@@ -74,7 +81,7 @@ class Engine(private val ctx: Context) {
 
     fun read(from: Int, max: Int) {
         Native.result(h, from, max); pos = 0; val f = u(); composing = f and 1 != 0; willFix = f and 2 != 0; total = u(); commit = s(); preedit = s()
-        val n = u(); picked = -1; side = if (n == 0) NONE else Array(n) { if (u() == 1) picked = it; s() }; val k = u(); cands = if (k == 0) NONE else Array(k) { s() }
+        val n = u(); picked = -1; side = if (n == 0) NONE else Array(n) { if (u() == 1) picked = it; s() }; val p = u(); place = if (p == 65535) -1 else p shr 1; anew = place >= 0 && p and 1 == 1; val m = u(); chosen = 0; line = if (m == 0) NONE else Array(m) { chosen += u(); s() }; val k = u(); cands = if (k == 0) NONE else Array(k) { s() }
     }
     private fun u() = chars.get(pos++).code
     private fun s(): String { val n = u(); if (n == 0) return ""; if (n > tmp.size) { val a = CharArray(n); for (i in 0 until n) a[i] = chars.get(pos + i); pos += n; return String(a) }; chars.position(pos); chars.get(tmp, 0, n); pos += n; return String(tmp, 0, n) }

@@ -32,7 +32,7 @@
 | `show` | 候选栏变了 | `lang`，`typed` 拼写，`total` 候选总数，`top` 前 10 个，`at` 选中了第几个，`fix` 按空格会更正 |
 | `pick` | 点了候选词 | `i`，从 0 数 |
 | `commit` | 文字进了输入框 | `s` |
-| `space` `enter` `delete` `undo` `syllable` `forget` `lang` | 按了这些键 | `delete` 的 `held` 是按住时连续删除的次数，点一下是 0 |
+| `space` `enter` `delete` `undo` `syllable` `point` `forget` `lang` | 按了这些键 | `delete` 的 `held` 是按住时连续删除的次数，点一下是 0 |
 | `paste` | 粘贴 | `n` 字数 |
 | `moved` | 光标被移到别处 | |
 | `end` | 离开输入框 | |

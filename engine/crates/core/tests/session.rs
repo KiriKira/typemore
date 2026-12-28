@@ -242,7 +242,7 @@ fn syllables(s: &mut Session) -> (Vec<String>, Vec<String>) {
 /// Picks this one of them.
 fn tell(s: &mut Session, t: &str) { let (told, next) = syllables(s); let i = next.iter().position(|x| x == t).unwrap_or_else(|| panic!("{t} not offered: {next:?}")); assert!(s.syllable(told.len() + i)); }
 #[test] fn reads_the_first_character_as_told() {
-    let (mut s, _u) = need!("first"); fresh(&mut s, "fangan"); assert!(syllables(&mut s).1.len() == 3); s.firsts = false; let mut b = vec![0u16; 8192]; s.write(0, 0, &mut b); assert!(!String::from_utf16_lossy(&b[..40]).contains("fang\0"));
+    let (mut s, _u) = need!("first"); fresh(&mut s, "fangan"); assert!(syllables(&mut s).1.len() == 3); s.firsts = false; let mut b = vec![0u16; 8192]; s.write(0, 0, &mut b); let p = 3 + b[2] as usize; assert_eq!(b[p + 1 + b[p] as usize], 0);
     // What candidates begin with comes first, and picking one leaves only that.
     let start = syllables(&mut s); assert!(start.0.is_empty()); assert_eq!(start.1.join(" "), "fang fan fa"); let before = top(&s, 12); assert_eq!(before[0], "方案");
     s.syllable(1); assert_eq!(s.text(0).unwrap(), "反感"); assert!(!top(&s, 60).iter().any(|t| t.starts_with('方') || t.starts_with('放'))); assert_eq!(syllables(&mut s).0, ["fan"]);
@@ -309,4 +309,38 @@ fn tell(s: &mut Session, t: &str) { let (told, next) = syllables(s); let i = nex
     // jq is jiu; ju or qu when a finger slipped.
     fresh(&mut s, "jqui"); assert_eq!(syllables(&mut s).1[0], "jiu"); tell(&mut s, "qu"); assert!(top(&s, 20).iter().all(|t| "去取趣区曲屈驱趋渠龋瞿蛆祛".contains(t.chars().next().unwrap())), "{:?}", top(&s, 20)); s.syllable(0); assert_eq!(s.text(0).unwrap(), "就是");
     fresh(&mut s, "nihc"); s.syllable(0); assert_eq!(s.text(0).unwrap(), "你好"); assert!((0..s.count()).all(|i| !s.text(i).unwrap().starts_with('比')));
+}
+fn pieces(s: &Session) -> Vec<String> { s.zh.as_ref().unwrap().line().into_iter().map(|p| p.text).collect() }
+fn place(s: &Session) -> Option<(usize, bool)> { let z = s.zh.as_ref().unwrap(); z.place(&z.line()) }
+/// A syllable that was pointed at is typed anew, and what stands around it stays.
+#[test] fn typing_in_the_middle() {
+    let (mut s, _u) = need!("middle");
+    fresh(&mut s, "jintianwamshangchifan"); let v = pieces(&s); let i = v.iter().position(|t| t.starts_with("wa")).unwrap(); assert_eq!(&v[..2], ["jin", "tian"]);
+    let before = top(&s, 9); s.point(i); assert_eq!(top(&s, 9), before, "pointing alone changes nothing"); assert_eq!(place(&s), Some((i + 1, true)));
+    s.point(i); assert_eq!(place(&s), None, "again and it is as it was");
+    fresh(&mut s, "jintianwenshangchifan"); s.point(2); ty(&mut s, "w"); assert_eq!(pieces(&s), ["jin", "tian", "w", "shang", "chi", "fan"]); assert_eq!(place(&s), Some((3, false)));
+    ty(&mut s, "an"); assert_eq!(s.preedit(), "jin'tian'wan'shang'chi'fan"); assert_eq!(s.text(0).unwrap(), "今天晚上吃饭");
+    // Letters go one at a time, then those in front; what comes behind it stays.
+    for want in ["jin'tian'wa'shang'chi'fan", "jin'tian'w'shang'chi'fan", "jin'tian'shang'chi'fan", "jin'tia'shang'chi'fan"] { s.backspace(); assert_eq!(s.preedit(), want); }
+    ty(&mut s, "nwan"); s.point(99); assert_eq!(place(&s), None); ty(&mut s, "le"); assert_eq!(s.preedit(), "jin'tia'n'wan'shang'chi'fan'le");
+    fresh(&mut s, "nihao"); s.point(0); for _ in 0..2 { s.backspace(); } assert_eq!(s.preedit(), "hao"); /* Nothing is left in front of it. */ s.backspace(); assert_eq!(s.preedit(), "ha"); while s.backspace() {} assert!(!s.is_composing());
+    fresh(&mut s, "nihao"); s.point(1); ty(&mut s, "men"); assert_eq!((s.text(0).unwrap(), place(&s)), ("你们".into(), None));
+    fresh(&mut s, "nihao"); s.point(0); ty(&mut s, "women'dou"); assert_eq!(s.preedit(), "wo'men'dou'hao"); s.select(0); assert_eq!(committed(&mut s), "我们都好");
+}
+/// What was chosen already is open again from the word that was pointed at.
+#[test] fn pointing_at_what_was_chosen() {
+    let (mut s, _u) = need!("chosen"); fresh(&mut s, "womenjintianwanshang"); pick(&mut s, "我们"); pick(&mut s, "今天"); assert_eq!(pieces(&s), ["我", "们", "今", "天", "wan", "shang"]);
+    s.point(3); assert_eq!(pieces(&s), ["我", "们", "jin", "tian", "wan", "shang"]); assert_eq!(place(&s), Some((4, true))); ty(&mut s, "nian"); assert_eq!(s.text(0).unwrap(), "今年晚上"); s.select(0); assert_eq!(committed(&mut s), "我们今年晚上");
+    fresh(&mut s, "womenjintian"); pick(&mut s, "我们"); s.point(0); ty(&mut s, "ni"); assert_eq!(pieces(&s), ["ni", "men", "jin", "tian"]);
+}
+#[test] fn typing_in_the_middle_of_other_schemes() {
+    let (mut s, _u) = need!("middle2");
+    s.configure(Scheme::Flypy, Scheme::Flypy, 0, true); fresh(&mut s, "jbtmwfuh"); assert_eq!(pieces(&s), ["jb", "tm", "wf", "uh"]); s.point(2); ty(&mut s, "wj"); assert_eq!(s.text(0).unwrap(), "今天晚上");
+    s.configure(Scheme::T9, Scheme::T9, 0, true); fresh(&mut s, "54684269367426"); let v = pieces(&s); assert_eq!(v[..2], ["jin", "tian"], "{v:?}"); s.point(2); ty(&mut s, "926"); assert_eq!(s.text(0).unwrap(), "今天晚上");
+    s.configure(Scheme::Zhuyin, Scheme::Zhuyin, 0, true); fresh(&mut s, "ㄐㄧㄣㄊㄧㄢㄨㄣˇㄕㄤˋ"); let v = pieces(&s); assert_eq!(v.len(), 4, "{v:?}"); s.point(2); ty(&mut s, "ㄨㄢˇ"); assert_eq!(s.text(0).unwrap(), "今天晚上"); s.point(2); ty(&mut s, "ˋ"); assert_eq!(s.text(0).unwrap(), "今天晚上");
+}
+#[test] fn a_stroke_in_the_middle() {
+    let (mut s, _u) = need!("middle3"); let k = typemore_core::glide::qwerty(); let path = |w: &str| w.bytes().map(|c| k[(c - b'a') as usize]).collect::<Vec<_>>();
+    fresh(&mut s, "womenmingtianqu"); s.point(2); for n in 1..=3 { s.glide(&path("jin")[..n], false); } s.end_glide(); assert_eq!(s.text(0).unwrap(), "我们今天去"); assert_eq!(place(&s), Some((3, false)));
+    s.glide(&path("nian"), false); s.end_glide(); assert_eq!(s.preedit(), "wo'men'jin'nian'tian'qu"); for _ in 0..4 { s.backspace(); } assert_eq!(s.preedit(), "wo'men'jin'tian'qu");
 }

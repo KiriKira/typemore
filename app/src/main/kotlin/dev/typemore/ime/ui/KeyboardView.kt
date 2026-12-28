@@ -375,5 +375,6 @@ class TouchModel {
     private fun apply() { val i = pend; if (i < 0 || !Prefs.learn) return; pend = -1; dirty = true; o[i * 2] = (o[i * 2] + (px - o[i * 2]) * .03f).coerceIn(-.18f, .18f); o[i * 2 + 1] = (o[i * 2 + 1] + (py - o[i * 2 + 1]) * .03f).coerceIn(-.18f, .18f) }
     fun dist(c: Cell, x: Float, y: Float): Float { val i = slot(c.key.near); val ex = x - c.x; val ey = y - c.y; val dx = c.across(ex, ey) / c.dw - o[i * 2]; val dy = c.down(ex, ey) / c.dh - o[i * 2 + 1]; return dx * dx + dy * dy }
     fun forget() { o.fill(0f); pend = -1; dirty = false }
+    /** What is stored was exchanged. */ fun reload() { dirty = false; val b = bucket; bucket = ""; use(b) }
     fun save() { if (!dirty || bucket.isEmpty()) return; dirty = false; Prefs.sp.edit().putString("touch_$bucket", o.joinToString(",") { "%.3f".format(java.util.Locale.ROOT, it) }).apply() }
 }

@@ -31,7 +31,7 @@ An Android keyboard for Chinese, English and Japanese, made for foldables and on
 - **Yours to shape.** Drag right on the keyboard to change its size, spacing and lettering, or to add keys, and choose the buttons on the toolbar. Pick one colour and the rest of the theme follows.
 - **A smarter clipboard.** What you just copied waits in the candidate bar, and links lose their tracking parameters.
 - **Translate as you type.** Type in your language and the translation appears in the text field, or select some text to have it replaced by its translation. Bring your own API key.
-- **Dictionaries built in.** Typing works offline. You can also import dictionaries from Sogou, Rime, Gboard and others.
+- **Dictionaries built in.** Typing works offline. You can also import dictionaries from Sogou, Rime, Gboard and others, and take them along with your settings to another phone.
 
 | English inside pinyin | Japanese from pinyin | One-handed |
 |:---:|:---:|:---:|

@@ -96,7 +96,7 @@ impl Session {
                 if z.scheme() == Scheme::Zhuyin && c != '\'' {
                     let Some(b) = zhuyin::byte(c) else { return false };
                     // A tone belongs to a syllable; a second one takes the place of the first.
-                    if zhuyin::is_tone(b) { match z.input().last() { None => return true, Some(&l) if zhuyin::is_tone(l) => { z.backspace(); } _ => {} } }
+                    if zhuyin::is_tone(b) { match z.before() { None => return true, Some(l) if zhuyin::is_tone(l) => { z.backspace(); } _ => {} } }
                     z.push(b, near); return true;
                 }
                 let ok = c.is_ascii_lowercase() || (c == '\'' && z.is_composing()) || (c == ';' && z.is_composing() && matches!(z.scheme(), Scheme::Mspy | Scheme::Sogou)) || (z.scheme() == Scheme::T9 && ('2'..='9').contains(&c));
@@ -163,6 +163,8 @@ impl Session {
         if z.scheme() != Scheme::T9 { let ok = z.pick_syllable(i); self.mix(); return ok; }
         z.pick_head(i)
     }
+    /// The user pointed at number `i` of what is being composed, or behind it all: that is where keys go from now on.
+    pub fn point(&mut self, i: usize) -> bool { if self.lang != Lang::Zh { return false; } let Some(z) = &mut self.zh else { return false }; if z.point(i) { self.mix(); } true }
     pub fn modify(&mut self) -> bool { self.lang == Lang::Ja && self.ja.as_mut().is_some_and(Ja::modify_last) }
     pub fn select(&mut self, i: usize) -> bool {
         let heard = if self.lang == Lang::Zh { self.zh.as_ref().and_then(|z| z.heard(i)) } else { None };
@@ -193,7 +195,7 @@ impl Session {
     pub fn preedit(&self) -> String { match self.lang { Lang::Zh | Lang::Hant => self.zh.as_ref().map_or(String::new(), Zh::preedit), Lang::En => self.en.as_ref().map_or(String::new(), |e| e.typed().to_string()), Lang::Ja => self.ja.as_ref().map_or(String::new(), Ja::preedit) } }
     pub fn will_fix(&self) -> bool { self.lang == Lang::En && self.en.as_ref().is_some_and(En::will_fix) }
 
-    /// flags | total | commit | preedit | side list | page of candidates. Strings are length-prefixed.
+    /// flags | total | commit | preedit | side list | pieces of the composition | page of candidates. Strings are length-prefixed.
     /// Returns the number of u16 written.
     pub fn write(&mut self, from: usize, max: usize, out: &mut [u16]) -> usize {
         let total = self.count(); let n = total.saturating_sub(from).min(max);
@@ -203,6 +205,9 @@ impl Session {
         // Each syllable comes with a 1 if it was picked. Those are in front, and behind them is what the next one may be.
         let (side, picked): (Vec<&str>, usize) = match &self.zh { Some(z) if self.lang == Lang::Zh => if z.scheme() == Scheme::T9 { (z.head_syllables().into_iter().map(|x| x.0).collect(), 0) } else if self.firsts { (z.told().iter().copied().chain(z.next_syllables()).map(|x| z.spelled(x.0)).collect(), z.told().len()) } else { (vec![], 0) }, _ => (vec![], 0) };
         w.u(side.len() as u16); for (i, t) in side.iter().enumerate() { w.u((i < picked) as u16); w.s(t); }
+        // Each piece comes with a 1 if it was chosen. In front of them: how many stand before the place where keys go, times two, one more if the last of those is typed anew; 65535 behind them all.
+        let (line, place) = match &self.zh { Some(z) if self.lang == Lang::Zh => { let v = z.line(); let p = z.place(&v); (v, p) } _ => (vec![], None) };
+        w.u(place.map_or(65535, |(n, fresh)| (n as u16) << 1 | fresh as u16)); w.u(line.len() as u16); for p in &line { w.u(p.fixed.is_some() as u16); w.s(&p.text); }
         let at = w.p; w.u(0); let mut k = 0u16;
         for i in from..from + n { let Some(t) = self.text(i) else { break }; if !w.s(&t) { break; } k += 1; }
         w.o[at] = k; w.p

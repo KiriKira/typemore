@@ -47,7 +47,7 @@ class LanguagesTest {
     /** Everything but the words is what was chosen for the simplified. */
     @Test fun sharesTheSettings() { val h = Harness { langs = 9; lang = Lang.HANT; scheme = 5 }; h.type("64426"); h.type(" "); assertEquals("你好", h.text); h.next(); assertEquals(Lang.ZH, Prefs.lang); h.type("64426 "); assertEquals("你好你好", h.text); h.close()
         val d = Harness { langs = 9; lang = Lang.HANT; scheme = 3 }; assertTrue(d.keys.geometry!!.cells.any { it.key.text == ";" }); d.close()
-        Prefs.setLayoutId(Lang.HANT, false, "x"); assertEquals("x", Prefs.layoutId(Lang.ZH, false)) }
+        assertEquals(Form.of(Lang.ZH, Posture.OUTER_PORT), Form.of(Lang.HANT, Posture.OUTER_PORT)) }
     @Test fun spacesAroundEnglish() { val h = Harness { langs = 9; lang = Lang.HANT }; h.type("fayigepdfgeiwo "); assertEquals("發一個 PDF 給我", h.text); h.close() }
 
     /** The keys of other keyboards for traditional Chinese: 「」 and $ where the simplified have “” and ￥. Nothing else differs, and nothing gets lost. */

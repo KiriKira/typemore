@@ -132,6 +132,6 @@ class KeyboardWordsTest {
     @Test fun nineKeysInTraditional() {
         Prefs.init(app); Prefs.sp.edit().clear().commit(); fun says(lang: Int) = Layouts.main(app, lang, Posture.OUTER_PORT).rows.flatMap { it.keys }.filter { it.code == K.SEP || it.code == K.CLEAR }.map { it.label }
         Prefs.scheme = 5; assertEquals(listOf("分词", "重输"), says(Lang.ZH)); assertEquals(listOf("分詞", "重輸"), says(Lang.HANT))
-        Prefs.setLayoutId(Lang.HANT, false, "zh_t9"); assertEquals(listOf("分詞", "重輸"), says(Lang.HANT))
+        Prefs.setLayoutId(Form.NINE, false, "zh_t9"); assertEquals(listOf("分詞", "重輸"), says(Lang.HANT))
     }
 }
