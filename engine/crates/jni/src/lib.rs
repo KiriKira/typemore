@@ -136,10 +136,11 @@ pub extern "system" fn Java_dev_typemore_ime_engine_Native_makeBook<'a>(mut env:
     let mut get = |s: &JString| env.get_string(s).map(String::from).unwrap_or_default(); let (dir, dicts, format, title, words) = (get(&dir), get(&dicts), get(&format), get(&title), get(&words));
     env.new_string(book::make(Path::new(&dir), &known(&dicts), &format, &title, &book::lines(&words)).unwrap_or_default()).unwrap_or_default()
 }
-/// For every one of `words` a 1 if it comes with the app, otherwise a 0.
+/// For every one of `words` a 1 if it comes with the app, a 2 if it does with another reading, otherwise a 0.
 #[no_mangle]
 pub extern "system" fn Java_dev_typemore_ime_engine_Native_shipped<'a>(mut env: JNIEnv<'a>, _: JClass, dicts: JString, words: JString) -> JString<'a> {
-    let mut get = |s: &JString| env.get_string(s).map(String::from).unwrap_or_default(); let (dicts, words) = (get(&dicts), get(&words)); env.new_string(book::shipped(&known(&dicts), &book::lines(&words)).iter().map(|&b| if b { '1' } else { '0' }).collect::<String>()).unwrap_or_default()
+    let mut get = |s: &JString| env.get_string(s).map(String::from).unwrap_or_default(); let (dicts, words) = (get(&dicts), get(&words)); let (k, es) = (known(&dicts), book::lines(&words));
+    env.new_string(book::shipped(&k, &es).into_iter().zip(book::misread(&k, &es)).map(|(s, m)| if s { '1' } else if m { '2' } else { '0' }).collect::<String>()).unwrap_or_default()
 }
 /// `words` with how often they are to count as used. The engine takes them in the next time it opens or hears of new books.
 #[no_mangle]

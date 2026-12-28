@@ -18,7 +18,7 @@ import dev.typemore.ime.str
  * HttpURLConnection: an SDK would add megabytes of resident code to a process that must stay tiny.
  */
 object Llm {
-    class Call { @Volatile var cancelled = false; @Volatile internal var conn: HttpURLConnection? = null; fun cancel() { cancelled = true; conn?.let { c -> pool.execute { runCatching { c.disconnect() } } } } }
+    class Call { @Volatile var cancelled = false; @Volatile internal var conn: HttpURLConnection? = null; /** For who waits for something else than the network. */ @Volatile internal var onCancel: (() -> Unit)? = null; fun cancel() { cancelled = true; onCancel?.invoke(); conn?.let { c -> pool.execute { runCatching { c.disconnect() } } } } }
     class Failure(message: String, val retry: Boolean = false, val code: Int = 0, val gone: Boolean = false, /** What the provider said, if anything. */ val said: String = "") : IOException(message)
     /** [onSwitch] comes with the first text when another provider than usual had to answer. */
     interface Listener { fun onSwitch(note: String) {}; fun onText(soFar: String); fun onDone(text: String); fun onError(message: String) }

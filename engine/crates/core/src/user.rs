@@ -21,7 +21,7 @@ const MAX_SAID: usize = 64;
 const MAGIC: &[u8; 8] = b"TMDUSR01";
 
 #[derive(Clone)]
-pub struct Word { pub text: Box<str>, pub key: Box<[u16]>, pub sid: u32, count: f32, last: u32 }
+pub struct Word { pub text: Box<str>, pub key: Box<[u16]>, pub sid: u32, count: f32, last: u32, /** Uses it is given on top of its own, see [`User::lift`]. Never in the file. */ lift: f32 }
 #[derive(Clone, Copy)]
 struct Next { w: u32, count: f32, last: u32 }
 /// What one use changed, to put it back as it was.
@@ -63,7 +63,7 @@ impl User {
     pub fn is_blocked(&self, t: &str) -> bool { !self.blocked.is_empty() && self.blocked.contains(t) }
     #[inline] pub fn eff(&self, i: u32) -> f32 { let w = &self.words[i as usize]; decay(w.count, self.tick - w.last) }
     fn total(&self) -> f32 { decay(self.total, self.tick - self.total_at) }
-    #[inline] pub fn p_uni(&self, i: u32) -> f32 { self.eff(i) / (self.total() + 60.0) }
+    #[inline] pub fn p_uni(&self, i: u32) -> f32 { (self.eff(i) + self.words[i as usize].lift) / (self.total() + 60.0) }
     #[inline] pub fn p_bi(&self, prev: u32, i: u32) -> f32 {
         if prev == NONE { return 0.0; }
         let Some(v) = self.next.get(&prev) else { return 0.0 };
@@ -143,7 +143,7 @@ impl User {
         if fresh {
             i = self.words.len() as u32;
             let pos = self.order.partition_point(|&o| *self.words[o as usize].key <= *key);
-            self.words.push(Word { text: text.into(), key: key.into(), sid, count: 0.0, last: self.tick });
+            self.words.push(Word { text: text.into(), key: key.into(), sid, count: 0.0, last: self.tick, lift: 0.0 });
             self.order.insert(pos, i);
             if sid != NONE { self.sid.insert(sid, i); }
             let k = key[0] as usize;
@@ -178,18 +178,31 @@ impl User {
             let k = (key.into_boxed_slice(), text.into_boxed_str());
             match at.get(&k).or(fresh.get(&k)).copied() {
                 Some(i) => { let had = self.eff(i as u32); let c = had.max(n); sum += c - had; let w = &mut self.words[i]; w.count = c; w.last = self.tick; }
-                None => { sum += n; self.words.push(Word { text: k.1.clone(), key: k.0.clone(), sid, count: n, last: self.tick }); fresh.insert(k, self.words.len() - 1); }
+                None => { sum += n; self.words.push(Word { text: k.1.clone(), key: k.0.clone(), sid, count: n, last: self.tick, lift: 0.0 }); fresh.insert(k, self.words.len() - 1); }
             }
         }
         self.total = sum; self.total_at = self.tick; self.reindex(); self.dirty = true; if self.needs_compaction() { self.compact(); }
     }
+    /// Exactly these words are to rank as if they had been used so many times more, until this is called again. It is not learning: what was really used counts
+    /// as before, for these words and all others, and nothing is left of it once a word is no longer among them.
+    pub fn lift(&mut self, es: Vec<(Vec<u16>, String, u32, f32)>) {
+        let mut want: HashMap<(Vec<u16>, String), (u32, f32)> = HashMap::new();
+        for (key, text, sid, n) in es { if key.is_empty() || key.len() > 255 || text.is_empty() || text.len() > 1000 || !n.is_finite() || n <= 0.0 { continue; } let w = want.entry((key, text)).or_insert((sid, 0.0)); w.1 = w.1.max(n.min(40.0)); }
+        // Usually nothing has changed, and then whatever points into the table stays good.
+        let odd = |w: &Word| w.lift > 0.0 || w.count <= 0.0;
+        if self.words.iter().filter(|w| odd(w)).count() == want.len() && want.iter().all(|((k, t), v)| { let i = self.find(k, t); i != NONE && self.words[i as usize].lift == v.1 }) { return; }
+        self.settle(); for w in &mut self.words { w.lift = 0.0; }
+        let mut fresh = vec![]; for ((key, text), (sid, n)) in want { match self.find(&key, &text) { NONE => fresh.push(Word { text: text.into(), key: key.into(), sid, count: 0.0, last: self.tick, lift: n }), i => self.words[i as usize].lift = n } }
+        fresh.sort_by(|a, b| a.key.cmp(&b.key).then_with(|| a.text.cmp(&b.text))); self.words.extend(fresh);
+        let v: Vec<u32> = (0..self.words.len() as u32).filter(|&i| { let w = &self.words[i as usize]; w.count > 0.0 || w.lift > 0.0 }).collect(); if v.len() != self.words.len() { self.keep(&v); } else { self.reindex(); }
+    }
     /// Everything learned: key, text, and what is left of its uses.
-    pub fn iter(&self) -> impl Iterator<Item = (&[u16], &str, f32)> { (0..self.words.len()).map(|i| (&*self.words[i].key, &*self.words[i].text, self.eff(i as u32))) }
+    pub fn iter(&self) -> impl Iterator<Item = (&[u16], &str, f32)> { (0..self.words.len()).filter(|&i| self.words[i].count > 0.0).map(|i| (&*self.words[i].key, &*self.words[i].text, self.eff(i as u32))) }
     pub fn needs_compaction(&self) -> bool { self.words.len() > MAX_WORDS }
     /// Drops the least useful quarter once the table is full. Indices change, so call between compositions.
     pub fn compact(&mut self) {
         let mut v: Vec<u32> = (0..self.words.len() as u32).collect();
-        v.sort_by(|&a, &b| self.eff(b).total_cmp(&self.eff(a)));
+        let worth = |i: u32| self.eff(i) + self.words[i as usize].lift; v.sort_by(|&a, &b| worth(b).total_cmp(&worth(a)));
         v.truncate(MAX_WORDS * 3 / 4);
         self.keep(&v);
     }
@@ -251,7 +264,7 @@ impl User {
             let (sid, count, last) = (u32r!(), f32::from_bits(u32r!()), u32r!());
             if key.is_empty() || last > u.tick { return Err(err()); }
             let sid = if same || sid == NONE { sid } else { resolve(&key, &text) };
-            u.words.push(Word { text, key, sid, count, last });
+            u.words.push(Word { text, key, sid, count, last, lift: 0.0 });
         }
         for _ in 0..u32r!() { let pr = u32r!(); let k = take(1)?[0]; let mut v = Vec::with_capacity(k as usize); for _ in 0..k { let x = Next { w: u32r!(), count: f32::from_bits(u32r!()), last: u32r!() }; if x.w as usize >= n || x.last > u.tick { return Err(err()); } v.push(x); } if pr as usize >= n { return Err(err()); } u.next.insert(pr, v); }
         for _ in 0..u32r!() { u.blocked.insert(strr!()); }
@@ -274,6 +287,18 @@ mod tests {
             else { u.unsay(1); was.pop(); assert_eq!(&image(&u), was.last().unwrap(), "round {round}"); u.unsay(1); assert_eq!(&image(&u), was.last().unwrap(), "the other half has nothing left to take back"); prev = NONE; }
         }
         for _ in 0..200 { u.say(1); u.observe(NONE, &[1], "z", NONE, 1.0); } u.unsay(500); assert!(u.find(&[1], "z") != NONE); u.unsay(1);
+    }
+    /// A lift leaves no trace, neither on other words nor on what the same words were really used.
+    #[test] fn lifts() {
+        let all = |u: &User| { let mut v: Vec<_> = u.iter().map(|(k, t, n)| (k.to_vec(), t.to_string(), n.to_bits())).collect(); v.sort(); v }; let e = |k: &[u16], t: &str, n: f32| (k.to_vec(), t.to_string(), NONE, n);
+        let mut u = User::default(); let a = u.observe(NONE, &[3, 5], "ab", 7, 1.0); let b = u.observe(a, &[3, 9], "ac", NONE, 2.0); let was = all(&u); let (pa, pb) = (u.p_uni(a), u.p_uni(b));
+        u.lift(vec![e(&[3, 5], "ab", 8.0), e(&[4], "new", 20.0), e(&[4], "new", 5.0), e(&[], "x", 5.0), e(&[1], "y", f32::NAN)]); let n = u.find(&[4], "new"); assert!(u.p_uni(u.find(&[3, 5], "ab")) > pa && u.p_uni(n) > u.p_uni(a)); assert_eq!(u.p_uni(u.find(&[3, 9], "ac")), pb); assert_eq!(all(&u), was); assert_eq!(u.len(), 3);
+        // The same again changes nothing, not even what can still be taken back.
+        u.say(3); u.observe(NONE, &[4], "new", NONE, 1.0); u.lift(vec![e(&[4], "new", 20.0), e(&[3, 5], "ab", 8.0)]); u.unsay(3); assert_eq!(all(&u), was); u.observe(NONE, &[4], "new", NONE, 1.0); u.observe(NONE, &[3, 5], "ab", 7, 1.0);
+        // In the file there are only the uses; a word without any goes with its lift.
+        u.lift(vec![e(&[4], "new", 9.0), e(&[8], "never used", 9.0)]); let mut o = u.image(1); User::seal(&mut o); let p = std::env::temp_dir().join(format!("typemore-lift-{}", std::process::id())); std::fs::write(&p, o).unwrap(); let mut v = User::load(&p, 1, |_, _| NONE).unwrap(); std::fs::remove_file(p).unwrap();
+        v.lift(vec![]); u.lift(vec![]); for u in [&u, &v] { assert_eq!(u.len(), 3); assert_eq!(u.find(&[8], "never used"), NONE); let n = u.find(&[4], "new"); assert!((u.eff(n) - 1.0).abs() < 0.01 && u.p_uni(n) < 0.02); assert!(u.p_bi(u.find(&[3, 5], "ab"), u.find(&[3, 9], "ac")) > 0.0); }
+        u.forget("ab"); u.lift(vec![e(&[3, 5], "ab", 8.0)]); assert!(u.is_blocked("ab"), "what is never to be suggested stays so");
     }
     #[test] fn learn_save_load_forget() {
         let mut u = User::default();

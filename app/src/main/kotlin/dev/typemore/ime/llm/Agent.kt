@@ -11,16 +11,20 @@ import java.util.TreeMap
  * One conversation with a model that may use tools, in either wire format. What the model said goes back to it exactly as it came, thinking included, and nothing
  * that was sent is ever changed: some providers refuse to go on otherwise. All of it happens on the calling thread.
  */
-class Agent(private val p: Profile, private val system: String, private val tools: List<Tool>, /** 0 to 2, see [Providers.depth]. */ private val level: Int, @Volatile var call: Llm.Call) {
+class Agent(private val p: Profile, private val system: String, private val tools: List<Tool>, /** 0 to 2, see [Providers.depth]. */ var level: Int, /** What [next] can be cancelled with. */ var call: Llm.Call) {
     class Tool(val name: String, val about: String, val schema: JSONObject)
     /** [args] is null if they were no JSON, which then is [raw]. */ class Use(val id: String, val name: String, val args: JSONObject?, val raw: String)
     class Answer(val use: Use, val text: String, val bad: Boolean = false)
     class Turn(val text: String, val uses: List<Use>)
 
     private val said = JSONArray(); private var plain = false; private val own = Llm.official(p)
-    fun say(text: String) { said.put(JSONObject().put("role", "user").put("content", text)) }
+    /** What the model asked for last and has not been answered. */ private var open = emptyList<Use>()
+    /** Whether it is the model's turn. */ val waiting get() = said.optJSONObject(said.length() - 1)?.optString("role") != "assistant" || open.isNotEmpty()
+    /** Whatever the model still waits for is answered first: a conversation with a question left open is refused by every provider. */
+    fun settle() { if (open.isNotEmpty()) answer(open.map { Answer(it, "The user stopped this before it was done.", true) }) }
+    fun say(text: String) { settle(); said.put(JSONObject().put("role", "user").put("content", text)) }
     /** All that was asked for in one turn is answered in one. */
-    fun answer(l: List<Answer>) { if (p.anthropic) said.put(JSONObject().put("role", "user").put("content", JSONArray(l.map { a -> JSONObject().put("type", "tool_result").put("tool_use_id", a.use.id).put("content", a.text).also { if (a.bad) it.put("is_error", true) } })))
+    fun answer(l: List<Answer>) { open = emptyList(); if (p.anthropic) said.put(JSONObject().put("role", "user").put("content", JSONArray(l.map { a -> JSONObject().put("type", "tool_result").put("tool_use_id", a.use.id).put("content", a.text).also { if (a.bad) it.put("is_error", true) } })))
         else for (a in l) said.put(JSONObject().put("role", "tool").put("tool_call_id", a.use.id).put("content", a.text)) }
 
     /** Asks for the next turn. [onText] gets what the model has said so far in this one. */
@@ -48,7 +52,7 @@ class Agent(private val p: Profile, private val system: String, private val tool
         c.readTimeout = 300_000; c.requestMethod = "POST"; c.doOutput = true; c.outputStream.use { it.write(b) }; Llm.check(c); val m = if (p.anthropic) Blocks(onText) else Choice(onText)
         c.inputStream.bufferedReader().use { r -> if (c.contentType?.contains("event-stream") != true) m.whole(JSONObject(r.readText())) else Llm.events(r) { d -> if (call.cancelled) throw IOException("cancelled"); val o = try { JSONObject(d) } catch (_: Exception) { return@events true }
             (o.opt("error") as? JSONObject)?.let { throw Llm.Failure(it.optString("message", str(S.llm_broken_off)), it.optString("type") in PASSING) }; m.take(o); true } }
-        if (call.cancelled) throw IOException("cancelled"); val t = m.end(); said.put(m.message()); return t
+        if (call.cancelled) throw IOException("cancelled"); val t = m.end(); said.put(m.message()); open = t.uses; return t
     }
     private abstract class Reply { var stop: String? = null; abstract fun take(o: JSONObject); abstract fun whole(o: JSONObject); abstract fun turn(): Turn; abstract fun message(): JSONObject
         fun end(): Turn { when (stop) { null -> throw Llm.Failure(str(S.llm_broken_off), true); "refusal", "content_filter" -> throw Llm.Failure(str(S.llm_refused)); "max_tokens", "length", "model_context_window_exceeded" -> throw Llm.Failure(str(S.tune_cut)); "schema_enforcement_failed" -> throw Llm.Failure(str(S.llm_garbled), true) }

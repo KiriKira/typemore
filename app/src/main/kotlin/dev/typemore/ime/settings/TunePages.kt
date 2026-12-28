@@ -16,6 +16,7 @@ import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.view.ViewOutlineProvider
+import android.view.inputmethod.InputMethodManager
 import android.widget.EditText
 import android.widget.HorizontalScrollView
 import android.widget.ImageView
@@ -59,11 +60,14 @@ class TunePages(private val act: SettingsScreen) {
     private val plans: () -> Unit = { again(); read(::again) }
     private val calls: () -> Unit = { again() }
     private val run: () -> Unit = { live() }
-    private var shownSig: Any? = null
+    private var shownSig: Any? = null; private var shownLast: Long? = null
     private var liveMsgId = -1L
     private var liveText: TextView? = null
     private var liveSteps: TextView? = null
     private var composerInput: EditText? = null
+    /** The answers so far to the questions of the message [answering]: what was typed and what was picked. The page is built anew more often than one thinks. */
+    private var answering = -1L; private val typed = HashMap<Int, String>(); private val picked = HashMap<Int, LinkedHashSet<String>>()
+    /** Whoever has scrolled up to read is not taken back down by what goes on below. */ private var stay = false
 
     /** While the settings are in front. */
     fun watch(yes: Boolean) {
@@ -71,7 +75,7 @@ class TunePages(private val act: SettingsScreen) {
         else { Plans.watchers -= plans; Tuner.watchers -= run; Mcp.watcher = null }
     }
 
-    private fun again() { on?.let { if (act.showing(it)) act.show(false) } }
+    private fun again() { on?.let { if (act.showing(it)) { stay = !it.low; act.show(false) } } }
     private fun read(then: () -> Unit) {
         val n = ++asked
         work.execute {
@@ -109,7 +113,7 @@ class TunePages(private val act: SettingsScreen) {
 
     fun main(p: Page) {
         on = p
-        shownSig = sig()
+        shownSig = sig(); shownLast = Tuner.chat.lastOrNull()?.id
         liveMsgId = -1L; liveText = null; liveSteps = null; composerInput = null
         if (words == null) read(::again)
 
@@ -133,11 +137,10 @@ class TunePages(private val act: SettingsScreen) {
             p.loose(planBanner(p.theme, x))
         }
 
-        // 1. Ayano's opening greeting bubble: what she can optimize + recommend using for a while first
+        // 1. What she can do, and that it is early for some of it
         val h = Habits.over(7)
-        val visibleWords = words?.let { count(R.plurals.n_words, seen().size) } ?: "…"
-        val tip = if (h.keys < 200 && seen().size < 20) str(S.tune_chat_tip_new, h.keys, visibleWords) else str(S.tune_chat_tip_ready, h.keys, visibleWords)
-        ayanoBubble(p, Tuner.Mood.HI, str(S.tune_chat_intro) + "\n\n" + tip)
+        val fresh = words != null && h.keys < 200 && seen().size < 20
+        ayanoBubble(p, Tuner.Mood.HI, str(S.tune_chat_intro) + if (fresh) "\n\n" + str(S.tune_chat_tip_new) else "")
 
         if (chosen == null) {
             // No provider configured yet
@@ -165,8 +168,9 @@ class TunePages(private val act: SettingsScreen) {
                 }
                 // Custom request
                 box.addView(modeCard(p.theme, str(S.tune_mode_custom), str(S.tune_mode_custom_sub), false, enabled) {
-                    composerInput?.requestFocus()
+                    composerInput?.let { it.requestFocus(); act.getSystemService(InputMethodManager::class.java).showSoftInput(it, 0) }
                 }, cardLp())
+                box.addView(TextView(act).apply { text = str(S.tune_chat_sent, chosen.name); setTextColor(p.theme.textDim); setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f); setLineSpacing(0f, 1.2f); setPadding(dp(2), dp(10), dp(2), 0) })
             }
 
             // 3. Live chat transcript bubbles (User + Ayano)
@@ -184,7 +188,7 @@ class TunePages(private val act: SettingsScreen) {
             p.root.addView(composer(p.theme, chosen), LinearLayout.LayoutParams(-1, -2))
         }
 
-        if (Tuner.chat.isNotEmpty() || fieldOpen) p.scrollToBottom()
+        if (!stay && (Tuner.chat.isNotEmpty() || fieldOpen)) p.scrollToBottom(); stay = false
     }
 
     private fun cardLp() = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) }
@@ -332,9 +336,12 @@ class TunePages(private val act: SettingsScreen) {
         }
 
         // Inline interactive questions card (ASK 🤨？)
-        if (m.questions.isNotEmpty() && !m.answered && Tuner.state == Tuner.State.ASKING) {
+        if (m.questions.isNotEmpty() && (m.answered || Tuner.state != Tuner.State.ASKING)) {
+            for (q in m.questions) bubble.addView(TextView(act).apply { text = q.text; setTextColor(t.textDim); setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f); setPadding(0, dp(6), 0, 0) })
+        } else if (m.questions.isNotEmpty()) {
+            if (answering != m.id) { answering = m.id; typed.clear(); picked.clear() }
             val answers = ArrayList<() -> String>()
-            for (q in m.questions) {
+            for ((n, q) in m.questions.withIndex()) {
                 bubble.addView(TextView(act).apply {
                     text = q.text; typeface = medium; setTextColor(t.text); setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
                     setPadding(0, dp(10), 0, dp(4))
@@ -345,13 +352,13 @@ class TunePages(private val act: SettingsScreen) {
                         setPadding(0, 0, 0, dp(4))
                     })
                 }
-                val selected = LinkedHashSet<String>()
+                val selected = picked.getOrPut(n) { LinkedHashSet() }
                 lateinit var edit: EditText
                 if (q.options.isNotEmpty()) {
                     lateinit var f: Flow
                     f = Flow(act)
                     for ((i, opt) in q.options.withIndex()) {
-                        val c = Chip(act, t, opt, null, false, strike = false)
+                        val c = Chip(act, t, opt, null, opt in selected, strike = false)
                         c.minimumHeight = dp(38); c.isClickable = true
                         c.setOnClickListener {
                             if (q.multi) {
@@ -369,6 +376,7 @@ class TunePages(private val act: SettingsScreen) {
                     bubble.addView(f, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(2) })
                 }
                 edit = EditText(act).apply {
+                    setText(typed[n].orEmpty()); watch { typed[n] = it }
                     hint = str(S.tune_answer); setTextColor(t.text); setHintTextColor(t.textDim)
                     setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f); minLines = 1
                     background = GradientDrawable().apply { setColor(t.bg); cornerRadius = dp(10f); setStroke(maxOf(1, dp(1f).toInt()), t.divider) }
@@ -386,7 +394,7 @@ class TunePages(private val act: SettingsScreen) {
         }
 
         // Inline proposal card (😃！)
-        m.planId?.let { pid ->
+        m.planId?.takeIf { x -> Tuner.chat.last { it.planId == x }.id == m.id }?.let { pid ->
             val waiting = Plans.find(pid)
             val past = Plans.past(pid)
             when {
@@ -398,8 +406,7 @@ class TunePages(private val act: SettingsScreen) {
 
         if (isLast && Tuner.state == Tuner.State.FAILED) {
             bubble.addView(actionButton(t, str(S.tune_again), m.planId == null) {
-                val lastUser = Tuner.chat.lastOrNull { it.fromUser }?.text ?: ""
-                Tuner.start(act, chosen, Tuner.Goal.OWN, lastUser.ifBlank { str(S.tune_goal_checkup) }, seen(), lastUser.ifBlank { null })
+                Tuner.retry(act, chosen, seen())
             }, LinearLayout.LayoutParams(-1, dp(40)).apply { topMargin = dp(10) })
         }
 
@@ -422,7 +429,7 @@ class TunePages(private val act: SettingsScreen) {
             return bar
         }
         val input = EditText(act).apply {
-            setText(draft)
+            setText(draft); setSelection(draft.length)
             hint = str(if (Tuner.canFollowUp) S.tune_chat_followup_hint else S.tune_chat_input_hint)
             setTextColor(t.text); setHintTextColor(t.textDim); setTextSize(TypedValue.COMPLEX_UNIT_SP, 14.5f)
             maxLines = 4; inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE
@@ -533,10 +540,10 @@ class TunePages(private val act: SettingsScreen) {
         val last = Tuner.chat.lastOrNull()
         if (shownSig == sig() && last != null && last.id == liveMsgId && Tuner.state == Tuner.State.RUNNING) {
             liveSteps?.let { tv -> tv.text = last.steps.joinToString("\n") { "✓ $it" }; tv.visibility = if (last.steps.isEmpty()) View.GONE else View.VISIBLE }
-            liveText?.let { tv -> tv.text = last.text.ifBlank { str(S.tune_think) }; tv.visibility = View.VISIBLE }
-            p.scrollToBottom()
+            val low = p.low; liveText?.let { tv -> tv.text = last.text.ifBlank { str(S.tune_think) }; tv.visibility = View.VISIBLE }
+            if (low) p.scrollToBottom()
         } else {
-            act.show(false)
+            stay = !p.low && last?.id == shownLast; act.show(false)
         }
     }
 
