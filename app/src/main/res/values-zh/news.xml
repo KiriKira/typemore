@@ -3,6 +3,15 @@
 <resources>
     <string name="news">更新介绍</string>
     <string name="news_title">已更新到 %1$s</string>
+    <!-- 0.2.6 -->
+    <string name="news_side">单手时，工具栏竖着放</string>
+    <string name="news_side_sub">按钮排到空白的一侧，上方整条都留给候选</string>
+    <string name="news_apps">终端和笔记应用有专用按键</string>
+    <string name="news_apps_sub">Esc、Ctrl、方向键或 Markdown 符号，这些应用还会各自记住语言</string>
+    <string name="news_pads">空白处可以放面板</string>
+    <string name="news_pads_sub">数字小键盘、剪贴板或触摸板，在“调整键盘”里点加号添加</string>
+    <string name="news_drag">剪贴板条目可以拖出来</string>
+    <string name="news_drag_sub">长按后不松手，拖到键盘上方悬浮，或拖到分离键盘中间</string>
     <!-- 0.2.5 -->
     <string name="news_syllable">点拼音，只改打错的那个音节</string>
     <string name="news_syllable_sub">候选上方的小字就是拼音，点哪个就重打哪个</string>

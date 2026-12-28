@@ -25,6 +25,8 @@ data class Screen(val mode: Int, val width: Float, val rows: Float, val bridge: 
 
 /** A key put into empty space. [y] is the distance of its lower edge from the bottom row's, so it keeps its place beside the rows; below them it is negative. */
 class Extra(val key: Key, val x: Float, val y: Float, val w: Float, val h: Float)
+/** An extra key where it fits; [i] is its number in [Arrange.keys]. */
+data class Placed(val key: Key, val area: Area, val i: Int)
 
 enum class Edge { TOP, BOTTOM, OUTER, INNER }
 
@@ -55,17 +57,17 @@ data class Arrange(val row: Float, /** Empty space below the keys. */ val chin: 
         return listOf(Area(0f, 0f, side, h), Area(right(s), 0f, w, h), if (s.split) Area(f[0].r, 0f, f[1].l, if (s.bridge && arches(s) == null) k - row else k) else Area(0f, 0f, 0f, 0f), Area(0f, k, w, h)) }
     fun rect(e: Extra, s: Screen): Area { val b = keysH(s) - e.y; return Area(e.x, b - e.h, e.x + e.w, b) }
     fun extra(k: Key, a: Area, s: Screen) = Extra(k, a.l, keysH(s) - a.b, a.w, a.h)
-    /** One-handed, the empty side starts out with a key to change hands and one to leave. */
-    fun keys(s: Screen): List<Extra> = extras ?: if (!s.hand) emptyList() else { val w = minOf(s.width - wide, 84f); val k = keysH(s); listOf(Extra(Key(K.FULL), wide, k - row, w, row), Extra(Key(K.HAND), wide, k / 2 - row, w, row * 1.4f)) }
+    /** One-handed, the empty side starts out with a key to change hands and one to leave, low enough for the buttons of the strip above them, see ui/Rail. */
+    fun keys(s: Screen): List<Extra> = extras ?: if (!s.hand) emptyList() else { val w = minOf(s.width - wide, BESIDE); listOf(Extra(Key(K.FULL), wide, 0f, w, row * .9f), Extra(Key(K.HAND), wide, row * .9f, w, row * 1.2f)) }
     private fun zone(a: Area, z: List<Area>): Int { var best = -1; var m = 0f; for ((i, x) in z.withIndex()) { val c = a.common(x); if (c > m) { m = c; best = i } }; return best }
     /** The extra keys as they fit right now: a changed screen may leave less room than when they were placed. */
-    fun placed(s: Screen): List<Pair<Key, Area>> { val z = zones(s); return keys(s).mapNotNull { e -> val a = rect(e, s); val i = zone(a, z); if (i < 0 || z[i].w < MIN || z[i].h < MIN) null else e.key to a.into(z[i]) } }
+    fun placed(s: Screen): List<Placed> { val z = zones(s); return keys(s).mapIndexedNotNull { n, e -> val a = rect(e, s); val i = zone(a, z); val m = least(e.key); if (i < 0 || z[i].w < m || z[i].h < m) null else Placed(e.key, a.into(z[i]), n) } }
 
     /** Moves one edge of the key area so that the area grows by [d]. Null when something in the empty space is in the way. */
     fun drag(edge: Edge, d: Float, s: Screen): Arrange? {
         val w = width(s); fun Float.within(lo: Float, hi: Float) = coerceIn(lo, maxOf(lo, hi))
         val n = when (edge) {
-            Edge.TOP -> { val r = (row + d / s.rows).within(34f, (s.maxH - chin) / s.rows); val q = r / row; copy(row = r, extras = extras?.map { if (it.y > -1f) Extra(it.key, it.x, it.y * q, it.w, maxOf(MIN, it.h * q)) else it }) }
+            Edge.TOP -> { val r = (row + d / s.rows).within(34f, (s.maxH - chin) / s.rows); val q = r / row; copy(row = r, extras = extras?.map { if (it.y > -1f) Extra(it.key, it.x, it.y * q, it.w, maxOf(least(it.key), it.h * q)) else it }) }
             Edge.BOTTOM -> copy(chin = (chin - d).within(0f, minOf(140f, s.maxH - keysH(s))))
             Edge.OUTER -> if (s.float) copy(wide = (wide + d).within(KEYS + side * 2, s.width)) else copy(side = (side - d).within(0f, if (s.hand) wide - KEYS else (w - KEYS - if (s.split) gap else 0f) / 2))
             Edge.INNER -> if (s.split) copy(gap = (gap - d * 2).within(28f, w - side * 2 - KEYS)) else if (s.hand) copy(wide = (wide + d).within(side + KEYS, s.width - RAIL)) else this }
@@ -77,7 +79,7 @@ data class Arrange(val row: Float, /** Empty space below the keys. */ val chin: 
     private fun refit(n: Arrange, s: Screen): Arrange? {
         if (extras == null) return n
         val old = zones(s); val new = n.zones(s); val at = ArrayList<Area>(); val out = ArrayList<Extra>()
-        for ((i, e) in extras.withIndex()) { val z = zone(rect(e, s), old); if (z < 0) { out += e; continue }; if (new[z].w < MIN || new[z].h < MIN) return null; val a = n.rect(n.extras!![i], s).into(new[z]); if (at.any { it.hits(a) }) return null; at += a; out += n.extra(e.key, a, s) }
+        for ((i, e) in extras.withIndex()) { val z = zone(rect(e, s), old); if (z < 0) { out += e; continue }; val m = least(e.key); if (new[z].w < m || new[z].h < m) return null; val a = n.rect(n.extras!![i], s).into(new[z]); if (at.any { it.hits(a) }) return null; at += a; out += n.extra(e.key, a, s) }
         return n.copy(extras = out)
     }
 
@@ -97,9 +99,9 @@ data class Arrange(val row: Float, /** Empty space below the keys. */ val chin: 
         for (e in edges) { offer(e, e); offer(e - size, e) }; for (m in mids) offer(m - size / 2, m); return best to line
     }
     /** The lower corner of an extra key, the one towards the middle of the screen, pulled to [x], [y]. */
-    fun resize(a: Area, x: Float, y: Float, z: Area, s: Screen, others: List<Area>): Area? {
-        val k = keysH(s); var b = y.coerceIn(a.t + MIN, maxOf(a.t + MIN, z.b)); for (i in 0..s.rows.toInt()) { val e = k - i * row; if (abs(e - b) < SNAP && e - a.t >= MIN && e <= z.b) b = e }
-        val n = Area(a.l, a.t, x.coerceIn(a.l + MIN, maxOf(a.l + MIN, z.r)), b); return if (others.any { it.hits(n) }) null else n
+    fun resize(a: Area, x: Float, y: Float, z: Area, s: Screen, others: List<Area>, least: Float = MIN): Area? {
+        val k = keysH(s); var b = y.coerceIn(a.t + least, maxOf(a.t + least, z.b)); for (i in 0..s.rows.toInt()) { val e = k - i * row; if (abs(e - b) < SNAP && e - a.t >= least && e <= z.b) b = e }
+        val n = Area(a.l, a.t, x.coerceIn(a.l + least, maxOf(a.l + least, z.r)), b); return if (others.any { it.hits(n) }) null else n
     }
     fun spaced(x: Float, y: Float, unit: Float) = copy(padX = x.coerceIn(.5f, minOf(10f, unit * .22f)), padY = y.coerceIn(.5f, minOf(14f, row * .2f)))
 
@@ -115,8 +117,10 @@ data class Arrange(val row: Float, /** Empty space below the keys. */ val chin: 
         if (extras != null) j.put("keys", JSONArray().also { a -> for (e in extras) a.put(JSONObject().put("x", e.x.toDouble()).put("y", e.y.toDouble()).put("w", e.w.toDouble()).put("h", e.h.toDouble()).put("key", e.key.toJson())) }) }
 
     companion object {
+        /** How wide what is right beside the keys of one hand is at most. */ const val BESIDE = 84f
         /** Smallest extra key, narrowest key area, and what one-handed mode always leaves free beside the keys. */
-        const val MIN = 26f; const val KEYS = 220f; const val RAIL = 40f; const val SMALLEST = .7f; const val LARGEST = 1.5f; private const val SNAP = 6f
+        const val MIN = 26f; /** The same for [K.WIDGETS]. */ const val WIDGET = 150f; fun least(k: Key) = if (k.wide) WIDGET else MIN
+        const val KEYS = 220f; const val RAIL = 40f; const val SMALLEST = .7f; const val LARGEST = 1.5f; private const val SNAP = 6f
         fun fromJson(j: JSONObject): Arrange {
             fun JSONObject.f(k: String, lo: Double, hi: Double): Float { val v = getDouble(k); require(v in lo..hi) { k }; return v.toFloat() }
             return Arrange(j.f("row", 20.0, 200.0), j.f("chin", 0.0, 400.0), j.f("side", 0.0, 2000.0), j.f("gap", 0.0, 3000.0), j.f("wide", 0.0, 4000.0), j.f("px", 0.0, 20.0), j.f("py", 0.0, 30.0),
@@ -145,7 +149,9 @@ object Arranges {
         val low = p == Posture.OUTER_LAND; val w = s.width; val wideScreen = w >= 760
         return Arrange(row = (when (p) { Posture.OUTER_LAND -> 40f; Posture.INNER_LAND -> 54f; else -> 58f }) * Prefs.height(p) / 100, chin = if (low) maxOf(4f, 8f - inset) else maxOf(6f, 18f - inset),
             side = if (s.split) w * (if (wideScreen) .05f else .02f) else if (s.hand) (if (p.inner) 10f else 5f) else if (s.float) 3f else 1.5f, gap = if (s.split) w * Prefs.sp.getInt("split_gap", if (wideScreen) 32 else 22) / 100 else 0f,
-            wide = if (s.hand) (if (p.inner) (w * .36f).coerceIn(310f, 380f) else w * Prefs.oneHandWidth(p) / 100) else if (s.float) minOf(w, 380f) else 0f, padX = if (s.split) 3.9f else if (s.hand && p.inner) 2.6f else 3f, padY = if (low) 4f else 5.8f).sane(s)
+            wide = if (s.hand) (if (p.inner) (w * .36f).coerceIn(310f, 380f) else w * Prefs.oneHandWidth(p) / 100) else if (s.float) minOf(w, 380f) else 0f, padX = if (s.split) 3.9f else if (s.hand && p.inner) 2.6f else 3f, padY = if (low) 4f else 5.8f).sane(s).let { a ->
+            // Unfolded there is room for more than the keys of one hand: the other one gets digits, at its own edge.
+            val from = a.wide + Arrange.BESIDE + 6f; val w = minOf(270f, s.width - from - a.side); val k = a.keysH(s); if (!s.hand || !p.inner || w < Arrange.WIDGET || k < Arrange.WIDGET) a else a.copy(extras = a.keys(s) + Extra(Key(K.PAD_NUM), s.width - a.side - w, 0f, w, k)) }
     }
 }
 

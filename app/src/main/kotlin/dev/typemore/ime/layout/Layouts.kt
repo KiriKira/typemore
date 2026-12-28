@@ -104,6 +104,9 @@ object Layouts {
     val builtin: List<Layout> by lazy { listOf(qwerty(Lang.ZH), t9(), qwerty(Lang.EN), qwerty(Lang.JA), kana()) }
     private val sym by lazy { Array(4) { l -> arrayOf(symbols(l, 1), symbols(l, 2)) } }
     private val num by lazy { number() }
+    /** [K.PAD_NUM]: four rows of four. */
+    val pad by lazy { fun d(vararg k: String) = k.map { Key(text = it) }
+        listOf(d("1", "2", "3") + Key(K.DEL), d("4", "5", "6") + Key(text = "-", more = listOf("+", "*", "=")), d("7", "8", "9") + Key(text = "/", more = listOf(":", "%", "(", ")")), listOf(Key(text = ",", more = listOf(";", " ")), Key(text = "0"), Key(text = ".", more = listOf(":", "#")), Key(K.ENTER))) }
     private var customs: List<Layout>? = null
     /** Bumped on every change so that a running keyboard notices. */
     @Volatile var version = 0; private set

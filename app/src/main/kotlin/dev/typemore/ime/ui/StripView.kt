@@ -42,14 +42,23 @@ class StripView(ctx: Context, var theme: Theme, private val host: Host) : View(c
     /** Something to paste, in the middle, or above the left half of a split keyboard, or above both. Stays until something is typed. */
     class Offer(icon: Int, text: String, onText: () -> Unit, val more: Pair<Int, () -> Unit>?, val onGone: () -> Unit) : Prompt(icon, text, onText, emptyList()) { var thumb: Bitmap? = null }
 
-    private var snap: Snap? = null; private var prompt: Prompt? = null; private var toolsForced = false
+    private var snap: Snap? = null; private var prompt: Prompt? = null
+    /** What the user asked for in place of what would be shown: 0 nothing, 1 the buttons, 2 [KeyBar], 3 anything but that. */ private var front = 0; private var toolsForced get() = front == 1; set(v) { front = if (v) 1 else 0 }
     var expanded = false; set(v) { if (field != v) { field = v; turn.to(if (v) 1f else 0f) } }
     private val turn = Spring(600f, .85f) { invalidate() }
     private val text = textPaint(dp(20f), align = Paint.Align.LEFT); private val label = textPaint(dp(14.5f), medium); private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
     private var xs = FloatArray(64); private var ws = FloatArray(64); private var part = IntArray(64); private var n = 0; private var scroll = 0f; private val nodes = arrayOf(RenderNode("cands"), RenderNode("cands right")); private val scroller = OverScroller(ctx)
     private var hot = -1; private var hotA = 0f; private var down = false; private var appear = 1f
     /** Set by [Stage]: menus open there. */ var overlay: Overlay? = null
-    var tools = Tool.chosen; set(v) { if (field != v) { field = v; invalidate() } }
+    var tools = Tool.chosen; set(v) { if (field != v) { field = v; invalidate(); changed() } }
+    /** The buttons are elsewhere, see [Rail]. */
+    var railed = false; set(v) { if (field != v) { field = v; toolsForced = false; lay(); invalidate() } }
+    /** There is a [KeyBar] for this app that belongs here: while there are neither candidates nor predictions, and for selected text. */
+    var keyed = false; set(v) { if (field != v) { field = v; front = 0; lay(); invalidate(); changed() } }
+    val keying get() = keyed && prompt == null && snap?.composing != true && (front == 2 || front == 0 && !filled && (picks.isNotEmpty() || snap?.cands.isNullOrEmpty()))
+    /** Whether something is left of it that leads on to the others: from the keys to what is done with selected text, to the buttons and back. */ private val gate get() = if (keying) !railed || picks.isNotEmpty() else keyed || !railed
+    /** The buttons are on show, with a way back to the keys before them. */ private val tooled get() = keyed && !railed && toolsForced && prompt == null && snap?.composing != true
+    /** The two ends of the room for them, and between these the gap of a split keyboard. */ fun keyRoom() = floatArrayOf(if (gate) head + side else margin, right, if (apart) to(0) else 0f, if (apart) from(1) else 0f)
     /** For the selected text. They come before predictions and the entries of a password manager. */
     var picks: List<Pick> = emptyList(); set(v) { val was = field.isEmpty(); field = v; if (was != v.isEmpty()) { toolsForced = false; appear = .35f; Ticker.start(this) } else if (v.any { it.busy }) Ticker.start(this); invalidate(); changed() }
     /** Beside the last button there is one that takes back what just happened to the text. */
@@ -59,8 +68,8 @@ class StripView(ctx: Context, var theme: Theme, private val host: Host) : View(c
     /** There are entries of a password manager for this field. They come before predictions, but give way to what is being typed. */
     var filled = false; set(v) { if (field == v) return; field = v; if (v) toolsForced = false; appear = .35f; Ticker.start(this); invalidate(); changed() }
     /** [FillBar] has the room between the buttons to itself. */
-    val filling get() = filled && !choosing && prompt == null && !toolsForced && snap?.composing != true
-    private val choosing get() = picks.isNotEmpty() && prompt == null && !toolsForced && snap?.composing != true
+    val filling get() = filled && !keying && !choosing && prompt == null && !toolsForced && snap?.composing != true
+    private val choosing get() = picks.isNotEmpty() && !keying && prompt == null && !toolsForced && snap?.composing != true
     var onChanged: (() -> Unit)? = null
     private fun changed() { onChanged?.invoke() }
     /** Everything is above the halves right now, and nothing between them. */
@@ -68,11 +77,13 @@ class StripView(ctx: Context, var theme: Theme, private val host: Host) : View(c
     /** That room: its two ends, and between them the two sides of the gap in a split keyboard. */
     fun room() = floatArrayOf(head + side, right, if (apart) to(0) else 0f, if (apart) from(1) else 0f)
 
-    val showingCands get() = prompt == null && !toolsForced && !filling && !choosing && snap.let { it != null && it.cands.isNotEmpty() }
+    val showingCands get() = prompt == null && !keying && !toolsForced && !filling && !choosing && snap.let { it != null && it.cands.isNotEmpty() }
     /** The buttons at both ends may use some of the empty margin of a split keyboard, but never touch the edge of the screen. */
     private val head get() = maxOf(margin - dp(34f), minOf(margin, dp(8f))); private val tail get() = width - maxOf(margin - dp(18f), minOf(margin, dp(8f)))
-    private val idle get() = showingCands && snap?.composing == false
-    private val left get() = if (idle) maxOf(margin, head + side) else margin
+    private val idle get() = showingCands && snap?.composing == false && gate
+    /** The button that brings back the others. */ private fun drawMenu(c: Canvas) { if (gate && !(railed && (filling || prompt != null))) Icons.draw(c, context, if (tooled || keyed && (showingCands || railed && choosing)) R.drawable.ic_keyboard else R.drawable.ic_grid_view, theme.textDim, head + side / 2, height / 2f, dp(20f)) }
+    private fun toTools() { if (!gate) return; val to = if (keying) (if (picks.isNotEmpty()) 3 else 1) else if (tooled || keyed && (showingCands || railed && choosing)) 2 else 1; if (to == 1 && railed) return; front = to; changed(); lay(); invalidate(); appear = .35f; Ticker.start(this) }
+    private val left get() = if (idle || tooled) maxOf(margin, head + side) else margin
     /** Where the last button begins, and what is before it ends. */
     private val edge get() = tail - side; private val right get() = edge - if (undoable) side else 0f
 
@@ -95,7 +106,7 @@ class StripView(ctx: Context, var theme: Theme, private val host: Host) : View(c
     /** How many tools are above the first half. */
     private val near get() = if (areas.size == 1) tools.size else (tools.size + 1) / 2
     private fun toolX(i: Int): Float { val far = i >= near; val (a, b) = areas[if (far) 1 else 0]; return a + (b - a) / (if (far) tools.size - near else near) * (i - (if (far) near else 0) + .5f) }
-    private fun toolAt(x: Float): Int { for ((p, q) in areas.withIndex()) { val (a, b) = q; val n = if (p == 0) near else tools.size - near; if (n > 0 && x >= a && x < b) return p * near + ((x - a) / ((b - a) / n)).toInt().coerceAtMost(n - 1) }; return -1 }
+    private fun toolAt(x: Float): Int { if (railed || keying) return -1; for ((p, q) in areas.withIndex()) { val (a, b) = q; val n = if (p == 0) near else tools.size - near; if (n > 0 && x >= a && x < b) return p * near + ((x - a) / ((b - a) / n)).toInt().coerceAtMost(n - 1) }; return -1 }
     /** Where each of the [picks] is, above one half or both. */
     private class Chip(val i: Int, val l: Float, val r: Float)
     private fun chips(): List<Chip> = (if (Prefs.twin) areas else areas.take(1)).flatMap { (from, b) ->
@@ -122,14 +133,14 @@ class StripView(ctx: Context, var theme: Theme, private val host: Host) : View(c
         val t = text.ellipsize(o.text, minOf(b - a - extra - pad, dp(300f))); val w = text.measureText(t) + pad; val l = a + (b - a - extra - w) / 2; text.textSize = dp(20f); Pill(l, l + w, t) }
     private val round = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
     private fun draw(c: Canvas, o: Offer) {
-        val cy = height / 2f; val r = dp(17f); Icons.draw(c, context, R.drawable.ic_grid_view, theme.textDim, head + side / 2, cy, dp(20f)); Icons.draw(c, context, R.drawable.ic_close, theme.textDim, tail - side / 2, cy, dp(20f))
+        val cy = height / 2f; val r = dp(17f); drawMenu(c); Icons.draw(c, context, R.drawable.ic_close, theme.textDim, tail - side / 2, cy, dp(20f))
         for (p in pills(o)) { fill.color = theme.chip; fill.alpha = (fill.alpha * appear).toInt(); c.drawRoundRect(p.l, cy - r, p.r, cy + r, r, r, fill); val t = o.thumb; val x = p.l + r
         if (t == null) Icons.draw(c, context, o.icon, theme.link, x + dp(2f), cy, dp(19f)) else { val q = dp(14f); val s = 2 * q / minOf(t.width, t.height); round.shader = BitmapShader(t, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP).apply { setLocalMatrix(Matrix().apply { setScale(s, s); postTranslate(x - t.width * s / 2, cy - t.height * s / 2) }) }; c.drawCircle(x, cy, q, round) }
         text.textSize = dp(15.5f); text.color = theme.text; c.drawText(p.text, p.l + dp(38f), text.baseline(cy), text); text.textSize = dp(20f)
         if (o.more != null) { fill.color = theme.chip; fill.alpha = (fill.alpha * appear).toInt(); c.drawCircle(p.r + dp(27f), cy, r, fill); Icons.draw(c, context, o.more.first, theme.text, p.r + dp(27f), cy, dp(18f)) } }
     }
     private fun tapped(o: Offer, x: Float) {
-        if (x > edge) { prompt(null); o.onGone() } else if (x < head + side) { prompt = null; toolsForced = true; appear = .35f; Ticker.start(this) }
+        if (x > edge) { prompt(null); o.onGone() } else if (x < head + side) { if (!railed) prompt = null; toTools() }
         else for (p in pills(o)) if (x in p.l - dp(6f)..p.r + dp(4f)) { prompt(null); o.onText!!(); return } else if (o.more != null && x > p.r && x < p.r + dp(50f)) { prompt(null); o.more.second(); return }
     }
     fun restyle(t: Theme) { theme = t; lay(); invalidate() }
@@ -185,10 +196,11 @@ class StripView(ctx: Context, var theme: Theme, private val host: Host) : View(c
             Icons.draw(c, context, p.icon, theme.link, o + dp(18f), cy, dp(18f)); text.textSize = dp(15f); text.color = theme.text; c.drawText(text.fit(p.text, x - o - dp(46f)), o + dp(34f), text.baseline(cy), text); text.textSize = dp(20f); return
         }
         if (undoable) { val x = right + side / 2; fill.color = theme.chip; c.drawCircle(x, cy, dp(17f), fill); Icons.draw(c, context, R.drawable.ic_undo, theme.link, x, cy, dp(20f)) }
-        if (filling) { Icons.draw(c, context, R.drawable.ic_grid_view, theme.textDim, head + side / 2, cy, dp(20f)); Icons.draw(c, context, R.drawable.ic_close, theme.textDim, tail - side / 2, cy, dp(20f)); return }
-        if (choosing) { drawPicks(c); Icons.draw(c, context, R.drawable.ic_grid_view, theme.textDim, head + side / 2, cy, dp(20f)); Icons.draw(c, context, R.drawable.ic_keyboard_hide, theme.textDim, tail - side / 2, cy, dp(21f)); return }
+        if (keying) { drawMenu(c); Icons.draw(c, context, R.drawable.ic_keyboard_hide, theme.textDim, tail - side / 2, cy, dp(21f)); return }
+        if (filling) { drawMenu(c); Icons.draw(c, context, R.drawable.ic_close, theme.textDim, tail - side / 2, cy, dp(20f)); return }
+        if (choosing) { drawPicks(c); drawMenu(c); Icons.draw(c, context, R.drawable.ic_keyboard_hide, theme.textDim, tail - side / 2, cy, dp(21f)); return }
         if (showingCands) {
-            if (snap?.composing == false) Icons.draw(c, context, R.drawable.ic_grid_view, theme.textDim, head + side / 2, cy, dp(20f))
+            if (snap?.composing == false) drawMenu(c)
             if (c.isHardwareAccelerated && !nodes[parts - 1].hasDisplayList()) snap?.let { record(it) }
             for (p in 0 until parts) { c.save(); c.clipRect(from(p), 0f, to(p), height.toFloat()); c.translate(from(p) - moved(p), 0f)
                 if (hot in 0 until n && part[hot] == p && hotA > 0f) { fill.color = theme.press; fill.alpha = (fill.alpha * hotA).toInt(); c.drawRoundRect(xs[hot] + dp(3f), lift, xs[hot] + ws[hot] - dp(3f), height - if (lined) dp(3f) else dp(6f), dp(10f), dp(10f), fill) }
@@ -198,7 +210,8 @@ class StripView(ctx: Context, var theme: Theme, private val host: Host) : View(c
             if (lined) snap?.let { drawLine(c, it) }
             val x = tail - side / 2; c.save(); c.rotate(180f * turn.x, x, cy); Icons.draw(c, context, R.drawable.ic_expand_more, theme.textDim, x, cy, dp(24f)); c.restore()
         } else {
-            for ((i, t) in tools.withIndex()) { val x = toolX(i); if (hot == i && hotA > 0f) { fill.color = theme.press; fill.alpha = (fill.alpha * hotA).toInt(); c.drawCircle(x, cy, dp(18f), fill) }
+            if (tooled) drawMenu(c)
+            if (!railed) for ((i, t) in tools.withIndex()) { val x = toolX(i); if (hot == i && hotA > 0f) { fill.color = theme.press; fill.alpha = (fill.alpha * hotA).toInt(); c.drawCircle(x, cy, dp(18f), fill) }
                 draw(c, t, x, cy, dp(21f), theme.textDim, theme.textDim) }
             Icons.draw(c, context, R.drawable.ic_keyboard_hide, theme.textDim, tail - side / 2, cy, dp(21f))
         }
@@ -250,11 +263,12 @@ class StripView(ctx: Context, var theme: Theme, private val host: Host) : View(c
         val p = prompt; if (p is Offer) { tapped(p, x); return }
         if (p != null) { if (x > edge) { prompt(null); p.onClose?.invoke(); return }; var r = right; for (act in p.actions.reversed()) { val w = label.measureText(act.first) + dp(26f); if (x > r - w && x <= r) { prompt = null; invalidate(); act.second(); return }; r -= w }; if (x < r) p.onText?.let { prompt = null; invalidate(); it() }; return }
         if (undoable && x > right && x <= edge) { undoable = false; host.onTakeBack(); return }
-        if (choosing) { if (x > edge) host.onTool(Tool.HIDE) else if (x < head + side) { toolsForced = true; appear = .35f; Ticker.start(this) } else picks.getOrNull(hot)?.run?.invoke(); return }
-        if (filling) { if (x > edge) host.onFillsClosed() else if (x < head + side) { toolsForced = true; appear = .35f; Ticker.start(this) }; return }
+        if (keying) { if (x > edge) host.onTool(Tool.HIDE) else if (x < head + side) toTools(); return }
+        if (choosing) { if (x > edge) host.onTool(Tool.HIDE) else if (x < head + side) toTools() else picks.getOrNull(hot)?.run?.invoke(); return }
+        if (filling) { if (x > edge) host.onFillsClosed() else if (x < head + side) toTools(); return }
         if (piece >= 0) { if (lined) host.onPoint(piece); return }
-        if (showingCands) { if (x > edge) host.onExpand() else if (idle && x < head + side) { toolsForced = true; appear = .35f; Ticker.start(this) } else if (hot >= 0) host.onPick(hot) }
-        else if (x > edge) host.onTool(Tool.HIDE) else if (hot in tools.indices) host.onTool(tools[hot])
+        if (showingCands) { if (x > edge) host.onExpand() else if (idle && x < head + side) toTools() else if (hot >= 0) host.onPick(hot) }
+        else if (x > edge) host.onTool(Tool.HIDE) else if (tooled && x < head + side) toTools() else if (hot in tools.indices) host.onTool(tools[hot])
     }
 }
 

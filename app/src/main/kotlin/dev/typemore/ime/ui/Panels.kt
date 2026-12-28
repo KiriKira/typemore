@@ -153,15 +153,15 @@ class EmojiPanel(ctx: Context, private var theme: Theme, private val overlay: Ov
 
 /** Clipboard history as cards. */
 @SuppressLint("ViewConstructor")
-class ClipPanel(ctx: Context, private var theme: Theme, private val store: ClipStore, private val host: Host) : ViewGroup(ctx), Halves {
-    interface Host { fun paste(c: Clip, plain: Boolean); fun original(c: Clip); fun translate(c: Clip); fun edit(c: Clip); /** In a window of its own. */ fun float(c: Clip); /** Between the halves of the keyboard, if [roomy]. */ fun between(c: Clip); val roomy: Boolean; fun closePanel(); fun openClipSettings(); fun askForShots() }
+class ClipPanel(ctx: Context, private var theme: Theme, private val store: ClipStore, private val host: Host, /** Beside the keys: narrower, and without buttons until an entry is held. */ private val slim: Boolean = false) : ViewGroup(ctx), Halves {
+    interface Host { fun paste(c: Clip, plain: Boolean); fun original(c: Clip); fun translate(c: Clip); fun edit(c: Clip); /** In a window of its own. */ fun float(c: Clip); /** Between the halves of the keyboard, if [roomy]. */ fun between(c: Clip); val roomy: Boolean; /** It is being dragged to one of these two places. */ fun carry(c: Clip, e: MotionEvent); fun closePanel(); fun openClipSettings(); fun askForShots() }
     private var clips: List<Clip> = emptyList(); private var chosen: Clip? = null; private var confirm = false
     /** One line on top, until it is answered, about something that needs a permission. */
     private var hint = false; private val o get() = if (hint) 1 else 0
     private val thumbs = object : LruCache<String, Bitmap>(6 shl 20) { override fun sizeOf(k: String, v: Bitmap) = v.byteCount }
     private val grid: RowList = object : RowList(ctx, theme) {
         val p = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { textSize = dp(14f) }; val m = textPaint(dp(10.5f), align = Paint.Align.LEFT); val fill = Paint(Paint.ANTI_ALIAS_FLAG); val bmp = Paint(Paint.FILTER_BITMAP_FLAG); var cols = 2
-        override fun arrange(w: Int) { cols = maxOf(2, w / dp(190)) }
+        override fun arrange(w: Int) { cols = maxOf(if (slim) 1 else 2, w / dp(190)) }
         override fun rows() = o + (clips.size + cols - 1) / cols
         override fun rowHeight(i: Int) = if (i < o) dp(50) else dp(92)
         private fun drawHint(c: Canvas, w: Int) { val cy = dp(26f); fill.color = theme.card; c.drawRoundRect(dp(7f), dp(4f), w - dp(7f), dp(47f), dp(12f), dp(12f), fill); Icons.draw(c, context, R.drawable.ic_image, theme.link, dp(26f), cy, dp(19f)); Icons.draw(c, context, R.drawable.ic_close, theme.textDim, w - dp(26f), cy, dp(18f))
@@ -179,27 +179,34 @@ class ClipPanel(ctx: Context, private var theme: Theme, private val store: ClipS
         override fun hot(i: Int, x: Float, y: Float): RectF? { if (i < o) return RectF(); if (at(i, x) == null) return null; val cw = (width - dp(8f)) / cols; val k = ((x - dp(4f)) / cw).toInt().coerceIn(0, cols - 1); return RectF(dp(7f) + cw * k, dp(3f), dp(1f) + cw * (k + 1), dp(89f)) }
         override fun onTap(i: Int, x: Float, y: Float) { if (i < o) { if (x > width - dp(44f)) { Prefs.shotsHint = false; hint = false; reload(true) } else host.askForShots(); return }; val c = at(i, x) ?: return; if (chosen != null) { drop(); return }; host.paste(c, false) }
         override fun onHold(i: Int, x: Float, y: Float): Boolean { chosen = at(i, x) ?: return false; confirm = false; reload(true); rebar(); return true }
+        private var load: Clip? = null
+        /** Dragged on, it needs no buttons any more. */
+        override fun onCarry(e: MotionEvent): Boolean { val c = load ?: chosen?.takeIf { !it.secret } ?: return false; if (load == null) { load = c; drop() }; host.carry(c, e); if (e.actionMasked != MotionEvent.ACTION_MOVE) load = null; return true }
         override fun onDraw(c: Canvas) { super.onDraw(c); if (clips.isEmpty() && height > dp(130)) { m.color = theme.textDim; m.textSize = dp(14f); m.textAlign = Paint.Align.CENTER; c.drawText(if (Prefs.clip) str(S.clip_empty) else str(S.clip_is_off), width / 2f, height / 2f, m); m.textSize = dp(10.5f); m.textAlign = Paint.Align.LEFT } }
     }
     private val bar: Bar = Bar(ctx, theme) { val c = chosen
         /** Whatever is done with an entry, it is not the chosen one afterwards. */
         fun on(icon: Int, label: String, look: Act.Look = Act.Look.PLAIN, f: () -> Unit) = Act(icon, label, look) { drop(); f() }
-        if (c != null) { val text = !c.image && !c.secret; listOfNotNull(if (c.secret) null else on(if (c.pinned) R.drawable.ic_keep_off else R.drawable.ic_keep, if (c.pinned) str(S.unpin) else str(S.pin)) { store.pin(c.id, !c.pinned) }, if (text) on(R.drawable.ic_translate, str(S.page_translate)) { host.translate(c) } else null, if (text) on(R.drawable.ic_edit, str(S.edit)) { host.edit(c) } else null,
-            if (c.secret) null else on(R.drawable.ic_picture_in_picture_alt, str(S.clip_float)) { host.float(c) }, if (c.secret || !host.roomy) null else on(R.drawable.ic_show_between, str(S.clip_between)) { host.between(c) },
-            if (c.html == null) null else on(R.drawable.ic_text_fields, str(S.clip_plain)) { host.paste(c, true) }, if (c.raw == null) null else on(R.drawable.ic_history, str(S.clip_original)) { host.original(c) }, on(R.drawable.ic_delete, str(S.delete), Act.Look.DANGER) { store.delete(c.id) }, on(R.drawable.ic_close, str(S.done)) {}) }
+        if (c != null) { val text = !c.image && !c.secret && !slim; listOfNotNull(if (c.secret) null else on(if (c.pinned) R.drawable.ic_keep_off else R.drawable.ic_keep, if (c.pinned) str(S.unpin) else str(S.pin)) { store.pin(c.id, !c.pinned) }, if (text) on(R.drawable.ic_translate, str(S.page_translate)) { host.translate(c) } else null, if (text) on(R.drawable.ic_edit, str(S.edit)) { host.edit(c) } else null,
+            if (c.secret) null else on(R.drawable.ic_picture_in_picture_alt, str(S.clip_float)) { host.float(c) }, if (c.secret || slim || !host.roomy) null else on(R.drawable.ic_show_between, str(S.clip_between)) { host.between(c) },
+            if (c.html == null || slim) null else on(R.drawable.ic_text_fields, str(S.clip_plain)) { host.paste(c, true) }, if (c.raw == null || slim) null else on(R.drawable.ic_history, str(S.clip_original)) { host.original(c) }, on(R.drawable.ic_delete, str(S.delete), Act.Look.DANGER) { store.delete(c.id) }, on(R.drawable.ic_close, str(S.done)) {}) }
         else if (confirm) listOf(Act(0, str(S.clip_clear_short), run = null), on(R.drawable.ic_delete, str(S.clear), Act.Look.DANGER) { store.clearUnpinned() }, on(R.drawable.ic_close, str(S.cancel)) {})
         else listOf(Act(R.drawable.ic_keyboard, str(S.keyboard)) { host.closePanel() }, Act(R.drawable.ic_delete, str(S.clear)) { confirm = true; rebar() }, Act(R.drawable.ic_settings, str(S.settings)) { host.openClipSettings() }) }
-    private fun rebar() { bar.reload() }
+    private fun rebar() { bar.reload(); if (barred != had && width > 0) { sized(width, height); placed(width, height) } }
+    private val barred get() = !slim || chosen != null
+    private var had = true; private val low get() = if (had) dp(Bar.HEIGHT) else 0
+    private fun sized(w: Int, h: Int) { had = barred; bar.visibility = if (had) VISIBLE else INVISIBLE; val ws = MeasureSpec.makeMeasureSpec(w, MeasureSpec.EXACTLY); grid.measure(ws, MeasureSpec.makeMeasureSpec(h - low, MeasureSpec.EXACTLY)); bar.measure(ws, MeasureSpec.makeMeasureSpec(dp(Bar.HEIGHT), MeasureSpec.EXACTLY)) }
+    private fun placed(w: Int, h: Int) { val y = h - low; grid.layout(0, 0, w, y); bar.layout(0, y, w, y + dp(Bar.HEIGHT)) }
     private fun drop() { val was = chosen != null; chosen = null; confirm = false; if (was) grid.reload(true); rebar() }
     override fun bounds(margin: Float, gap: Float) = bar.bounds(margin, gap)
     init { addView(grid); addView(bar) }
-    fun opened() { chosen = null; confirm = false; hint = Prefs.clip && Prefs.clipImages && Prefs.clipShots && Prefs.shotsHint && !Shots.allowed(context); rebar(); load(false) }
+    fun opened() { chosen = null; confirm = false; hint = !slim && Prefs.clip && Prefs.clipImages && Prefs.clipShots && Prefs.shotsHint && !Shots.allowed(context); rebar(); load(false) }
     /** What is chosen stays so, unless it is gone. */
     fun load(keep: Boolean) { store.list("") { clips = it; val c = chosen; if (c != null) chosen = it.find { x -> x.id == c.id }; grid.reload(keep); rebar() } }
     fun closed() { thumbs.evictAll(); clips = emptyList(); grid.reload() }
     fun restyle(t: Theme) { theme = t; grid.theme = t; grid.reload(true); bar.restyle(t) }
-    override fun onMeasure(ws: Int, hs: Int) { val w = MeasureSpec.getSize(ws); val h = MeasureSpec.getSize(hs); setMeasuredDimension(w, h); val b = dp(Bar.HEIGHT); grid.measure(ws, MeasureSpec.makeMeasureSpec(h - b, MeasureSpec.EXACTLY)); bar.measure(ws, MeasureSpec.makeMeasureSpec(b, MeasureSpec.EXACTLY)) }
-    override fun onLayout(c: Boolean, l: Int, t: Int, r: Int, b: Int) { val y = b - t - dp(Bar.HEIGHT); grid.layout(0, 0, r - l, y); bar.layout(0, y, r - l, b - t) }
+    override fun onMeasure(ws: Int, hs: Int) { val w = MeasureSpec.getSize(ws); val h = MeasureSpec.getSize(hs); setMeasuredDimension(w, h); sized(w, h) }
+    override fun onLayout(c: Boolean, l: Int, t: Int, r: Int, b: Int) = placed(r - l, b - t)
     /** When something that does not stay goes. */
     private fun left(t: Long): String { val m = ((t + Prefs.clipBrief * 60_000L - ClipStore.now()) / 60_000f).let { kotlin.math.ceil(it).toInt() }.coerceAtLeast(1); return if (m > 60) str(S.clip_left_h, (m + 30) / 60) else str(S.clip_left_min, m) }
     private fun ago(t: Long): String { val s = (ClipStore.now() - t) / 1000; return when { s < 60 -> str(S.ago_now); s < 3600 -> str(S.ago_min, s / 60); s < 86400 -> str(S.ago_h, s / 3600); s < 86400 * 30 -> count(R.plurals.ago_days, (s / 86400).toInt()); else -> android.text.format.DateFormat.format("yyyy-MM-dd", t).toString() } }

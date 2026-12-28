@@ -49,10 +49,11 @@ class Field(val ic: InputConnection?, val info: EditorInfo) {
     val caps = if (words) info.inputType and InputType.TYPE_TEXT_FLAG_CAP_SENTENCES.inv() or InputType.TYPE_TEXT_FLAG_CAP_WORDS else if (cls == InputType.TYPE_CLASS_TEXT) info.inputType or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES else info.inputType
     val compose = !password && !numeric
     val learn = !password && info.imeOptions and EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING == 0
-    val fixes = !latin && !raw && info.inputType and InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS == 0
+    val fixes get() = !terminal && !latin && !raw && info.inputType and InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS == 0
     val action = if (info.imeOptions and EditorInfo.IME_FLAG_NO_ENTER_ACTION != 0) EditorInfo.IME_ACTION_NONE else info.imeOptions and EditorInfo.IME_MASK_ACTION
     /** Enter does what the app has asked for, instead of starting a new line. */
     val acts = action != EditorInfo.IME_ACTION_NONE && action != EditorInfo.IME_ACTION_UNSPECIFIED
+    /** The app is a terminal, see [Apps]: what is typed is not prose. */ var terminal = false
     val lines = info.inputType and (InputType.TYPE_TEXT_FLAG_MULTI_LINE or InputType.TYPE_TEXT_FLAG_IME_MULTI_LINE) != 0
     /** Asks for a code that was sent to the user. Only apps pass on the hint that says so, browsers do not. */
     val code = !raw && !lines && info.hintText?.let { CODE.containsMatchIn(it) && !OTHER.containsMatchIn(it) } == true
@@ -160,7 +161,7 @@ class Controller(private val ctx: Context, private val out: Out) {
     /** The same within a sentence that came out of the engine with English words in it. What is shorter belongs to a word: T恤, 卡拉OK. */
     private fun inner(s: String) = if (Lang.han(engine.lang) && spacing() && s.any { latin(it) }) MIXED.replace(s) { m -> val a = m.range.first; val e = m.range.last + 1; (if (ideograph(s.substring(0, a))) " " else "") + m.value + if (e < s.length && han(s.codePointAt(e))) " " else "" } else s
     /** English typed in the middle of Chinese follows the same rule; in the middle of Japanese it does not. */
-    private fun spacing(): Boolean { val f = field ?: return false; return Prefs.pangu && !f.raw && !f.latin && f.compose && (Lang.han(engine.lang) || engine.lang == Lang.EN && Lang.han(east)) }
+    private fun spacing(): Boolean { val f = field ?: return false; return Prefs.pangu && !f.raw && !f.terminal && !f.latin && f.compose && (Lang.han(engine.lang) || engine.lang == Lang.EN && Lang.han(east)) }
     private var east = -1
     /** Length of the last character of [s], along with the space that is only there because of it. */
     private fun last(s: String): Int { val n = lastCluster(s); if (s.length < n + 2 || s[s.length - n - 1] != ' ' || !spacing()) return n; val p = s.dropLast(n + 1); val c = s.codePointAt(s.length - n); return if (han(c) && word(p) || latin(c.toChar()) && c < 0x10000 && s.last() != '\u20E3' && ideograph(p)) n + 1 else n }
@@ -182,7 +183,7 @@ class Controller(private val ctx: Context, private val out: Out) {
         engine.read(0, PAGE); show(Snap(engine.lang, engine.composing, engine.willFix && field?.fixes == true, engine.preedit, engine.total, engine.cands, engine.side, hl, engine.picked, engine.line, engine.chosen, engine.place, engine.anew)) }
     /** What the stroke that is still being drawn looks like so far is not worth a note. */
     private fun show(s: Snap) { out.publish(s); if (!stroke) log?.shown(s) }
-    private fun caps() { val f = field ?: return; out.caps(engine.lang == Lang.EN && Prefs.autocap && !f.latin && !engine.composing && (tr?.let { it.text.isEmpty() || END.containsMatchIn(it.text) } ?: ((ic?.getCursorCapsMode(f.caps) ?: 0) != 0))) }
+    private fun caps() { val f = field ?: return; out.caps(engine.lang == Lang.EN && Prefs.autocap && !f.latin && !f.terminal && !engine.composing && (tr?.let { it.text.isEmpty() || END.containsMatchIn(it.text) } ?: ((ic?.getCursorCapsMode(f.caps) ?: 0) != 0))) }
 
     fun page(from: Int, max: Int, done: (Array<String>) -> Unit) = handler.post { if (engine.lang >= 0) { engine.read(from, max); done(engine.cands) } }
 
@@ -229,7 +230,7 @@ class Controller(private val ctx: Context, private val out: Out) {
             engine.composing && Lang.han(engine.lang) -> { engine.select(0); flush() }
             engine.composing && engine.lang == Lang.JA -> { hl = (hl + 1) % maxOf(1, engine.total); val t = engineText(hl); batch { compose(t) }; show(Snap(Lang.JA, true, false, t, engine.total, engine.cands, Engine.NONE, hl)) }
             engine.composing -> { batch { val x = finishWord(); commit(" "); fix = x?.let { Fix(it.first, it.second, " ") } }; autoSpace = false; lastSpace = now; publish(); caps() }
-            engine.lang == Lang.EN && Prefs.doubleSpace && now - lastSpace < 700 && DOUBLE.containsMatchIn(before(2)) -> { batch { erase(" "); commit(". ") }; lastSpace = 0; engine.other(); publish(); caps() }
+            engine.lang == Lang.EN && Prefs.doubleSpace && field?.terminal != true && now - lastSpace < 700 && DOUBLE.containsMatchIn(before(2)) -> { batch { erase(" "); commit(". ") }; lastSpace = 0; engine.other(); publish(); caps() }
             autoSpace -> { autoSpace = false; lastSpace = now }
             else -> { commit(if (engine.lang == Lang.JA) "　" else " "); lastSpace = now; if (engine.lang != Lang.EN) { engine.other(); publish() } else { wordContext(); publish(); caps() } }
         }
@@ -593,6 +594,24 @@ class Controller(private val ctx: Context, private val out: Out) {
     fun cased(c: Chosen) = handler.post { if (c.text != made) origin = c.text; val s = Chosen.cased(origin, c.text); if (replace(c, s)) { made = s; out.undoable() } }
     /** Between traditional and simplified characters. The way back leads to what was there, whatever the tables say. */
     fun turned(c: Chosen) = handler.post { val back = c.text == made; val s = if (back) origin else c.turned?.text ?: return@post; if (replace(c, s)) { origin = c.text; made = s; out.undoable() } }
+    /** A mark of Markdown: around what is selected, or in front of its lines, or where the cursor is. */
+    fun mark(m: String) = handler.post {
+        if (field == null) return@post; val e = ic; val line = m.endsWith(" ") || m == "#"; val sel = if (tr != null) "" else e?.getSelectedText(0)?.toString() ?: ""
+        if (sel.isNotEmpty() && tracks()) { settle(); val c = Chosen(sel, cursor - selection, cursor)
+            if (span != c.from to c.to) span = c.from to c.to
+            if (line) { val p = m.trim() + " "; val l = sel.split('\n'); if (replace(c, l.joinToString("\n") { if (it.isBlank()) it else if (m == "#" && it.startsWith("#")) "#$it" else p + it })) out.undoable() }
+            else if (m == Apps.LINK) { val url = URL.matches(sel.trim()); if (replace(c, if (url) "[](" + sel.trim() + ")" else "[$sel]()")) { val at = if (url) c.from + 1 else c.from + sel.length + 3; ic?.setSelection(at, at); cursor = at; selection = 0; span = at to at; out.chosen(null); regarded = false; out.undoable() } }
+            else wrap(c, m + m)
+            return@post }
+        if (shown.isNotEmpty() || engine.composing) settle(); val b = before(8); val here = b.substringAfterLast('\n')
+        when {
+            m == "#" -> if (tr == null && here.isNotEmpty() && here.trimEnd(' ').let { h -> h.isNotEmpty() && h.length < 6 && h.all { it == '#' } } && here.endsWith(" ")) { e?.deleteSurroundingText(1, 0); if (cursor > 0) cursor--; other("# ") } else other(if (here.isEmpty()) "# " else "#")
+            line -> other(m)
+            // Right before the second half: over it.
+            m != Apps.LINK && tr == null && e?.getTextAfterCursor(m.length, 0)?.toString() == m -> { val at = cursor + m.length; if (cursor >= 0 && tracks()) { e.setSelection(at, at); cursor = at } else other(m) }
+            else -> { val s = if (m == Apps.LINK) m else m + m; other(s); val back = if (m == Apps.LINK) 3 else m.length; if (tr == null) { if (cursor >= 0 && tracks()) { val at = cursor - back; ic?.setSelection(at, at); cursor = at } else repeat(back) { key(KeyEvent.KEYCODE_DPAD_LEFT) } } }
+        }
+    }
     /** Puts the two halves of [pair] around it, or takes them away if they are there. */
     fun wrap(c: Chosen, pair: String) = handler.post {
         val e = ic ?: return@post; val h = pair.length / 2; val a = pair.take(h); val b = pair.drop(h)
@@ -691,5 +710,5 @@ class Controller(private val ctx: Context, private val out: Out) {
         private fun ideograph(s: String) = s.isNotEmpty() && han(s.codePointBefore(s.length))
         /** Ends in a word or a number, 50% and C++ included. */
         private fun word(s: String) = s.isNotEmpty() && (latin(s.last()) || s.length > 1 && (s.last() in "%℃" && s[s.length - 2].isDigit() || s.last() == '#' && s[s.length - 2].let { it.isLetter() && latin(it) } || s.endsWith("++")))
-        const val PAGE = 48; private const val LOOK = 500; private val WORD = Regex("[A-Za-z][A-Za-z']*$"); private val END = Regex("[.!?。！？\\n]\\s*$"); private val DOUBLE = Regex("[\\p{L}\\p{N})] $") }
+        const val PAGE = 48; private const val LOOK = 500; private val URL = Regex("""(?i)([a-z][a-z0-9+.-]*://|www\.)\S+"""); private val WORD = Regex("[A-Za-z][A-Za-z']*$"); private val END = Regex("[.!?。！？\\n]\\s*$"); private val DOUBLE = Regex("[\\p{L}\\p{N})] $") }
 }

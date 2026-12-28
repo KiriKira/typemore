@@ -100,6 +100,7 @@ object Prefs {
     var haptic by I("haptic", 1); var sound by B("sound", false); var longPressMs by I("long_press", 300)
     var theme by I("theme", 0); var dynamicColor by B("dynamic", true); var keyBorders by B("borders", true)
     /** Which of ui/Looks, or empty; and the ones made here. */ var look by S("look", ""); var looks by S("looks", "[]")
+    /** One-handed, the buttons are beside the keys instead of above them. */ var rail by B("rail", true)
     /** Which of ui/Girls. */ var girl by I("girl", 0)
     // hands
     var dupKeys by B("dup_keys", true); var splitSpace by B("split_space", false)
@@ -118,6 +119,7 @@ object Prefs {
     var fills by B("fills", true)
     /** Codes out of text messages and mail, there too. Does nothing until the system allows it, see code/Codes. */
     var codes by B("codes", true)
+    /** What is different in some apps, see [dev.typemore.ime.ime.Apps], and the languages they were left in. */ var apps by S("apps", ""); var appsLeft by S("apps_left", "")
     /** Apps they are read from besides those for text messages and mail, and which of these they are not; names of packages with spaces between. */ var codesAlso by S("codes_also", ""); var codesNot by S("codes_not", "")
     /** Minutes that passwords and pictures stay. */
     var clipBrief by I("clip_brief", 10); var clipShots by B("clip_shots", true); var shotsHint by B("shots_hint", true)

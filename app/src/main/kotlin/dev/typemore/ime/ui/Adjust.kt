@@ -43,7 +43,7 @@ import kotlin.math.sin
 class Adjust(ctx: Context, var theme: Theme, private val stage: Stage, private val host: Host) : View(ctx) {
     interface Host {
         /** Show [a] now; [keep] it once the finger is up. */
-        fun arranged(a: Arrange, keep: Boolean); fun startingArrange(): Arrange; fun asExtra(k: Key): Key; fun pickKey(then: (Key) -> Unit); /** Opens the editor at one of the keys of the layout. */ fun editKey(k: Key); fun adjusted()
+        fun arranged(a: Arrange, keep: Boolean); fun startingArrange(): Arrange; fun asExtra(k: Key): Key; /** [wide]: there is room for one of [K.WIDGETS]. */ fun pickKey(wide: Boolean = false, then: (Key) -> Unit); /** Opens the editor at one of the keys of the layout. */ fun editKey(k: Key); fun adjusted()
         /** Changes to mode [m] on this screen, and says which screen that is. */
         fun shape(m: Int): String
     }
@@ -52,7 +52,7 @@ class Adjust(ctx: Context, var theme: Theme, private val stage: Stage, private v
     private val label = textPaint(dp(14f), medium); private val note = TextPaint(textPaint(dp(12.5f), align = Paint.Align.LEFT))
     /** What to go back to: another mode, or in that mode another arrangement. */
     private class Step(val mode: Int, val a: Arrange?)
-    private val undo = ArrayList<Step>(); private var sel = -1; private var hint = ""; /** One of the layout's own keys that was tapped. */ private var own: Key? = null
+    private val undo = ArrayList<Step>(); /** The number of an extra key in [Arrange.keys]. */ private var sel = -1; private var hint = ""; /** One of the layout's own keys that was tapped. */ private var own: Key? = null
 
     // ---- places. "Dp" is the arrangement's own space: x counts from the edge the hand is on.
     private val a get() = stage.arrange!!; private val s get() = stage.screen
@@ -91,15 +91,15 @@ class Adjust(ctx: Context, var theme: Theme, private val stage: Stage, private v
         // empty space: this is where keys can go
         for ((i, r) in z.withIndex()) { if (r.w < Arrange.MIN || r.h < Arrange.MIN) continue; val v = toView(r).apply { inset(dp(3f), dp(3f)) }
             if (carrying) { fill.color = theme.accent; fill.alpha = if (i == over) 60 else 26; c.drawRoundRect(v, dp(12f), dp(12f), fill) }
-            else if (!sweeping && r.w >= 40f && r.h >= 40f) spot(r, placed.map { it.second })?.let { p -> val q = toView(p); fill.color = theme.text; fill.alpha = 26; c.drawCircle(q.centerX(), q.centerY(), dp(15f), fill); Icons.draw(c, context, R.drawable.ic_add, theme.textDim, q.centerX(), q.centerY(), dp(20f)) } }
+            else if (!sweeping && r.w >= 40f && r.h >= 40f) spot(r, placed.map { it.area })?.let { p -> val q = toView(p); fill.color = theme.text; fill.alpha = 26; c.drawCircle(q.centerX(), q.centerY(), dp(15f), fill); Icons.draw(c, context, R.drawable.ic_add, theme.textDim, q.centerX(), q.centerY(), dp(20f)) } }
         line.color = theme.link; line.pathEffect = null; for (f in a.frames(s)) c.drawRoundRect(toView(f), dp(12f), dp(12f), line)
-        for ((i, p) in placed.withIndex()) { line.color = if (i == sel) theme.link else theme.textDim; line.pathEffect = if (i == sel) null else dashes; val v = toView(p.second); v.inset(dp(1.5f), dp(2f)); c.drawRoundRect(v, dp(10f), dp(10f), line) }; line.pathEffect = null
+        for (p in placed) { line.color = if (p.i == sel) theme.link else theme.textDim; line.pathEffect = if (p.i == sel) null else dashes; val v = toView(p.area); v.inset(dp(1.5f), dp(2f)); c.drawRoundRect(v, dp(10f), dp(10f), line) }; line.pathEffect = null
         if (s.split) for (i in 0..1) arc(c, i)
         if (sweeping) { guides(c); bar(c); return }
         for (g in grips()) { val on = act == Act.EDGE && grip?.edge == g.edge; val w = dp(if (g.upright) 7f else 40f) / 2; val h = dp(if (g.upright) 40f else 7f) / 2; val o = dp(2f); fill.color = theme.bg; c.drawRoundRect(g.x - w - o, g.y - h - o, g.x + w + o, g.y + h + o, dp(6f), dp(6f), fill); fill.color = if (on) theme.text else theme.link; c.drawRoundRect(g.x - w, g.y - h, g.x + w, g.y + h, dp(4f), dp(4f), fill) }
         sample()?.let { k -> val r = stage.keyboard.face(k); r.offset(stage.keysX, stage.keysY); line.color = theme.link; outline(c, k, r, dp(8f)) }
         spelled()?.let { k -> val r = frame(k); line.color = theme.link; line.strokeWidth = dp(1.2f); outline(c, k, r, dp(3f)); line.strokeWidth = dp(1.8f) }
-        if (sel in placed.indices && !carrying) { val v = toView(placed[sel].second); fill.color = theme.danger; val (bx, by) = badge(v); c.drawCircle(bx, by, dp(11f), fill); Icons.draw(c, context, R.drawable.ic_close, -1, bx, by, dp(15f)); val (kx, ky) = pull(v); knob(c, kx, ky) }
+        placed.firstOrNull { it.i == sel && !carrying }?.let { q -> val v = toView(q.area); fill.color = theme.danger; val (bx, by) = badge(v); c.drawCircle(bx, by, dp(11f), fill); Icons.draw(c, context, R.drawable.ic_close, -1, bx, by, dp(15f)); val (kx, ky) = pull(v); knob(c, kx, ky) }
         own?.let { k -> for (q in stage.keyboard.geometry?.cells.orEmpty()) if (q.key === k) { val r = stage.keyboard.face(q); r.offset(stage.keysX, stage.keysY); line.color = theme.link; line.strokeWidth = dp(2.6f); c.save(); c.rotate(q.rot, stage.keysX + q.x, stage.keysY + q.y); c.drawRoundRect(r, dp(8f), dp(8f), line); c.restore(); line.strokeWidth = dp(1.8f) } }
         if (carrying) { line.color = theme.link; val f = toView(Area(0f, 0f, a.width(s), a.height(s))); guideX?.let { val x = toView(Area(it, 0f, it, 0f)).left; c.drawLine(x, f.top, x, f.bottom, line) }; guideY?.let { val y = toView(Area(0f, it, 0f, it)).top; c.drawLine(f.left, y, f.right, y, line) }
             if (over < 0) loose?.let { v -> stage.keyboard.paint(c, carried!!, v); line.color = if (from >= 0) theme.danger else theme.link; val o = RectF(v); o.inset(dp(1.5f), dp(3f)); c.drawRoundRect(o, dp(9f), dp(9f), line) } }
@@ -145,10 +145,10 @@ class Adjust(ctx: Context, var theme: Theme, private val stage: Stage, private v
     private fun shape(m: Int) { val was = s.mode; sel = -1; val on = host.shape(m); did(Step(was, null)); hint = str(S.arr_mode, on, Mode.names[m]); invalidate() }
     private fun level() { val b = a; drawn.fill(null); val n = b.bent(Bend.NONE, Bend.NONE, s); if (n == null) hint = str(S.arr_blocked) else { host.arranged(n, false); commit(b) } }
     private fun fresh() { val b = a; host.arranged(host.startingArrange(), false); commit(b) }
-    private fun swap() { val i = sel; val b = a; val e = b.keys(s).getOrNull(i) ?: return; host.pickKey { k -> val x = b.keys(s).toMutableList(); x[i] = dev.typemore.ime.layout.Extra(k, e.x, e.y, e.w, e.h); host.arranged(b.copy(extras = x), false); commit(b) } }
+    private fun swap() { val i = sel; val b = a; val e = b.keys(s).getOrNull(i) ?: return; host.pickKey(e.key.wide) { k -> val x = b.keys(s).toMutableList(); x[i] = dev.typemore.ime.layout.Extra(k, e.x, e.y, e.w, e.h); host.arranged(b.copy(extras = x), false); commit(b) } }
     /** Puts [k] near [x], [y] in empty space. */
-    private fun add(k: Key, x: Float, y: Float) { val b = a; val z = b.zones(s).firstOrNull { it.has(x, y) } ?: return; val (w, h) = size(k); val others = b.placed(s).map { it.second }
-        val p = b.place(Area(x - w / 2, y - h / 2, x + w / 2, y + h / 2), z, s, others); if (p == null) { hint = str(S.arr_full); invalidate(); return }
+    private fun add(k: Key, x: Float, y: Float) { val b = a; val z = b.zones(s).firstOrNull { it.has(x, y) } ?: return; val others = b.placed(s).map { it.area }; val q = if (k.wide) spot(z, others) else null; val (w, h) = if (q != null) minOf(q.w, if (k.code == K.PAD_CLIP) 320f else 270f) to minOf(q.h, a.keysH(s)) else size(k); val cx = q?.cx ?: x; val cy = q?.cy ?: y
+        val p = if (k.wide && (w < Arrange.WIDGET || h < Arrange.WIDGET)) null else b.place(Area(cx - w / 2, cy - h / 2, cx + w / 2, cy + h / 2), z, s, others); if (p == null) { hint = str(S.arr_full); invalidate(); return }
         host.arranged(b.copy(extras = b.keys(s) + b.extra(k, p.area, s)), false); sel = a.keys(s).size - 1; commit(b) }
     private fun size(k: Key): Pair<Float, Float> { val f = a.frames(s)[0]; val u = f.w / (if (s.split) 5f else 10f); return (if (k.code == K.SPACE) u * 1.8f else if (k.flick.size >= 4 && !k.nine) u * 1.3f else u) to a.row }
 
@@ -212,7 +212,7 @@ class Adjust(ctx: Context, var theme: Theme, private val stage: Stage, private v
 
     private fun grab(x: Float, y: Float): Act {
         fun near(p: Pair<Float, Float>, r: Float) = hypot(p.first - x, p.second - y) < dp(r)
-        val placed = a.placed(s); if (sel in placed.indices) { val v = toView(placed[sel].second); if (near(badge(v), 18f)) { val b = a; val i = sel; sel = -1; press = Btn("", true, false) { host.arranged(b.copy(extras = b.keys(s).filterIndexed { j, _ -> j != i }), false); commit(b) }.apply { l = x - dp(24f); r = x + dp(24f) }; return Act.BUTTON }; if (near(pull(v), 20f)) return Act.SIZE }
+        val placed = a.placed(s); placed.firstOrNull { it.i == sel }?.let { q -> val v = toView(q.area); if (near(badge(v), 18f)) { val b = a; val i = sel; sel = -1; press = Btn("", true, false) { host.arranged(b.copy(extras = b.keys(s).filterIndexed { j, _ -> j != i }), false); commit(b) }.apply { l = x - dp(24f); r = x + dp(24f) }; return Act.BUTTON }; if (near(pull(v), 20f)) return Act.SIZE }
         buttons().firstOrNull { it.part && it.cy < barTop && it.has(x, y, dp(20f)) }?.let { press = it; return Act.BUTTON }
         if (s.split) for (i in 0..1) if (near(bow(i), 20f) && y > stage.keysY - dp(10f)) { half = i; return Act.BEND }
         val gs = grips(); val g = gs.minBy { hypot(it.x - x, it.y - y) }
@@ -220,8 +220,8 @@ class Adjust(ctx: Context, var theme: Theme, private val stage: Stage, private v
         corner()?.let { if (near(it, 16f)) { pad0 = a.padX to a.padY; return Act.SPACING } }
         spelled()?.let { val r = frame(it); if (near(turned(it, r.right, r.bottom), 16f)) return Act.FONT }
         if (near(g.x to g.y, 24f)) { grip = g; return Act.EDGE }
-        val (u, v) = toDp(x, y); val i = placed.indexOfFirst { it.second.has(u, v) }
-        if (i >= 0) { val r = placed[i].second; take(a.keys(s)[i].key, i, r.w, r.h, u - r.cx, v - r.cy); return Act.CARRY }
+        val (u, v) = toDp(x, y); val q = placed.firstOrNull { it.area.has(u, v) }
+        if (q != null) { val r = q.area; take(q.key, q.i, r.w, r.h, u - r.cx, v - r.cy); return Act.CARRY }
         gs.firstOrNull { if (it.upright) abs(it.x - x) < dp(9f) && y > it.r.top && y < it.r.bottom else abs(it.y - y) < dp(9f) && x > it.r.left && x < it.r.right }?.let { grip = it; return Act.EDGE }
         val c = stage.keyboard.geometry?.cells?.firstOrNull { !it.extra && it.key.code != K.HOLE && it.key.code != K.SIDE && it.dist(x - stage.keysX, y - stage.keysY) == 0f }
         if (c != null) { tapped = c.key; take(host.asExtra(c.key), -1, minOf(c.w / density, a.row * 1.7f), a.row, 0f, 0f); return Act.CARRY }
@@ -239,9 +239,9 @@ class Adjust(ctx: Context, var theme: Theme, private val stage: Stage, private v
             Act.SPACING -> { val c = sample(); val dx = c?.across(x - x0, y - y0) ?: (x - x0); val dy = c?.down(x - x0, y - y0) ?: (y - y0); host.arranged(b.spaced(pad0.first - dx / density, pad0.second - dy / density, (c?.dw ?: dp(40f)) / density), false); value = str(S.arr_gaps, (a.padX * 2).show(), (a.padY * 2).show()) }
             // A letter is small and a finger is not: the corner moves less than the finger does.
             Act.FONT -> { val n = b.lettered(b.font + (x - x0 + y - y0) / density / 140f); if (n.font != a.font) { tick(); host.arranged(n, false) }; value = str(S.arr_font, Math.round(a.font * 100)) }
-            Act.SIZE -> { val p = b.placed(s).map { it.second }; val r = p[sel]; val z = b.zones(s).maxByOrNull { it.common(r) }!!; val (u, v) = toDp(x, y); val n = b.resize(r, u, v, z, s, p.filterIndexed { i, _ -> i != sel }); if (n != null) { val k = b.keys(s).toMutableList(); k[sel] = b.extra(k[sel].key, n, s); host.arranged(b.copy(extras = k), false); value = "${n.w.show()} × ${n.h.show()}" } }
-            Act.CARRY -> { val r = rest!!; val (u, v) = toDp(x, y); val cx = u - gx; val cy = v - gy; val z = r.zones(s); val i = z.indices.firstOrNull { z[it].has(u, v) && z[it].w >= Arrange.MIN && z[it].h >= Arrange.MIN } ?: -1
-                val p = if (i < 0) null else r.place(Area(cx - cw / 2, cy - ch / 2, cx + cw / 2, cy + ch / 2), z[i], s, r.placed(s).map { it.second }); val was = over; over = if (p == null) -1 else i
+            Act.SIZE -> { val p = b.placed(s); val r = p.firstOrNull { it.i == sel }?.area ?: return; val z = b.zones(s).maxByOrNull { it.common(r) }!!; val (u, v) = toDp(x, y); val n = b.resize(r, u, v, z, s, p.filter { it.i != sel }.map { it.area }, Arrange.least(b.keys(s)[sel].key)); if (n != null) { val k = b.keys(s).toMutableList(); k[sel] = b.extra(k[sel].key, n, s); host.arranged(b.copy(extras = k), false); value = "${n.w.show()} × ${n.h.show()}" } }
+            Act.CARRY -> { val r = rest!!; val (u, v) = toDp(x, y); val cx = u - gx; val cy = v - gy; val z = r.zones(s); val i = z.indices.firstOrNull { z[it].has(u, v) && z[it].w >= Arrange.least(carried!!) && z[it].h >= Arrange.least(carried!!) } ?: -1
+                val p = if (i < 0) null else r.place(Area(cx - cw / 2, cy - ch / 2, cx + cw / 2, cy + ch / 2), z[i], s, r.placed(s).map { it.area }); val was = over; over = if (p == null) -1 else i
                 if (p != null) { if (was < 0 || p.gx != null && p.gx != guideX || p.gy != null && p.gy != guideY) tick(); guideX = p.gx; guideY = p.gy; sel = r.keys(s).size; host.arranged(r.copy(extras = r.keys(s) + r.extra(carried!!, p.area, s)), false); hint = "" }
                 else { guideX = null; guideY = null; sel = -1; if (r !== a) host.arranged(r, false); val w = cw * density / 2; val h = ch * density / 2; val ox = (if (s.mirror) gx else -gx) * density; loose = RectF(x + ox - w, y - gy * density - h, x + ox + w, y - gy * density + h); hint = if (i >= 0) str(S.arr_not_here) else if (from >= 0) str(S.arr_let_go) else str(S.arr_to_space) } }
             else -> {}
@@ -255,7 +255,7 @@ class Adjust(ctx: Context, var theme: Theme, private val stage: Stage, private v
             Act.EDGE, Act.BEND, Act.SPACING, Act.FONT, Act.SIZE -> { hint = ""; commit(b) }
             Act.CARRY -> if (!moved) { if (from >= 0) sel = if (sel == from) -1 else from else { sel = -1; own = if (own === tapped) null else tapped; hint = str(S.arr_hold) } }
                 else if (over >= 0) commit(b) else if (from >= 0 && b.zones(s).none { it.has(u, v) }) { hint = ""; commit(b) } else { hint = ""; host.arranged(b, false) }
-            Act.EMPTY -> { sel = -1; if (!moved) host.pickKey { add(it, u, v) } }
+            Act.EMPTY -> { sel = -1; if (!moved) host.pickKey(a.zones(s).firstOrNull { it.has(u, v) }?.let { z -> spot(z, a.placed(s).map { it.area }) }?.let { it.w >= Arrange.WIDGET && it.h >= Arrange.WIDGET } == true) { add(it, u, v) } }
             else -> sel = -1
         }
     }

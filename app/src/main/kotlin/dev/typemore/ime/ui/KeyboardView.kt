@@ -62,6 +62,7 @@ class KeyboardView(ctx: Context, var theme: Theme, private val overlay: Overlay,
     private var arr: Arrange? = null; private var screen: Screen? = null
     /** Changing hands: the keys start from where they were and slide into place. */
     var slideX = 0f; set(v) { if (field != v) { field = v; invalidate() } }
+    /** See [KeyBar.ctrl]. */ var ctrl = 0; set(v) { if (field != v) { field = v; relabel(false) } }
     var shift = 0; set(v) { if (field != v) { field = v; relabel(false) } }
     var lang = Lang.ZH; private set
     private var enterIcon = R.drawable.ic_keyboard_return; private var enterText = ""; private var enterUp = 0; private var enterHold = false
@@ -79,7 +80,9 @@ class KeyboardView(ctx: Context, var theme: Theme, private val overlay: Overlay,
             val f = a.frames(s)
             // The view decides the width: rounding must not leave the last key short of the edge.
             val end = w - dp(a.width(s) - f.last().r); val from = if (s.mirror) w - end else dp(f[0].l); val to = if (s.mirror) w - dp(f[0].l) else end
-            val extras = a.placed(s).mapNotNull { (k, r) -> Layouts.extra(k, l, lang)?.let { val x = if (s.mirror) w - dp(r.r) else dp(r.l); Cell(it, x, dp(r.t), x + dp(r.w), dp(r.b), Cell.EXTRA) } }
+            val extras = a.placed(s).flatMap { (k, r) -> val x = if (s.mirror) w - dp(r.r) else dp(r.l); val y = dp(r.t); if (k.code == K.PAD_NUM) { val u = dp(r.w) / 4; val v = dp(r.h) / 4; Layouts.pad.mapIndexed { j, row -> row.mapIndexed { i, d -> Cell(d, x + u * i, y + v * j, x + u * (i + 1), y + v * (j + 1), Cell.EXTRA) } }.flatten() }
+                // The others are views of their own, see Stage.
+                else if (k.wide) emptyList() else listOfNotNull(Layouts.extra(k, l, lang)?.let { Cell(it, x, y, x + dp(r.w), dp(r.b), Cell.EXTRA) }) }
             return Geometry.build(l, w, dp(a.flatH(s)), from, to, if (s.split) dp(a.gap) else 0f, Prefs.dupKeys, Prefs.splitSpace, extras, a.arches(s)?.map { it.scaled(density) })
         } }
     val touches = TouchModel()
@@ -161,7 +164,7 @@ class KeyboardView(ctx: Context, var theme: Theme, private val overlay: Overlay,
     private fun drawCell(cv: Canvas, c: Cell) {
         val k = c.key; if (k.code == K.HOLE) return
         val ix = padX(c); val iy = padY(c); val w = c.dw; val h = c.dh; val r = dp(theme.radius); val room = h - iy * 2; val toned = toned(k)
-        val accent = k.code == K.ENTER || k.code == K.SHIFT && shift == 2
+        val accent = k.code == K.ENTER || k.code == K.SHIFT && shift == 2 || k.code == K.CTRL && ctrl > 0
         bgPaint.color = if (accent) theme.accent else if (toned) theme.keyFn else if (k.code == K.SPACE) theme.space else theme.key
         if (!c.ghost && (Prefs.keyBorders || toned || k.code == K.SPACE)) { val rr = if (k.code == K.ENTER && h < w * 1.3f && theme.radius >= 8f) minOf(w, h) / 2 - iy else minOf(r, room / 2, w / 2 - ix); cv.drawRoundRect(ix, iy, w - ix, h - iy, rr, rr, bgPaint) }
         val fg = if (accent) theme.onAccent else if (toned) theme.onFn else theme.onKey; val dim = if (toned) theme.fnDim else theme.keyDim; val cx = w / 2; val cy = h / 2
@@ -169,6 +172,8 @@ class KeyboardView(ctx: Context, var theme: Theme, private val overlay: Overlay,
             K.SHIFT -> if (shift == 2) R.drawable.ic_shift_lock else R.drawable.ic_shift; K.DEL -> R.drawable.ic_backspace; K.ENTER -> if (enterText.isEmpty()) enterIcon else 0; K.EMOJI -> R.drawable.ic_emoji; K.CLIP -> R.drawable.ic_content_paste
             K.TRANSLATE -> R.drawable.ic_translate; K.LEFT -> R.drawable.ic_chevron_left; K.RIGHT -> R.drawable.ic_chevron_right; K.UP -> R.drawable.ic_expand_less; K.DOWN -> R.drawable.ic_expand_more; K.UNDO -> R.drawable.ic_undo; K.REDO -> R.drawable.ic_redo; K.SEND -> R.drawable.ic_send; K.SETTINGS -> R.drawable.ic_settings; K.HIDE -> R.drawable.ic_keyboard_hide; K.HAND -> when (screen?.mode) { dev.typemore.ime.Mode.RIGHT -> R.drawable.ic_chevron_left; dev.typemore.ime.Mode.LEFT -> R.drawable.ic_chevron_right; else -> R.drawable.ic_back_hand }; K.FULL -> R.drawable.ic_open_in_full; else -> 0 }
         if (k.code == K.SIDE) { drawSide(cv, c, ix, iy); return }
+        if (k.wide) { val z = minOf(dp(26f), room * .42f); val y = iy + room * .4f; if (k.code == K.PAD_NUM) { fn.color = fg; fn.textSize = z * .7f; cv.drawText("123", cx, fn.baseline(y), fn) } else Icons.draw(cv, context, if (k.code == K.PAD_CLIP) R.drawable.ic_content_paste else R.drawable.ic_gesture, fg, cx, y, z * .85f)
+            small.color = dim; small.textSize = minOf(dp(11f), room * .24f); val s = K.name(k.code); val fit = (w - ix * 2 - dp(4f)) / small.measureText(s); if (fit < 1f) small.textSize *= fit; cv.drawText(s, cx, small.baseline(iy + room * .8f), small); return }
         if (k.code == K.SHIFT && cutting && k.label.isEmpty()) { // the mark it puts between two syllables, and what for
             fn.color = dim; fn.textSize = type(17f, room * .7f); val s = if (lang == Lang.HANT) "‘詞" else "‘词"; val fit = (w - ix * 2 - dp(4f)) / fn.measureText(s); if (fit < 1f) fn.textSize *= fit; cv.drawText(s, cx, fn.baseline(cy), fn); return }
         if (k.code == K.HANT && k.label.isEmpty()) { // the kind of Chinese in use, then the other one
