@@ -144,13 +144,13 @@ object Tuner {
             var bubble = firstBubble
             var nudged = false
             var done = false
-            repeat(TURNS) {
+            for (turn in 0 until TURNS) {
                 val t = a.next { s -> tell(c) { said = s; bubble.text = s } }; if (c.cancelled) return
                 if (t.uses.isEmpty()) {
-                    if (tools.plan != null || nudged || !nudgeIfEmpty) { done = true; return@repeat }
+                    if (tools.plan != null || nudged || !nudgeIfEmpty) { done = true; break }
                     nudged = true
                     a.say("Nothing has been proposed yet. If there is something worth changing, call propose now. If not, explain briefly to the user.")
-                    return@repeat
+                    continue
                 }
                 a.answer(t.uses.map { u ->
                     if (c.cancelled) return
