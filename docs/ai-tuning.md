@@ -21,7 +21,7 @@
 
 ## 用电脑连接
 
-手机和电脑在同一个网络里，打开“AI 调优 → 用电脑上的 AI 调优 → 允许连接”，在电脑上运行页面里显示的命令：
+手机和电脑在同一个网络里，打开“AI 调优”，点右上角的“MCP”，再点“允许连接”，在电脑上运行页面里显示的命令：
 
 ```sh
 claude mcp add --transport http typemore http://<手机的地址>/mcp --header "Authorization: Bearer <令牌>"

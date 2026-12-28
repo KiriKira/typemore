@@ -3,6 +3,11 @@
 <resources>
     <string name="news">新機能</string>
     <string name="news_title">%1$s に更新しました</string>
+    <!-- 0.3.0 -->
+    <string name="news_chat">文乃と話しながらチューニング</string>
+    <string name="news_chat_sub">提案のあとも会話を続けて、納得いくまで直してもらえます</string>
+    <string name="news_first">よく使う分野の単語を上位に</string>
+    <string name="news_first_sub">辞書にある単語もOK。提案を取り消せば元に戻ります</string>
     <!-- 0.2.10 -->
     <string name="news_rub">消しすぎても、タップで元通り</string>
     <string name="news_rub_sub">削除すると候補欄の右端に「元に戻す」ボタンが出ます。続けて消した分はまとめて戻ります</string>

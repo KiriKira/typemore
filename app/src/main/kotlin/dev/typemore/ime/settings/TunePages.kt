@@ -126,8 +126,9 @@ class TunePages(private val act: SettingsScreen) {
                 Tuner.reset(); fieldOpen = false; pickedDomains.clear(); fieldNote = ""; draft = ""; act.show(false)
             })
         }
+        p.bar.addView(pillButton(p.theme, "MCP", Mcp.on) { act.go("mcp") }.apply { contentDescription = str(S.page_mcp) }, LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(8) })
 
-        // Compact top strip under title bar: model, thinking level, words filter, MCP, history
+        // Compact top strip under title bar: model, thinking level, words filter, history
         p.root.addView(topStrip(p, ready, chosen), 1, LinearLayout.LayoutParams(-1, -2))
 
         // Pending plans from MCP (or other waiting plans not currently displayed inline in chat)
@@ -218,7 +219,6 @@ class TunePages(private val act: SettingsScreen) {
         }
         val wordsLabel = words?.let { "${str(S.tune_words)} · ${count(R.plurals.n_words, seen().size)}" } ?: str(S.tune_words)
         addPill(wordsLabel) { act.go("share") }
-        addPill(str(S.page_mcp), Mcp.on) { act.go("mcp") }
         val logCount = Plans.log.size + if (Prefs.pairs.isNotEmpty()) 1 else 0
         if (logCount > 0) {
             addPill("${str(S.tune_chat_history)} (${Plans.log.size})") { act.go("tune_log") }
