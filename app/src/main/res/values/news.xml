@@ -3,6 +3,15 @@
 <resources>
     <string name="news">What’s new</string>
     <string name="news_title">Updated to %1$s</string>
+    <!-- 0.3.2 -->
+    <string name="news_pace">Glide typing gets better with use</string>
+    <string name="news_pace_sub">It learns how fast and how loosely you draw, for each layout</string>
+    <string name="news_keep">Keep the part that is right</string>
+    <string name="news_keep_sub">Hold a suggestion, then tap the last correct character. The rest is suggested anew</string>
+    <string name="news_english">English words are remembered</string>
+    <string name="news_english_sub">Once picked while typing Chinese, they come up near the front</string>
+    <string name="news_crash">See why the keyboard stopped</string>
+    <string name="news_crash_sub">After a crash you get a report to copy or post on GitHub</string>
     <!-- 0.3.1 -->
     <string name="news_whole">Glide typing reads the whole sentence</string>
     <string name="news_whole_sub">The next stroke can still correct the words before it</string>

@@ -6,7 +6,6 @@ use typemore_core::{book, session::Lang};
 use jni::{objects::{JByteBuffer, JClass, JFloatArray, JIntArray, JString}, sys::{jboolean, jfloat, jint, jlong}, JNIEnv};
 use std::{fs::File, io::Read, os::unix::fs::FileExt, path::{Path, PathBuf}};
 
-
 /// # Safety: `h` comes from `create` and is used by one thread only.
 unsafe fn host<'a>(h: jlong) -> &'a mut Host { &mut *(h as *mut Host) }
 

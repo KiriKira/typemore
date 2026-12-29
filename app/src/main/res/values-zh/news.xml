@@ -3,6 +3,15 @@
 <resources>
     <string name="news">更新介绍</string>
     <string name="news_title">已更新到 %1$s</string>
+    <!-- 0.3.2 -->
+    <string name="news_pace">滑行越用越准</string>
+    <string name="news_pace_sub">会学你滑得多快、多松，每种布局分开记</string>
+    <string name="news_keep">候选只对前半段，就留前半段</string>
+    <string name="news_keep_sub">长按候选，点最后一个对的字，后面的重新出候选</string>
+    <string name="news_english">选过的英文会记住</string>
+    <string name="news_english_sub">打中文时选过一次，下次就排到前面</string>
+    <string name="news_crash">崩溃后能看到原因</string>
+    <string name="news_crash_sub">下次打开设置时会显示报告，可以复制或发到 GitHub</string>
     <!-- 0.3.1 -->
     <string name="news_whole">滑行输入会看整句</string>
     <string name="news_whole_sub">先滑出“从”，再滑 lang，就变成“冲浪”</string>
