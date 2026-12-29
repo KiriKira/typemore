@@ -115,7 +115,7 @@ pub fn show_en(bin: &str, inputs: &[&str]) {
 
 /// How somebody slides. `sigma`: how far from the middle of its key a letter is aimed at, in key widths; `hurry`: how much of a movement
 /// is still going on when the next one begins, which is what rounds and cuts corners.
-struct Hand { sigma: f32, hurry: f32, /** Straight lines with rounded corners instead: strokes of quite another make, to see that nothing was tailored to one kind. */ ruler: bool }
+struct Hand { sigma: f32, hurry: f32, /** And how much further off it lands in the direction it moves in, for a way of one key width; more for longer ones. */ along: f32, /** Straight lines with rounded corners instead: strokes of quite another make, to see that nothing was tailored to one kind. */ ruler: bool }
 /// xorshift, so that every run draws the same strokes.
 struct Dice(u64);
 impl Dice {
@@ -125,8 +125,9 @@ impl Dice {
 /// A synthetic stroke the way hands make them: one minimum-jerk movement per letter, timed by distance (Fitts), each beginning before the
 /// last has ended, a little bent, with the aim off by some amount for the whole stroke and by more for every letter. The recogniser knows none of this.
 fn stroke(word: &str, keys: &typemore_core::glide::Keys, high: f32, hand: &Hand, r: &mut Dice) -> Vec<(f32, f32)> {
-    let mut to: Vec<(f32, f32)> = vec![]; let (bx, by) = (r.normal() * hand.sigma * 0.4, r.normal() * hand.sigma * 0.4 / high); let mut last = 0;
-    for c in word.bytes() { if c == last { continue; } last = c; let k = keys[(c - b'a') as usize]; let s = hand.sigma * if to.is_empty() { 0.7 } else { 0.9 }; to.push((k.0 + bx + r.normal() * s, k.1 + by + r.normal() * s / high)); }
+    let mut to: Vec<(f32, f32)> = vec![]; let mut from: Vec<(f32, f32)> = vec![]; let (bx, by) = (r.normal() * hand.sigma * 0.4, r.normal() * hand.sigma * 0.4 / high); let mut last = 0;
+    for c in word.bytes() { if c == last { continue; } last = c; let k = keys[(c - b'a') as usize]; let s = hand.sigma * if to.is_empty() { 0.8 } else { 0.95 }; to.push((k.0 + bx + r.normal() * s, k.1 + by + r.normal() * s / high)); from.push(k); }
+    for i in 1..to.len() { let d = (from[i].0 - from[i - 1].0, (from[i].1 - from[i - 1].1) * high); let l = d.0.hypot(d.1).max(0.1); let e = hand.along * (l.sqrt() * r.normal() * if i + 1 == to.len() { 1.1 } else { 1.0 } + if i + 1 == to.len() { 0.5 } else { 0.0 }); to[i].0 += d.0 / l * e; to[i].1 += d.1 / l * e / high; }
     if hand.ruler {
         let mut p: Vec<(f32, f32)> = vec![]; for w in to.windows(2) { let d = (w[1].0 - w[0].0, w[1].1 - w[0].1); let k = (d.0.hypot(d.1) / 0.1).ceil().max(1.0); for i in 0..k as usize { let t = i as f32 / k; p.push((w[0].0 + d.0 * t, w[0].1 + d.1 * t)); } } p.push(to[to.len() - 1]);
         let round = (hand.hurry * 10.0) as usize; return (0..p.len()).map(|i| { let r = round.min(i).min(p.len() - 1 - i); let w = &p[i - r..=i + r]; let n = w.len() as f32; (w.iter().map(|q| q.0).sum::<f32>() / n, w.iter().map(|q| q.1).sum::<f32>() / n) }).collect();
@@ -146,12 +147,21 @@ fn stroke(word: &str, keys: &typemore_core::glide::Keys, high: f32, hand: &Hand,
     }
     out
 }
+/// The same strokes for the words of a file of real ones, in the same form, to compare the two (see `real::letters`).
+pub fn draw(test: &str, hand: &str) {
+    let keys = typemore_core::glide::qwerty(); let mut r = Dice(88172645463325252); let h = named(hand);
+    for l in fs::read_to_string(test).unwrap().lines() { let v: Vec<&str> = l.split('\t').collect(); let high: f32 = v[2].parse().unwrap(); let p = stroke(v[1], &keys, high, &h, &mut r); println!("{}\t{}\t{}\t{}", v[0], v[1], v[2], p.iter().enumerate().map(|(i, p)| format!("{},{:.3},{:.3}", i * 8, p.0, p.1)).collect::<Vec<_>>().join(";")); }
+}
+fn named(hand: &str) -> Hand {
+    let v = |s, h, a| Hand { sigma: s, hurry: h, along: a, ruler: false };
+    match hand { "careful" => v(0.2, 0.1, 0.13), "normal" => v(0.29, 0.15, 0.19), "hasty" => v(0.38, 0.2, 0.25), "ruler" => Hand { sigma: 0.23, hurry: 0.6, along: 0.0, ruler: true }, x => { let n: Vec<f32> = x.split(',').map(|x| x.parse().unwrap()).collect(); v(n[0], n[1], n.get(2).copied().unwrap_or(0.0)) } }
+}
 /// Synthetic strokes for what `data/scripts/glide_eval.py` wrote. HAND: careful, normal, hasty, ruler, or two numbers, see `Hand`.
 /// HIGH: how much higher than wide the keys are.
 /// LIMIT: how many lines, SKIP: how many to leave out first, SEED: other strokes for the same words, SHOW: what went wrong.
 pub fn glide(dir: &str, test: &str, hand: &str) {
     use typemore_core::{glide::qwerty, session::{Lang, Session}}; let env = |k: &str, d: usize| std::env::var(k).ok().and_then(|v| v.parse().ok()).unwrap_or(d);
-    let h = match hand { "careful" => Hand { sigma: 0.15, hurry: 0.15, ruler: false }, "normal" => Hand { sigma: 0.23, hurry: 0.35, ruler: false }, "hasty" => Hand { sigma: 0.32, hurry: 0.5, ruler: false }, "ruler" => Hand { sigma: 0.23, hurry: 0.6, ruler: true }, x => { let (a, b) = x.split_once(',').unwrap(); Hand { sigma: a.parse().unwrap(), hurry: b.parse().unwrap(), ruler: false } } };
+    let h = named(hand);
     let mut s = Session::new(Path::new("/nonexistent")); let open = |n: &str| Container::open(&Path::new(dir).join(n)).unwrap(); let show = std::env::var("SHOW").is_ok(); let keys = qwerty(); let mut r = Dice(88172645463325252 ^ (env("SEED", 0) as u64) << 20);
     let high = std::env::var("HIGH").ok().and_then(|v| v.parse().ok()).unwrap_or(1.3);
     let file = fs::read_to_string(test).unwrap(); let lines: Vec<&str> = file.lines().skip(env("SKIP", 0)).take(env("LIMIT", usize::MAX)).collect(); let zh = lines[0].contains('\t');
@@ -162,7 +172,7 @@ pub fn glide(dir: &str, test: &str, hand: &str) {
     let habit: f32 = std::env::var("HABIT").ok().and_then(|v| v.parse().ok()).unwrap_or(0.0); let mut own = Dice(0x9E3779B97F4A7C15 ^ (env("SEED", 0) as u64) << 20); let all = (own.normal() * habit, own.normal() * habit / high); let short: f32 = std::env::var("SHORT").ok().and_then(|v| v.parse().ok()).unwrap_or(0.0); let aimed = keys.map(|k| (k.0 + all.0 + own.normal() * habit - (k.0 - 5.0) * short, k.1 + all.1 + own.normal() * habit / high));
     for l in file.lines().rev().take(env("WARM", 0)) { for p in l.split_once('\t').map_or(l, |x| x.1).split('|') { let w = p.replace(' ', ""); let k = s.habit.applied(&keys); let t = typemore_core::glide::trace(&stroke(&w, &aimed, high, &h, &mut r), w.as_bytes(), &k, &keys, high, &s.manner); s.habit.learn(&t); } }
     // P: side=.2,cut=.3 and so on, see `Manner`.
-    for p in std::env::var("P").unwrap_or_default().split(',').filter(|p| !p.is_empty()) { let (k, v) = p.split_once('=').unwrap(); let v: f32 = v.parse().unwrap(); let m = &mut s.manner; *match k { "side" => &mut m.side, "cut" => &mut m.cut, "start" => &mut m.start, "end" => &mut m.end, "too" => &mut m.too, "over" => &mut m.over, "lift" => &mut m.lift, "off" => &mut m.off, "back" => &mut m.back, _ => panic!("{k}") } = v; }
+    s.manner = crate::real::manner();
     s.high = high; let (mut lat, mut long, mut n, mut read, mut first, mut four, mut whole, mut sentences, mut chars, mut right) = (vec![], vec![], 0, 0, 0, 0, 0, 0, 0, 0);
     for l in &lines {
         let (text, py) = l.split_once('\t').unwrap_or((l, l)); let mut strokes = vec![];
