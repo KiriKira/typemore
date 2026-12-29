@@ -451,7 +451,7 @@ fn place(s: &Session) -> Option<(usize, bool)> { let z = s.zh.as_ref().unwrap();
     let (mut s, _u) = need!("keep_strokes"); s.set_predict(false); let k = typemore_core::glide::qwerty(); let path = |w: &str| w.bytes().map(|b| k[(b - b'a') as usize]).collect::<Vec<_>>();
     for (n, left, seen) in [(2, "我们ming'tian", 13), (3, "我们明tian", 5)] {
         s.reset(); for w in ["women", "mingtian"] { assert!(s.glide(&path(w), false)); s.end_glide(); } assert_eq!(s.text(0).unwrap(), "我们明天");
-        assert!(s.keep(0, n)); assert_eq!(s.preedit(), left); assert!(s.traced.is_empty(), "nothing is written yet"); s.select(0); assert_eq!(committed(&mut s), "我们明天"); assert_eq!(std::mem::take(&mut s.traced).len(), seen);
+        assert!(s.keep(0, n)); assert_eq!(s.preedit(), left); assert!(s.traced.0.is_empty(), "nothing is written yet"); s.select(0); assert_eq!(committed(&mut s), "我们明天"); assert_eq!(std::mem::take(&mut s.traced).0.len(), seen);
     }
     s.reset(); for w in ["women", "mingtian"] { s.glide(&path(w), false); s.end_glide(); } assert!(s.keep(0, 2)); assert!(s.glide(&path("beijing"), false)); s.end_glide(); assert_eq!(s.preedit(), "我们ming'tian'bei'jing"); s.backspace(); s.backspace(); assert_eq!(s.preedit(), "我们ming'tian"); s.backspace(); assert_eq!(s.preedit(), "我们ming");
 }
