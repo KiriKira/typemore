@@ -852,7 +852,6 @@
     <string name="dicts_full">儲存空間不足，詞庫無法使用</string>
     <string name="forget_word">不再推薦「%1$s」？</string>
     <string name="remove">移除</string>
-    <string name="divide_hint">點最後一個對的字，後面的重新選</string>
     <string name="unsent">這個輸入框沒有回應傳送</string>
     <string name="clip_locked">解鎖後才能查看剪貼簿</string>
     <string name="paste_password">貼上密碼</string>

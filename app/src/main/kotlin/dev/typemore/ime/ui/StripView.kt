@@ -128,7 +128,7 @@ class StripView(ctx: Context, var theme: Theme, private val host: Host) : View(c
 
     /** One candidate taken apart, in place of all of them: a tap on the last piece that is right keeps everything up to there. */
     private class Parts(val i: Int, val text: String, val back: Snap?)
-    private var cut: Parts? = null; private val hint = textPaint(dp(10f))
+    private var cut: Parts? = null
     fun divide(i: Int, text: String, v: List<String>) {
         val s = snap ?: return; cut = Parts(i, text, cut?.back ?: s); snap = Snap(s.lang, false, false, "", v.size, v.toTypedArray(), s.side, -1)
         prompt = null; hot = -1; hotA = 0f; scroller.abortAnimation(); scroll = 0f; lay(); appear = .35f; Ticker.start(this); invalidate(); changed()
@@ -179,7 +179,6 @@ class StripView(ctx: Context, var theme: Theme, private val host: Host) : View(c
         } else { var x = 0f; for (i in 0 until n) { xs[i] = x; ws[i] = maxOf(text.measureText(s.cands[i]) + dp(25f), dp(44f)); part[i] = 0; x += ws[i] }; xs[n] = x; pages = 1 }
         record(s)
     }
-    private val hinting get() = cut != null && !Prefs.divideKnown
     private fun record(s: Snap) { for (p in 0 until parts) { val w = (if (split) pages * span(p) else xs[n]).toInt() + 1; val k = nodes[p]; k.setPosition(0, 0, w, height); val c = k.beginRecording(w, height); try { drawCands(c, s, p) } finally { k.endRecording() } } }
     private fun marked(s: Snap) = if (s.hl >= 0) s.hl else if (s.composing && (s.lang != dev.typemore.ime.Lang.EN || s.willFix)) 0 else -1
     /** The mark on its way from [markAt]. */ private var markAt = -1; private var mark = 1f
@@ -189,7 +188,7 @@ class StripView(ctx: Context, var theme: Theme, private val host: Host) : View(c
         val cy = height / 2f; val pick = marked(s)
         for (i in 0 until n) { if (part[i] != p) continue; val x = xs[i]; val w = ws[i]
             if (i > 0 && i != pick && i - 1 != pick && part[i - 1] == p) { fill.color = theme.divider; c.drawRect(x - .5f, cy - dp(9f), x + dp(.7f), cy + dp(9f), fill) }
-            text.color = theme.text; val t = if (split) text.ellipsize(s.cands[i], w - dp(12f)) else s.cands[i]; c.drawText(t, x + (w - text.measureText(t)) / 2, text.baseline(if (hinting) cy - dp(6f) else cy), text) }
+            text.color = theme.text; val t = if (split) text.ellipsize(s.cands[i], w - dp(12f)) else s.cands[i]; c.drawText(t, x + (w - text.measureText(t)) / 2, text.baseline(cy), text) }
     }
     override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) { lay() }
 
@@ -217,7 +216,6 @@ class StripView(ctx: Context, var theme: Theme, private val host: Host) : View(c
                 if (c.isHardwareAccelerated) { nodes[p].alpha = appear; c.drawRenderNode(nodes[p]) } else snap?.let { drawCands(c, it, p) }; c.restore() }
             // Half a word at the edge would read as another word.
             if (!split) { if (scroll < max - 1f) fade(c, right, 1f); if (scroll > 1f) fade(c, left, -1f) }
-            if (hinting) { hint.color = theme.textDim; val a = maxOf(areas[0].first, left); val b = areas[0].second; val t = str(S.divide_hint); hint.textSize = dp(10f); hint.textSize *= minOf(1f, (b - a) / hint.measureText(t)); c.drawText(t, (a + b) / 2, height - dp(5f), hint) }
             val x = tail - side / 2; if (cut != null) { Icons.draw(c, context, R.drawable.ic_close, theme.textDim, x, cy, dp(20f)); return }
             c.save(); c.rotate(180f * turn.x, x, cy); Icons.draw(c, context, R.drawable.ic_expand_more, theme.textDim, x, cy, dp(24f)); c.restore()
         } else {
@@ -275,7 +273,7 @@ class StripView(ctx: Context, var theme: Theme, private val host: Host) : View(c
         val p = prompt; if (p is Offer) { tapped(p, x); return }
         if (p != null) { if (x > edge) { prompt(null); p.onClose?.invoke(); return }; var r = right; for (act in p.actions.reversed()) { val w = label.measureText(act.first) + dp(26f); if (x > r - w && x <= r) { prompt = null; invalidate(); act.second(); return }; r -= w }; if (x < r) p.onText?.let { prompt = null; invalidate(); it() }; return }
         if (undoable && x > back && x <= back + side) { undoable = false; host.onTakeBack(); return }
-        val d = cut; if (d != null) { if (x > edge) whole() else if (x < head + side) { whole(); host.onForget(d.i, d.text) } else if (hot in 0 until n) { val k = hot; val all = k == n - 1; if (!all) Prefs.divideKnown = true; whole(); if (all) host.onPick(d.i) else host.onKeep(d.i, k + 1) }; return }
+        val d = cut; if (d != null) { if (x > edge) whole() else if (x < head + side) { whole(); host.onForget(d.i, d.text) } else if (hot in 0 until n) { val k = hot; val all = k == n - 1; whole(); if (all) host.onPick(d.i) else host.onKeep(d.i, k + 1) }; return }
         if (keying) { if (x > edge) host.onTool(Tool.HIDE) else if (x < head + side) toTools(); return }
         if (choosing) { if (x > edge) host.onTool(Tool.HIDE) else if (x < head + side) toTools() else picks.getOrNull(hot)?.run?.invoke(); return }
         if (filling) { if (x > edge) host.onFillsClosed() else if (x < head + side) toTools(); return }

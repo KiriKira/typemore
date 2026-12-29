@@ -18,7 +18,7 @@ class DivideTest {
 
     @Test fun keepsTheFirstHalf() { open().run {
         type("woyongpythonxiedaima"); val all = cands(); assertEquals("我用Python写代码", all[0]); shot("divide-0"); stripHold(stripAt(all[0])); assertTrue(stage.strip.dividing); shot("divide-1")
-        stripTap(stripAt("Python")); assertFalse(stage.strip.dividing); assertTrue(Prefs.divideKnown); assertEquals("我用Pythonxie'dai'ma", text); assertEquals("写代码", cands()[0]); shot("divide-2")
+        stripTap(stripAt("Python")); assertFalse(stage.strip.dividing); assertEquals("我用Pythonxie'dai'ma", text); assertEquals("写代码", cands()[0]); shot("divide-2")
         type(" "); assertEquals("我用 Python 写代码", text); type("jintianwanshang"); stripHold(stripAt("今天晚上")); shot("divide-3"); stripTap(stripAt("上")); assertEquals("the last piece is all of it", "我用 Python 写代码今天晚上", text) } }
     @Test fun canBeLeft() { open().run {
         type("jintianwanshang"); val all = cands(); val x = stripAt(all[0]); stripHold(x); stripTap(stage.strip.width - 20f); assertFalse(stage.strip.dividing); assertEquals(all, cands()); assertEquals(all[0], stripText(x)); assertEquals("jin'tian'wan'shang", text)

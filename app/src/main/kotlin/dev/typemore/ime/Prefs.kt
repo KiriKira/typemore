@@ -112,7 +112,6 @@ object Prefs {
     /** The half that has the entries of a password manager while the other one can call them over. */
     var fillsRight by B("fills_right", false)
     var flickHand by B("flick_hand", true); /** 0 to 100: how hard a flick has to be. */ var flickLevel by I("flick_level", 17); var walkAssist by B("walk_assist", true)
-    /** Whether a candidate was ever divided: until then the strip says how. */ var divideKnown by B("divide_known", false)
     /** The buttons above the keys, by the names of ui/StripView.Tool; empty for those it comes with. */ var tools by S("tools", "")
     /** What was last put around selected text: Chinese or Japanese, and any other. */ var wrapWide by S("wrap_wide", "（）"); var wrapPlain by S("wrap_plain", "()")
     // clipboard
