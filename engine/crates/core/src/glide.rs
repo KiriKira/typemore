@@ -71,6 +71,11 @@ const HESITATE: f32 = 0.3; const NEAR: f32 = 0.5;
 const TIME: f32 = 0.5; const LETTER: f32 = 1.0;
 /// What it costs that the way to a letter took so much longer or shorter than usual. Once in a while everybody stops to think.
 fn late(off: f32, long: f32) -> f32 { let v = off / HESITATE.hypot(NEAR / long); TIME * (2.5 * (1.0 + v * v / 4.0).ln() - LETTER) }
+/// What a letter in the middle gains by the finger being slower there than it was a little before and after, or loses by being faster. `when` is for points `step` apart.
+fn linger(when: &[f32], at: usize, step: f32) -> f32 {
+    let end = (when.len() - 1) as f32; let time = |x: f32| { let i = (x as usize).min(when.len() - 2); when[i] + (when[i + 1] - when[i]) * (x - i as f32) };
+    let pace = |d: f32| { let (x, y) = ((at as f32 - d / step).max(0.0), (at as f32 + d / step).min(end)); (time(y) - time(x)).clamp(4.0, 1e6) / (y - x) }; 0.8 * (pace(0.8) / pace(3.0)).ln().clamp(-1.0, 1.0)
+}
 /// Several words in one stroke cost this much more for each.
 pub const CHAIN: f32 = 3.0;
 /// Beginnings this much worse than the best that got as far are given up, and so are all but the best few.
@@ -195,11 +200,11 @@ for (v, &y) in there.iter_mut().zip(&h.to) { *v = here[(y & 31).min(25) as usize
             }
           } }
         if timed {
-            // How long it took from letter to letter. That tells letters that are meant from those that only lie on the way: going past them is not slower, but there is one more to get to.
+            // How long it took from letter to letter, and whether the finger was slower at them. That tells letters that are meant from those that only lie on the way.
             let when = clock(raw, &self.ms, high, n, step);
             for o in &mut out { let (mut w, mut j) = (&self.ways[o.way as usize], o.last as usize);
                 while w.from != NONE { let f = &self.ways[w.from as usize]; let (c, y, lo) = (f.letter as usize, w.letter as usize, f.lo as usize); let hi = (f.hi as usize).min(j + 1); let gone = leave(&self.rows[f.at as usize], lo, hi, f.before, c, y); let s = h.slot[c * 26 + y] as usize; let t = &self.sums[s];
-                    let (mut m, mut at) = (FAR, lo.min(j)); for i in lo..hi { let v = gone[i] - t[i]; if v < m { m = v; at = i; } } o.shape += late(hop(when[j] - when[at], h.long[s]) - pace, h.long[s]); (w, j) = (f, at); } }
+                    let (mut m, mut at) = (FAR, lo.min(j)); for i in lo..hi { let v = gone[i] - t[i]; if v < m { m = v; at = i; } } o.shape += late(hop(when[j] - when[at], h.long[s]) - pace, h.long[s]); if f.from != NONE && at > 0 { o.shape -= linger(&when[..n], at, step); } (w, j) = (f, at); } }
             out.sort_by(|a, b| a.score().total_cmp(&b.score())); out.truncate(wanted);
         }
         out
