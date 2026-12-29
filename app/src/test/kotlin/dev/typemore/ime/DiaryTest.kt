@@ -58,7 +58,7 @@ class DiaryTest {
             wait { Diary.clear(it) }; val h = Harness { debug = true; lang = l.first; autocap = false }; h.glide(l.second); h.settle(); val all = read(); val g = all.of("glide").single(); val xy = g.getJSONArray("xy").floats(); val ms = g.getJSONArray("ms")
             assertEquals(xy.size, ms.length() * 2); assertEquals(0, ms.getInt(0)); assertTrue((1 until ms.length()).all { ms.getInt(it) >= ms.getInt(it - 1) }); assertTrue("$ms", ms.getInt(ms.length() - 1) > 100); assertTrue(g.getBoolean("ok")); val top = all.of("show").last().getJSONArray("top").strings(); assertTrue(top.size > 3); assertEquals(top, h.cands().take(10))
             assertEquals("only the finished stroke", 1, all.dropWhile { it.getString("e") != "glide" }.count { it.getString("e") == "show" })
-            h.ctl.clearComposing(); h.settle(); assertTrue(h.cands().take(10) != top); h.ctl.glide(xy, ms.length(), true, false); h.settle(); assertEquals(top, h.cands().take(10)); h.close() }
+            h.ctl.clearComposing(); h.settle(); assertTrue(h.cands().take(10) != top); h.ctl.glide(xy, ms.length(), true, false, IntArray(ms.length()) { ms.getInt(it) }); h.settle(); assertEquals(top, h.cands().take(10)); h.close() }
     }
 
     private fun secret(what: String, h: Harness, type: Harness.() -> Unit) { h.type(); h.close(); val all = read(); assertTrue("$what: $all", all.none { it.getString("e") !in setOf("start", "field", "board", "before", "show", "end") }); wait { Diary.clear(it) } }

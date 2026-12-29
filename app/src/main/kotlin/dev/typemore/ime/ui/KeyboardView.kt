@@ -36,8 +36,8 @@ class KeyboardView(ctx: Context, var theme: Theme, private val overlay: Overlay,
     /** Where the letter was touched that is being handed over, in key widths and heights like a stroke, and only then. */
     var tapX = Float.NaN; private set
     var tapY = Float.NaN; private set
-    /** Give this an array and it says of each point of a stroke when it was reached, in ms from the first. */
-    var times: IntArray? = null
+    /** When each point of a stroke was reached, in ms from the first. */
+    val times = IntArray(POINTS)
     interface Host {
         /** [near] packs up to four neighbouring letters: 8 bits letter + 8 bits cost (1/8 nat) each. */
         fun onKey(key: Key, text: String, near: Long)
@@ -264,7 +264,7 @@ class KeyboardView(ctx: Context, var theme: Theme, private val overlay: Overlay,
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> { val i = e.actionIndex; down(e.getPointerId(i), e.getX(i), e.getY(i)); host.onTouch(true); watcher?.look(left + e.getX(i), top + e.getY(i), true) }
             MotionEvent.ACTION_MOVE -> { watcher?.look(left + e.x, top + e.y, false); for (i in 0 until e.pointerCount) { val t = find(e.getPointerId(i)) ?: continue
-                if (t.mode == M.GLIDE) { for (h in 0 until e.historySize) { if (times != null) at = e.getHistoricalEventTime(h); add(e.getHistoricalX(i, h), e.getHistoricalY(i, h)) }; at = e.eventTime }
+                if (t.mode == M.GLIDE) { for (h in 0 until e.historySize) { at = e.getHistoricalEventTime(h); add(e.getHistoricalX(i, h), e.getHistoricalY(i, h)) }; at = e.eventTime }
                 move(t, e.getX(i), e.getY(i)) } }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_POINTER_UP -> { val i = e.actionIndex; find(e.getPointerId(i))?.let { it.x = e.getX(i); it.y = e.getY(i); up(it) }; if (e.actionMasked == MotionEvent.ACTION_UP) { cancelTouches(); host.onTouch(false) } }
             MotionEvent.ACTION_CANCEL -> { cancelTouches(); host.onTouch(false) }
@@ -354,7 +354,7 @@ class KeyboardView(ctx: Context, var theme: Theme, private val overlay: Overlay,
     private fun add(x: Float, y: Float) {
         val g = geo ?: return; if (points >= path.size / 2) return
         val fx = g.flatX(x) / g.unit; val fy = y / g.rowH; if (points > 0 && hypot(fx - path[points * 2 - 2], fy - path[points * 2 - 1]) < .04f) return
-        path[points * 2] = fx; path[points * 2 + 1] = fy; times?.set(points, (at - from).toInt()); points++; if (Prefs.trail) overlay.trailAdd(ox + x, oy + y)
+        path[points * 2] = fx; path[points * 2 + 1] = fy; times[points] = (at - from).toInt(); points++; if (Prefs.trail) overlay.trailAdd(ox + x, oy + y)
     }
 
     /** How plausible it is that a neighbouring key was meant, given where the finger landed. */

@@ -206,15 +206,27 @@ macro_rules! need { ($n:expr) => { match open($n) { Some(x) => x, None => { epri
 #[test] fn learns_how_somebody_slides() {
     use typemore_core::glide::{qwerty, trace, Habit}; let (mut s, _u) = need!("slides"); let k = qwerty(); let (dx, dy) = (0.3, 0.2);
     let path = |w: &str| { let c: Vec<(f32, f32)> = w.bytes().map(|b| k[(b - b'a') as usize]).map(|p| (p.0 + dx, p.1 + dy)).collect(); let mut p = vec![]; for x in c.windows(2) { for t in 0..10 { let t = t as f32 / 10.0; p.push((x[0].0 + (x[1].0 - x[0].0) * t, x[0].1 + (x[1].1 - x[0].1) * t)); } } p.push(*c.last().unwrap()); p };
-    s.set_learning(false); s.glide(&path("women"), false); s.end_glide(); s.backspace(); s.reset(); s.key('a', &[]); s.select(0); assert!(s.traced.is_empty());
+    s.set_learning(false); s.glide(&path("women"), false); s.end_glide(); s.backspace(); s.reset(); s.key('a', &[]); s.select(0); assert!(s.traced.0.is_empty());
     for w in ["women", "mingtian", "xianzai", "zhongguo", "pengyou", "gongzuo", "women", "mingtian", "xianzai", "pengyou"] { s.reset(); let shown = s.glide(&path(w), false); s.end_glide(); assert!(shown); if s.preedit().replace('\'', "") == w { s.select(0); } let t = std::mem::take(&mut s.traced); s.habit.learn(&t); }
     let a = s.habit.applied(&k); let mean = |f: fn((f32, f32)) -> f32| (0..26).map(|i| f(a[i]) - f(k[i])).sum::<f32>() / 26.0; let (x, y) = (mean(|p| p.0), mean(|p| p.1)); assert!((0.12..0.35).contains(&x) && (0.07..0.25).contains(&y), "{x} {y}");
     assert_eq!(Habit::default().applied(&k), k);
     // A thumb that does not reach the sides: what the other keys show is expected of those that were never seen, each on its own side.
-    let mut short = Habit::default(); for c in b"wertyuiosdfghjkxcvbnm" { let i = (c - b'a') as usize; short.learn(&[(i as u8, (5.0 - k[i].0) * 0.06, 0.0); 9]); } let a = short.applied(&k); let off = |c: u8| { let i = (c - b'a') as usize; a[i].0 - k[i].0 }; assert!(off(b'q') > 0.1 && off(b'p') < -0.1 && off(b'g').abs() < 0.05, "{} {} {}", off(b'q'), off(b'p'), off(b'g'));
+    let mut short = Habit::default(); for c in b"wertyuiosdfghjkxcvbnm" { let i = (c - b'a') as usize; short.learn(&(vec![(i as u8, (5.0 - k[i].0) * 0.06, 0.0); 9], Default::default())); } let a = short.applied(&k); let off = |c: u8| { let i = (c - b'a') as usize; a[i].0 - k[i].0 }; assert!(off(b'q') > 0.1 && off(b'p') < -0.1 && off(b'g').abs() < 0.05, "{} {} {}", off(b'q'), off(b'p'), off(b'g'));
     // In the middle of the keys there is little to learn, only that turns are not cut as short as most people do, and nothing at all from a stroke that means something else.
-    let mid: Vec<(f32, f32)> = path("women").into_iter().map(|p| (p.0 - dx, p.1 - dy)).collect(); assert!(trace(&mid, b"women", &k, &k, 0.0, &Default::default()).iter().all(|t| t.1.abs() < 0.5 && t.2.abs() < 0.5)); assert!(trace(&mid, b"quanbu", &k, &k, 0.0, &Default::default()).is_empty());
-    s.reset(); s.set_lang(Lang::En); s.glide(&path("keyboard"), false); s.end_glide(); s.select(0); assert_eq!(s.traced.len(), 8);
+    let mid: Vec<(f32, f32)> = path("women").into_iter().map(|p| (p.0 - dx, p.1 - dy)).collect(); assert!(trace(&mid, &[], b"women", &k, &k, 0.0, &Default::default()).0.iter().all(|t| t.1.abs() < 0.5 && t.2.abs() < 0.5)); let (v, m) = trace(&mid, &[], b"quanbu", &k, &k, 0.0, &Default::default()); assert!(v.is_empty() && m.iter().all(|&x| x == 0.0));
+    s.reset(); s.set_lang(Lang::En); s.glide(&path("keyboard"), false); s.end_glide(); s.select(0); assert_eq!(s.traced.0.len(), 8);
+}
+/// The same line is ti or tui. How long it took to get from t to i tells, for hands of any speed once they are known.
+#[test] fn letters_on_the_way_take_time() {
+    use typemore_core::glide::{qwerty, Habit, Manner}; let (mut s, _u) = need!("pace"); let k = qwerty(); s.set_learning(false);
+    // Straight from letter to letter at an even speed, each way taking what it takes with so many ms for a letter.
+    let draw = |w: &str, unit: f32| { let c: Vec<(f32, f32)> = w.bytes().map(|b| k[(b - b'a') as usize]).collect(); let (mut p, mut t, mut at) = (vec![], vec![], 0.0); for x in c.windows(2) { let long = (x[1].0 - x[0].0).hypot((x[1].1 - x[0].1) * 1.3); let ms = unit * (1.0 + 0.19 * long); for i in 0..10 { let i = i as f32 / 10.0; p.push((x[0].0 + (x[1].0 - x[0].0) * i, x[0].1 + (x[1].1 - x[0].1) * i)); t.push(at + ms * i); } at += ms; } p.push(*c.last().unwrap()); t.push(at); (p, t) };
+    for unit in [60.0, 130.0, 280.0] {
+        s.habit = Habit::default(); s.manner = Manner::default(); for w in ["women", "mingtian", "xianzai", "pengyou", "women", "mingtian"] { s.reset(); let (p, t) = draw(w, unit); assert!(s.glide_timed(&p, &t, false)); s.end_glide(); s.select(0); let t = std::mem::take(&mut s.traced); s.habit.learn(&t); } let pace = s.habit.manner(&s.manner).pace; assert!((pace - unit.ln()).abs() < 0.25, "{unit}: {pace}");
+        let mut read = |w: &str, timed: bool| { s.reset(); let (p, t) = draw(w, unit); s.glide_timed(&p, if timed { &t } else { &[] }, false); s.end_glide(); s.preedit() }; assert_eq!((read("ti", true), read("tui", true)), ("ti".into(), "tui".into()), "{unit}"); assert_eq!(read("ti", false), read("tui", false));
+    }
+    // Times that make no sense are no worse than none.
+    for t in [vec![0.0; 41], vec![1.0; 3], (0..41).map(|i| -i as f32).collect(), vec![f32::MAX; 41]] { s.reset(); let (p, _) = draw("women", 100.0); assert!(s.glide_timed(&p, &t, false)); s.end_glide(); assert!(s.count() > 0); s.select(0); let t = std::mem::take(&mut s.traced); s.habit.learn(&t); assert!(s.habit.manner(&s.manner).pace.is_finite()); }
 }
 
 /// Words from the pack behave like any other: found, committed, learned, and still known after a restart.

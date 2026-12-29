@@ -1,7 +1,7 @@
 //! Thin JNI layer. Every call happens on the host's single engine thread; results go through one
 //! shared direct buffer.
 use typemore_core::{bin::Container, book, pinyin::Scheme, session::{Lang, Session}};
-use jni::{objects::{JByteBuffer, JClass, JFloatArray, JString}, sys::{jboolean, jfloat, jint, jlong}, JNIEnv};
+use jni::{objects::{JByteBuffer, JClass, JFloatArray, JIntArray, JString}, sys::{jboolean, jfloat, jint, jlong}, JNIEnv};
 use std::{fs::File, io::Read, os::unix::fs::FileExt, path::{Path, PathBuf}};
 
 struct Host { s: Session, buf: *mut u16, cap: usize, near: Vec<(u8, f32)> }
@@ -58,19 +58,19 @@ pub extern "system" fn Java_dev_typemore_ime_engine_Native_keys(env: JNIEnv, _: 
     let mut b = [0f32; 52]; if env.get_float_array_region(&xy, 0, &mut b).is_ok() { let s = unsafe { &mut host(h).s }; s.high = high; let k = &mut s.keys; for i in 0..26 { k[i] = (b[i * 2], b[i * 2 + 1]); } }
 }
 #[no_mangle]
-pub extern "system" fn Java_dev_typemore_ime_engine_Native_glide(env: JNIEnv, _: JClass, h: jlong, xy: JFloatArray, n: jint, caps: jboolean) -> jboolean {
+pub extern "system" fn Java_dev_typemore_ime_engine_Native_glide(env: JNIEnv, _: JClass, h: jlong, xy: JFloatArray, ms: JIntArray, n: jint, caps: jboolean) -> jboolean {
     let mut b = vec![0f32; (n.max(0) as usize).min(4096) * 2]; if env.get_float_array_region(&xy, 0, &mut b).is_err() { return 0; }
-    let p: Vec<(f32, f32)> = b.chunks_exact(2).map(|c| (c[0], c[1])).collect(); unsafe { host(h) }.s.glide(&p, caps != 0) as jboolean
+    let p: Vec<(f32, f32)> = b.chunks_exact(2).map(|c| (c[0], c[1])).collect(); let mut t = vec![0; p.len()]; if ms.is_null() || env.get_int_array_region(&ms, 0, &mut t).is_err() { t.clear(); } let t: Vec<f32> = t.into_iter().map(|t| t as f32).collect(); unsafe { host(h) }.s.glide_timed(&p, &t, caps != 0) as jboolean
 }
-/// How the user slides, a to z: twice as many mean distances from the middle of the key, right and down in key units, then how often each was seen.
+/// How the user slides, a to z: twice as many mean distances from the middle of the key, right and down in key units, then how often each was seen, then the numbers of `glide::Moves`.
 #[no_mangle]
 pub extern "system" fn Java_dev_typemore_ime_engine_Native_habit(env: JNIEnv, _: JClass, h: jlong, v: JFloatArray) {
-    let mut b = [0f32; 78]; if env.get_float_array_region(&v, 0, &mut b).is_ok() { let k = unsafe { &mut host(h).s.habit }; for i in 0..26 { k.mean[i] = (b[i * 2], b[i * 2 + 1]); k.seen[i] = b[52 + i] as u32; } }
+    let mut b = [0f32; 85]; if env.get_float_array_region(&v, 0, &mut b).is_ok() { let k = unsafe { &mut host(h).s.habit }; for i in 0..26 { k.mean[i] = (b[i * 2], b[i * 2 + 1]); k.seen[i] = b[52 + i] as u32; } k.moves.copy_from_slice(&b[78..]); if !k.moves.iter().all(|x| x.is_finite() && *x >= 0.0) { k.moves = Default::default(); } }
 }
-/// What strokes showed of that since the last call, once their words were chosen: letter (0 for a), right, down, and so on. Null if there is nothing.
+/// What strokes showed of that since the last call, once their words were chosen: the numbers of `glide::Moves`, then letter (0 for a), right, down, and so on. Null if there is nothing.
 #[no_mangle]
 pub extern "system" fn Java_dev_typemore_ime_engine_Native_traced<'a>(env: JNIEnv<'a>, _: JClass, h: jlong) -> JFloatArray<'a> {
-    let v: Vec<f32> = std::mem::take(&mut unsafe { host(h) }.s.traced).into_iter().flat_map(|(l, x, y)| [l as f32, x, y]).collect(); let none = JFloatArray::default(); if v.is_empty() { return none; }
+    let (v, m) = std::mem::take(&mut unsafe { host(h) }.s.traced); let none = JFloatArray::default(); if v.is_empty() { return none; } let v: Vec<f32> = m.into_iter().chain(v.into_iter().flat_map(|(l, x, y)| [l as f32, x, y])).collect();
     match env.new_float_array(v.len() as i32) { Ok(a) if env.set_float_array_region(&a, 0, &v).is_ok() => a, _ => none }
 }
 /// 0 backspace, 1 select, 2 raw commit, 3 reset, 4 other text went in, 5 forget, 6 kana modifier, 7 clear learned, 8 save now, 9 this one of the syllables on offer is meant, 10 stroke ended, 11 rest, 12 word lists were imported or deleted, 13 list what the syllables may be: 1 on, 0 off, 14 characters deleted by hand, 15 save in the background, 16 type at this syllable

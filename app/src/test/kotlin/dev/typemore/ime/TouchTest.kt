@@ -16,6 +16,7 @@ import dev.typemore.ime.layout.K
 import dev.typemore.ime.settings.SettingsScreen
 import dev.typemore.ime.ui.TouchModel
 import dev.typemore.ime.ui.dp
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertSame
@@ -61,6 +62,8 @@ class TouchTest {
         val h = Harness(); fun off(w: String) { h.swipe(w.map { h.at(h.cell(it.toString()), .25f, .2f) }) }
         fun marks(): TouchModel.Marks { h.settle(); h.model.save(); return TouchModel.read("op~") }
         off("women"); assertTrue("not chosen yet", marks().empty); h.type(" "); assertEquals("我们", h.text); var m = marks(); assertEquals(listOf(1, 1, 1, 1, 1), "women".map { m.n[it - 'a'] }); val x = "women".map { m.o[(it - 'a') * 2] }.average(); val y = "women".map { m.o[(it - 'a') * 2 + 1] }.average(); assertTrue("$x $y", x in .12..0.35 && y in .08..0.3); assertTrue("taps are another matter", (0 until 26).all { TouchModel.read("op").o[it * 2] == 0f })
+        // How it was drawn, too: one stroke, four ways between letters and the time they took. It survives being stored, and nonsense does not.
+        assertEquals(1f, m.moves[0], 0f); assertEquals(4f, m.moves[5], 0f); assertTrue("${m.moves.toList()}", m.moves[6] / m.moves[5] in 1f..8f); assertArrayEquals(m.moves, h.model.lean().copyOfRange(78, 78 + TouchModel.MOVES), 1e-3f); assertEquals(m.toString(), TouchModel.Marks(m.toString(), .35f).toString()); assertEquals(0f, TouchModel.Marks(";;;1,NaN,1,1,1,1,1").moves.sum(), 0f)
         // Taken back at once: that was not it.
         off("women"); h.type(" "); h.settle(); h.del(); m = marks(); assertEquals(1, m.n['w' - 'a']); val a = h.model.lean(); assertSame(a, h.model.lean()); assertEquals(m.o[('w' - 'a') * 2], a[('w' - 'a') * 2], 1e-3f); assertEquals(1f, a[52 + ('w' - 'a')], 0f)
         Prefs.adapt = false; assertTrue(h.model.lean().all { it == 0f }); Prefs.adapt = true; h.model.forget(); assertTrue(h.model.lean().all { it == 0f }); h.close()

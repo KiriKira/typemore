@@ -51,7 +51,7 @@ class Engine(private val ctx: Context) {
     fun key(c: Int, near: Long) = Native.key(h, c, near)
     /** The centres of a to z in key units, [high]: how much higher than wide such a unit is. */
     fun keys(xy: FloatArray, high: Float) { centres = xy; this.high = high; Native.keys(h, xy, high) }
-    fun glide(xy: FloatArray, n: Int, caps: Boolean): Boolean { drew = true; return Native.glide(h, xy, n, caps) }
+    fun glide(xy: FloatArray, ms: IntArray?, n: Int, caps: Boolean): Boolean { drew = true; return Native.glide(h, xy, ms, n, caps) }
     private var lean: FloatArray? = null; private var drew = false
     /** How the user slides, see [dev.typemore.ime.ui.TouchModel.lean]. The same array says the same. */
     fun habit(v: FloatArray) { if (v !== lean) { lean = v; Native.habit(h, v) } }

@@ -15,10 +15,10 @@ internal object Native {
     @JvmStatic external fun lang(h: Long, lang: Int)
     @JvmStatic external fun keys(h: Long, xy: FloatArray, high: Float)
     @JvmStatic external fun key(h: Long, c: Int, near: Long): Boolean
-    @JvmStatic external fun glide(h: Long, xy: FloatArray, n: Int, caps: Boolean): Boolean
+    @JvmStatic external fun glide(h: Long, xy: FloatArray, /** When each point was reached, in ms, if that is known. */ ms: IntArray?, n: Int, caps: Boolean): Boolean
     /** How the user slides, see [dev.typemore.ime.ui.TouchModel.lean]. */
     @JvmStatic external fun habit(h: Long, v: FloatArray)
-    /** What the strokes of words that were chosen showed of it since the last call: letter, right, down, and so on. */
+    /** What the strokes of words that were chosen showed of it since the last call: [dev.typemore.ime.ui.TouchModel.MOVES] numbers, then letter, right, down, and so on. */
     @JvmStatic external fun traced(h: Long): FloatArray?
     @JvmStatic external fun op(h: Long, op: Int, arg: Int): Boolean
     @JvmStatic external fun result(h: Long, from: Int, max: Int): Int

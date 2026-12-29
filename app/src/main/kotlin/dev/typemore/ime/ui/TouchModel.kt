@@ -5,6 +5,7 @@ import dev.typemore.ime.layout.Cell
 import dev.typemore.ime.layout.Geometry
 import java.util.Locale
 import kotlin.math.abs
+import kotlin.math.pow
 import kotlin.math.sqrt
 
 /**
@@ -16,12 +17,16 @@ class TouchModel {
     /** What is known about one way of holding the phone. A key is a to z, then ㄅ to ㄩ. */
     class Marks(s: String?, /** No key is off by more, of its size. */ private val most: Float = MOST) {
         /** Mean offsets, right and down. */ @JvmField val o = FloatArray(KEYS * 2); /** How far around it they scatter, squared. */ @JvmField val v = FloatArray(KEYS * 2); /** How many touches there were. */ @JvmField val n = IntArray(KEYS)
+        /** Of strokes: how loosely and how fast they are drawn, see `Moves` in glide.rs. */ @JvmField val moves = FloatArray(MOVES)
         init { val p = s?.split(';') ?: emptyList(); fun each(i: Int, f: (Int, String) -> Unit) { p.getOrNull(i)?.split(',')?.forEachIndexed(f) }
             each(0) { i, x -> if (i < o.size) o[i] = x.toFloatOrNull()?.takeIf { it.isFinite() }?.coerceIn(-most, most) ?: 0f }
-            each(1) { i, x -> if (i < n.size) n[i] = maxOf(0, x.toIntOrNull() ?: 0) }; each(2) { i, x -> if (i < v.size) v[i] = x.toFloatOrNull()?.takeIf { it.isFinite() }?.coerceIn(0f, 1f) ?: 0f } }
+            each(1) { i, x -> if (i < n.size) n[i] = maxOf(0, x.toIntOrNull() ?: 0) }; each(2) { i, x -> if (i < v.size) v[i] = x.toFloatOrNull()?.takeIf { it.isFinite() }?.coerceIn(0f, 1f) ?: 0f }
+            val w = p.getOrNull(3)?.split(',')?.mapNotNull { x -> x.toFloatOrNull()?.takeIf { it.isFinite() && it >= 0f } }; if (w?.size == MOVES) w.forEachIndexed { i, x -> moves[i] = x } }
+        /** What one or more strokes add to that, the first number being how many. */
+        fun moved(w: FloatArray) { val keep = KEEP.pow(w[0]); for (i in moves.indices) moves[i] = moves[i] * keep + w[i] }
         /** [quick]: the first few count in full. */
         fun saw(i: Int, dx: Float, dy: Float, quick: Boolean = false) { n[i]++; for ((k, d) in arrayOf(i * 2 to dx, i * 2 + 1 to dy)) { val e = d - o[k]; o[k] = (o[k] + e * if (quick) maxOf(QUICK, 1f / n[i]) else RATE).coerceIn(-most, most); val r = maxOf(RATE, 1f / n[i]); v[k] += (e * e - v[k]) * r } }
-        override fun toString() = o.joinToString(",") { "%.3f".format(Locale.ROOT, it) } + ";" + n.joinToString(",") + ";" + v.joinToString(",") { "%.4f".format(Locale.ROOT, it) }
+        override fun toString() = o.joinToString(",") { "%.3f".format(Locale.ROOT, it) } + ";" + n.joinToString(",") + ";" + v.joinToString(",") { "%.4f".format(Locale.ROOT, it) } + if (moves[0] > 0f) ";" + moves.joinToString(",") { "%.3f".format(Locale.ROOT, it) } else ""
         val empty get() = n.all { it == 0 }
     }
     private var bucket = ""; private var m = Marks(null); private var sl = Marks(null, SLID); private var fresh: FloatArray? = null; private var sent: FloatArray? = null; private var pend = -1; private var px = 0f; private var py = 0f; private var dirty = false
@@ -37,11 +42,11 @@ class TouchModel {
         val w = wrong; if (w != null && now - wrongAt < SOON && beside(w, c)) { val s = slips ?: slips().also { slips = it }; s.merge(slot(w.key.near) * KEYS + pend, 1, Int::plus); dirty = true }
         wrong = null; last = c; lastAt = now
     }
-    /** What the strokes of a word showed that was just written: letter, right and down in keys, and so on. Like a touch it counts when the next one comes. */
+    /** What the strokes of a word showed that was just written: [MOVES] numbers about how they were drawn, then letter, right and down in keys, and so on. Like a touch it counts when the next one comes. */
     fun slid(v: FloatArray) { settle(); if (!quiet && Prefs.learn) fresh = v }
-    private fun settle() { val v = fresh ?: return; fresh = null; for (i in 0..v.size - 3 step 3) { val k = v[i].toInt(); if (k in 0 until 26) sl.saw(k, v[i + 1], v[i + 2], true) }; dirty = true; sent = null }
-    /** How far off the letters of strokes are, and how often that was seen: what the engine wants to know. The same array as long as nothing changes. */
-    fun lean(): FloatArray { if (!Prefs.adapt) return NONE; settle(); return sent ?: FloatArray(78) { if (it < 52) sl.o[it] else sl.n[it - 52].toFloat() }.also { sent = it } }
+    private fun settle() { val v = fresh ?: return; fresh = null; sl.moved(v); for (i in MOVES..v.size - 3 step 3) { val k = v[i].toInt(); if (k in 0 until 26) sl.saw(k, v[i + 1], v[i + 2], true) }; dirty = true; sent = null }
+    /** How far off the letters of strokes are, how often that was seen, and how the strokes are drawn: what the engine wants to know. The same array as long as nothing changes. */
+    fun lean(): FloatArray { if (!Prefs.adapt) return NONE; settle(); return sent ?: FloatArray(78 + MOVES) { if (it < 52) sl.o[it] else if (it < 78) sl.n[it - 52].toFloat() else sl.moves[it - 78] }.also { sent = it } }
     /** Something else came in between. */ fun other() { last = null; wrong = null }
     /** The user deleted it: that touch was a mistake and teaches nothing about its key. */
     fun undo(now: Long) { pend = -1; fresh = null; wrong = last?.takeIf { now - lastAt < SOON }; wrongAt = now; last = null }
@@ -68,7 +73,7 @@ class TouchModel {
     fun save() { settle(); if (!dirty || bucket.isEmpty()) return; dirty = false; val e = Prefs.sp.edit().putString("touch_$bucket", m.toString()); if (!sl.empty) e.putString("touch_$bucket$SLIDE", sl.toString()); slips?.let { s -> e.putString(SLIPS, s.entries.joinToString(",") { "${it.key}:${it.value}" }) }; e.apply() }
 
     companion object {
-        const val KEYS = 26 + 37; private const val RATE = .03f; private const val MOST = .18f; private const val QUICK = .02f; private const val SLID = .35f; /** Behind the name of a way of holding the phone: strokes, not touches. */ const val SLIDE = "~"; private val NONE = FloatArray(78); /** Of a key: how far a border may move. */ const val BAND = .12f; /** In dp, which matters for large keys. */ private const val NEAREST = 5f; private const val SOON = 2000L; private const val SLIPS = "touch_slips"
+        const val KEYS = 26 + 37; private const val RATE = .03f; private const val MOST = .18f; private const val QUICK = .02f; private const val SLID = .35f; /** Behind the name of a way of holding the phone: strokes, not touches. */ const val SLIDE = "~"; private val NONE = FloatArray(78 + MOVES); const val MOVES = 7; private const val KEEP = .99f; /** Of a key: how far a border may move. */ const val BAND = .12f; /** In dp, which matters for large keys. */ private const val NEAREST = 5f; private const val SOON = 2000L; private const val SLIPS = "touch_slips"
         /** The number of a key by what the engine calls it, and back to what is written on it. */
         fun slot(near: Int) = if (near < 0x80) near - 'a'.code else near - 0x80 + 26
         fun name(slot: Int) = if (slot < 26) ('a' + slot).toString() else ('ㄅ' + (slot - 26)).toString()

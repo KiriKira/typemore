@@ -1,6 +1,6 @@
 //! Chinese decoder. A column per typed key holds the partial words (trie states) and the best
 //! sentences (hypotheses) ending there; typing one key computes one column, deleting one pops it.
-use crate::{en::EnDict, glide::Glider, japan::{self, Japan, Taste}, pinyin::{NEAR, NEAR_MAX, Edge, Kind, Pinyin, Scheme, SYL}, user::{Fx, FxMap, User, NONE}, zhuyin, zhdict::{ZhDict, LM_BOS, LM_NONE, RowAt, MAX_SYL, EXTRA}};
+use crate::{en::EnDict, glide::{Drawn, Glider}, japan::{self, Japan, Taste}, pinyin::{NEAR, NEAR_MAX, Edge, Kind, Pinyin, Scheme, SYL}, user::{Fx, FxMap, User, NONE}, zhuyin, zhdict::{ZhDict, LM_BOS, LM_NONE, RowAt, MAX_SYL, EXTRA}};
 use std::{cmp::Reverse, collections::BinaryHeap, hash::Hasher, sync::Arc};
 
 const BEAM: usize = 10;
@@ -100,7 +100,7 @@ pub struct Commit { pub text: String }
 struct Reading { input: Vec<u8>, slid: Vec<u16>, strokes: Vec<Stroke>, shape: f32, cost: f32 }
 /// Which keys of the input came of a stroke, and the stroke.
 #[derive(Clone)]
-struct Stroke { from: u16, to: u16, path: Arc<[(f32, f32)]> }
+struct Stroke { from: u16, to: u16, path: Arc<Drawn> }
 /// The likely ones, the one on screen first. Up to `typed` keys they are all the same.
 #[derive(Clone, Default)]
 struct Run { typed: usize, v: Vec<Reading> }
@@ -153,7 +153,7 @@ pub struct Zh {
     /// How everything up to and with each finished stroke may be read, the last one on top; `now` is for the one being drawn. Later strokes tell which it was.
     runs: Vec<Run>, now: Run, before: Run, strokes: Vec<Stroke>,
     /// Strokes and the letters that the user took them to be, by choosing a candidate.
-    pub sure: Vec<(Vec<u8>, Arc<[(f32, f32)]>)>,
+    pub sure: Vec<(Vec<u8>, Arc<Drawn>)>,
     /** Where in the input every syllable that came of a stroke ends, its separator included. They are deleted whole. */ slid: Vec<u16>, glider: Glider,
     /// The syllables at the beginning that the user has picked by hand, each with the number of keys up to its end, and whether the input made no sense before that.
     told: Vec<(u16, u16)>, was_lost: bool,
@@ -537,7 +537,7 @@ impl Zh {
         // The first time around, find out what the strokes before this one left open.
         if !self.glide_open || self.drawn.is_none() { self.drawn = Some(self.reading()); self.before = self.open(); if !self.is_composing() { self.sure.clear(); } }
         self.glide_open = true; let d = self.d.clone(); let hits = d.glide(&mut self.glider, path, keys, GUESSES); self.alts.clear(); self.near.clear();
-        let before = std::mem::take(&mut self.before); let mut tried: Vec<(Reading, String)> = vec![]; let mut best = f32::MAX; let mut plain = usize::MAX; let path: Arc<[(f32, f32)]> = path.into();
+        let before = std::mem::take(&mut self.before); let mut tried: Vec<(Reading, String)> = vec![]; let mut best = f32::MAX; let mut plain = usize::MAX; let path = self.glider.drawn(path);
         for (i, r) in before.v.iter().enumerate() {
             // Every guess shares the columns before the stroke, and needs only the columns at its own syllable ends.
             self.turn_to(&r.input); plain = plain.min(self.cols.len()); let base = self.input.len();
@@ -595,7 +595,7 @@ impl Zh {
     /// Give back memory that is only needed while strokes are drawn.
     pub fn rest(&mut self) { self.glider = Glider::default(); }
     /// How much higher than wide the keys are, see `glide::HIGH`.
-    pub fn set_hand(&mut self, high: f32, manner: crate::glide::Manner) { self.glider.high = high; self.glider.manner = manner; }
+    pub fn set_hand(&mut self, high: f32, manner: crate::glide::Manner, ms: &[f32]) { let g = &mut self.glider; g.high = high; g.manner = manner; g.ms.clear(); g.ms.extend(ms); }
     /// Nine-key: the user picked number `i` of `head_syllables`. Its letters take the place of the digits, and the next syllable is on offer.
     pub fn pick_head(&mut self, i: usize) -> bool {
         let Some(&(t, n)) = self.head_syllables().get(i) else { return false }; let p = self.digits(); let mut with = t.as_bytes().to_vec(); self.edit = None; if self.input.get(p + n) != Some(&b'\'') { with.push(b'\''); }

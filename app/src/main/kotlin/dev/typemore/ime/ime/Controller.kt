@@ -638,7 +638,7 @@ class Controller(private val ctx: Context, private val out: Out) {
     // ---------------------------------------------------------------- gliding
 
     /** Partial strokes are dropped while one is still being decoded; the final one never is. */
-    fun glide(path: FloatArray, n: Int, done: Boolean, caps: Boolean, /** When each point was reached, in ms from the first, if somebody wants to know. */ times: IntArray? = null, /** How the user slides. */ lean: FloatArray? = null) {
+    fun glide(path: FloatArray, n: Int, done: Boolean, caps: Boolean, /** When each point was reached, in ms from the first. */ times: IntArray? = null, /** How the user slides. */ lean: FloatArray? = null) {
         if (!done && !gliding.compareAndSet(false, true)) return
         handler.post {
             if (!done) gliding.set(false)
@@ -646,7 +646,7 @@ class Controller(private val ctx: Context, private val out: Out) {
             if (!stroke) { stroke = true; lift = false; fix = null; if (hl >= 0) takeHighlighted()
                 if (engine.lang == Lang.EN) batch { val next = engine.composing || !autoSpace && before(1).let { it.isNotEmpty() && (it[0].isLetterOrDigit() || it[0] in ",.!?;:)") }; if (engine.composing) finishWord(); if (next) commit(" "); autoSpace = false
                     lift = next && tr == null && f.words && Prefs.autocap } }
-            val t0 = System.nanoTime(); val up = caps || lift; lean?.let(engine::habit); val ok = engine.glide(path, n, up); if (done) log?.glide(path, n, times, up, ok, (System.nanoTime() - t0) / 1000); if (done) { engine.endStroke(); stroke = false }
+            val t0 = System.nanoTime(); val up = caps || lift; lean?.let(engine::habit); val ok = engine.glide(path, times, n, up); if (done) log?.glide(path, n, times, up, ok, (System.nanoTime() - t0) / 1000); if (done) { engine.endStroke(); stroke = false }
             if (ok || done) flush()
         }
     }
