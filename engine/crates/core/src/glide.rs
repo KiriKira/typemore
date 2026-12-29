@@ -153,6 +153,49 @@ for (v, &y) in there.iter_mut().zip(&h.to) { *v = here[(y & 31).min(25) as usize
     }
 }
 
+/// How somebody slides, learned from strokes that turned out right: how far from the middle of each key its letter is really drawn, on average, and how often that was seen.
+#[derive(Clone, Copy)]
+pub struct Habit { pub mean: Keys, pub seen: [u32; 26] }
+impl Default for Habit { fn default() -> Self { Self { mean: [(0.0, 0.0); 26], seen: [0; 26] } } }
+/// As good as so many sightings: that a letter is off by nothing, and that it is off by what all of them are.
+const DOUBT: f32 = 12.0; const ALIKE: f32 = 6.0;
+/// No letter moves further than this, in key widths and rows.
+const LEAN: f32 = 0.35;
+impl Habit {
+    /// The mean of the first few, then one that forgets.
+    pub fn learn(&mut self, v: &[(u8, f32, f32)]) { for &(l, x, y) in v { let l = l as usize; self.seen[l] += 1; let r = (1.0 / self.seen[l] as f32).max(0.02); let m = &mut self.mean[l]; m.0 += (x - m.0) * r; m.1 += (y - m.1) * r; } }
+    /// Where the letters are, for whoever slides like this.
+    pub fn applied(&self, keys: &Keys) -> Keys {
+        let n = self.seen.map(|n| n.min(200) as f32); let sum: f32 = n.iter().sum(); if sum == 0.0 { return *keys; }
+        let all = |f: fn(&(f32, f32)) -> f32| self.mean.iter().zip(&n).map(|(m, n)| f(m) * n).sum::<f32>() / (sum + DOUBT); let all = (all(|m| m.0), all(|m| m.1));
+        let lean = |m: f32, all: f32, n: f32| ((m * n + all * ALIKE) / (n + ALIKE)).clamp(-LEAN, LEAN);
+        std::array::from_fn(|i| (keys[i].0 + lean(self.mean[i].0, all.0, n[i]), keys[i].1 + lean(self.mean[i].1, all.1, n[i])))
+    }
+}
+/// Where along a stroke each letter of `word` is drawn, now that it is known to mean that. For every one how far that is from the middle of its key, in key
+/// widths and rows, less what turning there explains. `keys` are where the letters were looked for, `middle` is where their keys are.
+pub fn trace(raw: &[(f32, f32)], word: &[u8], keys: &Keys, middle: &Keys) -> Vec<(u8, f32, f32)> {
+    let mut w: Vec<usize> = word.iter().filter(|c| c.is_ascii_lowercase()).map(|c| (c - b'a') as usize).collect(); w.dedup(); if raw.len() < 2 || w.len() < 2 { return vec![]; }
+    let keys = keys.map(|k| (k.0, k.1 * HIGH)); let (p, n, step) = resample(raw); let n1 = n - 1;
+    let unit = |a: (f32, f32), b: (f32, f32)| { let v = (b.0 - a.0, b.1 - a.1); let l = (v.0 * v.0 + v.1 * v.1).sqrt().max(1e-6); ((v.0 / l, v.1 / l), l) };
+    // Towards the inside of the turn at a letter, and how far that is expected.
+    let turn = |i: usize| { if i == 0 || i + 1 == w.len() { return ((1.0, 0.0), 0.0, 0.0); } let (a, b) = (unit(keys[w[i]], keys[w[i - 1]]).0, unit(keys[w[i]], keys[w[i + 1]]).0); let v = (a.0 + b.0, a.1 + b.1); let l = (v.0 * v.0 + v.1 * v.1).sqrt(); (if l > 1e-3 { (v.0 / l, v.1 / l) } else { (1.0, 0.0) }, l * 0.5 * CUT, l * 0.5) };
+    let miss = |i: usize, j: usize| { let k = keys[w[i]]; let (x, y) = (p[j].0 - k.0, p[j].1 - k.1); if i == 0 || i + 1 == w.len() { let s = if i == 0 { START } else { END }; return (x * x + y * y) / (2.0 * s * s); }
+        let (m, mid, sharp) = turn(i); let a = x * m.0 + y * m.1 - mid; let b = y * m.0 - x * m.1; a * a / (2.0 * (SIDE * SIDE + CUTS * CUTS * sharp * sharp)) + b * b / (2.0 * SIDE * SIDE) };
+    let waste = 2.0 * BACK * step; let mut cost: Vec<f32> = (0..n).map(|j| j as f32 * waste + miss(0, j)).collect(); let mut from: Vec<[u8; N]> = vec![[0; N]; w.len()];
+    for i in 1..w.len() {
+        let (a, (u, long)) = (keys[w[i - 1]], unit(keys[w[i - 1]], keys[w[i]])); let mut best = cost[0]; let mut at = 0; let mut new = vec![FAR; n]; new[0] = best + miss(i, 0);
+        for j in 1..n { let (d, _) = unit(p[j - 1], p[j]); let (x, y) = (p[j].0 - a.0, p[j].1 - a.1); let along = (x * u.0 + y * u.1).clamp(0.0, long); let (x, y) = (x - u.0 * along, y - u.1 * along);
+            best += OFF * step * (x * x + y * y) + BACK * step * (1.0 - d.0 * u.0 - d.1 * u.1); if cost[j] < best { best = cost[j]; at = j; } new[j] = best + miss(i, j); from[i][j] = at as u8; }
+        cost = new;
+    }
+    for (j, c) in cost.iter_mut().enumerate() { *c += (n1 - j) as f32 * waste; }
+    let mut j = (0..n).min_by(|&a, &b| cost[a].total_cmp(&cost[b])).unwrap_or(n1); let mut out = vec![];
+    for i in (0..w.len()).rev() { let (m, mid, _) = turn(i); let k = middle[w[i]]; out.push((w[i] as u8, p[j].0 - m.0 * mid - k.0, (p[j].1 - m.1 * mid) / HIGH - k.1)); j = from[i][j] as usize; }
+    // Something else was drawn, or the hand slipped.
+    if out.iter().any(|o| o.1.abs() > 1.2 || o.2.abs() > 1.0) { return vec![]; } out.reverse(); out
+}
+
 /// The smallest number, eight at a time.
 #[inline] fn least(v: &[f32]) -> f32 {
     let less = |a: f32, b: f32| if b < a { b } else { a }; let c = v.chunks_exact(8); let rest = c.remainder(); let mut m = [FAR; 8];

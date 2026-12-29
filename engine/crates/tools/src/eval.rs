@@ -153,18 +153,24 @@ pub fn glide(dir: &str, test: &str, hand: &str) {
     let high = std::env::var("HIGH").ok().and_then(|v| v.parse().ok()).unwrap_or(1.3);
     let file = fs::read_to_string(test).unwrap(); let lines: Vec<&str> = file.lines().skip(env("SKIP", 0)).take(env("LIMIT", usize::MAX)).collect(); let zh = lines[0].contains('\t');
     if zh { s.add_pack(open("moe.bin")); s.load(Lang::Zh, open("zh.bin")).unwrap(); } else { s.load(Lang::En, open("en.bin")).unwrap(); s.set_lang(Lang::En); } s.set_learning(false); s.set_predict(false);
-    let (mut lat, mut n, mut read, mut first, mut four, mut whole, mut sentences) = (vec![], 0, 0, 0, 0, 0, 0);
+    // MIX: every other word is typed, not drawn.
+    let mix = std::env::var("MIX").is_ok();
+    // HABIT: this hand aims beside every key, by so much for all of them and as much again for each on its own. WARM: how many lines from the end of the file it was watched writing before.
+    let habit: f32 = std::env::var("HABIT").ok().and_then(|v| v.parse().ok()).unwrap_or(0.0); let mut own = Dice(0x9E3779B97F4A7C15 ^ (env("SEED", 0) as u64) << 20); let all = (own.normal() * habit, own.normal() * habit / high); let aimed = keys.map(|k| (k.0 + all.0 + own.normal() * habit, k.1 + all.1 + own.normal() * habit / high));
+    for l in file.lines().rev().take(env("WARM", 0)) { for p in l.split_once('\t').map_or(l, |x| x.1).split('|') { let w = p.replace(' ', ""); let k = s.habit.applied(&keys); let t = typemore_core::glide::trace(&stroke(&w, &aimed, high, &h, &mut r), w.as_bytes(), &k, &keys); s.habit.learn(&t); } }
+    let (mut lat, mut long, mut n, mut read, mut first, mut four, mut whole, mut sentences, mut chars, mut right) = (vec![], vec![], 0, 0, 0, 0, 0, 0, 0, 0);
     for l in &lines {
         let (text, py) = l.split_once('\t').unwrap_or((l, l)); let mut strokes = vec![];
         for (w, p) in text.split(' ').zip(py.split('|')) {
-            let p = stroke(&p.replace(' ', ""), &keys, high, &h, &mut r); if zh { s.reset(); } s.committed_other(); let t = Instant::now(); s.glide(&p, false); lat.push(t.elapsed().as_nanos() as u32); s.end_glide(); n += 1;
+            let p = stroke(&p.replace(' ', ""), &aimed, high, &h, &mut r); if zh { s.reset(); } s.committed_other(); let t = Instant::now(); s.glide(&p, false); lat.push(t.elapsed().as_nanos() as u32); s.end_glide(); n += 1;
             let is = |i: usize| s.text(i).is_some_and(|t| t.eq_ignore_ascii_case(w)); let good = is(0); first += good as usize; four += (0..4).any(is) as usize; strokes.push(p);
             if zh { let want = py.split('|').nth(strokes.len() - 1).unwrap().replace(' ', "'"); let got = s.zh.as_ref().map(|z| String::from_utf8_lossy(z.input()).trim_end_matches('\'').to_string()).unwrap_or_default(); read += (got == want) as usize; if show && got != want { println!("{w}\t{want}\t{got}\t{}", s.text(0).unwrap_or_default()); } } else if show && !good { println!("{w}\t{}", s.text(0).unwrap_or_default()); }
         }
-        if zh { s.reset(); s.committed_other(); for p in &strokes { s.glide(p, false); s.end_glide(); } sentences += 1; whole += (s.text(0).unwrap_or_default() == text.replace(' ', "")) as usize; }
+        if zh { s.reset(); s.committed_other(); for (i, (p, w)) in strokes.iter().zip(py.split('|')).enumerate() { if mix && i % 2 == 1 { for c in w.bytes().filter(|c| *c != b' ') { let t = Instant::now(); s.key(c as char, &[]); long.push(t.elapsed().as_nanos() as u32); } continue; } let t = Instant::now(); s.glide(p, false); long.push(t.elapsed().as_nanos() as u32); s.end_glide(); } sentences += 1; let (got, text) = (s.text(0).unwrap_or_default(), text.replace(' ', "")); whole += (got == text) as usize; chars += text.chars().count(); right += text.chars().zip(got.chars()).filter(|(a, b)| a == b).count(); if show && got != text { println!("= {text}\t{got}"); } }
     }
-    lat.sort_unstable(); let pc = |a: usize, b: usize| 100.0 * a as f64 / b.max(1) as f64; let q = |q: usize| lat[(lat.len() - 1) * q / 100] as f64 / 1000.0;
-    println!("{hand:>9}  strokes {n}{}  first {:.1}%  top4 {:.1}%{}   per stroke: p50 {:.0}us p95 {:.0}us p99 {:.0}us max {:.0}us", if zh { format!("  pinyin {:.1}%", pc(read, n)) } else { String::new() }, pc(first, n), pc(four, n), if zh { format!("  sentences {:.1}%", pc(whole, sentences)) } else { String::new() }, q(50), q(95), q(99), q(100));
+    lat.sort_unstable(); long.sort_unstable(); let pc = |a: usize, b: usize| 100.0 * a as f64 / b.max(1) as f64; let q = |q: usize| lat[(lat.len() - 1) * q / 100] as f64 / 1000.0;
+    if zh { let q = |q: usize| long[(long.len() - 1) * q / 100] as f64 / 1000.0; println!("{hand:>9}  one stroke after the other: sentences {:.1}%  characters {:.1}%   per stroke: p50 {:.0}us p95 {:.0}us p99 {:.0}us max {:.0}us", pc(whole, sentences), pc(right, chars), q(50), q(95), q(99), q(100)); }
+    println!("{hand:>9}  strokes {n}{}  first {:.1}%  top4 {:.1}%   per stroke: p50 {:.0}us p95 {:.0}us p99 {:.0}us max {:.0}us", if zh { format!("  pinyin {:.1}%", pc(read, n)) } else { String::new() }, pc(first, n), pc(four, n), q(50), q(95), q(99), q(100));
 }
 /// Sloppy tapping: every tap lands at a random distance from its key. `tol` is the assumed spread the keyboard
 /// uses to weigh neighbours (0 = only the key that was hit counts). SIGMA is in key widths.

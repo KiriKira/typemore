@@ -16,6 +16,10 @@ internal object Native {
     @JvmStatic external fun keys(h: Long, xy: FloatArray)
     @JvmStatic external fun key(h: Long, c: Int, near: Long): Boolean
     @JvmStatic external fun glide(h: Long, xy: FloatArray, n: Int, caps: Boolean): Boolean
+    /** How the user slides, see [dev.typemore.ime.ui.TouchModel.lean]. */
+    @JvmStatic external fun habit(h: Long, v: FloatArray)
+    /** What the strokes of words that were chosen showed of it since the last call: letter, right, down, and so on. */
+    @JvmStatic external fun traced(h: Long): FloatArray?
     @JvmStatic external fun op(h: Long, op: Int, arg: Int): Boolean
     @JvmStatic external fun result(h: Long, from: Int, max: Int): Int
     @JvmStatic external fun context(h: Long, word: String?)

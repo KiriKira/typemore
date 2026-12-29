@@ -283,7 +283,7 @@
     <string name="haptic_strong">强</string>
     <string name="sound">按键声音</string>
     <string name="adapt">按落点习惯判定</string>
-    <string name="adapt_sub">只移动两个键的交界处，点在键中间不受影响</string>
+    <string name="adapt_sub">点键时只移动两个键的交界处，点在键中间不受影响；滑行时按你平时划过的位置认键</string>
     <string name="touch_where">落点</string>
     <string name="touch_bent">弧形</string>
     <string name="touch_none">还没有记录，打一会儿字再来看。</string>

@@ -284,7 +284,7 @@
     <string name="haptic_strong">Strong</string>
     <string name="sound">Key sounds</string>
     <string name="adapt">Adapt to where you tap</string>
-    <string name="adapt_sub">Only shifts the borders between keys. Tapping the middle always gives you that key</string>
+    <string name="adapt_sub">Taps: only shifts the borders between keys, and tapping the middle always gives you that key. Glides: letters are looked for where you usually draw them</string>
     <string name="touch_where">Where you tap</string>
     <string name="touch_bent">curved</string>
     <string name="touch_none">Nothing recorded yet. Type for a while, then come back.</string>

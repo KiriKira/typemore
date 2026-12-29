@@ -9,22 +9,24 @@ import kotlin.math.sqrt
 
 /**
  * Where this person really hits each key. Thumbs land low and towards the palm, differently for each hand; the running mean of the offset shifts key centres
- * when judging ambiguous touches, and the borders between keys a little. Everything is told in key widths and heights, and none of it says what was written.
+ * when judging ambiguous touches, and the borders between keys a little. A finger that slides is off in other ways than one that taps, so that is kept apart and
+ * tells the engine where to look for the letters of a stroke. Everything is told in key widths and heights, and none of it says what was written.
  */
 class TouchModel {
     /** What is known about one way of holding the phone. A key is a to z, then ㄅ to ㄩ. */
-    class Marks(s: String?) {
+    class Marks(s: String?, /** No key is off by more, of its size. */ private val most: Float = MOST) {
         /** Mean offsets, right and down. */ @JvmField val o = FloatArray(KEYS * 2); /** How far around it they scatter, squared. */ @JvmField val v = FloatArray(KEYS * 2); /** How many touches there were. */ @JvmField val n = IntArray(KEYS)
         init { val p = s?.split(';') ?: emptyList(); fun each(i: Int, f: (Int, String) -> Unit) { p.getOrNull(i)?.split(',')?.forEachIndexed(f) }
-            each(0) { i, x -> if (i < o.size) o[i] = x.toFloatOrNull()?.takeIf { it.isFinite() }?.coerceIn(-MOST, MOST) ?: 0f }
+            each(0) { i, x -> if (i < o.size) o[i] = x.toFloatOrNull()?.takeIf { it.isFinite() }?.coerceIn(-most, most) ?: 0f }
             each(1) { i, x -> if (i < n.size) n[i] = maxOf(0, x.toIntOrNull() ?: 0) }; each(2) { i, x -> if (i < v.size) v[i] = x.toFloatOrNull()?.takeIf { it.isFinite() }?.coerceIn(0f, 1f) ?: 0f } }
-        fun saw(i: Int, dx: Float, dy: Float) { n[i]++; for ((k, d) in arrayOf(i * 2 to dx, i * 2 + 1 to dy)) { val e = d - o[k]; o[k] = (o[k] + e * RATE).coerceIn(-MOST, MOST); val r = maxOf(RATE, 1f / n[i]); v[k] += (e * e - v[k]) * r } }
+        /** [quick]: the first few count in full. */
+        fun saw(i: Int, dx: Float, dy: Float, quick: Boolean = false) { n[i]++; for ((k, d) in arrayOf(i * 2 to dx, i * 2 + 1 to dy)) { val e = d - o[k]; o[k] = (o[k] + e * if (quick) maxOf(QUICK, 1f / n[i]) else RATE).coerceIn(-most, most); val r = maxOf(RATE, 1f / n[i]); v[k] += (e * e - v[k]) * r } }
         override fun toString() = o.joinToString(",") { "%.3f".format(Locale.ROOT, it) } + ";" + n.joinToString(",") + ";" + v.joinToString(",") { "%.4f".format(Locale.ROOT, it) }
         val empty get() = n.all { it == 0 }
     }
-    private var bucket = ""; private var m = Marks(null); private var pend = -1; private var px = 0f; private var py = 0f; private var dirty = false
+    private var bucket = ""; private var m = Marks(null); private var sl = Marks(null, SLID); private var fresh: FloatArray? = null; private var sent: FloatArray? = null; private var pend = -1; private var px = 0f; private var py = 0f; private var dirty = false
     /** Nothing is learned from passwords, and from nothing at all in private mode. */ var quiet = false
-    fun use(b: String) { if (b == bucket) return; save(); bucket = b; m = read(b); last = null; wrong = null }
+    fun use(b: String) { if (b == bucket) return; save(); bucket = b; m = read(b); sl = read(b + SLIDE); fresh = null; sent = null; last = null; wrong = null }
 
     // A key that is taken back at once for the one beside it was hit by mistake.
     private var last: Cell? = null; private var lastAt = 0L; private var wrong: Cell? = null; private var wrongAt = 0L; private var slips: HashMap<Int, Int>? = null
@@ -35,9 +37,14 @@ class TouchModel {
         val w = wrong; if (w != null && now - wrongAt < SOON && beside(w, c)) { val s = slips ?: slips().also { slips = it }; s.merge(slot(w.key.near) * KEYS + pend, 1, Int::plus); dirty = true }
         wrong = null; last = c; lastAt = now
     }
+    /** What the strokes of a word showed that was just written: letter, right and down in keys, and so on. Like a touch it counts when the next one comes. */
+    fun slid(v: FloatArray) { settle(); if (!quiet && Prefs.learn) fresh = v }
+    private fun settle() { val v = fresh ?: return; fresh = null; for (i in 0..v.size - 3 step 3) { val k = v[i].toInt(); if (k in 0 until 26) sl.saw(k, v[i + 1], v[i + 2], true) }; dirty = true; sent = null }
+    /** How far off the letters of strokes are, and how often that was seen: what the engine wants to know. The same array as long as nothing changes. */
+    fun lean(): FloatArray { if (!Prefs.adapt) return NONE; settle(); return sent ?: FloatArray(78) { if (it < 52) sl.o[it] else sl.n[it - 52].toFloat() }.also { sent = it } }
     /** Something else came in between. */ fun other() { last = null; wrong = null }
     /** The user deleted it: that touch was a mistake and teaches nothing about its key. */
-    fun undo(now: Long) { pend = -1; wrong = last?.takeIf { now - lastAt < SOON }; wrongAt = now; last = null }
+    fun undo(now: Long) { pend = -1; fresh = null; wrong = last?.takeIf { now - lastAt < SOON }; wrongAt = now; last = null }
     private fun beside(a: Cell, b: Cell) = a.key.near != b.key.near && abs(a.x - b.x) < (a.dw + b.dw) * .65f && abs(a.y - b.y) < (a.dh + b.dh) * .65f
     private fun apply() { val i = pend; if (i < 0) return; pend = -1; dirty = true; m.saw(i, px, py) }
 
@@ -56,16 +63,16 @@ class TouchModel {
         // Where the border moves to, away from the middle of c when it is more than 0.
         val shift = (m.o[slot(c.key.near) * 2 + axis] + m.o[slot(o.key.near) * 2 + axis]) / 2 * way; return if (-shift.coerceAtLeast(-band) > d) o else null
     }
-    fun forget() { m = Marks(null); pend = -1; dirty = false; slips = null; last = null; wrong = null }
+    fun forget() { m = Marks(null); sl = Marks(null, SLID); fresh = null; sent = null; pend = -1; dirty = false; slips = null; last = null; wrong = null }
     /** What is stored was exchanged. */ fun reload() { dirty = false; slips = null; val b = bucket; bucket = ""; use(b) }
-    fun save() { if (!dirty || bucket.isEmpty()) return; dirty = false; val e = Prefs.sp.edit().putString("touch_$bucket", m.toString()); slips?.let { s -> e.putString(SLIPS, s.entries.joinToString(",") { "${it.key}:${it.value}" }) }; e.apply() }
+    fun save() { settle(); if (!dirty || bucket.isEmpty()) return; dirty = false; val e = Prefs.sp.edit().putString("touch_$bucket", m.toString()); if (!sl.empty) e.putString("touch_$bucket$SLIDE", sl.toString()); slips?.let { s -> e.putString(SLIPS, s.entries.joinToString(",") { "${it.key}:${it.value}" }) }; e.apply() }
 
     companion object {
-        const val KEYS = 26 + 37; private const val RATE = .03f; private const val MOST = .18f; /** Of a key: how far a border may move. */ const val BAND = .12f; /** In dp, which matters for large keys. */ private const val NEAREST = 5f; private const val SOON = 2000L; private const val SLIPS = "touch_slips"
+        const val KEYS = 26 + 37; private const val RATE = .03f; private const val MOST = .18f; private const val QUICK = .02f; private const val SLID = .35f; /** Behind the name of a way of holding the phone: strokes, not touches. */ const val SLIDE = "~"; private val NONE = FloatArray(78); /** Of a key: how far a border may move. */ const val BAND = .12f; /** In dp, which matters for large keys. */ private const val NEAREST = 5f; private const val SOON = 2000L; private const val SLIPS = "touch_slips"
         /** The number of a key by what the engine calls it, and back to what is written on it. */
         fun slot(near: Int) = if (near < 0x80) near - 'a'.code else near - 0x80 + 26
         fun name(slot: Int) = if (slot < 26) ('a' + slot).toString() else ('ㄅ' + (slot - 26)).toString()
-        fun read(bucket: String) = Marks(Prefs.sp.getString("touch_$bucket", null))
+        fun read(bucket: String) = Marks(Prefs.sp.getString("touch_$bucket", null), if (bucket.endsWith(SLIDE)) SLID else MOST)
         /** How often one key was taken back for another beside it: the first times [KEYS] plus the second. */
         fun slips(): HashMap<Int, Int> { val m = HashMap<Int, Int>(); Prefs.sp.getString(SLIPS, null)?.split(',')?.forEach { val (a, b) = it.split(':').takeIf { p -> p.size == 2 } ?: return@forEach; val k = a.toIntOrNull() ?: return@forEach; val n = b.toIntOrNull() ?: return@forEach; if (k in 0 until KEYS * KEYS && n > 0) m[k] = n }; return m }
         /** Every way of holding the phone that something is known about. */

@@ -27,7 +27,7 @@ class Engine(private val ctx: Context) {
     var cands: Array<String> = NONE; private set
 
     private var centres: FloatArray? = null; private var lists = false
-    fun open() { h = Native.create(ctx.filesDir.path, buf); centres?.let { Native.keys(h, it) }; if (lists) firsts(true) }
+    fun open() { h = Native.create(ctx.filesDir.path, buf); centres?.let { Native.keys(h, it) }; lean?.let { Native.habit(h, it) }; if (lists) firsts(true) }
     fun has(l: Int) = loaded shr l and 1 == 1
     /** True when using [l] has to wait for its dictionary to be unpacked. */
     fun waits(l: Int) = !has(l) && Dicts.find(ctx, NAMES[l]) == null
@@ -50,7 +50,11 @@ class Engine(private val ctx: Context) {
 
     fun key(c: Int, near: Long) = Native.key(h, c, near)
     fun keys(xy: FloatArray) { centres = xy; Native.keys(h, xy) }
-    fun glide(xy: FloatArray, n: Int, caps: Boolean) = Native.glide(h, xy, n, caps)
+    fun glide(xy: FloatArray, n: Int, caps: Boolean): Boolean { drew = true; return Native.glide(h, xy, n, caps) }
+    private var lean: FloatArray? = null; private var drew = false
+    /** How the user slides, see [dev.typemore.ime.ui.TouchModel.lean]. The same array says the same. */
+    fun habit(v: FloatArray) { if (v !== lean) { lean = v; Native.habit(h, v) } }
+    /** Hears where the letters of strokes were drawn once their words are written. */ var traced: ((FloatArray) -> Unit)? = null
     fun backspace() = Native.op(h, 0, 0)
     fun select(i: Int) = Native.op(h, 1, i)
     fun raw() = Native.op(h, 2, 0)
@@ -81,6 +85,7 @@ class Engine(private val ctx: Context) {
 
     fun read(from: Int, max: Int) {
         Native.result(h, from, max); pos = 0; val f = u(); composing = f and 1 != 0; willFix = f and 2 != 0; total = u(); commit = s(); preedit = s()
+        if (drew && commit.isNotEmpty()) { drew = composing; Native.traced(h)?.let { traced?.invoke(it) } }
         val n = u(); picked = -1; side = if (n == 0) NONE else Array(n) { if (u() == 1) picked = it; s() }; val p = u(); place = if (p == 65535) -1 else p shr 1; anew = place >= 0 && p and 1 == 1; val m = u(); chosen = 0; line = if (m == 0) NONE else Array(m) { chosen += u(); s() }; val k = u(); cands = if (k == 0) NONE else Array(k) { s() }
     }
     private fun u() = chars.get(pos++).code
