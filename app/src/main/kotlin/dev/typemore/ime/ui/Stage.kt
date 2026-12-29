@@ -10,8 +10,6 @@ import android.graphics.Region
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
-import dev.typemore.ime.str
-import dev.typemore.ime.R
 import dev.typemore.ime.Mode
 import dev.typemore.ime.Prefs
 import dev.typemore.ime.layout.Area
@@ -27,11 +25,11 @@ import dev.typemore.ime.layout.Screen
  */
 @SuppressLint("ViewConstructor")
 class Stage(ctx: Context, var theme: Theme, kbHost: KeyboardView.Host, private val stripHost: StripView.Host, private val host: Host) : ViewGroup(ctx) {
-    interface Host { fun onInsetsChanged(); fun translateTarget(); fun translateClose(); fun translateRetry()
+    interface Host { fun onInsetsChanged(); fun translateTarget(); fun translateClose(); fun translateRetry(); /** Somebody pointed at a place in the text that is being translated. */ fun translateCursor(at: Int)
         /** What lies beside the keys for one of [K.WIDGETS]. It is asked for again after [dropWidgets]. */ fun widget(code: Int): View? = null }
 
     val overlay = Overlay(ctx, theme); val keyboard = KeyboardView(ctx, theme, overlay, kbHost); val strip = StripView(ctx, theme, stripHost)
-    val translate = TranslateBar(ctx, theme, host::translateTarget, host::translateClose, host::translateRetry); val spelling = Spelling(ctx, theme) { stripHost.onPoint(it) }
+    val translate = TranslateBar(ctx, theme, host::translateTarget, host::translateClose, host::translateRetry, host::translateCursor); val spelling = Spelling(ctx, theme) { stripHost.onPoint(it) }
     /** The visible keyboard. Only a floating one is smaller than the window. */
     private val card = object : ViewGroup(ctx) { override fun onLayout(c: Boolean, l: Int, t: Int, r: Int, b: Int) = place(r - l, b - t) }
     private val bg = Paint()
@@ -71,7 +69,7 @@ class Stage(ctx: Context, var theme: Theme, kbHost: KeyboardView.Host, private v
         val resize = h != kbH || !sameHands || (s.hand || s.float) && a.wide != old?.wide; arrange = a; overlay.font = a.font; screen = s; kbH = h; chin = dp(a.chin).toInt()
         // The window may keep its size while the keys inside move, so it is the card that has to ask.
         if (resize) { card.requestLayout(); if (adjust == null) host.onInsetsChanged() }
-        val edge = if (s.split) dp(a.side) else dp(maxOf(a.side, 8f)); strip.bounds(edge, if (s.split) dp(a.gap) else 0f); halve(panel)
+        val edge = if (s.split) dp(a.side) else dp(maxOf(a.side, 8f)); strip.bounds(edge, if (s.split) dp(a.gap) else 0f); strip.lefty = mode == Mode.LEFT; halve(panel)
         fills?.requestLayout(); keyboard.setKeys(layout, lang, a, s, animate); seat(); fitPad(); layPad()
         if (card.width > 0) { val x = handTarget(); if (animate && s.hand && was.hand) { if (push != 0f) slide.v = push; slide.to(x) } else slide.snap(x); push = 0f; follow() }
         invalidate()
@@ -85,7 +83,7 @@ class Stage(ctx: Context, var theme: Theme, kbHost: KeyboardView.Host, private v
     fun showTranslate(on: Boolean) { if (on == trOn) return; trOn = on; translate.visibility = VISIBLE; trSlide.to(if (on) 1f else 0f); host.onInsetsChanged(); if (!on) translate.postDelayed({ if (!trOn) translate.visibility = GONE }, 260) }
 
     fun openPanel(v: View) { if (panel === v) return; val at = keyboard.alpha.takeIf { panel == null } ?: 0f; closePanel(); if (v === leaving) { panelOut.snap(0f) }; keysA = at; v.translationZ = 0f; (v.parent as? ViewGroup)?.removeView(v); panel = v; halve(v); card.addView(v, card.indexOfChild(overlay)); v.translationX = handX; keyboard.cancelTouches(); panelIn.snap(0f); panelIn.to(1f); pad?.let { it.cancel(); it.visibility = INVISIBLE }; mascot?.visibility = INVISIBLE; layPad() }
-    fun closePanel() { val p = panel ?: return; val a = p.alpha; val k = if (keyboard.visibility == VISIBLE) keyboard.alpha else 0f; Ticker.stop(panelIn); panel = null; panelOut.snap(0f); leaving = p; leftA = a; keysA = k; p.translationZ = -1f; keyboard.visibility = VISIBLE; panelOut.snap(1f); panelOut.to(0f); pad?.visibility = VISIBLE; layPad(); showMascot() }
+    fun closePanel() { val p = panel ?: return; val a = p.alpha; val k = if (keyboard.visibility == VISIBLE) keyboard.alpha else 0f; Ticker.stop(panelIn); panel = null; peek.snap(0f); panelOut.snap(0f); leaving = p; leftA = a; keysA = k; p.translationZ = -1f; keyboard.visibility = VISIBLE; panelOut.snap(1f); panelOut.to(0f); pad?.visibility = VISIBLE; layPad(); showMascot() }
 
     // What a password manager offers lies on the strip.
     var fills: FillBar? = null; private set
@@ -143,15 +141,15 @@ class Stage(ctx: Context, var theme: Theme, kbHost: KeyboardView.Host, private v
     val roomy get() = screen.split && adjust == null && padRoom()
     fun openBoard(s: Sheet, animate: Boolean) { dropPad(); dropBoard(); board = s; fitPad(); card.addView(s, card.indexOfChild(overlay)); layPad(); showMascot(); if (animate) { rise.snap(0f); rise.to(1f) } else rise.snap(1f) }
     fun dropBoard() { val s = board ?: return; board = null; Ticker.stop(rise); card.removeView(s); keyboard.cover(null, 0f); layWidgets(); showMascot() }
-    /** Something from the clipboard is dragged over the window: at [x], [y] on the screen. It can go into the app, which is all that is above the keyboard, or between the halves. Says where it is, and with [up] that was it. */
-    fun carry(text: String, x: Float, y: Float, up: Boolean): Place? {
-        if (up) { val p = aim; aim = null; overlay.land(); return p }
-        getLocationOnScreen(spot); val px = x - spot[0] - card.left - card.translationX; val py = y - spot[1] - card.top - card.translationY; val s = strip.top.toFloat(); val l = ArrayList<Pair<Place, Overlay.Drop>>()
-        l += Place.APP to Overlay.Drop(RectF(dp(8f), s - dp(60f), card.width - dp(8f), s - dp(8f)), str(R.string.clip_float)); if (!hushed && roomy) l += Place.GAP to Overlay.Drop(RectF(padAt).apply { offset(0f, keyboard.top.toFloat()) }, str(R.string.clip_between))
-        val i = if (py < s) 0 else l.indexOfFirst { it.first == Place.GAP && it.second.area.contains(px, py) }; aim = l.getOrNull(i)?.first; if (overlay.carry(text, px, py, l.map { it.second }, i)) performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK); return aim
-    }
-    enum class Place { APP, GAP }
-    private var aim: Place? = null; private val spot = IntArray(2)
+    // Something from the clipboard is dragged out of the panel: the keys are back at once, to show where it can go.
+    private val spot = IntArray(2)
+    private val peek = Tween(150f) { v -> panel?.let { it.alpha = 1 - v; it.translationY = v * dp(20f); keyboard.alpha = v; keyboard.visibility = if (v == 0f) INVISIBLE else VISIBLE } }
+    fun peek(on: Boolean) { if (panel != null) { if (Ticker.still || panelIn.x == 1f) peek.to(if (on) 1f else 0f) } }
+    /** The place between the halves on the screen, if something can go there, and the upper edge of the keyboard. */
+    fun gap(): RectF? { if (hushed || !roomy) return null; getLocationOnScreen(spot); return RectF(padAt).apply { offset(spot[0] + keysX, spot[1] + keysY) } }
+    val edge: Float get() { getLocationOnScreen(spot); return spot[1] + card.top + card.translationY + strip.top }
+    /** Above everything, over all of the window. */
+    fun guest(v: View) { addView(v); v.measure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY)); v.layout(0, 0, width, height) }
     private fun layBoard() { val s = board ?: return; val on = !hushed && panel == null && roomy; s.visibility = if (on) VISIBLE else INVISIBLE; if (!on) { keyboard.cover(null, 0f); return }
         val w = padAt.width().toInt(); val h = padAt.height().toInt(); val l = padAt.left.toInt(); val t = keyboard.top + padAt.top.toInt(); s.measure(MeasureSpec.makeMeasureSpec(w, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(h, MeasureSpec.EXACTLY)); s.layout(l, t, l + w, t + h); keyboard.cover(padAt, 1f) }
 

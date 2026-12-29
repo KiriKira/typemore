@@ -31,7 +31,7 @@ fn current(dir: &Path, kind: Kind, name: &str, base: u32, make: impl FnOnce(Vec<
 fn entries(dir: &Path, kind: Kind) -> Vec<(Entry, f32)> {
     let mut at: HashMap<(String, String), usize> = HashMap::new(); let mut out: Vec<(Entry, f32)> = vec![];
     for p in list(dir) {
-        let Ok(es) = open(&p) else { continue }; let es: Vec<Entry> = es.into_iter().filter(|e| e.kind == kind).collect(); if es.is_empty() { continue; }
+        let Ok(mut es) = open(&p) else { continue }; if super::tuned(&p) { for e in &mut es { e.weight = 0.0; } } let es: Vec<Entry> = es.into_iter().filter(|e| e.kind == kind).collect(); if es.is_empty() { continue; }
         let (lo, hi) = es.iter().fold((f32::MAX, 0f32), |a, e| (a.0.min(e.weight), a.1.max(e.weight))); let middle = 15.0 + 0.6 * (es.len().max(10) as f32 / 10.0).log10();
         for e in es {
             let r = if hi <= lo { 0.5 } else { (1.0 + e.weight).ln() / (1.0 + hi).ln() }; let c = middle + 1.5 - 3.0 * r;

@@ -178,7 +178,7 @@ impl Ja {
         if let Some(s) = own { for o in s.user.0..s.user.1 {
             let u = self.user.at(o); let w = self.user.word(u); if w.key.len() <= n { continue; }
             if !hint.is_empty() && !hint.contains(&unit_char(w.key[n])) { continue; }
-            let e = self.user.eff(u); if e < 0.4 { continue; }
+            let e = self.user.worth(u); if e < 0.4 { continue; }
             let k: Vec<char> = w.key.iter().map(|&u| unit_char(u)).collect();
             found.push((-(e * 1000.0) as i32, Cand { text: w.text.to_string(), r: Ref::One { e: if w.sid != NONE { w.sid } else { u | USER_BIT }, key: k }, consumed: n }));
         } }

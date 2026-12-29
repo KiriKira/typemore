@@ -12,6 +12,10 @@ on:
         type: choice
         options: [patch, minor, major]
         default: patch
+      version:
+        description: 直接指定版本号，比如 0.3.0；留空就按上面往后数
+        type: string
+        default: ''
       publish:
         description: 测试通过后发布到 Releases
         type: boolean
@@ -43,9 +47,10 @@ jobs:
       - id: v
         env:
           BUMP: ${{ inputs.bump || 'patch' }}
+          WANTED: ${{ inputs.version }}
         run: |
           git ls-remote --tags origin > "$RUNNER_TEMP/tags"
-          if [ "$GITHUB_REF_TYPE" = tag ]; then V=${GITHUB_REF_NAME#v}; else V=$(scripts/version.sh "$BUMP" < "$RUNNER_TEMP/tags"); fi
+          if [ "$GITHUB_REF_TYPE" = tag ]; then V=${GITHUB_REF_NAME#v}; elif [ -n "$WANTED" ]; then V=${WANTED#v}; else V=$(scripts/version.sh "$BUMP" < "$RUNNER_TEMP/tags"); fi
           [ "$PUBLISH" = true ] || V=$V-dev.$GITHUB_RUN_NUMBER
           echo "$V" | grep -qE '^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$' || { echo "::error::$V 不是 semver 版本号"; exit 1; }
           echo "version=$V" >> "$GITHUB_OUTPUT"; echo "版本 **$V**" >> "$GITHUB_STEP_SUMMARY"
@@ -60,6 +65,7 @@ jobs:
           grep -v "refs/tags/$GITHUB_REF_NAME\(^{}\)\?$" "$RUNNER_TEMP/tags" > "$RUNNER_TEMP/others" || true
           ! grep "^$GITHUB_SHA" "$RUNNER_TEMP/others" || fail "这个提交已经发布过了"
           ! gh release view "v$V" > /dev/null 2>&1 || fail "v$V 已经发布过"
+          ! grep -q "refs/tags/v$V$" "$RUNNER_TEMP/others" || fail "标签 v$V 已经有了，要重新发布这个版本，请先删掉它"
           N=docs/releases/next.md; LAST=$(scripts/version.sh last < "$RUNNER_TEMP/others")
           head -1 "$N" | grep -q '^# .*{version}' || fail "发布说明 $N 的第一行应该是标题，版本号写成 {version}"
           gh api "repos/$GITHUB_REPOSITORY/contents/$N?ref=v$LAST" -H 'Accept: application/vnd.github.raw+json' > "$RUNNER_TEMP/old.md" 2> /dev/null || true

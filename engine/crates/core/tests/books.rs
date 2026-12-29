@@ -1,6 +1,6 @@
 //! Importing and exporting word lists. Needs the dictionaries: TYPEMORE_DICT=dir cargo test --release
 use std::path::{Path, PathBuf};
-use typemore_core::{bin::Container, book::{self, check, export, import, make, shelf, shipped, take_queue, teach, Entry, Format, Kind, Known, Refused}, session::{Lang, Session}};
+use typemore_core::{bin::Container, book::{self, check, export, import, make, misread, shelf, shipped, take_queue, teach, Entry, Format, Kind, Known, Refused}, session::{Lang, Session}};
 
 fn dicts() -> Option<PathBuf> { std::env::var("TYPEMORE_DICT").ok().map(PathBuf::from) }
 struct Tmp(PathBuf);
@@ -155,4 +155,24 @@ fn suggested() {
     assert_eq!(k("東京", "トウキョウ"), Some((Kind::Ja, "とうきょう".into()))); assert_eq!(k("Kotlin", "kotlin"), Some((Kind::Raw, "kotlin".into()))); assert_eq!(k("维生素C", "weishengsuc"), Some((Kind::Raw, "weishengsuc".into()))); assert_eq!(k("K", "k"), None);
     let t = Tmp::new("suggested"); let es: Vec<Entry> = check(&known, &[("琪露诺", "qi lu nuo"), ("你好", "ni hao")]).into_iter().flatten().collect(); assert_eq!(shipped(&known, &es)[1], true);
     let id = make(&t.0, &known, "调优", "一\t二", &es).unwrap(); let s = shelf(&t.0); assert_eq!((s[0].id.clone(), s[0].zh, s[0].format.as_str()), (id, 2, "调优")); teach(&t.0, &es).unwrap(); assert_eq!(take_queue(&t.0, Kind::Zh).len(), 2);
+}
+
+/// A word that is to rank higher does so without a trace in what was learned, and only as long as its book is there.
+#[test] fn lifted_words() {
+    let Some(d) = dicts() else { return }; let t = Tmp::new("lifted"); let known = Known::open(&d); let mut s = session(&t.0, &d); let was = cands(&mut s, Lang::Zh, "shijian"); assert_ne!(was[0], "实践"); let ja = cands(&mut s, Lang::Ja, "kikai"); let other = ja[1].clone();
+    // One that is really used, but only a little.
+    let used = cands(&mut s, Lang::Zh, "shishi")[2].clone(); teach(&t.0, &book::lines(&format!("zh\tshi shi\t{used}\t4"))).unwrap(); s.books_changed(); let mine = cands(&mut s, Lang::Zh, "shishi"); s.save().unwrap(); let learned = export(&t.0, "", Format::Own).unwrap();
+    let mut l = format!("zh\tshi jian\t实践\t12\nja\tきかい\t{other}\t12\nabc\tkubectl\tkubectl\t12\nzh\the lan mei lu\t荷兰梅鹿\t0\n"); let sy = ["ba", "bo", "da", "fa", "ga", "ha", "ka", "la", "ma", "na", "pa", "sa", "ta", "wa", "ya", "za", "zi", "ci", "si", "li", "mi", "ni"];
+    for (n, a) in sy.iter().enumerate() { for (m, b) in sy.iter().enumerate() { l += &format!("zh\t{a} {b}\t{}{}\t20\n", char::from_u32(0x4e00 + n as u32 * 50).unwrap(), char::from_u32(0x4e07 + m as u32 * 50).unwrap()); } }
+    let id = make(&t.0, &known, book::TUNED, "x", &book::lines(&l)).unwrap(); s.books_changed();
+    assert_eq!(cands(&mut s, Lang::Zh, "shijian")[0], "实践"); assert_eq!(cands(&mut s, Lang::Ja, "kikai")[0], other); assert!(cands(&mut s, Lang::En, "kubectl").contains(&"kubectl".to_string())); assert_eq!(cands(&mut s, Lang::Zh, "helanmeilu")[0], "荷兰梅鹿");
+    assert_eq!(cands(&mut s, Lang::Zh, "shishi"), mine, "hundreds of them do not push away what is really used"); s.save().unwrap(); assert_eq!(export(&t.0, "", Format::Own).unwrap(), learned);
+    // Still there the next time, and what is learned meanwhile stays when the book goes.
+    drop(s); let mut s = session(&t.0, &d); assert_eq!(cands(&mut s, Lang::Zh, "shijian")[0], "实践"); s.set_lang(Lang::Zh); for c in "helanmeilu".chars() { s.key(c, &[]); } assert!(s.select(0)); s.reset();
+    std::fs::remove_file(book::books(&t.0).join(format!("{id}.book"))).unwrap(); s.books_changed(); assert_eq!(cands(&mut s, Lang::Zh, "shijian"), was); assert_eq!(cands(&mut s, Lang::Ja, "kikai"), ja); assert_eq!(cands(&mut s, Lang::Zh, "shishi"), mine); assert_eq!(cands(&mut s, Lang::Zh, "helanmeilu")[0], "荷兰梅鹿");
+    // Before the word is complete as well, and the more so the more uses it is given.
+    let mut at = |w: &str, lang: Lang, typed: &str, line: &str, word: &str| { let id = make(&t.0, &known, book::TUNED, "x", &book::lines(&format!("{line}\t{w}\n"))).unwrap(); s.books_changed(); let c = cands(&mut s, lang, typed); std::fs::remove_file(book::books(&t.0).join(format!("{id}.book"))).unwrap(); s.books_changed(); c.iter().position(|x| x == word).unwrap_or(99) };
+    let (none, much) = (at("0", Lang::En, "comm", "abc\tcommitlintx\tcommitlintx", "commitlintx"), at("20", Lang::En, "comm", "abc\tcommitlintx\tcommitlintx", "commitlintx")); assert!(much < none, "{much} {none}");
+    let (none, much) = (at("0", Lang::Ja, "kik", "ja\tきかいがく\t機械学", "機械学"), at("20", Lang::Ja, "kik", "ja\tきかいがく\t機械学", "機械学")); assert!(much < none, "{much} {none}");
+    let m = |t: &str, k: &str| misread(&known, &book::lines(&format!("zh\t{k}\t{t}\t0")))[0]; assert!(m("银行", "yin xing") && m("音乐", "yin le")); assert!(!m("银行", "yin hang") && !m("荷兰梅鹿", "he lan mei lu"));
 }

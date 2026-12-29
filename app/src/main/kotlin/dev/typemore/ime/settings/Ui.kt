@@ -58,6 +58,10 @@ class Page(val act: Activity, val theme: Theme, title: String, onBack: (() -> Un
         get() = scroller.scrollY
         /** Set as soon as there is something to scroll, and before it is first seen. */
         set(y) { if (y > 0) scroller.addOnLayoutChangeListener(object : View.OnLayoutChangeListener { override fun onLayoutChange(v: View, l: Int, t: Int, r: Int, b: Int, ol: Int, ot: Int, or: Int, ob: Int) { v.removeOnLayoutChangeListener(this); v.scrollY = y } }) }
+    /** Whether the end of the page is in sight, or almost. */
+    val low get() = list.height - scroller.height - scroller.scrollY < dp(80)
+    /** Scrolls the page to the bottom after layout, used by the chat view. */
+    fun scrollToBottom() { scroller.post { scroller.fullScroll(View.FOCUS_DOWN) } }
 
     init {
         if (onBack != null) bar.addView(icon(dev.typemore.ime.R.drawable.ic_chevron_left, str(S.back)) { onBack() }) else bar.addView(View(ctx), dp(12), dp(48))

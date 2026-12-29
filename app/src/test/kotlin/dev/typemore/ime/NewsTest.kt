@@ -54,6 +54,7 @@ class NewsTest {
         val l = listOf("0.3.0", "0.2.10", "0.2.9", "0.2.5").map { Release(it) }; fun since(a: String, b: String) = News.since(a, b, l).map { it.version }
         assertEquals(listOf("0.2.10"), since("0.2.9", "0.2.10")); assertEquals(listOf("0.2.10", "0.2.9"), since("0.2.5", "0.2.12")); assertEquals(listOf("0.2.10", "0.2.9", "0.2.5"), since("", "0.2.10"))
         assertEquals(emptyList<String>(), since("0.2.10", "0.2.10")); assertEquals("a test build", listOf("0.3.0"), since("0.2.10", "0.3.0-dev.7")); assertEquals(emptyList<String>(), since("", "0.0.0-dev"))
+        assertEquals("back to a lower number", listOf("0.2.10"), since("0.3.0", "0.2.10")); assertEquals("and up again", listOf("0.3.0"), since("0.2.10", "0.3.0")); assertEquals(emptyList<String>(), since("0.3.0", "0.0.0-dev"))
     }
 
     @Test fun onceAfterAnUpdate() {

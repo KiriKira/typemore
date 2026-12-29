@@ -18,7 +18,7 @@ import java.util.concurrent.Executors
 /** What a language model proposes: single changes, of which only those happen that the user leaves ticked. */
 class Plan(val id: String, var title: String, /** Who made it. */ val from: String, val at: Long, items: List<Item> = emptyList()) {
     /** Read while more is being proposed. */ val items: MutableList<Item> = java.util.concurrent.CopyOnWriteArrayList(items)
-    enum class What { ADD, FORGET, NEVER, SET }
+    enum class What { ADD, BOOST, FORGET, NEVER, SET }
     /**
      * [name]: the word or the [Knobs] setting; [value]: how the word is typed, or what the setting is to become; [line]: the word the way the engine writes it,
      * of the others only the kind.
@@ -32,15 +32,16 @@ class Plan(val id: String, var title: String, /** Who made it. */ val from: Stri
 }
 
 /** What was changed, and all that it takes to undo it. */
-class Done(val plan: Plan, val day: Long, /** The settings before. */ val before: Map<String, String>, /** Words that were forgotten, for [Native.teach]. */ val lost: String, /** Of the added words. */ val book: String, /** Keys, taken back, candidates chosen and first ones in the week before. */ val week: List<Int>, var undone: Boolean = false) {
+class Done(val plan: Plan, val day: Long, /** The settings before. */ val before: Map<String, String>, /** Words that were forgotten, for [Native.teach]. */ val lost: String, /** Of the words that were added or are to rank higher. */ val book: String, /** Keys, taken back, candidates chosen and first ones in the week before. */ val week: List<Int>, var undone: Boolean = false) {
     internal fun json() = JSONObject().put("plan", plan.json()).put("day", day).put("before", JSONObject(before)).put("lost", lost).put("book", book).put("week", JSONArray(week)).put("undone", undone).put("version", Knobs.VERSION)
     companion object { internal fun of(o: JSONObject) = Done(Plan.of(o.getJSONObject("plan")), o.getLong("day"), o.getJSONObject("before").let { b -> b.keys().asSequence().associateWith(b::getString) }, o.getString("lost"), o.getString("book"), o.getJSONArray("week").let { a -> List(a.length(), a::getInt) }, o.getBoolean("undone")) }
 }
 
 /** The plans that wait for an answer and those that were carried out, in a file of their own that is in no backup. */
 object Plans {
+    /** The engine knows it: in a book of this format the weight of a word says how many uses it is given. */ private const val FORMAT = "AI 词本"
     /** Carried out, how many are remembered; waiting, how many there may be; and how many words one may add. */
-    const val LOG = 20; private const val WAITING = 10; const val WORDS = 500; private const val FORMAT = "AI 词本"
+    const val LOG = 20; private const val WAITING = 10; const val WORDS = 500
     private val ui = Handler(Looper.getMainLooper()); private val work = Executors.newSingleThreadExecutor { Thread(it, "typemore-plans") }
     private lateinit var file: File; private val open = ArrayList<Plan>(); private val done = ArrayList<Done>(); private val choices = HashMap<String, Boolean>(); /** What became of the plans that are no longer waiting. */ private val ends = LinkedHashMap<String, String>()
     /** On the main thread, after anything changed. */ val watchers = java.util.concurrent.CopyOnWriteArraySet<() -> Unit>()
@@ -77,19 +78,20 @@ object Plans {
         val week = Habits.over(7, 1).run { listOf(keys, back, picks, first) }; val lost = StringBuilder(); var ok = true
         val gone = v.filter { it.what == Plan.What.FORGET || it.what == Plan.What.NEVER }
         if (gone.isNotEmpty()) TypemoreService.instead { for ((k, l) in gone.groupBy { it.kind to it.what }) { val r = Native.relearn(dir, k.first, l.joinToString("\n") { it.name }, if (k.second == Plan.What.NEVER) 1 else 0); if (r == "!") ok = false else if (r.isNotEmpty()) lost.append(r).append('\n') } }
-        val add = v.filter { it.what == Plan.What.ADD }; val book = if (add.isEmpty()) "" else Native.makeBook(dir, dicts, FORMAT, p.title, add.joinToString("\n") { it.line }); if (add.isNotEmpty() && book.isEmpty()) ok = false
+        val add = v.filter { it.what == Plan.What.ADD || it.what == Plan.What.BOOST }; val book = if (add.isEmpty()) "" else Native.makeBook(dir, dicts, FORMAT, p.title, add.joinToString("\n") { it.line }); if (add.isNotEmpty() && book.isEmpty()) ok = false
         val set = v.filter { it.what == Plan.What.SET }; val before = LinkedHashMap<String, String>(); for (i in set) { Knobs.get(i.name)?.let { before[i.name] = it }; Knobs.set(i.name, i.value) }
         // Whatever happened is written down, also if it was not all, so that it can be undone.
         synchronized(this) { end(p, "applied"); done += Done(Plan(p.id, p.title, p.from, p.at, v), today, before, lost.toString().trim(), book, week); while (done.size > LOG) done.removeAt(0) }; save()
         if (book.isNotEmpty()) { Native.prepareBooks(dir, dicts); TypemoreService.booksChanged() }; ok }
 
-    /** Everything back to how it was before [d]; what the user has changed since stays as it is. */
+    /** Everything back to how it was before [d]; what the user has changed since stays as it is, and so does what the keyboard has learned. */
     fun undo(ctx: Context, d: Done, then: (Boolean) -> Unit) = job(then) {
         val c = ctx.applicationContext; val dir = c.filesDir.path; if (d.undone) return@job false; var ok = true
         for (i in d.plan.of(Plan.What.SET)) { val was = d.before[i.name] ?: continue; if (Knobs.get(i.name) == i.value) Knobs.set(i.name, was) }
         val never = d.plan.of(Plan.What.NEVER); if (never.isNotEmpty()) TypemoreService.instead { for ((k, l) in never.groupBy { it.kind }) if (Native.relearn(dir, k, l.joinToString("\n") { it.name }, 2) == "!") ok = false }
         if (d.lost.isNotEmpty() && !Native.teach(dir, d.lost)) ok = false
-        if (d.book.isNotEmpty()) File(dir, "books/${d.book}.book").delete(); if (d.book.isNotEmpty() || d.lost.isNotEmpty()) { Native.prepareBooks(dir, Books.dicts(c)); TypemoreService.booksChanged() }
+        if (d.book.isNotEmpty()) File(dir, "books/${d.book}.book").delete()
+        if (d.book.isNotEmpty() || d.lost.isNotEmpty()) { Native.prepareBooks(dir, Books.dicts(c)); TypemoreService.booksChanged() }
         d.undone = true; save(); ok }
     private fun job(then: (Boolean) -> Unit, f: () -> Boolean) { if (busy) return; busy = true; ui.post { watchers.forEach { it() } }; work.execute { val r = runCatching(f).getOrDefault(false); ui.post { busy = false; then(r); watchers.forEach { it() } } } }
 

@@ -34,12 +34,12 @@ impl Host {
     /// The answer of the session, or `broken` if it could not give one and there is a new session now.
     pub fn run<T>(&mut self, broken: T, f: impl FnOnce(&mut Session) -> T) -> T { let s = &mut self.s; match guarded(|| f(s)) { Some(r) => r, None => { self.start_over(); broken } } }
     fn start_over(&mut self) {
-        let s = &self.s; let left = guarded(|| s.pending().to_string()).unwrap_or_default() + &guarded(|| s.unfinished()).unwrap_or_default(); let (keys, firsts) = (s.keys, s.firsts);
+        let s = &self.s; let left = guarded(|| s.pending().to_string()).unwrap_or_default() + &guarded(|| s.unfinished()).unwrap_or_default(); let (keys, firsts, high, habit) = (s.keys, s.firsts, s.high, s.habit);
         // The old one goes first: it may still be writing down what the new one is about to read.
         let old = std::mem::replace(&mut self.s, Session::new(&self.dir)); let _ = guarded(|| drop(old)); let (dir, loaded, config, lang) = (&self.dir, &self.loaded, self.config, self.lang);
         // If not even that works, letters go into the text as they are typed, which is what a session without dictionaries does.
         if let Some(s) = guarded(|| { let mut s = Session::new(dir); for (l, p) in loaded { load(&mut s, *l, p); } if let Some(c) = config { configure(&mut s, c); } if let Some(l) = lang { s.set_lang(l); } s }) { self.s = s; }
-        self.s.keys = keys; self.s.firsts = firsts; self.s.put(&left);
+        self.s.keys = keys; self.s.firsts = firsts; self.s.high = high; self.s.habit = habit; self.s.put(&left);
     }
 }
 

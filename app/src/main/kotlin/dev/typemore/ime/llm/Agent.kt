@@ -6,21 +6,34 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.IOException
 import java.util.TreeMap
+import java.util.concurrent.ConcurrentLinkedQueue
 
 /**
  * One conversation with a model that may use tools, in either wire format. What the model said goes back to it exactly as it came, thinking included, and nothing
- * that was sent is ever changed: some providers refuse to go on otherwise. All of it happens on the calling thread.
+ * that was answered is ever changed: some providers refuse to go on otherwise. All of it happens on the calling thread, but for [queue].
  */
-class Agent(private val p: Profile, private val system: String, private val tools: List<Tool>, /** 0 to 2, see [Providers.depth]. */ private val level: Int, private val call: Llm.Call) {
+class Agent(private val p: Profile, private val system: String, private val tools: List<Tool>, /** 0 to 2, see [Providers.depth]. */ var level: Int, /** What [next] can be cancelled with. */ var call: Llm.Call) {
     class Tool(val name: String, val about: String, val schema: JSONObject)
     /** [args] is null if they were no JSON, which then is [raw]. */ class Use(val id: String, val name: String, val args: JSONObject?, val raw: String)
     class Answer(val use: Use, val text: String, val bad: Boolean = false)
     class Turn(val text: String, val uses: List<Use>)
 
     private val said = JSONArray(); private var plain = false; private val own = Llm.official(p)
-    fun say(text: String) { said.put(JSONObject().put("role", "user").put("content", text)) }
+    /** What the model asked for last and has not been answered. */ private var open = emptyList<Use>()
+    /** Whether it is the model's turn. */ val waiting get() = said.optJSONObject(said.length() - 1)?.optString("role") != "assistant" || open.isNotEmpty()
+    /** Whatever the model still waits for is answered first: a conversation with a question left open is refused by every provider. */
+    fun settle() { if (open.isNotEmpty()) answer(open.map { Answer(it, "The user stopped this before it was done.", true) }) }
+    /** What has had no answer yet goes into one message with it: many a provider wants the two sides to take turns. */
+    fun say(text: String) { settle(); val m = said.optJSONObject(said.length() - 1)?.takeIf { it.optString("role") == "user" }
+        if (m == null) said.put(JSONObject().put("role", "user").put("content", text))
+        else if (p.anthropic) m.put("content", (m.optJSONArray("content") ?: JSONArray().put(words(m.getString("content")))).put(words(text)))
+        else m.put("content", m.getString("content") + "\n\n" + text) }
+    private fun words(t: String) = JSONObject().put("type", "text").put("text", t)
+    private val queued = ConcurrentLinkedQueue<String>()
+    /** To be said in this order once whoever talks to the model now is done. From any thread. */ fun queue(text: String) { queued += text }
+    /** Whether there was anything in the queue. */ fun sayQueued(): Boolean { var any = false; while (true) { say(queued.poll() ?: return any); any = true } }
     /** All that was asked for in one turn is answered in one. */
-    fun answer(l: List<Answer>) { if (p.anthropic) said.put(JSONObject().put("role", "user").put("content", JSONArray(l.map { a -> JSONObject().put("type", "tool_result").put("tool_use_id", a.use.id).put("content", a.text).also { if (a.bad) it.put("is_error", true) } })))
+    fun answer(l: List<Answer>) { open = emptyList(); if (p.anthropic) said.put(JSONObject().put("role", "user").put("content", JSONArray(l.map { a -> JSONObject().put("type", "tool_result").put("tool_use_id", a.use.id).put("content", a.text).also { if (a.bad) it.put("is_error", true) } })))
         else for (a in l) said.put(JSONObject().put("role", "tool").put("tool_call_id", a.use.id).put("content", a.text)) }
 
     /** Asks for the next turn. [onText] gets what the model has said so far in this one. */
@@ -43,12 +56,12 @@ class Agent(private val p: Profile, private val system: String, private val tool
         return b }
 
     private fun ask(onText: (String) -> Unit): Turn {
-        val b = body().toString().toByteArray(); val c = Llm.open(p, Llm.endpoint(p, if (p.anthropic) "messages" else "chat/completions")); call.conn = c
+        val b = body().toString().toByteArray(); val c = Llm.open(p, Llm.endpoint(p, if (p.anthropic) "messages" else "chat/completions")); call.conn = c; if (call.cancelled) throw IOException("cancelled")
         // It may think for minutes without a word.
         c.readTimeout = 300_000; c.requestMethod = "POST"; c.doOutput = true; c.outputStream.use { it.write(b) }; Llm.check(c); val m = if (p.anthropic) Blocks(onText) else Choice(onText)
         c.inputStream.bufferedReader().use { r -> if (c.contentType?.contains("event-stream") != true) m.whole(JSONObject(r.readText())) else Llm.events(r) { d -> if (call.cancelled) throw IOException("cancelled"); val o = try { JSONObject(d) } catch (_: Exception) { return@events true }
             (o.opt("error") as? JSONObject)?.let { throw Llm.Failure(it.optString("message", str(S.llm_broken_off)), it.optString("type") in PASSING) }; m.take(o); true } }
-        if (call.cancelled) throw IOException("cancelled"); val t = m.end(); said.put(m.message()); return t
+        if (call.cancelled) throw IOException("cancelled"); val t = m.end(); said.put(m.message()); open = t.uses; return t
     }
     private abstract class Reply { var stop: String? = null; abstract fun take(o: JSONObject); abstract fun whole(o: JSONObject); abstract fun turn(): Turn; abstract fun message(): JSONObject
         fun end(): Turn { when (stop) { null -> throw Llm.Failure(str(S.llm_broken_off), true); "refusal", "content_filter" -> throw Llm.Failure(str(S.llm_refused)); "max_tokens", "length", "model_context_window_exceeded" -> throw Llm.Failure(str(S.tune_cut)); "schema_enforcement_failed" -> throw Llm.Failure(str(S.llm_garbled), true) }
@@ -65,7 +78,9 @@ class Agent(private val p: Profile, private val system: String, private val tool
         private fun settle(i: Int) { val s = parts.remove(i)?.toString() ?: return; val b = all[i] ?: return; if (s.isNotBlank()) try { b.put("input", strict(s)) } catch (_: Exception) { raws[i] = s; b.put("input", JSONObject()) } }
         override fun whole(o: JSONObject) { val a = o.optJSONArray("content") ?: JSONArray(); for (i in 0 until a.length()) all[i] = a.getJSONObject(i); if (!o.isNull("stop_reason")) stop = o.getString("stop_reason"); over = true; if (text().isNotEmpty()) onText(text()) }
         private fun text() = all.values.filter { it.optString("type") == "text" }.joinToString("") { it.optString("text") }
-        override fun turn(): Turn { if (!over) throw Llm.Failure(str(S.llm_broken_off), true); return Turn(text(), if (stop != "tool_use") emptyList() else all.entries.filter { it.value.optString("type") == "tool_use" }.map { (i, b) -> Use(b.getString("id"), b.getString("name"), if (i in raws) null else b.optJSONObject("input") ?: JSONObject(), raws[i] ?: "") }) }
+        override fun turn(): Turn { if (!over) throw Llm.Failure(str(S.llm_broken_off), true)
+            val uses = all.entries.filter { it.value.optString("type") == "tool_use" }.map { (i, b) -> Use(b.getString("id"), b.getString("name"), if (i in raws) null else b.optJSONObject("input") ?: JSONObject(), raws[i] ?: "") }
+            return Turn(text(), uses) }
         override fun message() = JSONObject().put("role", "assistant").put("content", JSONArray(all.values.toList())) }
 
     /** The other format: one message in pieces. Whatever a provider adds to it, such as how it was reasoned, stays with it. */

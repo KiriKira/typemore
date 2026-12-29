@@ -21,7 +21,7 @@
         android:allowBackup="false"
         android:dataExtractionRules="@xml/no_backup"
         android:icon="@mipmap/ic_launcher"
-        android:label="@string/app_name"
+        android:label="${label}"
         android:localeConfig="@xml/languages"
         android:theme="@style/App"
         android:usesCleartextTraffic="true"
@@ -30,27 +30,27 @@
         <service
             android:name=".ime.TypemoreService"
             android:exported="true"
-            android:label="@string/app_name"
+            android:label="${label}"
             android:permission="android.permission.BIND_INPUT_METHOD">
             <intent-filter><action android:name="android.view.InputMethod"/></intent-filter>
             <meta-data android:name="android.view.im" android:resource="@xml/method"/>
         </service>
         <!-- Both only run once the user has turned them on in the system's settings, and there is only ever one of them. -->
-        <service android:name=".code.NotificationReader" android:enabled="@bool/codes_listen" android:exported="true" android:label="@string/app_name" android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+        <service android:name=".code.NotificationReader" android:enabled="@bool/codes_listen" android:exported="true" android:label="${label}" android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
             <intent-filter><action android:name="android.service.notification.NotificationListenerService"/></intent-filter>
             <meta-data android:name="android.service.notification.disabled_filter_types" android:value="ongoing"/>
         </service>
-        <service android:name=".code.AccessReader" android:enabled="@bool/codes_access" android:exported="true" android:label="@string/app_name" android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+        <service android:name=".code.AccessReader" android:enabled="@bool/codes_access" android:exported="true" android:label="${label}" android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
             <intent-filter><action android:name="android.accessibilityservice.AccessibilityService"/></intent-filter>
             <meta-data android:name="android.accessibilityservice" android:resource="@xml/codes"/>
         </service>
-        <provider android:name=".clip.ClipProvider" android:authorities="dev.typemore.ime.clips" android:exported="false" android:grantUriPermissions="true"/>
+        <provider android:name=".clip.ClipProvider" android:authorities="${applicationId}.clips" android:exported="false" android:grantUriPermissions="true"/>
         <activity android:name=".settings.SettingsScreen" android:exported="true" android:windowSoftInputMode="adjustResize" android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|density|keyboardHidden"/>
         <!-- One launcher icon for each of ui/Girls, and only one of them enabled. The first has the name the activity itself had up to 0.0.2.1, so icons that are already on a home screen stay. -->
-        <activity-alias android:name=".settings.SettingsActivity" android:targetActivity=".settings.SettingsScreen" android:exported="true" android:icon="@mipmap/ic_launcher" android:label="@string/app_name">
+        <activity-alias android:name=".settings.SettingsActivity" android:targetActivity=".settings.SettingsScreen" android:exported="true" android:icon="@mipmap/ic_launcher" android:label="${label}">
             <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
         </activity-alias>
-        <activity-alias android:name=".settings.Silver" android:targetActivity=".settings.SettingsScreen" android:enabled="false" android:exported="true" android:icon="@mipmap/ic_launcher_silver" android:label="@string/app_name">
+        <activity-alias android:name=".settings.Silver" android:targetActivity=".settings.SettingsScreen" android:enabled="false" android:exported="true" android:icon="@mipmap/ic_launcher_silver" android:label="${label}">
             <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
         </activity-alias>
         <activity android:name=".settings.GuideActivity" android:exported="false" android:windowSoftInputMode="adjustResize" android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|density|keyboardHidden"/>

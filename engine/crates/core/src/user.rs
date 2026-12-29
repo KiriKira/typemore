@@ -21,7 +21,7 @@ const MAX_SAID: usize = 64;
 const MAGIC: &[u8; 8] = b"TMDUSR01";
 
 #[derive(Clone)]
-pub struct Word { pub text: Box<str>, pub key: Box<[u16]>, pub sid: u32, count: f32, last: u32 }
+pub struct Word { pub text: Box<str>, pub key: Box<[u16]>, pub sid: u32, count: f32, last: u32, /** Uses it is given on top of its own, see [`User::lift`]. Never in the file. */ lift: f32 }
 #[derive(Clone, Copy)]
 struct Next { w: u32, count: f32, last: u32 }
 /// What one use changed, to put it back as it was.
@@ -62,8 +62,10 @@ impl User {
     pub fn has_blocked(&self) -> bool { !self.blocked.is_empty() }
     pub fn is_blocked(&self, t: &str) -> bool { !self.blocked.is_empty() && self.blocked.contains(t) }
     #[inline] pub fn eff(&self, i: u32) -> f32 { let w = &self.words[i as usize]; decay(w.count, self.tick - w.last) }
+    /// How much it is used, with what it is given on top.
+    #[inline] pub fn worth(&self, i: u32) -> f32 { self.eff(i) + self.words[i as usize].lift }
     fn total(&self) -> f32 { decay(self.total, self.tick - self.total_at) }
-    #[inline] pub fn p_uni(&self, i: u32) -> f32 { self.eff(i) / (self.total() + 60.0) }
+    #[inline] pub fn p_uni(&self, i: u32) -> f32 { self.worth(i) / (self.total() + 60.0) }
     #[inline] pub fn p_bi(&self, prev: u32, i: u32) -> f32 {
         if prev == NONE { return 0.0; }
         let Some(v) = self.next.get(&prev) else { return 0.0 };
@@ -143,7 +145,7 @@ impl User {
         if fresh {
             i = self.words.len() as u32;
             let pos = self.order.partition_point(|&o| *self.words[o as usize].key <= *key);
-            self.words.push(Word { text: text.into(), key: key.into(), sid, count: 0.0, last: self.tick });
+            self.words.push(Word { text: text.into(), key: key.into(), sid, count: 0.0, last: self.tick, lift: 0.0 });
             self.order.insert(pos, i);
             if sid != NONE { self.sid.insert(sid, i); }
             let k = key[0] as usize;
@@ -178,18 +180,31 @@ impl User {
             let k = (key.into_boxed_slice(), text.into_boxed_str());
             match at.get(&k).or(fresh.get(&k)).copied() {
                 Some(i) => { let had = self.eff(i as u32); let c = had.max(n); sum += c - had; let w = &mut self.words[i]; w.count = c; w.last = self.tick; }
-                None => { sum += n; self.words.push(Word { text: k.1.clone(), key: k.0.clone(), sid, count: n, last: self.tick }); fresh.insert(k, self.words.len() - 1); }
+                None => { sum += n; self.words.push(Word { text: k.1.clone(), key: k.0.clone(), sid, count: n, last: self.tick, lift: 0.0 }); fresh.insert(k, self.words.len() - 1); }
             }
         }
         self.total = sum; self.total_at = self.tick; self.reindex(); self.dirty = true; if self.needs_compaction() { self.compact(); }
     }
+    /// Exactly these words are to rank as if they had been used so many times more, until this is called again. It is not learning: what was really used counts
+    /// as before, for these words and all others, and nothing is left of it once a word is no longer among them.
+    pub fn lift(&mut self, es: Vec<(Vec<u16>, String, u32, f32)>) {
+        let mut want: HashMap<(Vec<u16>, String), (u32, f32)> = HashMap::new();
+        for (key, text, sid, n) in es { if key.is_empty() || key.len() > 255 || text.is_empty() || text.len() > 1000 || !n.is_finite() || n <= 0.0 { continue; } let w = want.entry((key, text)).or_insert((sid, 0.0)); w.1 = w.1.max(n.min(40.0)); }
+        // Usually nothing has changed, and then whatever points into the table stays good.
+        let odd = |w: &Word| w.lift > 0.0 || w.count <= 0.0;
+        if self.words.iter().filter(|w| odd(w)).count() == want.len() && want.iter().all(|((k, t), v)| { let i = self.find(k, t); i != NONE && self.words[i as usize].lift == v.1 }) { return; }
+        self.settle(); for w in &mut self.words { w.lift = 0.0; }
+        let mut fresh = vec![]; for ((key, text), (sid, n)) in want { match self.find(&key, &text) { NONE => fresh.push(Word { text: text.into(), key: key.into(), sid, count: 0.0, last: self.tick, lift: n }), i => self.words[i as usize].lift = n } }
+        fresh.sort_by(|a, b| a.key.cmp(&b.key).then_with(|| a.text.cmp(&b.text))); self.words.extend(fresh);
+        let v: Vec<u32> = (0..self.words.len() as u32).filter(|&i| { let w = &self.words[i as usize]; w.count > 0.0 || w.lift > 0.0 }).collect(); if v.len() != self.words.len() { let d = self.dirty; self.keep(&v); self.dirty = d; } else { self.reindex(); }
+    }
     /// Everything learned: key, text, and what is left of its uses.
-    pub fn iter(&self) -> impl Iterator<Item = (&[u16], &str, f32)> { (0..self.words.len()).map(|i| (&*self.words[i].key, &*self.words[i].text, self.eff(i as u32))) }
+    pub fn iter(&self) -> impl Iterator<Item = (&[u16], &str, f32)> { (0..self.words.len()).filter(|&i| self.words[i].count > 0.0).map(|i| (&*self.words[i].key, &*self.words[i].text, self.eff(i as u32))) }
     pub fn needs_compaction(&self) -> bool { self.words.len() > MAX_WORDS }
     /// Drops the least useful quarter once the table is full. Indices change, so call between compositions.
     pub fn compact(&mut self) {
         let mut v: Vec<u32> = (0..self.words.len() as u32).collect();
-        v.sort_by(|&a, &b| self.eff(b).total_cmp(&self.eff(a)));
+        v.sort_by(|&a, &b| self.worth(b).total_cmp(&self.worth(a)));
         v.truncate(MAX_WORDS * 3 / 4);
         self.keep(&v);
     }
@@ -217,16 +232,19 @@ impl User {
 
     /// There is something to save again.
     pub fn touch(&mut self) { self.dirty = true; }
-    /// What `load` reads, but for the checksum that `seal` adds. Counts as saved from here on.
+    /// What `load` reads, but for the checksum that `seal` adds. Counts as saved from here on. Words that were never used, only lifted, are left out.
     pub fn image(&mut self, dict_id: u32) -> Vec<u8> {
         let mut o: Vec<u8> = Vec::with_capacity(64 + self.words.len() * 40);
         o.extend(MAGIC);
         let u32s = |o: &mut Vec<u8>, x: u32| o.extend(x.to_le_bytes());
         let strs = |o: &mut Vec<u8>, s: &str| { o.extend((s.len() as u16).to_le_bytes()); o.extend(s.as_bytes()); };
-        for x in [dict_id, self.tick, self.total.to_bits(), self.total_at, self.words.len() as u32] { u32s(&mut o, x); }
-        for w in &self.words { strs(&mut o, &w.text); o.push(w.key.len() as u8); for k in w.key.iter() { o.extend(k.to_le_bytes()); } for x in [w.sid, w.count.to_bits(), w.last] { u32s(&mut o, x); } }
-        u32s(&mut o, self.next.len() as u32);
-        for (p, v) in &self.next { u32s(&mut o, *p); o.push(v.len() as u8); for n in v { for x in [n.w, n.count.to_bits(), n.last] { u32s(&mut o, x); } } }
+        let mut n = 0; let at: Vec<u32> = self.words.iter().map(|w| if w.count > 0.0 { n += 1; n - 1 } else { NONE }).collect();
+        for x in [dict_id, self.tick, self.total.to_bits(), self.total_at, n] { u32s(&mut o, x); }
+        for w in self.words.iter().filter(|w| w.count > 0.0) { strs(&mut o, &w.text); o.push(w.key.len() as u8); for k in w.key.iter() { o.extend(k.to_le_bytes()); } for x in [w.sid, w.count.to_bits(), w.last] { u32s(&mut o, x); } }
+        // One of them may have been what the cursor was put behind, so that something follows on it.
+        let used = |w: u32| at[w as usize] != NONE; let next: Vec<(u32, Vec<&Next>)> = self.next.iter().filter(|(p, _)| used(**p)).map(|(p, v)| (at[*p as usize], v.iter().filter(|n| used(n.w)).collect())).collect();
+        u32s(&mut o, next.len() as u32);
+        for (p, v) in &next { u32s(&mut o, *p); o.push(v.len() as u8); for n in v { for x in [at[n.w as usize], n.count.to_bits(), n.last] { u32s(&mut o, x); } } }
         u32s(&mut o, self.blocked.len() as u32);
         for b in &self.blocked { strs(&mut o, b); }
         self.dirty = false; o
@@ -251,7 +269,7 @@ impl User {
             let (sid, count, last) = (u32r!(), f32::from_bits(u32r!()), u32r!());
             if key.is_empty() || last > u.tick { return Err(err()); }
             let sid = if same || sid == NONE { sid } else { resolve(&key, &text) };
-            u.words.push(Word { text, key, sid, count, last });
+            u.words.push(Word { text, key, sid, count, last, lift: 0.0 });
         }
         for _ in 0..u32r!() { let pr = u32r!(); let k = take(1)?[0]; let mut v = Vec::with_capacity(k as usize); for _ in 0..k { let x = Next { w: u32r!(), count: f32::from_bits(u32r!()), last: u32r!() }; if x.w as usize >= n || x.last > u.tick { return Err(err()); } v.push(x); } if pr as usize >= n { return Err(err()); } u.next.insert(pr, v); }
         for _ in 0..u32r!() { u.blocked.insert(strr!()); }
@@ -274,6 +292,25 @@ mod tests {
             else { u.unsay(1); was.pop(); assert_eq!(&image(&u), was.last().unwrap(), "round {round}"); u.unsay(1); assert_eq!(&image(&u), was.last().unwrap(), "the other half has nothing left to take back"); prev = NONE; }
         }
         for _ in 0..200 { u.say(1); u.observe(NONE, &[1], "z", NONE, 1.0); } u.unsay(500); assert!(u.find(&[1], "z") != NONE); u.unsay(1);
+    }
+    /// A lift leaves no trace, neither on other words nor on what the same words were really used.
+    #[test] fn lifts() {
+        let all = |u: &User| { let mut v: Vec<_> = u.iter().map(|(k, t, n)| (k.to_vec(), t.to_string(), n.to_bits())).collect(); v.sort(); v }; let e = |k: &[u16], t: &str, n: f32| (k.to_vec(), t.to_string(), NONE, n);
+        let mut u = User::default(); let a = u.observe(NONE, &[3, 5], "ab", 7, 1.0); let b = u.observe(a, &[3, 9], "ac", NONE, 2.0); let was = all(&u); let (pa, pb) = (u.p_uni(a), u.p_uni(b));
+        u.lift(vec![e(&[3, 5], "ab", 8.0), e(&[4], "new", 20.0), e(&[4], "new", 5.0), e(&[], "x", 5.0), e(&[1], "y", f32::NAN)]); let n = u.find(&[4], "new"); assert!(u.p_uni(u.find(&[3, 5], "ab")) > pa && u.p_uni(n) > u.p_uni(a)); assert_eq!(u.p_uni(u.find(&[3, 9], "ac")), pb); assert_eq!(all(&u), was); assert_eq!(u.len(), 3);
+        // The same again changes nothing, not even what can still be taken back.
+        u.say(3); u.observe(NONE, &[4], "new", NONE, 1.0); u.lift(vec![e(&[4], "new", 20.0), e(&[3, 5], "ab", 8.0)]); u.unsay(3); assert_eq!(all(&u), was); u.observe(NONE, &[4], "new", NONE, 1.0); u.observe(NONE, &[3, 5], "ab", 7, 1.0);
+        // In the file there are only the uses; a word without any goes with its lift.
+        u.lift(vec![e(&[4], "new", 9.0), e(&[8], "never used", 9.0)]); let mut o = u.image(1); User::seal(&mut o); let p = std::env::temp_dir().join(format!("typemore-lift-{}", std::process::id())); std::fs::write(&p, o).unwrap(); let mut v = User::load(&p, 1, |_, _| NONE).unwrap(); std::fs::remove_file(p).unwrap();
+        v.lift(vec![]); u.lift(vec![]); for u in [&u, &v] { assert_eq!(u.len(), 3); assert_eq!(u.find(&[8], "never used"), NONE); let n = u.find(&[4], "new"); assert!((u.eff(n) - 1.0).abs() < 0.01 && u.p_uni(n) < 0.02); assert!(u.p_bi(u.find(&[3, 5], "ab"), u.find(&[3, 9], "ac")) > 0.0); }
+        u.forget("ab"); u.lift(vec![e(&[3, 5], "ab", 8.0)]); assert!(u.is_blocked("ab"), "what is never to be suggested stays so");
+    }
+    /// A word that has only a lift is not in the file, and what follows on what is still right without it.
+    #[test] fn lifts_stay_out_of_the_file() {
+        let e = |k: &[u16], t: &str| (k.to_vec(), t.to_string(), NONE, 9.0); let load = |u: &mut User| { let mut o = u.image(1); User::seal(&mut o); let p = std::env::temp_dir().join(format!("typemore-lift-file-{}", std::process::id())); std::fs::write(&p, o).unwrap(); let v = User::load(&p, 1, |_, _| NONE).unwrap(); std::fs::remove_file(p).unwrap(); v };
+        let mut u = User::default(); let a = u.observe(NONE, &[1], "a", NONE, 1.0); u.lift(vec![e(&[2], "only lifted"), e(&[3], "lifted too")]); let l = u.find(&[2], "only lifted"); let b = u.observe(a, &[4], "b", NONE, 1.0); u.observe(l, &[5], "c", NONE, 1.0); assert!(l < b);
+        let v = load(&mut u); assert_eq!(v.len(), 3); assert_eq!(v.find(&[2], "only lifted"), NONE); let (x, y) = (v.find(&[1], "a"), v.find(&[4], "b")); assert_eq!(v.p_bi(x, y), u.p_bi(a, b)); assert!(v.p_bi(x, y) > 0.0); assert_eq!(v.nexts(x).len(), 1);
+        assert!(!u.is_dirty()); u.lift(vec![]); assert_eq!(u.len(), 3); assert!(!u.is_dirty(), "there is nothing new to save");
     }
     #[test] fn learn_save_load_forget() {
         let mut u = User::default();

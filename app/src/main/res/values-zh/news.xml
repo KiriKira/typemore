@@ -4,11 +4,25 @@
     <string name="news">更新介绍</string>
     <string name="news_title">已更新到 %1$s</string>
     <!-- 0.3.1 -->
+    <string name="news_whole">滑行输入会看整句</string>
+    <string name="news_whole_sub">先滑出“从”，再滑 lang，就变成“冲浪”</string>
+    <string name="news_slide">滑行也会学你的习惯</string>
+    <string name="news_slide_sub">记住你平时滑过每个键的位置，照着它来认</string>
+    <string name="news_drop">剪贴板条目拖到哪，就留在哪</string>
+    <string name="news_drop_sub">长按后拖出键盘就悬浮，拖到分离键盘中间就填满空位</string>
+    <string name="news_caret">翻译的原文可以移动光标</string>
+    <string name="news_caret_sub">点一下原文，或在空格上滑动，就能改中间的字</string>
+    <!-- 0.3.0 -->
+    <string name="news_chat">和文乃聊着调优</string>
+    <string name="news_chat_sub">出了方案可以接着说，让她改到满意</string>
+    <string name="news_first">常用领域的词排得更靠前</string>
+    <string name="news_first_sub">词典里已有的词也行，撤销方案就恢复原样</string>
+    <!-- 0.2.10 -->
     <string name="news_rub">删错了，点一下就回来</string>
     <string name="news_rub_sub">按退格后，候选栏右边会出现撤销按钮，连续删的一次全部恢复</string>
     <string name="news_line">拼音移到键盘上方</string>
     <string name="news_line_sub">不再把候选词往下挤，默认关闭，要用在这里打开</string>
-    <!-- 0.3.0 -->
+    <!-- 0.2.9 -->
     <string name="news_tune">AI 调优</string>
     <string name="news_tune_sub">让大模型按你的习惯清理词、补充词、调整设置</string>
     <string name="news_undoable">每条都由你决定，随时能撤销</string>

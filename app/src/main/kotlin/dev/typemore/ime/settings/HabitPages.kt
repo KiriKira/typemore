@@ -35,7 +35,7 @@ class HabitPages(private val act: SettingsScreen) {
         if (now.keys >= FEW || now.picks >= FEW) { p.section(str(S.habit_week))
             if (now.keys >= FEW) p.row(str(S.habit_back), if (was.keys >= FEW) str(S.habit_before, part(was.back, was.keys)) else null, part(now.back, now.keys), f = null)
             if (now.picks >= FEW) p.row(str(S.habit_first), if (was.picks >= FEW) str(S.habit_before, part(was.first, was.picks)) else null, part(now.first, now.picks), f = null) }
-        val all = TouchModel.known().sortedBy { k -> Posture.entries.indexOfFirst { k.startsWith(it.id) } }
+        val all = TouchModel.known().sortedWith(compareBy({ k -> Posture.entries.indexOfFirst { k.startsWith(it.id) } }, { it }))
         if (all.isEmpty()) p.note(str(S.touch_none))
         for (k in all) { val m = TouchModel.read(k); p.section(title(k))
             if ((0 until 26).any { m.n[it] > 0 }) p.add(TouchMap(act, p.theme, Layouts.standard(Form.ENGLISH), m)); if ((26 until TouchModel.KEYS).any { m.n[it] > 0 }) p.add(TouchMap(act, p.theme, Layouts.standard(Form.ZHUYIN), m)) }
@@ -45,7 +45,7 @@ class HabitPages(private val act: SettingsScreen) {
     }
     private var seen = 0; private fun state() = Prefs.sp.all.filterKeys { it.startsWith("touch_") }.hashCode()
     /** How the phone was held, the way [TypemoreService] names it. */
-    private fun title(k: String): String { val p = Posture.entries.firstOrNull { k.startsWith(it.id) } ?: return k; val how = when (k.removePrefix(p.id)) { "l" -> Mode.names[Mode.LEFT]; "r" -> Mode.names[Mode.RIGHT]; "s", "b" -> Mode.names[Mode.SPLIT] + if (k.endsWith("b")) " · " + str(S.touch_bent) else ""; else -> null }; return listOfNotNull(if (Prefs.foldable || p.land || p.inner) p.title else null, how).joinToString(" · ").ifEmpty { str(S.touch_where) } }
+    private fun title(name: String): String { val k = name.removeSuffix(TouchModel.SLIDE); val p = Posture.entries.firstOrNull { k.startsWith(it.id) } ?: return k; val how = when (k.removePrefix(p.id)) { "l" -> Mode.names[Mode.LEFT]; "r" -> Mode.names[Mode.RIGHT]; "s", "b" -> Mode.names[Mode.SPLIT] + if (k.endsWith("b")) " · " + str(S.touch_bent) else ""; else -> null }; return listOfNotNull(if (Prefs.foldable || p.land || p.inner) p.title else null, how, if (k != name) str(S.glide) else null).joinToString(" · ").ifEmpty { str(S.touch_where) } }
 
     private val work = Executors.newSingleThreadExecutor { Thread(it, "typemore-learned") }; private var asked = 0
     fun words(p: Page) {

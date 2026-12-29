@@ -1,6 +1,7 @@
 package dev.typemore.ime.llm
 
 import android.content.Context
+import android.icu.text.BreakIterator
 import android.os.Handler
 import android.os.Looper
 import android.widget.Toast
@@ -8,6 +9,7 @@ import dev.typemore.ime.Lang
 import dev.typemore.ime.Prefs
 import dev.typemore.ime.R.string as S
 import dev.typemore.ime.str
+import kotlin.math.abs
 
 object Prompt {
     fun system(target: String, fallback: String?, live: Boolean, from: String? = null) = buildString {
@@ -85,10 +87,12 @@ object Incoming {
 /** Type in your language, the app receives another. Everything here runs on the controller's thread. */
 class Outgoing(private val ctx: Context, private val handler: Handler, /** The language of the keyboard. */ private val lang: () -> Int, private val sink: Sink) {
     enum class State { IDLE, BUSY, DONE, ERROR }
-    interface Sink { fun live(s: String); fun final(s: String); fun state(text: String, st: State, msg: String, from: String) }
+    interface Sink { fun live(s: String); fun final(s: String); /** [at]: where the cursor is in [text]. */ fun state(text: String, at: Int, st: State, msg: String, from: String) }
 
-    private val buf = StringBuilder(); private var comp = ""; private var compLive = false
-    val text get() = buf.toString() + comp
+    private val buf = StringBuilder(); /** What is being composed. It stands at [spot]. */ private var comp = ""; private var compLive = false
+    /** The cursor within [buf]. */ private var spot = 0
+    val text get() = StringBuilder(buf).insert(spot, comp).toString()
+    /** What is in front of the cursor. */ val before get() = buf.substring(0, spot) + comp
     /** What each character of [buf] was typed in: a keyboard, unlike a model, knows. */
     private val by = ArrayList<String>()
     private val source get() = if (compLive) text else buf.toString()
@@ -97,16 +101,21 @@ class Outgoing(private val ctx: Context, private val handler: Handler, /** The l
     private val fire = Runnable { translate() }
 
     init { if (Profiles.active().isNotEmpty()) tell(State.IDLE) else tell(State.ERROR, Incoming.NO_PROFILE) }
-    private fun tell(s: State = st, m: String = "") { st = s; msg = m; sink.state(text, s, m, from()) }
+    private fun tell(s: State = st, m: String = "") { st = s; msg = m; sink.state(text, spot + comp.length, s, m, from()) }
     /** What most of the text is in. A Chinese character says more than a letter. */
     private fun from(): String { val now = Langs.typed(lang()); val n = HashMap<String, Int>(); fun add(c: Char, l: String) { if (c.isLetter()) n.merge(l, if (Langs.latin(c)) 1 else 4, Int::plus) }
         for (i in buf.indices) add(buf[i], by[i]); if (compLive) for (c in comp) add(c, now); return n.maxByOrNull { it.value }?.key ?: now }
     /** The keyboard is for another language now. */
     fun turned() = tell(st, msg)
 
-    fun commit(s: String, pasted: Boolean = false) { buf.append(s); val l = (if (pasted) Langs.guess(s) else null) ?: Langs.typed(lang()); repeat(s.length) { by += l }; comp = ""; compLive = false; changed(s.lastOrNull()?.let { it in "。！？.!?\n" } == true) }
+    fun commit(s: String, pasted: Boolean = false) { val l = (if (pasted) Langs.guess(s) else null) ?: Langs.typed(lang()); buf.insert(spot, s); by.addAll(spot, List(s.length) { l }); spot += s.length; comp = ""; compLive = false; changed(s.lastOrNull()?.let { it in "。！？.!?\n" } == true) }
     fun compose(s: String, live: Boolean) { if (s == comp) return; comp = s; compLive = live; if (live) changed(false) else tell(st, msg) }
-    fun erase(n: Int) { buf.setLength(maxOf(0, buf.length - n)); while (by.size > buf.length) by.removeAt(by.size - 1); changed(false) }
+    /** Deletes [n] characters in front of the cursor. */
+    fun erase(n: Int) { val a = maxOf(0, spot - n); buf.delete(a, spot); by.subList(a, spot).clear(); spot = a; changed(false) }
+    /** Puts the cursor behind the first [i] characters, or in front of the one that this would cut in two. An error makes way for the text: nobody can move about in what is not to be seen. */
+    fun place(i: Int) { val k = i.coerceIn(0, buf.length); val b = BreakIterator.getCharacterInstance(); b.setText(buf.toString()); spot = if (b.isBoundary(k)) k else b.preceding(k); if (st == State.ERROR) tell(State.IDLE) else tell(st, msg) }
+    /** [n] characters on, or back if below 0. */
+    fun step(n: Int) { val b = BreakIterator.getCharacterInstance(); b.setText(buf.toString()); var i = spot; repeat(abs(n)) { val k = if (n < 0) b.preceding(i) else b.following(i); if (k == BreakIterator.DONE) return@repeat; i = k }; place(i) }
     private fun changed(now: Boolean) {
         handler.removeCallbacks(fire)
         if (source.isBlank()) { cancel(); doneFor = ""; result = ""; shownLen = 0; sink.live(""); tell(State.IDLE); return }
@@ -129,6 +138,6 @@ class Outgoing(private val ctx: Context, private val handler: Handler, /** The l
     }
     /** Enter: put the finished translation into the app and start over. */
     fun send() { handler.removeCallbacks(fire); if (source.trim() == doneFor && result.isNotEmpty()) finish() else { sending = true; translate() } }
-    private fun finish() { sending = false; sink.final(result); buf.setLength(0); by.clear(); comp = ""; doneFor = ""; result = ""; shownLen = 0; tell(State.IDLE) }
+    private fun finish() { sending = false; sink.final(result); buf.setLength(0); by.clear(); spot = 0; comp = ""; doneFor = ""; result = ""; shownLen = 0; tell(State.IDLE) }
     fun close() { handler.removeCallbacks(fire); cancel() }
 }

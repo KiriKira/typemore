@@ -154,12 +154,12 @@ class EmojiPanel(ctx: Context, private var theme: Theme, private val overlay: Ov
 /** Clipboard history as cards. */
 @SuppressLint("ViewConstructor")
 class ClipPanel(ctx: Context, private var theme: Theme, private val store: ClipStore, private val host: Host, /** Beside the keys: narrower, and without buttons until an entry is held. */ private val slim: Boolean = false) : ViewGroup(ctx), Halves {
-    interface Host { fun paste(c: Clip, plain: Boolean); fun original(c: Clip); fun translate(c: Clip); fun edit(c: Clip); /** In a window of its own. */ fun float(c: Clip); /** Between the halves of the keyboard, if [roomy]. */ fun between(c: Clip); val roomy: Boolean; /** It is being dragged to one of these two places. */ fun carry(c: Clip, e: MotionEvent); fun closePanel(); fun openClipSettings(); fun askForShots() }
+    interface Host { fun paste(c: Clip, plain: Boolean); fun original(c: Clip); fun translate(c: Clip); fun edit(c: Clip); /** In a window of its own. */ fun float(c: Clip); /** Between the halves of the keyboard, if [roomy]. */ fun between(c: Clip); val roomy: Boolean; /** It is being dragged to one of these two places: [card] looks like it, [at] is where it is on the screen, and it is to be [hidden] there for as long as it is on its way. */ fun lift(c: Clip, card: View, at: RectF, e: MotionEvent, hidden: (Boolean) -> Unit); fun carry(e: MotionEvent); fun closePanel(); fun openClipSettings(); fun askForShots() }
     private var clips: List<Clip> = emptyList(); private var chosen: Clip? = null; private var confirm = false
     /** One line on top, until it is answered, about something that needs a permission. */
     private var hint = false; private val o get() = if (hint) 1 else 0
     private val thumbs = object : LruCache<String, Bitmap>(6 shl 20) { override fun sizeOf(k: String, v: Bitmap) = v.byteCount }
-    private var cols = 2
+    private var cols = 2; /** What is being dragged and leaves its place empty. */ private var away = -1L
     private val grid: RowList = object : RowList(ctx, theme) {
         val p = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { textSize = dp(14f) }; val m = textPaint(dp(10.5f), align = Paint.Align.LEFT); val fill = Paint(Paint.ANTI_ALIAS_FLAG); val bmp = Paint(Paint.FILTER_BITMAP_FLAG); 
         override fun arrange(w: Int) { cols = maxOf(if (slim) 1 else 2, w / dp(190)) }
@@ -169,20 +169,27 @@ class ClipPanel(ctx: Context, private var theme: Theme, private val store: ClipS
             fill.color = theme.accent; c.drawRoundRect(w - dp(104f), dp(11f), w - dp(46f), dp(40f), dp(15f), dp(15f), fill); m.textAlign = Paint.Align.CENTER; m.textSize = dp(13.5f); m.color = theme.onAccent; c.drawText(str(S.turn_on), w - dp(75f), m.baseline(dp(25.5f)), m); m.textAlign = Paint.Align.LEFT; m.textSize = dp(10.5f); p.color = theme.text; c.drawText(p.ellipsize(str(S.clip_shots_ask), w - dp(154f)), dp(44f), p.baseline(cy), p) }
         override fun drawRow(c: Canvas, at: Int, w: Int) {
             if (at < o) { drawHint(c, w); return }; val i = at - o; val cw = (w - dp(8f)) / cols
-            for (k in 0 until cols) { val x = clips.getOrNull(i * cols + k) ?: break; val l = dp(4f) + cw * k + dp(3f); val r = l + cw - dp(6f); val t = dp(3f); val b = dp(89f); fill.color = if (x === chosen) theme.chip else theme.card; c.drawRoundRect(l, t, r, b, dp(12f), dp(12f), fill)
-                if (x.image) { val bm = thumbs.get(x.file); if (bm == null) store.thumb(x, dp(180)) { g -> if (g != null) { thumbs.put(x.file, g); refresh(i + o) } } else { c.save(); c.clipRect(l + dp(6f), t + dp(6f), r - dp(6f), b - dp(20f)); val s = maxOf((r - l - dp(12f)) / bm.width, dp(60f) / bm.height); val bw = bm.width * s; val bh = bm.height * s; val cx = (l + r) / 2; val cy = t + dp(36f); c.drawBitmap(bm, null, RectF(cx - bw / 2, cy - bh / 2, cx + bw / 2, cy + bh / 2), bmp); c.restore() } }
+            for (k in 0 until cols) { val x = clips.getOrNull(i * cols + k) ?: break; val l = dp(4f) + cw * k + dp(3f); val r = l + cw - dp(6f); val t = dp(3f); val b = dp(89f); fill.color = if (x === chosen) theme.chip else theme.card; if (x.id == away) fill.alpha = 90; c.drawRoundRect(l, t, r, b, dp(12f), dp(12f), fill); if (x.id != away) drawClip(c, x, l, t, r, b, i + o) }
+        }
+        /** All but the card it is on. */
+        fun drawClip(c: Canvas, x: Clip, l: Float, t: Float, r: Float, b: Float, row: Int) {
+                if (x.image) { val bm = thumbs.get(x.file); if (bm == null) store.thumb(x, dp(180)) { g -> if (g != null) { thumbs.put(x.file, g); refresh(row) } } else { c.save(); c.clipRect(l + dp(6f), t + dp(6f), r - dp(6f), b - dp(20f)); val s = maxOf((r - l - dp(12f)) / bm.width, dp(60f) / bm.height); val bw = bm.width * s; val bh = bm.height * s; val cx = (l + r) / 2; val cy = t + dp(36f); c.drawBitmap(bm, null, RectF(cx - bw / 2, cy - bh / 2, cx + bw / 2, cy + bh / 2), bmp); c.restore() } }
                 else if (x.secret) { val a = if (Prefs.moe) dp(28f) else 0f; if (a > 0f) Shy.draw(c, context, Shy.step(shyAt), l + dp(20f), t + dp(21f)); p.color = theme.text; p.textSize = dp(17f); c.drawText(DOTS, l + a + dp(10f), t + dp(27f), p); p.textSize = dp(14f) }
                 else { p.color = theme.text; val tw = (r - l - dp(20f)).toInt(); val s = StaticLayout.Builder.obtain(x.text, 0, x.text.length, p, maxOf(1, tw)).setMaxLines(3).setEllipsize(TextUtils.TruncateAt.END).setBreakStrategy(Layout.BREAK_STRATEGY_SIMPLE).build(); c.save(); c.translate(l + dp(10f), t + dp(8f)); s.draw(c); c.restore() }
-                m.color = theme.textDim; val about = if (x.brief) listOf(if (x.secret) str(S.clip_hidden) else x.name, left(x.time)) else listOfNotNull(ago(x.time), if (x.image) x.name else null, if (x.html != null) str(S.clip_rich) else null, if (x.raw != null) str(S.clip_cleaned) else null); c.drawText(m.ellipsize(about.joinToString(" · "), r - l - dp(if (x.pinned) 34f else 18f)), l + dp(10f), b - dp(7f), m); if (x.pinned) Icons.draw(c, context, R.drawable.ic_keep, theme.link, r - dp(14f), b - dp(11f), dp(14f)) }
+                m.color = theme.textDim; val about = if (x.brief) listOf(if (x.secret) str(S.clip_hidden) else x.name, left(x.time)) else listOfNotNull(ago(x.time), if (x.image) x.name else null, if (x.html != null) str(S.clip_rich) else null, if (x.raw != null) str(S.clip_cleaned) else null); c.drawText(m.ellipsize(about.joinToString(" · "), r - l - dp(if (x.pinned) 34f else 18f)), l + dp(10f), b - dp(7f), m); if (x.pinned) Icons.draw(c, context, R.drawable.ic_keep, theme.link, r - dp(14f), b - dp(11f), dp(14f))
         }
         fun at(i: Int, x: Float) = if (i < o) null else clips.getOrNull((i - o) * cols + ((x - dp(4f)) / ((width - dp(8f)) / cols)).toInt().coerceIn(0, cols - 1))
         /** The line on top can be tapped, but does not light up. */
         override fun hot(i: Int, x: Float, y: Float): RectF? { if (i < o) return RectF(); if (at(i, x) == null) return null; val cw = (width - dp(8f)) / cols; val k = ((x - dp(4f)) / cw).toInt().coerceIn(0, cols - 1); return RectF(dp(7f) + cw * k, dp(3f), dp(1f) + cw * (k + 1), dp(89f)) }
         override fun onTap(i: Int, x: Float, y: Float) { if (i < o) { if (x > width - dp(44f)) { Prefs.shotsHint = false; hint = false; reload(true) } else host.askForShots(); return }; val c = at(i, x) ?: return; if (chosen != null) { drop(); return }; host.paste(c, false) }
         override fun onHold(i: Int, x: Float, y: Float): Boolean { chosen = at(i, x) ?: return false; confirm = false; reload(true); rebar(); return true }
-        private var load: Clip? = null
+        private var carried = false
         /** Dragged on, it needs no buttons any more. */
-        override fun onCarry(e: MotionEvent): Boolean { val c = load ?: chosen?.takeIf { !it.secret } ?: return false; if (load == null) { load = c; drop() }; host.carry(c, e); if (e.actionMasked != MotionEvent.ACTION_MOVE) load = null; return true }
+        override fun onCarry(e: MotionEvent): Boolean {
+            if (!carried) { val c = chosen?.takeIf { !it.secret } ?: return false; val n = clips.indexOfFirst { it.id == c.id }; if (n < 0) return false; val row = o + n / cols; drop(); val cw = (width - dp(8f)) / cols; val at = RectF(0f, 0f, cw - dp(6f), dp(86f)); val s = IntArray(2); getLocationOnScreen(s); at.offsetTo(s[0] + dp(7f) + cw * (n % cols), s[1] + rowY(row) + dp(3f)); carried = true
+                host.lift(c, object : View(context) { override fun onDraw(v: Canvas) = drawClip(v, c, 0f, 0f, width.toFloat(), height.toFloat(), row) }, at, e) { away = if (it) c.id else -1L; refresh(row) } }
+            host.carry(e); if (e.actionMasked != MotionEvent.ACTION_MOVE) carried = false; return true
+        }
         override fun onDraw(c: Canvas) { super.onDraw(c); if (clips.isEmpty() && height > dp(130)) { m.color = theme.textDim; m.textSize = dp(14f); m.textAlign = Paint.Align.CENTER; c.drawText(if (Prefs.clip) str(S.clip_empty) else str(S.clip_is_off), width / 2f, height / 2f, m); m.textSize = dp(10.5f); m.textAlign = Paint.Align.LEFT } }
     }
     private val bar: Bar = Bar(ctx, theme) { val c = chosen

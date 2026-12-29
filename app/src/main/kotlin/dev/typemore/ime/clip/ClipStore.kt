@@ -27,6 +27,7 @@ import android.text.style.BulletSpan
 import android.webkit.MimeTypeMap
 import dev.typemore.ime.Prefs
 import dev.typemore.ime.R.string as S
+import dev.typemore.ime.appId
 import dev.typemore.ime.str
 import java.io.File
 import java.security.MessageDigest
@@ -37,7 +38,7 @@ class Clip(@JvmField val id: Long, @JvmField val text: String, @JvmField val htm
     val brief get() = secret || image && !pinned
     /** Of a picture [text] says what it is, unless that is not known. */
     val name get() = if (text == ClipStore.SHOT) str(S.clip_shot) else text.ifEmpty { str(S.clip_image) }
-    fun uri(): Uri = Uri.parse("content://${ClipStore.AUTHORITY}/$file")
+    fun uri(): Uri = Uri.parse("content://$appId.clips/$file")
     /**
      * What to paste. A few characters out of a list or a paragraph often bring all of that along, and would have bullets in front. So a part of a line keeps only how its characters look,
      * and is plain text if that is nothing special. A whole line stays what it was. Code stays code. A changed copy is no entry of the history and has no id.
@@ -236,7 +237,7 @@ class ClipStore private constructor(private val ctx: Context) {
         internal var skew = 0L; fun now() = System.currentTimeMillis() + skew
         /** How long something counts as just copied. */
         const val FRESH = 5 * 60_000L; /** Marks screenshots, in whatever language they are shown. */ const val SHOT = "屏幕截图"; private const val GIVEN = 10 * 60_000L; private const val PICTURE = "pinned=0 AND file IS NOT NULL"
-        const val AUTHORITY = "dev.typemore.ime.clips"; private const val OWN = "typemore-clip"; private const val MAX_TEXT = 500_000; private const val MAX_IMAGE = 40L shl 20
+        private const val OWN = "typemore-clip"; private const val MAX_TEXT = 500_000; private const val MAX_IMAGE = 40L shl 20
         private val COLS = arrayOf("id", "text", "html", "file", "mime", "time", "pinned", "w", "h", "raw")
         private fun sha(b: ByteArray) = MessageDigest.getInstance("SHA-256").digest(b).joinToString("") { "%02x".format(it) }
         @Volatile private var it: ClipStore? = null

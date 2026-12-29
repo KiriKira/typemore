@@ -121,6 +121,23 @@ class ToolsTest {
     }
     @Test fun notForPinyin() { val h = Harness(); h.type("nihao"); h.tap(h.code(K.DEL)); h.settle(); assertFalse("nothing of the text is gone", h.stage.strip.undoable); h.close() }
     @Test fun intoAWord() { val h = Harness { lang = Lang.EN }; h.edit.setText("say hello "); h.edit.setSelection(10); h.start(); val d = h.code(K.DEL); repeat(3) { h.tap(d); h.settle() }; assertEquals("say hel", h.text); h.back(); h.until("the word and the space") { h.text == "say hello " }; h.close() }
+    // For the left hand the button is at the left end, behind the one that leads to the others if that is there.
+    private fun Harness.stripF(n: String) = StripView::class.java.getDeclaredMethod("get" + n.replaceFirstChar { it.uppercase() }).apply { isAccessible = true }.invoke(stage.strip) as Float
+    private fun Harness.backLeft(i: Int) { assertTrue("a button to take it back", stage.strip.undoable); stripTap(dp(8f) + dp(44f) * (i + .5f)); settle(100); assertFalse(stage.strip.undoable) }
+    private fun lefty(rail: Boolean = true, more: Prefs.() -> Unit = {}) = Harness { setMode(Posture.OUTER_PORT, Mode.LEFT); this.rail = rail; more() }
+    @Test fun leftHand() {
+        val h = lefty(); h.ctl.paste("一段贴进来的文字"); h.settle(400); h.shot("undo_left", 100); h.backLeft(0); h.until("gone") { h.text.isEmpty() }; h.close()
+    }
+    @Test fun leftHandWithButtons() {
+        val h = lefty(false); val was = h.toolX(Tool.EMOJI); h.ctl.paste("一段贴进来的文字"); h.settle(400); h.shot("undo_left_tools", 100); assertTrue("the others make room", h.toolX(Tool.EMOJI) > dp(52f)); h.backLeft(0); h.until("gone") { h.text.isEmpty() }; assertEquals(was, h.toolX(Tool.EMOJI), .5f)
+        h.edit.setText("one two"); h.start(); h.select(0, 3); assertTrue(h.picks.isNotEmpty()); h.stage.strip.undoable = true; h.settle(100); h.shot("undo_left_picks", 100); assertTrue("beside the button to the others", h.chip(0) > dp(8f) + dp(88f)); h.backLeft(1); h.close()
+    }
+    @Test fun leftHandWithCandidates() {
+        val h = lefty { lang = Lang.EN }; h.edit.setText("say hello "); h.edit.setSelection(10); h.start(); val d = h.code(K.DEL); repeat(3) { h.tap(d); h.settle() }; assertEquals("say hel", h.text); assertTrue(h.stage.strip.showingCands); h.shot("undo_left_cands", 100); val x = h.stripF("left"); assertEquals(dp(52f), x, .5f)
+        h.settle(9000); assertFalse(h.stage.strip.undoable); assertEquals("nothing moves by itself", x, h.stripF("left"), .5f); h.type("p"); h.settle(); assertEquals("until there are others", dp(8f), h.stripF("left"), .5f)
+        repeat(2) { h.tap(d); h.settle() }; h.backLeft(0); h.until("back") { h.text != "say he" }; h.close()
+    }
+    @Test fun rightHandAsBefore() { val h = Harness { setMode(Posture.OUTER_PORT, Mode.RIGHT) }; h.ctl.paste("一段贴进来的文字"); h.settle(400); h.shot("undo_right", 100); h.back(); h.until("gone") { h.text.isEmpty() }; h.close() }
     @Test fun whileTranslating() { FakeLlm(delayMs = 5).use { s -> val h = Harness { trDelay = 150 }; Profiles.store(listOf(Profile(1, "t", true, s.url, "m-1", "k", ""))); h.service.onTool(Tool.TRANSLATE); h.settle(400); h.type("jintiantianqihenhao "); h.until("translated") { h.text.startsWith("【今天") }; val was = h.text
         val d = h.code(K.DEL); h.touch(MotionEvent.ACTION_DOWN, d.x, d.y); h.settle(30); h.touch(MotionEvent.ACTION_MOVE, d.x - dp(20f), d.y); h.touch(MotionEvent.ACTION_MOVE, d.x - dp(18f) - dp(36f), d.y); h.settle(50); assertEquals(3, h.stage.translate.marked); h.shot("translate_marked", 50)
         h.touch(MotionEvent.ACTION_UP, d.x - dp(54f), d.y); /* one step at a time: a spinner that turns lets the 8 seconds of the button pass at once */ val end = System.nanoTime() + 10_000_000_000; while (!h.stage.strip.undoable) { check(System.nanoTime() < end) { "no button to take it back" }; if (shadowOf(android.os.Looper.getMainLooper()).nextScheduledTaskTime.isZero) Thread.sleep(2) else shadowOf(android.os.Looper.getMainLooper()).runOneTask() }; h.settle(); assertEquals(0, h.stage.translate.marked); h.until("less") { h.text.length == was.length - 4 }; h.service.onTakeBack(); h.until("all of it again") { h.text == was }; repeat(2) { h.tap(d); h.settle(60) }; h.until("two less") { h.text.length == was.length - 2 }; h.service.onTakeBack(); h.until("both again") { h.text == was }; h.close() } }

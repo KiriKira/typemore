@@ -98,6 +98,8 @@ class TypingTest {
     @Test fun hidingKeepsWorking() { open(Lang.ZH).run { type("nihao "); service.onFinishInputView(false); settle(); start(); type("shijie "); assertEquals("你好世界", text) } }
     @Test fun keysAfterAStroke() { open(Lang.EN) { autocap = false }.run { glide("keyboard"); settle(1); type("s"); type(" "); assertTrue(text, text.trim() == "keyboards" || text.startsWith("keyboard")); repeat(12) { tap(code(K.DEL)); settle(1) }; assertEquals("", text) } }
     @Test fun glideChinese() { open(Lang.ZH).run { glide("women"); type(" "); assertEquals("我们", text) } }
+    /** The same stroke is 从 and 冲: what comes after it tells. */
+    @Test fun strokesTogether() { open(Lang.ZH).run { glide("chong"); glide("lang"); assertEquals("冲浪", cands()[0]); type(" "); assertEquals("冲浪", text); glide("cong"); type("lai "); assertEquals("冲浪从来", text) } }
     @Test fun deleteAfterAStroke() { open(Lang.ZH).run { glide("diyige"); key(K.DEL); assertEquals("第一", cands()[0]); type("ci "); assertEquals("第一次", text); glide("women"); repeat(2) { key(K.DEL) }; assertEquals("第一次", text) } }
     @Test fun glideEnglish() { open(Lang.EN) { autocap = false }.run { glide("keyboard"); glide("hello"); settle(); assertEquals("keyboard hello", text.trim()) } }
     @Test fun touchesBetweenKeys() { open(Lang.ZH).run { for (c in "nihao") { tap(cell(c.toString()), .35f, .3f); settle(1) }; type(" "); assertEquals("你好", text) } }

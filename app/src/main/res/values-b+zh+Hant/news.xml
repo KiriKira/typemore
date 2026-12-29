@@ -4,11 +4,25 @@
     <string name="news">更新介紹</string>
     <string name="news_title">已更新到 %1$s</string>
     <!-- 0.3.1 -->
+    <string name="news_whole">滑行輸入會看整句</string>
+    <string name="news_whole_sub">先滑出「從」，再滑 lang，就變成「衝浪」</string>
+    <string name="news_slide">滑行也會學你的習慣</string>
+    <string name="news_slide_sub">記住你平時劃過每個按鍵的位置，依此判定</string>
+    <string name="news_drop">剪貼簿項目拖到哪，就留在哪</string>
+    <string name="news_drop_sub">長按後拖出鍵盤就懸浮，拖到分離鍵盤中間就填滿空位</string>
+    <string name="news_caret">翻譯的原文可以移動游標</string>
+    <string name="news_caret_sub">點一下原文，或在空白鍵上滑動，就能改中間的字</string>
+    <!-- 0.3.0 -->
+    <string name="news_chat">和文乃邊聊邊調校</string>
+    <string name="news_chat_sub">提出方案後可以繼續聊，讓她改到滿意</string>
+    <string name="news_first">常用領域的詞排得更前面</string>
+    <string name="news_first_sub">詞典裡已有的詞也可以，復原方案就回到原樣</string>
+    <!-- 0.2.10 -->
     <string name="news_rub">刪錯了，點一下就回來</string>
     <string name="news_rub_sub">按退格後，候選列右邊會出現復原按鈕，連續刪的一次全部恢復</string>
     <string name="news_line">拼音移到鍵盤上方</string>
     <string name="news_line_sub">不再把候選字往下擠，預設關閉，要用在這裡打開</string>
-    <!-- 0.3.0 -->
+    <!-- 0.2.9 -->
     <string name="news_tune">AI 調校</string>
     <string name="news_tune_sub">讓大型語言模型照你的習慣清理詞、補充詞、調整設定</string>
     <string name="news_undoable">每項都由你決定，隨時能復原</string>

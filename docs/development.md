@@ -24,7 +24,7 @@ gradle :app:assembleRelease -Pkeystore=你的.jks -PkeystorePass=密码
 
 ## 发布
 
-每次推送，GitHub Actions 都会编译并跑完所有测试，产物是调试签名的测试包。
+每次推送，GitHub Actions 都会编译并跑完所有测试，产物是调试签名的测试包。它的包名是 `dev.typemore.ime.dev`，在手机上叫“文乃 测试版”，和正式版并存，各有各的数据。每次的调试签名都不同，换一个测试包要先卸载上一个。
 
 发新版：把发布说明写进 `docs/releases/next.md`（第一行是标题，版本号处写 `{version}`），然后在 Actions 页面运行“构建与发布”，选升哪一位：
 
@@ -32,11 +32,11 @@ gradle :app:assembleRelease -Pkeystore=你的.jks -PkeystorePass=密码
 - `minor`：加功能，0.0.4 → 0.1.0
 - `major`：大改，0.0.4 → 1.0.0
 
-版本号按 semver 从最新的标签往后数，`versionCode` 由它换算，都不用改源码。标签、发布页和安装包一起生成。同一个提交不会发两次，发布说明没有更新，或者没有写这一版的更新介绍，也不会发。
+版本号按 semver 从最新的标签往后数，`versionCode` 由它换算（中间一位多算 1，因为撤回过一次 0.3.0，之后的 0.2.9 要能覆盖它），都不用改源码。标签、发布页和安装包一起生成。同一个提交不会发两次，发布说明没有更新，或者没有写这一版的更新介绍，也不会发。
 
 还在完善、不想让“检查新版本”提示所有人的版本，勾上 `prerelease`。版本号照常往后数，完善好了在发布页取消 “Set as a pre-release” 就是正式版。
 
-要指定别的版本号（比如 `v1.0.0-beta.1`），推送那个标签即可。
+要指定别的版本号，填在 `version` 里，或者推送那个标签（比如 `v1.0.0-beta.1`）。撤回过的版本号要先删掉发布页和标签才能再用。
 
 自己编译时版本号是 `0.0.0-dev`，用 `-PappVersion=0.0.4` 指定。
 正式签名要用仓库的 Actions 密钥 `SIGNING_KEY`，格式见 `scripts/signing-key.sh`。

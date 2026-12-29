@@ -22,6 +22,8 @@ pub trait Lexicon {
     fn end(&self, p: Self::Place) -> Option<(u32, f32)>;
     /// Two readings with the same key are the same to whoever asked.
     fn key(&self, ids: &[u32]) -> Vec<u16>;
+    /// How much less a word costs right behind another than on its own.
+    fn link(&self, _before: u32, _word: u32) -> f32 { 0.0 }
     /// For every letter, which ones may come after it (one bit each).
     fn pairs(&self) -> &[u32; 26];
 }
@@ -31,17 +33,24 @@ impl Hit { pub fn score(&self) -> f32 { self.shape + W_LM * self.lm } }
 
 /// What one unit of the language model counts for against the shape.
 pub const W_LM: f32 = 0.75;
-/// Rows are this much higher than keys are wide. It hardly matters if they are not, so hosts need not say.
-const HIGH: f32 = 1.3;
+/// Rows are this much higher than keys are wide, unless the host says otherwise.
+pub const HIGH: f32 = 1.3;
 /// How far fingers stray, in key widths: to the side of a letter, and more towards the inside of a turn, where they are also `CUT` off on average
-/// when they turn right around; then for the first and the last letter.
-const SIDE: f32 = 0.32; const CUT: f32 = 0.35; const CUTS: f32 = 0.35; const START: f32 = 0.27; const END: f32 = 0.3;
+/// when they turn right around, give or take as much again; then for the first and the last letter.
+const SIDE: f32 = 0.32; const CUT: f32 = 0.35; const START: f32 = 0.27; const END: f32 = 0.3;
+/// Some go too far instead, in the direction they came from, and then come back or lift there. That is another way to mean the same letter: it costs `TOO` to begin
+/// with, and then this is how far.
+const TOO: f32 = 1.5; const OVER: f32 = 0.5; const LIFT: f32 = 0.6;
+/// `CUT` is for turns with three key widths to go on the shorter side. Fast hands cut more off long ways and less off short ones.
+fn cut(long: f32) -> f32 { CUT * (long / 3.0).clamp(0.33, 2.0).powf(0.7) }
 /// Per key width between two letters: the square of the distance from the straight line, and going some other way, up to twice this for going back.
 const OFF: f32 = 0.45; const BACK: f32 = 4.5;
 /// Several words in one stroke cost this much more for each.
 pub const CHAIN: f32 = 3.0;
 /// Beginnings this much worse than the best that got as far are given up, and so are all but the best few.
-const REACH: f32 = 11.0; const BEAM: usize = 24;
+const REACH: f32 = 11.0; const BEAM: usize = 40;
+/// So many ways to have come to the end of a word are gone on from with another, at every place and for every last letter.
+const WAYS: usize = 3;
 /// Distance of the points a stroke is cut into, and how many there may be.
 const STEP: f32 = 0.35;
 const N: usize = 96;
@@ -61,7 +70,7 @@ const NOBODY: u8 = 255; const NONE: u32 = u32::MAX;
 struct Hops { of: usize, from: [usize; 27], to: Vec<u8>, slot: Vec<u16>, x: Vec<f32>, y: Vec<f32>, ux: Vec<f32>, uy: Vec<f32>, long: Vec<f32> }
 /// Memory that is used again for every stroke.
 #[derive(Default)]
-pub struct Glider { hops: Hops, /** Per place and hop: what moving on to this place costs, the least the rest costs from here with this hop next, and where that hop ends then. */ step: Vec<f32>, rest: Vec<f32>, stop: Vec<u8>, /** Per hop the sum of `step`, if anybody asked. */ sums: Vec<Row>, summed: Vec<bool>,
+pub struct Glider { /** See `HIGH`; 0 if nobody said. */ pub high: f32, hops: Hops, /** Per place and hop: what moving on to this place costs, the least the rest costs from here with this hop next, and where that hop ends then. */ step: Vec<f32>, rest: Vec<f32>, stop: Vec<u8>, /** Per hop the sum of `step`, if anybody asked. */ sums: Vec<Row>, summed: Vec<bool>,
     rows: Vec<Row>, ways: Vec<Way>, heaps: Vec<BinaryHeap<Open>>, words: Vec<(u32, u32)>, run: Vec<f32>, stops: Vec<u32>, there: Vec<f32> }
 
 impl Glider {
@@ -69,11 +78,12 @@ impl Glider {
     pub fn decode<L: Lexicon>(&mut self, d: &L, raw: &[(f32, f32)], keys: &Keys, top: usize) -> Vec<Hit> {
         if raw.len() < 2 { return vec![]; }
         // From here on the same distance is the same in all directions: fingers do not know about rows.
-        let keys = keys.map(|k| (k.0, k.1 * HIGH)); let (p, n, step) = resample(raw);
+        let high = ratio(self.high); let keys = keys.map(|k| (k.0, k.1 * high)); let (p, n, step) = resample(raw, high);
         let (mut dx, mut dy) = ([0f32; N], [0f32; N]); for j in 1..n { let v = (p[j].0 - p[j - 1].0, p[j].1 - p[j - 1].1); let l = (v.0 * v.0 + v.1 * v.1).sqrt().max(1e-6); (dx[j], dy[j]) = (v.0 / l, v.1 / l); }
         let mut ex = [[0f32; N]; 26]; let mut ey = [[0f32; N]; 26]; for k in 0..26 { for j in 0..n { ex[k][j] = p[j].0 - keys[k].0; ey[k][j] = p[j].1 - keys[k].1; } }
         let mut unit = [[(0f32, 0f32); 26]; 26]; for x in 0..26 { for y in 0..26 { let v = (keys[y].0 - keys[x].0, keys[y].1 - keys[x].1); let l = (v.0 * v.0 + v.1 * v.1).sqrt(); if l > 0.0 { unit[x][y] = (v.0 / l, v.1 / l); } } }
 
+        let far: [[f32; 26]; 26] = std::array::from_fn(|x| std::array::from_fn(|y| cut((keys[y].0 - keys[x].0).hypot(keys[y].1 - keys[x].1)))); let furthest = cut(f32::MAX);
         let h = &mut self.hops; for v in [&mut h.x, &mut h.y, &mut h.ux, &mut h.uy, &mut h.long] { v.clear(); } h.to.clear(); h.slot.clear(); h.slot.resize(26 * 26, u16::MAX);
         for x in 0..26 { h.from[x] = h.to.len(); for y in 0..26 { if x == y || d.pairs()[x] >> y & 1 == 0 { continue; } h.slot[x * 26 + y] = h.to.len() as u16; h.to.push(y as u8); h.x.push(keys[x].0); h.y.push(keys[x].1); h.ux.push(unit[x][y].0); h.uy.push(unit[x][y].1); h.long.push(((keys[y].0 - keys[x].0).powi(2) + (keys[y].1 - keys[x].1).powi(2)).sqrt()); } }
         h.of = h.to.len(); h.from[26] = h.of; let of = h.of;
@@ -84,8 +94,9 @@ impl Glider {
             for s in 0..of { let (x, y) = (px - hx[s], py - hy[s]); let along = (x * ux[s] + y * uy[s]).max(0.0).min(long[s]); let (x, y) = (x - ux[s] * along, y - uy[s] * along); out[s] = off * (x * x + y * y) + back * (1.0 - vx * ux[s] - vy * uy[s]); } }
         // The least that is still to come, from behind.
         let single = |k: usize, j: usize, s: f32| (ex[k][j] * ex[k][j] + ey[k][j] * ey[k][j]) / (2.0 * s * s);
-        let waste = 2.0 * BACK * step; let end = |k: usize, j: usize| single(k, j, END) + (n - 1 - j) as f32 * waste;
-        let slack = 1.0 / (2.0 * (SIDE * SIDE + CUTS * CUTS)); let mut loose = [[0f32; N]; 26]; for k in 0..26 { for j in 0..n { let e = ((ex[k][j] * ex[k][j] + ey[k][j] * ey[k][j]).sqrt() - CUT).max(0.0); loose[k][j] = e * e * slack; } }
+        let waste = 2.0 * BACK * step; let end = |k: usize, j: usize| { let v = single(k, j, END); v.min(TOO + single(k, j, LIFT)) + (n - 1 - j) as f32 * waste };
+        let lift = |b: usize, k: usize, j: usize| { let u = unit[b][k]; let (a, t) = (ex[k][j] * u.0 + ey[k][j] * u.1, ey[k][j] * u.0 - ex[k][j] * u.1); let v = single(k, j, END); (if a > 0.0 { v.min(TOO + a * a / (2.0 * LIFT * LIFT) + t * t / (2.0 * END * END)) } else { v }) + (n - 1 - j) as f32 * waste };
+        let slack = 1.0 / (2.0 * (SIDE * SIDE + furthest * furthest)); let mut loose = [[0f32; N]; 26]; for k in 0..26 { for j in 0..n { let e = ((ex[k][j] * ex[k][j] + ey[k][j] * ey[k][j]).sqrt() - furthest).max(0.0); loose[k][j] = e * e * slack; } }
         let mut left = [[FAR; N]; 26]; let run = &mut self.run; run.clear(); run.resize(of, FAR); let stops = &mut self.stops; stops.clear(); stops.resize(of, 0); let there = &mut self.there; there.clear(); there.resize(of, 0.0);
         for j in (0..n).rev() {
             if j + 1 < n { for (r, s) in run.iter_mut().zip(&self.step[(j + 1) * of..][..of]) { *r += s; } }
@@ -103,8 +114,8 @@ for (v, &y) in there.iter_mut().zip(&h.to) { *v = here[(y & 31).min(25) as usize
         for x in &nx { let c = x.letter as usize;
             if first[c] == NONE { first[c] = self.ways.len() as u32; let (mut least, mut peak) = (FAR, 0); for j in 0..n { let v = begin[j] + left[c][j]; if v < least { least = v; peak = j; } } self.ways.push(Way { at: self.rows.len() as u32, lo: 0, hi: n.min(12) as u16, letter: c as u8, before: NOBODY, from: NONE, least, peak: peak as u8, ready: true }); self.rows.push(begin); }
             let w = &self.ways[first[c] as usize]; self.heaps[w.peak as usize].push(Open { f: w.least + W_LM * x.best, i: st.len() as u32 }); st.push(State { way: first[c], place: x.place, words: NONE, lm: 0.0, best: x.best }); }
-        let mut over = [[FAR; 26]; 2];
-        for now in 0..n { let mut took = 0; let mut low = FAR; over.swap(0, 1); over[0] = [FAR; 26];
+        let mut over = [[[FAR; WAYS]; 26]; 2];
+        for now in 0..n { let mut took = 0; let mut low = FAR; over.swap(0, 1); over[0] = [[FAR; WAYS]; 26];
           while let Some(o) = self.heaps[now].pop() {
             low = low.min(o.f); let most = bar.min(low + REACH); if o.f >= most || took >= BEAM { break; }
             let State { way, place, words, lm, best } = st[o.i as usize]; let w = &self.ways[way as usize];
@@ -114,8 +125,9 @@ for (v, &y) in there.iter_mut().zip(&h.to) { *v = here[(y & 31).min(25) as usize
                 let mut gone = [0f32; N];
                 if b == NOBODY { for j in lo..hi { gone[j] = old[j] + single(c, j, START); } } else {
                     let v = (unit[c][b as usize].0 + unit[c][y].0, unit[c][b as usize].1 + unit[c][y].1); let l = (v.0 * v.0 + v.1 * v.1).sqrt(); let sharp = l * 0.5; let m = if l > 1e-3 { (v.0 / l, v.1 / l) } else { (1.0, 0.0) };
-                    let mid = CUT * sharp; let (wi, ws) = (1.0 / (2.0 * (SIDE * SIDE + CUTS * CUTS * sharp * sharp)), 1.0 / (2.0 * SIDE * SIDE));
-                    for j in lo..hi { let i = exc[j] * m.0 + eyc[j] * m.1 - mid; let s = eyc[j] * m.0 - exc[j] * m.1; gone[j] = old[j] + i * i * wi + s * s * ws; } }
+                    let mid = far[c][b as usize].min(far[c][y]) * sharp; let (wi, ws) = (1.0 / (2.0 * (SIDE * SIDE + mid * mid)), 1.0 / (2.0 * SIDE * SIDE)); let (u, wo) = (unit[b as usize][c], 1.0 / (2.0 * OVER * OVER));
+                    for j in lo..hi { let i = exc[j] * m.0 + eyc[j] * m.1 - mid; let s = eyc[j] * m.0 - exc[j] * m.1; let (a, t) = (exc[j] * u.0 + eyc[j] * u.1, eyc[j] * u.0 - exc[j] * u.1);
+                        let v = i * i * wi + s * s * ws; let o = TOO + a * a * wo + t * t * ws; gone[j] = old[j] + if a > 0.0 && o < v { o } else { v }; } }
                 let s = h.slot[c * 26 + y] as usize; let t = &mut self.sums[s]; if !self.summed[s] { self.summed[s] = true; t[0] = 0.0; for j in 1..n { t[j] = t[j - 1] + self.step[j * of + s]; } }
                 let r = &left[y]; let mut new = [FAR; N]; let (mut m, mut g, mut peak) = (FAR, FAR, now);
                 for j in lo..n { if j < hi { m = m.min(gone[j] - t[j]); } let v = m + t[j]; new[j] = v; if v + r[j] < g { g = v + r[j]; peak = j; } }
@@ -126,9 +138,9 @@ for (v, &y) in there.iter_mut().zip(&h.to) { *v = here[(y & 31).min(25) as usize
             let w = &self.ways[way as usize]; let f = w.least + W_LM * (lm + best);
             if f >= bar || w.lo >= w.hi { continue; } if f > o.f + 0.01 || w.peak as usize > now { self.heaps[w.peak as usize].push(Open { f, i: o.i }); continue; }
             took += 1;
-            let (row, lo, hi, c, b, least) = (&self.rows[w.at as usize], w.lo as usize, w.hi as usize, w.letter as usize, w.before, w.least); let whole = d.end(place);
+            let (row, lo, hi, c, b, least) = (&self.rows[w.at as usize], w.lo as usize, w.hi as usize, w.letter as usize, w.before, w.least); let whole = d.end(place); let link = match whole { Some((id, _)) if words != NONE => d.link(self.words[words as usize].0, id), _ => 0.0 };
             if let Some((id, cost)) = whole.filter(|_| b != NOBODY && hi + 12 > n) {
-                let mut m = FAR; for j in lo.max(n.saturating_sub(12))..hi { m = m.min(row[j] + end(c, j)); } let score = m + W_LM * (lm + cost);
+                let mut m = FAR; for j in lo.max(n.saturating_sub(12))..hi { m = m.min(row[j] + lift(b as usize, c, j)); } let cost = cost + link; let score = m + W_LM * (lm + cost);
                 if score < bar { let mut ids = vec![id]; let mut w = words; while w != NONE { ids.push(self.words[w as usize].0); w = self.words[w as usize].1; } ids.reverse();
                     let key = d.key(&ids); let known = out.iter().position(|x| x.key == key); let k = out.partition_point(|x| x.shape + W_LM * x.lm <= score);
                     if known.is_none_or(|i| i >= k) { if let Some(i) = known { out.remove(i); } out.insert(k, Hit { ids, key, shape: m, lm: lm + cost }); out.truncate(top); }
@@ -137,11 +149,11 @@ for (v, &y) in there.iter_mut().zip(&h.to) { *v = here[(y & 31).min(25) as usize
             nx.clear(); d.follow(place, &mut nx);
             // The least it costs to go on with each letter.
             let (s0, s1) = (h.from[c], h.from[c + 1]); let mut g = [FAR; 26]; let mut at = [0u32; 26]; { let k = s1 - s0; let (g, at) = (&mut g[..k], &mut at[..k]); for j in lo..hi { let v = row[j] + loose[c][j]; for ((g, at), r) in g.iter_mut().zip(at.iter_mut()).zip(&self.rest[j * of + s0..][..k]) { let v = v + r; let c = v < *g; *g = if c { v } else { *g }; *at = if c { j as u32 } else { *at }; } } }
-            // Another word may begin here. Whatever came before, what comes after is the same: only the best goes on.
-            let fresh = whole.is_some_and(|(_, cost)| { let v = least + W_LM * (lm + cost); let ok = v < over[0][c].min(over[1][c]); if ok { over[0][c] = v; } ok });
+            // Another word may begin here. What comes after is nearly the same whatever came before: only the best few go on.
+            let fresh = whole.is_some_and(|(_, cost)| { let v = least + W_LM * (lm + cost + link); let ok = over.iter().flat_map(|o| &o[c]).filter(|&&x| x <= v).count() < WAYS; if ok { let o = &mut over[0][c]; let at = o.partition_point(|&x| x <= v); o.copy_within(at..WAYS - 1, at + 1); o[at] = v; } ok });
             let mut kids = [NONE; 26]; let mut word = NONE;
             for x in &nx {
-                let y = x.letter as usize; let (lm, words) = match x.after { None => (lm, words), Some((id, cost)) => { if !fresh { break; } if word == NONE { word = self.words.len() as u32; self.words.push((id, words)); } (lm + cost, word) } };
+                let y = x.letter as usize; let (lm, words) = match x.after { None => (lm, words), Some((id, cost)) => { if !fresh { break; } if word == NONE { word = self.words.len() as u32; self.words.push((id, words)); } (lm + cost + link, word) } };
                 if y == c { let f = least + W_LM * (lm + x.best); if f < bar { self.heaps[now].push(Open { f, i: st.len() as u32 }); st.push(State { way, place: x.place, words, lm, best: x.best }); } continue; }
                 let s = h.slot[c * 26 + y] as usize - s0; let f = g[s] + W_LM * (lm + x.best); if f >= most { continue; }
                 let to = (self.stop[at[s] as usize * of + s0 + s]).max(now as u8);
@@ -153,14 +165,63 @@ for (v, &y) in there.iter_mut().zip(&h.to) { *v = here[(y & 31).min(25) as usize
     }
 }
 
+/// How somebody slides, learned from strokes that turned out right: how far from the middle of each key its letter is really drawn, on average, and how often that was seen.
+#[derive(Clone, Copy)]
+pub struct Habit { pub mean: Keys, pub seen: [u32; 26] }
+impl Default for Habit { fn default() -> Self { Self { mean: [(0.0, 0.0); 26], seen: [0; 26] } } }
+/// As good as so many sightings: that letters are off by nothing, that those far out are no further off than others (for one a key width from the middle), and
+/// that a letter is off by as much as others where it is.
+const DOUBT: f32 = 12.0; const EVEN: f32 = 60.0; const ALIKE: f32 = 6.0;
+/// No letter moves further than this, in key widths and rows.
+const LEAN: f32 = 0.35;
+impl Habit {
+    /// The mean of the first few, then one that forgets.
+    pub fn learn(&mut self, v: &[(u8, f32, f32)]) { for &(l, x, y) in v { let l = l as usize; self.seen[l] += 1; let r = (1.0 / self.seen[l] as f32).max(0.02); let m = &mut self.mean[l]; m.0 += (x - m.0) * r; m.1 += (y - m.1) * r; } }
+    /// Where the letters are, for whoever slides like this.
+    pub fn applied(&self, keys: &Keys) -> Keys {
+        if self.seen.iter().all(|&n| n == 0) { return *keys; } let n = self.seen.map(|n| n.min(200) as f32);
+        // A straight line through what is known about all letters: thumbs that do not reach the far side are off there and nowhere else.
+        let line = |at: [f32; 26], off: [f32; 26]| { let mid = at.iter().sum::<f32>() / 26.0; let (mut n0, mut n1, mut n2, mut t0, mut t1) = (DOUBT, 0.0, EVEN, 0.0, 0.0);
+            for i in 0..26 { let x = at[i] - mid; n0 += n[i]; n1 += n[i] * x; n2 += n[i] * x * x; t0 += n[i] * off[i]; t1 += n[i] * x * off[i]; } let d = n0 * n2 - n1 * n1; let (a, b) = ((t0 * n2 - t1 * n1) / d, (n0 * t1 - n1 * t0) / d);
+            std::array::from_fn::<f32, 26, _>(|i| at[i] + ((off[i] * n[i] + (a + b * (at[i] - mid)) * ALIKE) / (n[i] + ALIKE)).clamp(-LEAN, LEAN)) };
+        let (x, y) = (line(keys.map(|k| k.0), self.mean.map(|m| m.0)), line(keys.map(|k| k.1), self.mean.map(|m| m.1))); std::array::from_fn(|i| (x[i], y[i]))
+    }
+}
+/// Where along a stroke each letter of `word` is drawn, now that it is known to mean that. For every one how far that is from the middle of its key, in key
+/// widths and rows, less what turning there explains. `keys` are where the letters were looked for, `middle` is where their keys are.
+pub fn trace(raw: &[(f32, f32)], word: &[u8], keys: &Keys, middle: &Keys, high: f32) -> Vec<(u8, f32, f32)> {
+    let mut w: Vec<usize> = word.iter().filter(|c| c.is_ascii_lowercase()).map(|c| (c - b'a') as usize).collect(); w.dedup(); if raw.len() < 2 || w.len() < 2 { return vec![]; }
+    let high = ratio(high); let keys = keys.map(|k| (k.0, k.1 * high)); let (p, n, step) = resample(raw, high); let n1 = n - 1;
+    let unit = |a: (f32, f32), b: (f32, f32)| { let v = (b.0 - a.0, b.1 - a.1); let l = (v.0 * v.0 + v.1 * v.1).sqrt().max(1e-6); ((v.0 / l, v.1 / l), l) };
+    // Towards the inside of the turn at a letter, and how far that is expected.
+    let turn = |i: usize| { if i == 0 || i + 1 == w.len() { return ((1.0, 0.0), 0.0); } let ((a, la), (b, lb)) = (unit(keys[w[i]], keys[w[i - 1]]), unit(keys[w[i]], keys[w[i + 1]])); let v = (a.0 + b.0, a.1 + b.1); let l = (v.0 * v.0 + v.1 * v.1).sqrt(); (if l > 1e-3 { (v.0 / l, v.1 / l) } else { (1.0, 0.0) }, l * 0.5 * cut(la.min(lb))) };
+    let miss = |i: usize, j: usize| { let k = keys[w[i]]; let (x, y) = (p[j].0 - k.0, p[j].1 - k.1); if i == 0 || i + 1 == w.len() { let s = if i == 0 { START } else { END }; return (x * x + y * y) / (2.0 * s * s); }
+        let (m, mid) = turn(i); let a = x * m.0 + y * m.1 - mid; let b = y * m.0 - x * m.1; a * a / (2.0 * (SIDE * SIDE + mid * mid)) + b * b / (2.0 * SIDE * SIDE) };
+    let waste = 2.0 * BACK * step; let mut cost: Vec<f32> = (0..n).map(|j| j as f32 * waste + miss(0, j)).collect(); let mut from: Vec<[u8; N]> = vec![[0; N]; w.len()];
+    for i in 1..w.len() {
+        let (a, (u, long)) = (keys[w[i - 1]], unit(keys[w[i - 1]], keys[w[i]])); let mut best = cost[0]; let mut at = 0; let mut new = vec![FAR; n]; new[0] = best + miss(i, 0);
+        for j in 1..n { let (d, _) = unit(p[j - 1], p[j]); let (x, y) = (p[j].0 - a.0, p[j].1 - a.1); let along = (x * u.0 + y * u.1).clamp(0.0, long); let (x, y) = (x - u.0 * along, y - u.1 * along);
+            best += OFF * step * (x * x + y * y) + BACK * step * (1.0 - d.0 * u.0 - d.1 * u.1); if cost[j] < best { best = cost[j]; at = j; } new[j] = best + miss(i, j); from[i][j] = at as u8; }
+        cost = new;
+    }
+    for (j, c) in cost.iter_mut().enumerate() { *c += (n1 - j) as f32 * waste; }
+    let mut j = (0..n).min_by(|&a, &b| cost[a].total_cmp(&cost[b])).unwrap_or(n1); let mut out = vec![];
+    // Turns explain no more than how far inside it is, and nothing if it is outside.
+    for i in (0..w.len()).rev() { let (m, mid) = turn(i); let (k, q) = (middle[w[i]], keys[w[i]]); let mid = mid.min((p[j].0 - q.0) * m.0 + (p[j].1 - q.1) * m.1).max(0.0); out.push((w[i] as u8, p[j].0 - m.0 * mid - k.0, (p[j].1 - m.1 * mid) / high - k.1)); j = from[i][j] as usize; }
+    // Something else was drawn, or the hand slipped.
+    if out.iter().any(|o| o.1.abs() > 1.2 || o.2.abs() > 1.0) { return vec![]; } out.reverse(); out
+}
+
+fn ratio(high: f32) -> f32 { if high > 0.0 { high.clamp(0.6, 2.2) } else { HIGH } }
+
 /// The smallest number, eight at a time.
 #[inline] fn least(v: &[f32]) -> f32 {
     let less = |a: f32, b: f32| if b < a { b } else { a }; let c = v.chunks_exact(8); let rest = c.remainder(); let mut m = [FAR; 8];
     for c in c { for i in 0..8 { m[i] = less(m[i], c[i]); } } m.into_iter().chain(rest.iter().copied()).fold(FAR, less)
 }
 /// Evenly spaced points, `STEP` apart unless that makes too many; how many, and how far apart they came out.
-fn resample(raw: &[(f32, f32)]) -> ([(f32, f32); N], usize, f32) {
-    let q = |i: usize| (raw[i].0, raw[i].1 * HIGH); let seg = |i: usize| { let (a, b) = (q(i), q(i + 1)); ((b.0 - a.0).powi(2) + (b.1 - a.1).powi(2)).sqrt() };
+fn resample(raw: &[(f32, f32)], high: f32) -> ([(f32, f32); N], usize, f32) {
+    let q = |i: usize| (raw[i].0, raw[i].1 * high); let seg = |i: usize| { let (a, b) = (q(i), q(i + 1)); ((b.0 - a.0).powi(2) + (b.1 - a.1).powi(2)).sqrt() };
     let len: f32 = (0..raw.len() - 1).map(seg).sum(); let n = ((len / STEP).ceil() as usize + 1).clamp(3, N); let step = len / (n - 1) as f32;
     let mut out = [q(0); N]; let (mut i, mut done, mut l) = (0, 0.0, seg(0));
     for (j, o) in out.iter_mut().enumerate().take(n).skip(1) {
