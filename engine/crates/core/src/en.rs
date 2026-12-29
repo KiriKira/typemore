@@ -55,12 +55,12 @@ impl Lexicon for EnDict {
 
 #[derive(Clone, Copy)] struct St { node: u32, cost: f32, last: u8, swap: u8 }
 #[derive(Clone)] pub struct Cand { pub text: String, cost: f32, pub literal: bool }
-pub struct En { d: Arc<EnDict>, pub user: User, typed: String, cols: Vec<Vec<St>>, cands: Vec<Cand>, prev: (u32, u32), pub autocorrect: bool, fix: bool, glided: bool, glider: Glider, pub learn: bool, pub predict: bool, pub book: Option<Arc<Letters>> }
+pub struct En { d: Arc<EnDict>, pub user: User, typed: String, cols: Vec<Vec<St>>, cands: Vec<Cand>, prev: (u32, u32), pub autocorrect: bool, fix: bool, glided: bool, glider: Glider, path: Arc<[(f32, f32)]>, /** A stroke and what the user took it to be. */ pub sure: Option<(Vec<u8>, Arc<[(f32, f32)]>)>, pub learn: bool, pub predict: bool, pub book: Option<Arc<Letters>> }
 
 fn key(s: &str) -> Vec<u16> { s.to_lowercase().encode_utf16().collect() }
 
 impl En {
-    pub fn new(d: Arc<EnDict>, user: User) -> Self { Self { d, user, typed: String::new(), cols: vec![vec![St { node: 0, cost: 0.0, last: 0, swap: 0 }]], cands: vec![], prev: (NONE, NONE), autocorrect: true, fix: false, glided: false, glider: Glider::default(), learn: true, predict: true, book: None } }
+    pub fn new(d: Arc<EnDict>, user: User) -> Self { Self { d, user, typed: String::new(), cols: vec![vec![St { node: 0, cost: 0.0, last: 0, swap: 0 }]], cands: vec![], prev: (NONE, NONE), autocorrect: true, fix: false, glided: false, glider: Glider::default(), path: [].into(), sure: None, learn: true, predict: true, book: None } }
     pub fn dict(&self) -> &Arc<EnDict> { &self.d }
     pub fn typed(&self) -> &str { &self.typed }
     pub fn is_composing(&self) -> bool { !self.typed.is_empty() }
@@ -99,13 +99,14 @@ impl En {
     pub fn backspace(&mut self) -> bool { if self.glided { self.clear(); return true; } if self.typed.pop().is_none() { return false; } self.cols.pop(); if self.typed.is_empty() { self.cands.clear(); self.fix = false; } else { self.refresh(); } true }
     /// Give back memory that is only needed while strokes are drawn.
     pub fn rest(&mut self) { self.glider = Glider::default(); }
+    pub fn set_high(&mut self, v: f32) { self.glider.high = v; }
     pub fn is_glided(&self) -> bool { self.glided }
     /// The whole word in one stroke; may be called repeatedly while the finger is still moving.
     pub fn glide(&mut self, path: &[(f32, f32)], keys: &Keys, caps: bool) -> bool {
         let d = self.d.clone(); let mut v: Vec<Cand> = self.glider.decode(&*d, path, keys, 12).into_iter().map(|h| { let t = d.text(h.ids[0]); Cand { text: t.into(), cost: h.shape + W_LM * self.score(h.ids[0], t), literal: false } }).filter(|c| !self.user.is_blocked(&c.text)).collect();
         v.sort_by(|a, b| a.cost.total_cmp(&b.cost)); let mut seen = std::collections::HashSet::new(); v.retain(|c| seen.insert(c.text.clone())); self.clear(); if v.is_empty() { return false; }
         if caps { for c in &mut v { let mut x = c.text.chars(); if let Some(f) = x.next() { c.text = f.to_uppercase().chain(x).collect(); } } }
-        self.typed = v[0].text.clone(); self.cands = v; self.glided = true; true
+        self.typed = v[0].text.clone(); self.cands = v; self.glided = true; self.path = path.into(); true
     }
     pub fn clear(&mut self) { self.glided = false; self.typed.clear(); self.cols.truncate(1); self.cands.clear(); self.fix = false; }
     pub fn set_context(&mut self, word: Option<&str>) { self.prev = match word { Some(w) => (self.d.find(w).unwrap_or(NONE), self.user.find(&key(w), w)), None => (NONE, NONE) }; }
@@ -158,6 +159,7 @@ impl En {
     pub fn cands(&self) -> &[Cand] { &self.cands }
     pub fn select(&mut self, i: usize) -> Option<String> { let c = self.cands.get(i)?.clone(); self.commit_word(&c.text, if i > 0 && !self.typed.is_empty() { 3.0 } else { 1.0 }); Some(c.text) }
     pub fn commit_word(&mut self, t: &str, weight: f32) {
+        if self.glided { self.sure = Some((t.to_ascii_lowercase().into_bytes(), self.path.clone())); }
         let sid = self.d.find(t).unwrap_or(NONE);
         // Sentence-initial capitals should not become a new word.
         let norm = if sid != NONE { self.d.text(sid).to_string() } else { t.to_string() };

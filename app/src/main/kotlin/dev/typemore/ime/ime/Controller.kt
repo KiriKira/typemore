@@ -82,7 +82,7 @@ enum class Leap { LINE_START, LINE_END, START, END }
  * slow app can never make the keyboard drop a frame. Requests are handled strictly in order.
  */
 class Controller(private val ctx: Context, private val out: Out) {
-    interface Out { fun publish(s: Snap); fun caps(on: Boolean); fun cursorMoved(); /** The touchpad moved the cursor. */ fun roamed(); /** The app did not react to any way of sending. */ fun unsent(); /** [at]: where the cursor is in [text]. */ fun outgoing(text: String, at: Int, state: Outgoing.State, message: String, from: String); fun language(l: Int); /** What is selected now, if it is something to work with. */ fun chosen(c: Chosen?); /** Much is gone or changed at once, which the user may want to take back. */ fun undoable(); /** So many characters in front of the cursor in what is being translated are about to be deleted. */ fun marked(n: Int); fun dictionary(waiting: Boolean, ready: Boolean) }
+    interface Out { fun publish(s: Snap); fun caps(on: Boolean); fun cursorMoved(); /** The touchpad moved the cursor. */ fun roamed(); /** Where the letters of strokes were drawn, see [Engine.traced]. */ fun slid(v: FloatArray); /** The app did not react to any way of sending. */ fun unsent(); /** [at]: where the cursor is in [text]. */ fun outgoing(text: String, at: Int, state: Outgoing.State, message: String, from: String); fun language(l: Int); /** What is selected now, if it is something to work with. */ fun chosen(c: Chosen?); /** Much is gone or changed at once, which the user may want to take back. */ fun undoable(); /** So many characters in front of the cursor in what is being translated are about to be deleted. */ fun marked(n: Int); fun dictionary(waiting: Boolean, ready: Boolean) }
 
     private val thread = HandlerThread("typemore-engine", Process.THREAD_PRIORITY_URGENT_DISPLAY).apply { start() }
     val handler: Handler = Handler.createAsync(thread.looper)
@@ -106,7 +106,7 @@ class Controller(private val ctx: Context, private val out: Out) {
     private val history = History()
     private var base = ""           // text that was there before the composing text took its place
 
-    init { handler.post { engine.open() } }
+    init { engine.traced = { if (mayLearn()) out.slid(it) }; handler.post { engine.open() } }
     inline fun run(crossinline f: Controller.() -> Unit) { handler.post { f() } }
     fun shutdown() { handler.post { tr?.close(); engine.close(); thread.quitSafely() } }
 
@@ -127,7 +127,7 @@ class Controller(private val ctx: Context, private val out: Out) {
     fun incognito(on: Boolean) = handler.post { hidden = on; listen(); if (engine.lang >= 0) engine.configure(mayLearn()) }
     fun reconfigure() = handler.post { if (engine.lang >= 0) { settle(); engine.configure(mayLearn()); engine.reset(); listen(); publish() } }
     fun language(l: Int) = handler.post { settle(); use(l); log?.add("lang") { put("to", l) }; tr?.turned(); wordContext(); publish(); caps() }
-    fun board(b: Board) = handler.post { if (b.xy != null) engine.keys(b.xy); board = b; log?.board(b) }
+    fun board(b: Board) = handler.post { if (b.xy != null) engine.keys(b.xy, b.row / b.unit); board = b; log?.board(b) }
 
     // Turned on in the settings, all of this is written down. Never what may be a secret: a password that was pasted into some other field silences that one too.
     private var log: Diary? = null; private var board: Board? = null; private var hushed = false
@@ -638,7 +638,7 @@ class Controller(private val ctx: Context, private val out: Out) {
     // ---------------------------------------------------------------- gliding
 
     /** Partial strokes are dropped while one is still being decoded; the final one never is. */
-    fun glide(path: FloatArray, n: Int, done: Boolean, caps: Boolean, /** When each point was reached, in ms from the first, if somebody wants to know. */ times: IntArray? = null) {
+    fun glide(path: FloatArray, n: Int, done: Boolean, caps: Boolean, /** When each point was reached, in ms from the first, if somebody wants to know. */ times: IntArray? = null, /** How the user slides. */ lean: FloatArray? = null) {
         if (!done && !gliding.compareAndSet(false, true)) return
         handler.post {
             if (!done) gliding.set(false)
@@ -646,7 +646,7 @@ class Controller(private val ctx: Context, private val out: Out) {
             if (!stroke) { stroke = true; lift = false; fix = null; if (hl >= 0) takeHighlighted()
                 if (engine.lang == Lang.EN) batch { val next = engine.composing || !autoSpace && before(1).let { it.isNotEmpty() && (it[0].isLetterOrDigit() || it[0] in ",.!?;:)") }; if (engine.composing) finishWord(); if (next) commit(" "); autoSpace = false
                     lift = next && tr == null && f.words && Prefs.autocap } }
-            val t0 = System.nanoTime(); val up = caps || lift; val ok = engine.glide(path, n, up); if (done) log?.glide(path, n, times, up, ok, (System.nanoTime() - t0) / 1000); if (done) { engine.endStroke(); stroke = false }
+            val t0 = System.nanoTime(); val up = caps || lift; lean?.let(engine::habit); val ok = engine.glide(path, n, up); if (done) log?.glide(path, n, times, up, ok, (System.nanoTime() - t0) / 1000); if (done) { engine.endStroke(); stroke = false }
             if (ok || done) flush()
         }
     }

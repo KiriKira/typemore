@@ -283,7 +283,7 @@
     <string name="haptic_strong">強</string>
     <string name="sound">キー操作音</string>
     <string name="adapt">押し方に合わせて判定</string>
-    <string name="adapt_sub">キーの境目だけが動きます。中央を押せば、必ずそのキーが入ります</string>
+    <string name="adapt_sub">タップではキーの境目だけが動き、中央を押せば必ずそのキーが入ります。グライド入力では、いつもなぞっている位置に合わせて判定します</string>
     <string name="touch_where">押している位置</string>
     <string name="touch_bent">カーブ</string>
     <string name="touch_none">まだ記録がありません。しばらく入力してから確認してください。</string>

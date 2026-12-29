@@ -230,6 +230,7 @@ class TypemoreService : InputMethodService(), KeyboardView.Host, StripView.Host,
     override fun widget(code: Int): View? = when (code) { K.PAD_TOUCH -> stage?.let { Pad(this, theme, this, {}, true) {}.apply { rest() } }; K.PAD_CLIP -> ClipPanel(this, theme, store, this, true).apply { opened() }; else -> null }
     override fun unsent() { ui.post { Toast.makeText(this, str(S.unsent), Toast.LENGTH_SHORT).show() } }
     override fun onPadLeap(to: Leap) = ctl.leap(to)
+    override fun slid(v: FloatArray) { ui.post { stage?.keyboard?.touches?.slid(v) } }
     override fun roamed() { ui.post { pads()?.moved() } }
     override fun onLetters(xy: FloatArray?) { val g = stage?.keyboard?.geometry ?: return; ctl.board(Board(g.layout.id, g.unit, g.rowH, g.w, g.split, xy, g.bent)) }
     override fun onKey(key: Key, text: String, near: Long) {
@@ -256,7 +257,7 @@ class TypemoreService : InputMethodService(), KeyboardView.Host, StripView.Host,
     override fun onCursor(dx: Int) = ctl.moveCursor(dx).let {}
     override fun onDeleteDrag(chars: Int, done: Boolean) { ctl.deleteDrag(chars, done) }
     override fun onSide(index: Int) { ctl.syllable(index) }
-    override fun onGlide(path: FloatArray, points: Int, done: Boolean) { val k = stage?.keyboard; ctl.glide(path.copyOf(points * 2), points, done, k != null && k.shift != 0, if (done) k?.times?.copyOf(points) else null); if (done && k?.shift == 1) k.shift = 0 }
+    override fun onGlide(path: FloatArray, points: Int, done: Boolean) { val k = stage?.keyboard; ctl.glide(path.copyOf(points * 2), points, done, k != null && k.shift != 0, if (done) k?.times?.copyOf(points) else null, k?.touches?.lean()); if (done && k?.shift == 1) k.shift = 0 }
 
     // ---------------------------------------------------------------- results (called on the engine thread)
 

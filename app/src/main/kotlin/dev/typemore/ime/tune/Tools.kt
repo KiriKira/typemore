@@ -58,7 +58,7 @@ class Tools(private val ctx: Context, /** What may be seen. */ private val words
                 val n = m.n[i]; if (n < 20) continue
                 val dx = m.o[i * 2]; val dy = m.o[i * 2 + 1]
                 val mag = maxOf(abs(dx), abs(dy)); if (mag < 0.06f) continue
-                out += mag to JSONObject().put("posture", bucket).put("key", TouchModel.name(i)).put("dx", round2(dx)).put("dy", round2(dy)).put("samples", n)
+                out += mag to JSONObject().put("posture", bucket.removeSuffix(TouchModel.SLIDE)).put("by", if (bucket.endsWith(TouchModel.SLIDE)) "gliding" else "tapping").put("key", TouchModel.name(i)).put("dx", round2(dx)).put("dy", round2(dy)).put("samples", n)
             }
         }
         return JSONArray(out.sortedByDescending { it.first }.take(12).map { it.second })

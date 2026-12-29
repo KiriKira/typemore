@@ -56,6 +56,16 @@ class TouchTest {
     @Test fun stored() { val h = Harness(); Prefs.sp.edit().putString("touch_op", (0 until 126).joinToString(",") { if (it == 0) "0.100" else "0.000" }).commit(); h.model.reload(); val a = h.cell("a"); assertEquals(.01f, h.model.dist(a, a.x, a.y), 1e-4f); assertTrue(TouchModel.known().isEmpty())
         h.learn("a", .1f, .1f, 30); h.model.save(); val m = TouchModel.read("op"); assertEquals(29, m.n[0]); assertEquals(.1f, m.o[0], .002f); assertEquals(listOf("op"), TouchModel.known()); assertEquals(m.toString(), TouchModel.Marks(m.toString()).toString())
         for (s in listOf("", ";;", "NaN,x,1e9;-4,x;NaN,-3", ",".repeat(999))) TouchModel.Marks(s).run { assertTrue(o.all { it in -.18f..18f }); assertTrue(n.all { it >= 0 } && v.all { it >= 0f }) }; h.close() }
+    /** Strokes teach where their letters are drawn once their word is written, apart from what taps teach, and the engine hears of it. */
+    @Test fun strokes() {
+        val h = Harness(); fun off(w: String) { h.swipe(w.map { h.at(h.cell(it.toString()), .25f, .2f) }) }
+        fun marks(): TouchModel.Marks { h.settle(); h.model.save(); return TouchModel.read("op~") }
+        off("women"); assertTrue("not chosen yet", marks().empty); h.type(" "); assertEquals("我们", h.text); var m = marks(); assertEquals(listOf(1, 1, 1, 1, 1), "women".map { m.n[it - 'a'] }); val x = "women".map { m.o[(it - 'a') * 2] }.average(); val y = "women".map { m.o[(it - 'a') * 2 + 1] }.average(); assertTrue("$x $y", x in .12..0.35 && y in .08..0.3); assertTrue("taps are another matter", (0 until 26).all { TouchModel.read("op").o[it * 2] == 0f })
+        // Taken back at once: that was not it.
+        off("women"); h.type(" "); h.settle(); h.del(); m = marks(); assertEquals(1, m.n['w' - 'a']); val a = h.model.lean(); assertSame(a, h.model.lean()); assertEquals(m.o[('w' - 'a') * 2], a[('w' - 'a') * 2], 1e-3f); assertEquals(1f, a[52 + ('w' - 'a')], 0f)
+        Prefs.adapt = false; assertTrue(h.model.lean().all { it == 0f }); Prefs.adapt = true; h.model.forget(); assertTrue(h.model.lean().all { it == 0f }); h.close()
+        val s = Settings("touch"); s.shot("touch_strokes"); assertTrue(s.says().toString(), s.says().any { "滑行输入" in it }); s.end()
+        val p = Harness(InputType.TYPE_CLASS_TEXT, android.view.inputmethod.EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING); p.glide("women"); p.type(" "); p.settle(); assertTrue(p.model.lean().all { it == 0f }); p.close() }
     @Test fun passwords() { for (t in listOf(InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD, InputType.TYPE_CLASS_TEXT)) { val h = Harness(t); h.type("qwer"); h.del(); h.type("t"); h.close(); assertEquals(t == InputType.TYPE_CLASS_TEXT, TouchModel.known().isNotEmpty()); assertEquals(t == InputType.TYPE_CLASS_TEXT, Habits.over(1).keys > 0); assertEquals(t == InputType.TYPE_CLASS_TEXT, TouchModel.slips().isNotEmpty()) } }
 
     @Test fun habits() { val h = Harness(); h.type("nihao "); h.type("shijie"); h.settle(); h.ctl.select(1); h.settle(); h.type("a"); h.del(); h.close(); val d = Habits.over(7); assertEquals(12, d.keys); assertEquals(1, d.back); assertEquals(2, d.picks); assertEquals(1, d.first); assertEquals(0, Habits.over(7, 7).keys)

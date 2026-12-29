@@ -188,6 +188,35 @@ macro_rules! need { ($n:expr) => { match open($n) { Some(x) => x, None => { epri
     s.reset(); assert!(s.glide(&path("womenmingtianqu"), false)); s.end_glide(); assert_eq!(s.text(0).unwrap(), "我们明天去");
 }
 
+/// chong and cong are the same stroke. Which one it was, what comes after it tells, whether that is drawn or typed.
+#[test] fn later_strokes_explain_earlier_ones() {
+    let (mut s, _u) = need!("explain"); let k = typemore_core::glide::qwerty();
+    let path = |w: &str| { let c: Vec<(f32, f32)> = w.bytes().map(|b| k[(b - b'a') as usize]).collect(); let mut p = vec![]; for x in c.windows(2) { for t in 0..10 { let t = t as f32 / 10.0; p.push((x[0].0 + (x[1].0 - x[0].0) * t, x[0].1 + (x[1].1 - x[0].1) * t)); } } p.push(*c.last().unwrap()); p };
+    fn slide(s: &mut Session, p: &[(f32, f32)]) { assert!(s.glide(p, false)); s.end_glide(); }
+    for (v, t) in [(vec!["cong", "lang"], "冲浪"), (vec!["cong", "dian"], "充电"), (vec!["cong", "lai"], "从来"), (vec!["cong", "xin", "kai", "shi"], "重新开始")] { s.reset(); for w in v { slide(&mut s, &path(w)); } assert_eq!(s.text(0).unwrap(), t); }
+    s.reset(); slide(&mut s, &path("cong")); assert_eq!(s.preedit(), "cong"); ty(&mut s, "lang"); assert_eq!(s.preedit(), "chong'lang"); assert_eq!(s.text(0).unwrap(), "冲浪"); s.reset(); slide(&mut s, &path("cong")); ty(&mut s, "lai"); assert_eq!(s.text(0).unwrap(), "从来");
+    // While the finger moves the first one may change, but a stroke that is taken back leaves everything as it was. Drawn once more it explains as much as before.
+    s.reset(); slide(&mut s, &path("cong")); assert!(s.glide(&path("lang"), false)); assert_eq!(s.preedit(), "chong'lang"); assert!(s.backspace()); assert_eq!(s.preedit(), "cong"); s.end_glide();
+    slide(&mut s, &path("lang")); assert_eq!(s.text(0).unwrap(), "冲浪"); s.backspace(); assert_eq!(s.preedit(), "chong"); slide(&mut s, &path("lai")); assert_eq!(s.text(0).unwrap(), "从来");
+    // What the user has settled stays.
+    s.reset(); slide(&mut s, &path("cong")); slide(&mut s, &path("lang")); let i = (0..s.count()).find(|&i| s.text(i).unwrap() == "从狼").unwrap(); s.select(i); assert_eq!(committed(&mut s), "从狼");
+    s.reset(); slide(&mut s, &path("cong")); s.firsts = true; s.syllable(0); slide(&mut s, &path("lang")); assert_eq!(s.preedit(), "cong'lang");
+}
+/// A hand that always lands low and to the right is met there after a few words, and none of it is learned from what was not chosen.
+#[test] fn learns_how_somebody_slides() {
+    use typemore_core::glide::{qwerty, trace, Habit}; let (mut s, _u) = need!("slides"); let k = qwerty(); let (dx, dy) = (0.3, 0.2);
+    let path = |w: &str| { let c: Vec<(f32, f32)> = w.bytes().map(|b| k[(b - b'a') as usize]).map(|p| (p.0 + dx, p.1 + dy)).collect(); let mut p = vec![]; for x in c.windows(2) { for t in 0..10 { let t = t as f32 / 10.0; p.push((x[0].0 + (x[1].0 - x[0].0) * t, x[0].1 + (x[1].1 - x[0].1) * t)); } } p.push(*c.last().unwrap()); p };
+    s.set_learning(false); s.glide(&path("women"), false); s.end_glide(); s.backspace(); s.reset(); s.key('a', &[]); s.select(0); assert!(s.traced.is_empty());
+    for w in ["women", "mingtian", "xianzai", "zhongguo", "pengyou", "gongzuo", "women", "mingtian", "xianzai", "pengyou"] { s.reset(); let shown = s.glide(&path(w), false); s.end_glide(); assert!(shown); if s.preedit().replace('\'', "") == w { s.select(0); } let t = std::mem::take(&mut s.traced); s.habit.learn(&t); }
+    let a = s.habit.applied(&k); let mean = |f: fn((f32, f32)) -> f32| (0..26).map(|i| f(a[i]) - f(k[i])).sum::<f32>() / 26.0; let (x, y) = (mean(|p| p.0), mean(|p| p.1)); assert!((0.12..0.35).contains(&x) && (0.07..0.25).contains(&y), "{x} {y}");
+    assert_eq!(Habit::default().applied(&k), k);
+    // A thumb that does not reach the sides: what the other keys show is expected of those that were never seen, each on its own side.
+    let mut short = Habit::default(); for c in b"wertyuiosdfghjkxcvbnm" { let i = (c - b'a') as usize; short.learn(&[(i as u8, (5.0 - k[i].0) * 0.06, 0.0); 9]); } let a = short.applied(&k); let off = |c: u8| { let i = (c - b'a') as usize; a[i].0 - k[i].0 }; assert!(off(b'q') > 0.1 && off(b'p') < -0.1 && off(b'g').abs() < 0.05, "{} {} {}", off(b'q'), off(b'p'), off(b'g'));
+    // In the middle of the keys there is little to learn, only that turns are not cut as short as most people do, and nothing at all from a stroke that means something else.
+    let mid: Vec<(f32, f32)> = path("women").into_iter().map(|p| (p.0 - dx, p.1 - dy)).collect(); assert!(trace(&mid, b"women", &k, &k, 0.0).iter().all(|t| t.1.abs() < 0.5 && t.2.abs() < 0.5)); assert!(trace(&mid, b"quanbu", &k, &k, 0.0).is_empty());
+    s.reset(); s.set_lang(Lang::En); s.glide(&path("keyboard"), false); s.end_glide(); s.select(0); assert_eq!(s.traced.len(), 8);
+}
+
 /// Words from the pack behave like any other: found, committed, learned, and still known after a restart.
 #[test] fn pack_words() {
     let (Some(d), dir) = (dict(), std::env::temp_dir().join(format!("typemore-pack-{}", std::process::id()))) else { return }; let _ = std::fs::remove_dir_all(&dir); std::fs::create_dir_all(&dir).unwrap();

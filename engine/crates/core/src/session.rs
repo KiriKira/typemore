@@ -15,7 +15,7 @@ const TASTE: [&str; 2] = ["zh.jp", "hant.jp"];
 pub struct Session {
     /// The Chinese that is typed now, or was last. The other one, if it was ever used, waits in `spare`; `hant` says which is which.
     pub zh: Option<Zh>, spare: Option<Zh>, hant: bool, pub en: Option<En>, pub ja: Option<Ja>, lang: Lang, dir: PathBuf,
-    pub tz_minutes: i32, pub mix_english: bool, commit: String, now: Option<i64>, pack: Option<Container>, japan: Option<Arc<Japan>>, letters: Option<Arc<Letters>>, /** Shortcuts for something in simplified characters, which are not offered among traditional ones. */ unfit: HashSet<String>, pub keys: crate::glide::Keys, store: Store,
+    pub tz_minutes: i32, pub mix_english: bool, commit: String, now: Option<i64>, pack: Option<Container>, japan: Option<Arc<Japan>>, letters: Option<Arc<Letters>>, /** Shortcuts for something in simplified characters, which are not offered among traditional ones. */ unfit: HashSet<String>, pub keys: crate::glide::Keys, /** How much higher than wide a key is, 0 if nobody said. */ pub high: f32, /** How the letters of strokes lie around them. */ pub habit: crate::glide::Habit, /** What was seen of them in strokes since the host last took it: letter, right, down. See `glide::trace`. */ pub traced: Vec<(u8, f32, f32)>, store: Store,
     /// Tell the host what the characters may be read as, one after the other; only looked up while somebody is looking at it.
     pub firsts: bool,
 }
@@ -23,7 +23,7 @@ pub struct Session {
 fn civil(days: i64) -> (i64, u32, u32) { let z = days + 719468; let era = z.div_euclid(146097); let doe = z.rem_euclid(146097); let yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365; let doy = doe - (365 * yoe + yoe / 4 - yoe / 100); let mp = (5 * doy + 2) / 153; let m = if mp < 10 { mp + 3 } else { mp - 9 }; (yoe + era * 400 + (m <= 2) as i64, m as u32, (doy - (153 * mp + 2) / 5 + 1) as u32) }
 
 impl Session {
-    pub fn new(dir: &Path) -> Self { Self { zh: None, spare: None, hant: false, en: None, ja: None, lang: Lang::Zh, dir: dir.to_path_buf(), tz_minutes: 0, mix_english: true, commit: String::new(), now: None, pack: None, japan: None, letters: None, unfit: HashSet::new(), keys: crate::glide::qwerty(), store: Store::default(), firsts: false } }
+    pub fn new(dir: &Path) -> Self { Self { zh: None, spare: None, hant: false, en: None, ja: None, lang: Lang::Zh, dir: dir.to_path_buf(), tz_minutes: 0, mix_english: true, commit: String::new(), now: None, pack: None, japan: None, letters: None, unfit: HashSet::new(), keys: crate::glide::qwerty(), high: 0.0, habit: Default::default(), traced: vec![], store: Store::default(), firsts: false } }
     fn path(&self, n: &str) -> PathBuf { self.dir.join(n) }
     /// Extra Chinese words from a file of their own. Takes effect when Chinese is loaded, so call it first.
     pub fn add_pack(&mut self, c: Container) { self.pack = Some(c); }
@@ -117,7 +117,7 @@ impl Session {
         }
     }
     /// Path in key units (1.0 = one key wide / one row high), same space as `keys`.
-    pub fn glide(&mut self, path: &[(f32, f32)], caps: bool) -> bool { let k = self.keys; match self.lang { Lang::Zh | Lang::Hant => self.zh.as_mut().is_some_and(|z| z.glide(path, &k)), Lang::En => self.en.as_mut().is_some_and(|e| e.glide(path, &k, caps)), Lang::Ja => false } }
+    pub fn glide(&mut self, path: &[(f32, f32)], caps: bool) -> bool { let (k, high) = (self.habit.applied(&self.keys), self.high); match self.lang { Lang::Zh | Lang::Hant => self.zh.as_mut().is_some_and(|z| { z.set_high(high); z.glide(path, &k) }), Lang::En => self.en.as_mut().is_some_and(|e| { e.set_high(high); e.glide(path, &k, caps) }), Lang::Ja => false } }
     /// Finger lifted: the next stroke is a new word.
     pub fn end_glide(&mut self) { if let Some(z) = &mut self.zh { z.end_glide(); } }
     fn mix(&mut self) {
@@ -181,14 +181,21 @@ impl Session {
         let heard = if self.lang == Lang::Zh { self.zh.as_ref().and_then(|z| z.heard(i)) } else { None };
         let t = match self.lang { Lang::Zh | Lang::Hant => self.zh.as_mut().and_then(|z| z.select(i)).map(|c| c.text), Lang::En => self.en.as_mut().and_then(|z| z.select(i)), Lang::Ja => self.ja.as_mut().and_then(|z| z.select(i)) };
         if self.lang == Lang::Zh { if let Some(j) = &mut self.ja { match heard { Some(t) => j.heard_right(&t), None if t.is_some() => j.forget_heard(), None => {} } } }
+        if t.is_some() { self.trace(); }
         match t { Some(t) => { self.commit.push_str(&t); true } None => { if self.lang == Lang::Zh { self.mix(); } false } }
+    }
+    /// The strokes behind what was just committed show where this hand draws its letters.
+    fn trace(&mut self) {
+        let v = match self.lang { Lang::Zh | Lang::Hant => self.zh.as_mut().map(|z| std::mem::take(&mut z.sure)).unwrap_or_default(), Lang::En => self.en.as_mut().and_then(|e| e.sure.take()).into_iter().collect(), Lang::Ja => vec![] }; if v.is_empty() { return; }
+        // Nobody may be there to take them.
+        if self.traced.len() > 512 { self.traced.clear(); } let k = self.habit.applied(&self.keys); for (w, p) in v { self.traced.extend(crate::glide::trace(&p, &w, &k, &self.keys, self.high)); }
     }
     /// Commit exactly what was typed.
     pub fn commit_raw(&mut self) -> bool {
         if !self.is_composing() { return false; }
         match self.lang {
             Lang::Zh | Lang::Hant => { let z = self.zh.as_mut().unwrap(); let r = z.raw(); self.commit.push_str(&r); z.committed_other(); }
-            Lang::En => { let e = self.en.as_mut().unwrap(); let t = e.typed().to_string(); self.commit.push_str(&t); e.commit_word(&t, 1.0); }
+            Lang::En => { let e = self.en.as_mut().unwrap(); let t = e.typed().to_string(); self.commit.push_str(&t); e.commit_word(&t, 1.0); self.trace(); }
             Lang::Ja => { let j = self.ja.as_mut().unwrap(); let r = j.raw(); self.commit.push_str(&r); j.committed_other(); }
         }
         true

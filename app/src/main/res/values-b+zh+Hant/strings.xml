@@ -283,7 +283,7 @@
     <string name="haptic_strong">強</string>
     <string name="sound">按鍵音效</string>
     <string name="adapt">依觸控習慣判定</string>
-    <string name="adapt_sub">只移動兩個按鍵的交界處，點在按鍵中間不受影響</string>
+    <string name="adapt_sub">點按時只移動兩個按鍵的交界處，點在按鍵中間不受影響；滑行時依你平時劃過的位置判定按鍵</string>
     <string name="touch_where">觸控位置</string>
     <string name="touch_bent">弧形</string>
     <string name="touch_none">還沒有記錄，打一會兒字再來看。</string>

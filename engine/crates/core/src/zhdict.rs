@@ -267,6 +267,10 @@ impl Lexicon for ZhDict {
         if let Some(e) = self.end(s) { out.extend(self.heads().iter().map(|h| Next { after: Some((e.0, e.1 + CHAIN)), ..*h })); }
     }
     fn end(&self, s: Spot) -> Option<(u32, f32)> { let n = self.whole(s)?; let w = self.node_words(n); (w.start < w.end).then(|| (n, self.cost(w.start))) }
+    fn link(&self, before: u32, word: u32) -> f32 {
+        let (a, b) = (self.node_words(before).start, self.node_words(word).start); let (la, lb) = (self.lm_of(a).0, self.lm_of(b)); if la == LM_NONE || lb.0 == LM_NONE { return 0.0; }
+        ZhDict::follow(self, self.row_at(la)).find(lb.0).map_or(0.0, |p| (p + lb.1 - self.cost(b)).min(0.0))
+    }
     fn key(&self, ids: &[u32]) -> Vec<u16> { ids.iter().flat_map(|&n| self.node_key(n)).collect() }
     fn pairs(&self) -> &[u32; 26] {
         static P: OnceLock<[u32; 26]> = OnceLock::new();
