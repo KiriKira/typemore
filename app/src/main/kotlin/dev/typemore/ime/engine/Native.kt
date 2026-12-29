@@ -13,7 +13,7 @@ internal object Native {
     /** [scheme] is for simplified, [hant] for traditional Chinese. */
     @JvmStatic external fun config(h: Long, scheme: Int, hant: Int, fuzzy: Int, flags: Int, tzMinutes: Int)
     @JvmStatic external fun lang(h: Long, lang: Int)
-    @JvmStatic external fun keys(h: Long, xy: FloatArray)
+    @JvmStatic external fun keys(h: Long, xy: FloatArray, high: Float)
     @JvmStatic external fun key(h: Long, c: Int, near: Long): Boolean
     @JvmStatic external fun glide(h: Long, xy: FloatArray, n: Int, caps: Boolean): Boolean
     /** How the user slides, see [dev.typemore.ime.ui.TouchModel.lean]. */

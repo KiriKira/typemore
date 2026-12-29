@@ -127,7 +127,7 @@ class Controller(private val ctx: Context, private val out: Out) {
     fun incognito(on: Boolean) = handler.post { hidden = on; listen(); if (engine.lang >= 0) engine.configure(mayLearn()) }
     fun reconfigure() = handler.post { if (engine.lang >= 0) { settle(); engine.configure(mayLearn()); engine.reset(); listen(); publish() } }
     fun language(l: Int) = handler.post { settle(); use(l); log?.add("lang") { put("to", l) }; tr?.turned(); wordContext(); publish(); caps() }
-    fun board(b: Board) = handler.post { if (b.xy != null) engine.keys(b.xy); board = b; log?.board(b) }
+    fun board(b: Board) = handler.post { if (b.xy != null) engine.keys(b.xy, b.row / b.unit); board = b; log?.board(b) }
 
     // Turned on in the settings, all of this is written down. Never what may be a secret: a password that was pasted into some other field silences that one too.
     private var log: Diary? = null; private var board: Board? = null; private var hushed = false

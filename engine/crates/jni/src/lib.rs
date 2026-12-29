@@ -1,7 +1,7 @@
 //! Thin JNI layer. Every call happens on the host's single engine thread; results go through one
 //! shared direct buffer.
 use typemore_core::{bin::Container, book, pinyin::Scheme, session::{Lang, Session}};
-use jni::{objects::{JByteBuffer, JClass, JFloatArray, JString}, sys::{jboolean, jint, jlong}, JNIEnv};
+use jni::{objects::{JByteBuffer, JClass, JFloatArray, JString}, sys::{jboolean, jfloat, jint, jlong}, JNIEnv};
 use std::{fs::File, io::Read, os::unix::fs::FileExt, path::{Path, PathBuf}};
 
 struct Host { s: Session, buf: *mut u16, cap: usize, near: Vec<(u8, f32)> }
@@ -52,10 +52,10 @@ pub extern "system" fn Java_dev_typemore_ime_engine_Native_key(_: JNIEnv, _: JCl
     h.near.clear(); for i in 0..4 { let v = (near >> (i * 16)) as u16; if v != 0 { h.near.push((v as u8, (v >> 8) as f32 / 8.0)); } }
     h.s.key(c, &h.near) as jboolean
 }
-/// Centres of a..z in key units.
+/// Centres of a..z in key units, and how much higher than wide such a unit is.
 #[no_mangle]
-pub extern "system" fn Java_dev_typemore_ime_engine_Native_keys(env: JNIEnv, _: JClass, h: jlong, xy: JFloatArray) {
-    let mut b = [0f32; 52]; if env.get_float_array_region(&xy, 0, &mut b).is_ok() { let k = unsafe { &mut host(h).s.keys }; for i in 0..26 { k[i] = (b[i * 2], b[i * 2 + 1]); } }
+pub extern "system" fn Java_dev_typemore_ime_engine_Native_keys(env: JNIEnv, _: JClass, h: jlong, xy: JFloatArray, high: jfloat) {
+    let mut b = [0f32; 52]; if env.get_float_array_region(&xy, 0, &mut b).is_ok() { let s = unsafe { &mut host(h).s }; s.high = high; let k = &mut s.keys; for i in 0..26 { k[i] = (b[i * 2], b[i * 2 + 1]); } }
 }
 #[no_mangle]
 pub extern "system" fn Java_dev_typemore_ime_engine_Native_glide(env: JNIEnv, _: JClass, h: jlong, xy: JFloatArray, n: jint, caps: jboolean) -> jboolean {

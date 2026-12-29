@@ -99,6 +99,7 @@ impl En {
     pub fn backspace(&mut self) -> bool { if self.glided { self.clear(); return true; } if self.typed.pop().is_none() { return false; } self.cols.pop(); if self.typed.is_empty() { self.cands.clear(); self.fix = false; } else { self.refresh(); } true }
     /// Give back memory that is only needed while strokes are drawn.
     pub fn rest(&mut self) { self.glider = Glider::default(); }
+    pub fn set_high(&mut self, v: f32) { self.glider.high = v; }
     pub fn is_glided(&self) -> bool { self.glided }
     /// The whole word in one stroke; may be called repeatedly while the finger is still moving.
     pub fn glide(&mut self, path: &[(f32, f32)], keys: &Keys, caps: bool) -> bool {

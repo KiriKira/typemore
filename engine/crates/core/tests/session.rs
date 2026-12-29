@@ -210,8 +210,10 @@ macro_rules! need { ($n:expr) => { match open($n) { Some(x) => x, None => { epri
     for w in ["women", "mingtian", "xianzai", "zhongguo", "pengyou", "gongzuo", "women", "mingtian", "xianzai", "pengyou"] { s.reset(); let shown = s.glide(&path(w), false); s.end_glide(); assert!(shown); if s.preedit().replace('\'', "") == w { s.select(0); } let t = std::mem::take(&mut s.traced); s.habit.learn(&t); }
     let a = s.habit.applied(&k); let mean = |f: fn((f32, f32)) -> f32| (0..26).map(|i| f(a[i]) - f(k[i])).sum::<f32>() / 26.0; let (x, y) = (mean(|p| p.0), mean(|p| p.1)); assert!((0.12..0.35).contains(&x) && (0.07..0.25).contains(&y), "{x} {y}");
     assert_eq!(Habit::default().applied(&k), k);
-    // In the middle of the keys there is next to nothing to learn, and nothing at all from a stroke that means something else.
-    let mid: Vec<(f32, f32)> = path("women").into_iter().map(|p| (p.0 - dx, p.1 - dy)).collect(); assert!(trace(&mid, b"women", &k, &k).iter().all(|t| t.1.abs() < 0.3 && t.2.abs() < 0.3)); assert!(trace(&mid, b"quanbu", &k, &k).is_empty());
+    // A thumb that does not reach the sides: what the other keys show is expected of those that were never seen, each on its own side.
+    let mut short = Habit::default(); for c in b"wertyuiosdfghjkxcvbnm" { let i = (c - b'a') as usize; short.learn(&[(i as u8, (5.0 - k[i].0) * 0.06, 0.0); 9]); } let a = short.applied(&k); let off = |c: u8| { let i = (c - b'a') as usize; a[i].0 - k[i].0 }; assert!(off(b'q') > 0.1 && off(b'p') < -0.1 && off(b'g').abs() < 0.05, "{} {} {}", off(b'q'), off(b'p'), off(b'g'));
+    // In the middle of the keys there is little to learn, only that turns are not cut as short as most people do, and nothing at all from a stroke that means something else.
+    let mid: Vec<(f32, f32)> = path("women").into_iter().map(|p| (p.0 - dx, p.1 - dy)).collect(); assert!(trace(&mid, b"women", &k, &k, 0.0).iter().all(|t| t.1.abs() < 0.5 && t.2.abs() < 0.5)); assert!(trace(&mid, b"quanbu", &k, &k, 0.0).is_empty());
     s.reset(); s.set_lang(Lang::En); s.glide(&path("keyboard"), false); s.end_glide(); s.select(0); assert_eq!(s.traced.len(), 8);
 }
 

@@ -155,10 +155,10 @@ pub fn glide(dir: &str, test: &str, hand: &str) {
     if zh { s.add_pack(open("moe.bin")); s.load(Lang::Zh, open("zh.bin")).unwrap(); } else { s.load(Lang::En, open("en.bin")).unwrap(); s.set_lang(Lang::En); } s.set_learning(false); s.set_predict(false);
     // MIX: every other word is typed, not drawn.
     let mix = std::env::var("MIX").is_ok();
-    // HABIT: this hand aims beside every key, by so much for all of them and as much again for each on its own. WARM: how many lines from the end of the file it was watched writing before.
-    let habit: f32 = std::env::var("HABIT").ok().and_then(|v| v.parse().ok()).unwrap_or(0.0); let mut own = Dice(0x9E3779B97F4A7C15 ^ (env("SEED", 0) as u64) << 20); let all = (own.normal() * habit, own.normal() * habit / high); let aimed = keys.map(|k| (k.0 + all.0 + own.normal() * habit, k.1 + all.1 + own.normal() * habit / high));
-    for l in file.lines().rev().take(env("WARM", 0)) { for p in l.split_once('\t').map_or(l, |x| x.1).split('|') { let w = p.replace(' ', ""); let k = s.habit.applied(&keys); let t = typemore_core::glide::trace(&stroke(&w, &aimed, high, &h, &mut r), w.as_bytes(), &k, &keys); s.habit.learn(&t); } }
-    let (mut lat, mut long, mut n, mut read, mut first, mut four, mut whole, mut sentences, mut chars, mut right) = (vec![], vec![], 0, 0, 0, 0, 0, 0, 0, 0);
+    // HABIT: this hand aims beside every key, by so much for all of them and as much again for each on its own. SHORT: and by so much of the way short of those far from the middle. WARM: how many lines from the end of the file it was watched writing before.
+    let habit: f32 = std::env::var("HABIT").ok().and_then(|v| v.parse().ok()).unwrap_or(0.0); let mut own = Dice(0x9E3779B97F4A7C15 ^ (env("SEED", 0) as u64) << 20); let all = (own.normal() * habit, own.normal() * habit / high); let short: f32 = std::env::var("SHORT").ok().and_then(|v| v.parse().ok()).unwrap_or(0.0); let aimed = keys.map(|k| (k.0 + all.0 + own.normal() * habit - (k.0 - 5.0) * short, k.1 + all.1 + own.normal() * habit / high));
+    for l in file.lines().rev().take(env("WARM", 0)) { for p in l.split_once('\t').map_or(l, |x| x.1).split('|') { let w = p.replace(' ', ""); let k = s.habit.applied(&keys); let t = typemore_core::glide::trace(&stroke(&w, &aimed, high, &h, &mut r), w.as_bytes(), &k, &keys, high); s.habit.learn(&t); } }
+    s.high = high; let (mut lat, mut long, mut n, mut read, mut first, mut four, mut whole, mut sentences, mut chars, mut right) = (vec![], vec![], 0, 0, 0, 0, 0, 0, 0, 0);
     for l in &lines {
         let (text, py) = l.split_once('\t').unwrap_or((l, l)); let mut strokes = vec![];
         for (w, p) in text.split(' ').zip(py.split('|')) {

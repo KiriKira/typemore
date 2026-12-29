@@ -26,8 +26,8 @@ class Engine(private val ctx: Context) {
     var anew = false; private set
     var cands: Array<String> = NONE; private set
 
-    private var centres: FloatArray? = null; private var lists = false
-    fun open() { h = Native.create(ctx.filesDir.path, buf); centres?.let { Native.keys(h, it) }; lean?.let { Native.habit(h, it) }; if (lists) firsts(true) }
+    private var centres: FloatArray? = null; private var high = 0f; private var lists = false
+    fun open() { h = Native.create(ctx.filesDir.path, buf); centres?.let { Native.keys(h, it, high) }; lean?.let { Native.habit(h, it) }; if (lists) firsts(true) }
     fun has(l: Int) = loaded shr l and 1 == 1
     /** True when using [l] has to wait for its dictionary to be unpacked. */
     fun waits(l: Int) = !has(l) && Dicts.find(ctx, NAMES[l]) == null
@@ -49,7 +49,8 @@ class Engine(private val ctx: Context) {
     fun use(l: Int) { ensure(l); if (Lang.han(l) && Prefs.mixEnglish) ensure(Lang.EN); if (Lang.han(l) && Prefs.japanese > 0 && !waits(Lang.JA)) ensure(Lang.JA, false); if (l != lang) { lang = l; Native.lang(h, l) } }
 
     fun key(c: Int, near: Long) = Native.key(h, c, near)
-    fun keys(xy: FloatArray) { centres = xy; Native.keys(h, xy) }
+    /** The centres of a to z in key units, [high]: how much higher than wide such a unit is. */
+    fun keys(xy: FloatArray, high: Float) { centres = xy; this.high = high; Native.keys(h, xy, high) }
     fun glide(xy: FloatArray, n: Int, caps: Boolean): Boolean { drew = true; return Native.glide(h, xy, n, caps) }
     private var lean: FloatArray? = null; private var drew = false
     /** How the user slides, see [dev.typemore.ime.ui.TouchModel.lean]. The same array says the same. */

@@ -104,9 +104,9 @@ struct Stroke { from: u16, to: u16, path: Arc<[(f32, f32)]> }
 /// The likely ones, the one on screen first. Up to `typed` keys they are all the same.
 #[derive(Clone, Default)]
 struct Run { typed: usize, v: Vec<Reading> }
-/// How many readings wait for the next stroke, and how much worse than the best they may be. A guess for that stroke is tried with one of them only if the two do not
+/// How many guesses there are for one stroke, how many readings of everything wait for the next one, and how much worse than the best they may be. A guess for that stroke is tried with one of them only if the two do not
 /// look worse than the best pair by `PAIR`.
-const OPEN: usize = 6; const OPEN_REACH: f32 = 7.0; const PAIR: f32 = 6.0;
+const GUESSES: usize = 14; const OPEN: usize = 6; const OPEN_REACH: f32 = 7.0; const PAIR: f32 = 6.0;
 
 /// The keys next to the one that was hit, as many as are kept.
 fn nearest(near: &[(u8, f32)]) -> [(u8, f32); NEAR] { let mut v = [(0u8, 0f32); NEAR]; for (o, n) in v.iter_mut().zip(near.iter().filter(|n| n.1 < NEAR_MAX)) { *o = *n; } v }
@@ -536,7 +536,7 @@ impl Zh {
         if self.py.scheme() != Scheme::Full { return false; } if let Some(e) = self.edit { return self.stroke_at(e, path, keys); } self.offers.clear();
         // The first time around, find out what the strokes before this one left open.
         if !self.glide_open || self.drawn.is_none() { self.drawn = Some(self.reading()); self.before = self.open(); if !self.is_composing() { self.sure.clear(); } }
-        self.glide_open = true; let d = self.d.clone(); let hits = d.glide(&mut self.glider, path, keys, 9); self.alts.clear(); self.near.clear();
+        self.glide_open = true; let d = self.d.clone(); let hits = d.glide(&mut self.glider, path, keys, GUESSES); self.alts.clear(); self.near.clear();
         let before = std::mem::take(&mut self.before); let mut tried: Vec<(Reading, String)> = vec![]; let mut best = f32::MAX; let mut plain = usize::MAX; let path: Arc<[(f32, f32)]> = path.into();
         for (i, r) in before.v.iter().enumerate() {
             // Every guess shares the columns before the stroke, and needs only the columns at its own syllable ends.
@@ -594,6 +594,8 @@ impl Zh {
     pub fn end_glide(&mut self) { self.glide_open = false; if self.drawn.take().is_some() { self.runs.push(std::mem::take(&mut self.now)); } }
     /// Give back memory that is only needed while strokes are drawn.
     pub fn rest(&mut self) { self.glider = Glider::default(); }
+    /// How much higher than wide the keys are, see `glide::HIGH`.
+    pub fn set_high(&mut self, v: f32) { self.glider.high = v; }
     /// Nine-key: the user picked number `i` of `head_syllables`. Its letters take the place of the digits, and the next syllable is on offer.
     pub fn pick_head(&mut self, i: usize) -> bool {
         let Some(&(t, n)) = self.head_syllables().get(i) else { return false }; let p = self.digits(); let mut with = t.as_bytes().to_vec(); self.edit = None; if self.input.get(p + n) != Some(&b'\'') { with.push(b'\''); }
