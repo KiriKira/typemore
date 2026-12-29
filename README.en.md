@@ -17,9 +17,9 @@ An Android keyboard for Chinese, English and Japanese, made for foldables and on
 
 <img src="docs/images/split.png" width="800" alt="The split keyboard on an unfolded phone, with Ayano standing on the space bar">
 
-<img src="docs/video/promo.webp" width="800" alt="The Typemore film: typing, gliding, unfolding into two halves, thumb arcs, the touchpad, the clipboard, translation and colours">
+<img src="docs/video/promo.webp" width="800" alt="The Typemore film: typing, gliding, unfolding into two halves, thumb arcs, the touchpad, the number pad, terminal keys, the clipboard, translation, AI tuning and colours">
 
-<sub>The film, without sound · <a href="docs/video/promo.mp4?raw=true">Download it with sound</a> (1 minute, 7 MB, in Chinese)</sub>
+<sub>The film, without sound · <a href="docs/video/promo.mp4?raw=true">Download it with sound</a> (1.5 minutes, 9 MB, in Chinese)</sub>
 
 </div>
 

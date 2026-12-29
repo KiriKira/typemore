@@ -17,7 +17,7 @@
 
 <img src="docs/images/split.png" width="800" alt="折叠屏展开后的分体键盘，文乃站在空格键上">
 
-<img src="docs/video/promo.webp" width="800" alt="typemore 宣传片：打字、滑动、展开分体、拇指弧度、触摸板、剪贴板、翻译和配色">
+<img src="docs/video/promo.webp" width="800" alt="typemore 宣传片：打字、滑动、展开分体、拇指弧度、触摸板、数字键、终端按键、剪贴板、翻译、AI 调优和配色">
 
 </div>
 
