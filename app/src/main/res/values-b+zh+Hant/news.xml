@@ -3,6 +3,15 @@
 <resources>
     <string name="news">更新介紹</string>
     <string name="news_title">已更新到 %1$s</string>
+    <!-- 0.3.1 -->
+    <string name="news_whole">滑行輸入會看整句</string>
+    <string name="news_whole_sub">先滑出「從」，再滑 lang，就變成「衝浪」</string>
+    <string name="news_slide">滑行也會學你的習慣</string>
+    <string name="news_slide_sub">記住你平時劃過每個按鍵的位置，依此判定</string>
+    <string name="news_drop">剪貼簿項目拖到哪，就留在哪</string>
+    <string name="news_drop_sub">長按後拖出鍵盤就懸浮，拖到分離鍵盤中間就填滿空位</string>
+    <string name="news_caret">翻譯的原文可以移動游標</string>
+    <string name="news_caret_sub">點一下原文，或在空白鍵上滑動，就能改中間的字</string>
     <!-- 0.3.0 -->
     <string name="news_chat">和文乃邊聊邊調校</string>
     <string name="news_chat_sub">提出方案後可以繼續聊，讓她改到滿意</string>

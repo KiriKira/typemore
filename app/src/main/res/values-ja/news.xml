@@ -3,6 +3,15 @@
 <resources>
     <string name="news">新機能</string>
     <string name="news_title">%1$s に更新しました</string>
+    <!-- 0.3.1 -->
+    <string name="news_whole">グライド入力が文全体を見るように</string>
+    <string name="news_whole_sub">次の語をなぞると、前の語も文脈に合わせて直ります</string>
+    <string name="news_slide">グライドの傾向も学習</string>
+    <string name="news_slide_sub">いつもなぞっている位置を覚えて、キーの判定に使います</string>
+    <string name="news_drop">クリップは指を離した場所に</string>
+    <string name="news_drop_sub">長押ししてキーボードの外へ運ぶと浮かび、分割した間へ運ぶとそこに収まります</string>
+    <string name="news_caret">翻訳する原文でカーソルを移動</string>
+    <string name="news_caret_sub">原文をタップするか、スペースキーの上でスライドすると、途中を直せます</string>
     <!-- 0.3.0 -->
     <string name="news_chat">文乃と話しながらチューニング</string>
     <string name="news_chat_sub">提案のあとも会話を続けて、納得いくまで直してもらえます</string>
