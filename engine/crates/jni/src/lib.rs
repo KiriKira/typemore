@@ -63,9 +63,12 @@ pub extern "system" fn Java_dev_typemore_ime_engine_Native_glide(env: JNIEnv, _:
     let p: Vec<(f32, f32)> = b.chunks_exact(2).map(|c| (c[0], c[1])).collect(); let mut t = vec![0; p.len()]; if ms.is_null() || env.get_int_array_region(&ms, 0, &mut t).is_err() { t.clear(); } let t: Vec<f32> = t.into_iter().map(|t| t as f32).collect(); unsafe { host(h) }.s.glide_timed(&p, &t, caps != 0) as jboolean
 }
 /// How the user slides, a to z: twice as many mean distances from the middle of the key, right and down in key units, then how often each was seen, then the numbers of `glide::Moves`.
+/// After that, as often as wanted: whose strokes to borrow (0 the same hand, 1 the other one, 2 nobody knows), and what is known of these in the same way. See `Habit::borrow`.
 #[no_mangle]
 pub extern "system" fn Java_dev_typemore_ime_engine_Native_habit(env: JNIEnv, _: JClass, h: jlong, v: JFloatArray) {
-    let mut b = [0f32; 78 + typemore_core::glide::MOVES]; if env.get_float_array_region(&v, 0, &mut b).is_ok() { let k = unsafe { &mut host(h).s.habit }; for i in 0..26 { k.mean[i] = (b[i * 2], b[i * 2 + 1]); k.seen[i] = b[52 + i] as u32; } k.moves.copy_from_slice(&b[78..]); if !k.moves.iter().all(|x| x.is_finite()) || k.moves[..7].iter().any(|x| *x < 0.0) { k.moves = [0.0; typemore_core::glide::MOVES]; } }
+    use typemore_core::glide::{From, Habit, LENT, MOVES}; const ONE: usize = 78 + MOVES; let n = env.get_array_length(&v).unwrap_or(0).max(0) as usize; if n < ONE { return; } let mut b = vec![0f32; n]; if env.get_float_array_region(&v, 0, &mut b).is_err() { return; }
+    let read = |b: &[f32]| { let mut k = Habit::default(); for i in 0..26 { k.mean[i] = (b[i * 2], b[i * 2 + 1]); k.seen[i] = b[52 + i].max(0.0); } if b[78..].iter().all(|x| x.is_finite()) && b[78..85].iter().all(|x| *x >= 0.0) { k.moves.copy_from_slice(&b[78..]); } k };
+    let mut k = read(&b[..ONE]); let others = b[ONE..].chunks_exact(ONE + 1); let most = LENT / others.len().max(1) as f32; for o in others { k.borrow(&read(&o[1..]), match o[0] as i32 { 0 => From::Same, 1 => From::Other, _ => From::Any }, most); } unsafe { host(h) }.s.habit = k;
 }
 /// What strokes showed of that since the last call, once their words were chosen: the numbers of `glide::Moves`, then letter (0 for a), right, down, and so on. Null if there is nothing.
 #[no_mangle]

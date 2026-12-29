@@ -2,7 +2,7 @@
 use std::{fs, path::Path, sync::Arc, time::Instant};
 use typemore_core::{bin::Container, en::EnDict, glide::{places, qwerty, trace, Glider, Habit, Manner}};
 
-pub struct Real<'a> { pub who: &'a str, pub word: &'a str, pub high: f32, pub ms: Vec<f32>, pub path: Vec<(f32, f32)> }
+pub struct Real<'a> { /** Which line of the file. */ pub line: usize, pub who: &'a str, pub word: &'a str, pub high: f32, pub ms: Vec<f32>, pub path: Vec<(f32, f32)> }
 /// Several of them, one behind the other with a | between.
 fn strokes(s: &str) -> Vec<(Vec<(f32, f32)>, Vec<f32>)> { s.split('|').map(points).collect() }
 /// The keyboard leaves out points that hardly moved.
@@ -12,8 +12,8 @@ fn points(s: &str) -> (Vec<(f32, f32)>, Vec<f32>) {
     (path, ms)
 }
 pub fn read(file: &str) -> Vec<Real<'_>> {
-    file.lines().filter_map(|l| { let v: Vec<&str> = l.split('\t').collect(); let (path, ms) = points(v.last()?);
-        (path.len() > 1).then(|| Real { who: v[0], word: v[1], high: v[2].parse().unwrap(), ms, path }) }).collect()
+    file.lines().enumerate().filter_map(|(line, l)| { let v: Vec<&str> = l.split('\t').collect(); let (path, ms) = points(v.last()?);
+        (path.len() > 1).then(|| Real { line, who: v[0], word: v[1], high: v[2].parse().unwrap(), ms, path }) }).collect()
 }
 /// P: side=.2,cut=.3 and so on, see `Manner`.
 pub fn manner() -> Manner { let mut m = Manner::default(); for p in std::env::var("P").unwrap_or_default().split(',').filter(|p| !p.is_empty()) { let (k, v) = p.split_once('=').unwrap(); let v: f32 = v.parse().unwrap(); *(match k { "side" => &mut m.side, "cut" => &mut m.cut, "start" => &mut m.start, "end" => &mut m.end, "too" => &mut m.too, "over" => &mut m.over, "lift" => &mut m.lift, "off" => &mut m.off, "back" => &mut m.back, "lean" => &mut m.lean, "soft" => &mut m.soft, "pace" => &mut m.pace, "px" => &mut m.drift[0], "py" => &mut m.drift[3], _ => panic!("{k}?") }) = v; } m }
@@ -33,10 +33,10 @@ pub fn english(dir: &str, test: &str) {
     let pc = |f: &dyn Fn(&&(usize, bool, bool, u32, f32)) -> bool, g: &dyn Fn(&&(usize, bool, bool, u32, f32)) -> bool| 100.0 * res.iter().filter(f).filter(g).count() as f64 / res.iter().filter(f).count().max(1) as f64; let mut t: Vec<u32> = res.iter().map(|r| r.3).collect(); t.sort_unstable();
     println!("nll {:.4}  strokes {}  first {:.2}%  top4 {:.2}%   letters 2-3 {:.1}%  4-5 {:.1}%  6-8 {:.1}%  9+ {:.1}%   p50 {}us p99 {}us", res.iter().map(|r| r.4 as f64).sum::<f64>() / res.len() as f64, res.len(), pc(&|_| true, &|r| r.1), pc(&|_| true, &|r| r.2), pc(&|r| r.0 < 4, &|r| r.1), pc(&|r| r.0 == 4 || r.0 == 5, &|r| r.1), pc(&|r| (6..9).contains(&r.0), &|r| r.1), pc(&|r| r.0 > 8, &|r| r.1), t[t.len() / 2] / 1000, t[t.len() * 99 / 100] / 1000);
 }
-/// Where people drew each letter: who, word, number, letter, number of letters, how much higher than wide, right and down of the middle in key widths, how far along the stroke, ms.
+/// Where people drew each letter: who, line of the file from 0, word, which letter, the letter, how many letters, how much higher than wide, right and down of the middle in key widths, how far along the stroke, ms.
 pub fn letters(test: &str) {
     let file = fs::read_to_string(test).unwrap(); let (keys, m) = (qwerty(), manner()); let mut out = String::new(); use std::fmt::Write;
-    for (n, r) in read(&file).iter().enumerate() { let at = places(&r.path, r.word.as_bytes(), &keys, r.high, &m); let mut long = 0.0; let mut along = vec![0.0]; for w in r.path.windows(2) { long += (w[1].0 - w[0].0).hypot((w[1].1 - w[0].1) * r.high); along.push(long); }
+    for r in &read(&file) { let n = r.line; let at = places(&r.path, r.word.as_bytes(), &keys, r.high, &m); let mut long = 0.0; let mut along = vec![0.0]; for w in r.path.windows(2) { long += (w[1].0 - w[0].0).hypot((w[1].1 - w[0].1) * r.high); along.push(long); }
         for (i, (l, p, s)) in at.iter().enumerate() { let j = along.partition_point(|a| a < s).clamp(1, along.len() - 1); let f = ((s - along[j - 1]) / (along[j] - along[j - 1]).max(1e-6)).clamp(0.0, 1.0); let t = r.ms[j - 1] + (r.ms[j] - r.ms[j - 1]) * f; let k = keys[*l as usize];
             writeln!(out, "{}\t{n}\t{}\t{i}\t{}\t{}\t{:.3}\t{:.3}\t{:.3}\t{:.3}\t{t:.0}\t{long:.2}\t{:.0}", r.who, r.word, (b'a' + l) as char, at.len(), r.high, p.0 - k.0, p.1 - k.1 * r.high, s, r.ms.last().unwrap()).unwrap(); } }
     print!("{out}");

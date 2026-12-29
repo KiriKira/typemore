@@ -39,12 +39,12 @@ def piece(real, letters, words, out, seed, limit):
         v = l.rstrip().split("\t"); p = np.array([[float(x) for x in q.split(",")] for q in v[-1].split(";")]); keep = [0]
         for i in range(1, len(p)):  # like the keyboard, and `letters`
             if np.hypot(*(p[i, 1:] - p[keep[-1], 1:])) >= .04: keep.append(i)
-        if len(keep) > 1: R.append((v[0], v[1], float(v[2]), p[keep]))
-    for l in open(letters): v = l.rstrip().split("\t"); G[int(v[1])].append((v[4], float(v[10]), float(v[7]), float(v[8])))
+        R.append((v[0], v[1], float(v[2]), p[keep]))
+    for l in open(letters): v = l.rstrip().split("\t"); G[int(v[1])].append((v[4], float(v[10]), float(v[7]), float(v[8]), v[2]))
     # Pieces of first, middle and last letters: the word, who, what comes before, what comes after; and which way the letters next to it lie.
     kind, feat, hands = ([], [], []), ([], [], []), collections.defaultdict(list)
     for n, g in G.items():
-        who, word, hi, p = R[n]; t = [x[1] for x in g]; L = len(g) - 1
+        who, word, hi, p = R[n]; assert all(x[4] == word for x in g), "the letters are of another file"; t = [x[1] for x in g]; L = len(g) - 1
         # Something else was drawn, or two letters at the same place.
         if not 1.1 < hi < 1.7 or L < 1 or any(np.hypot(x[2], x[3]) > 1.3 for x in g) or (np.diff(t) < 8).any(): continue
         k = np.array([(KEYS[x[0]][0], KEYS[x[0]][1] * hi) for x in g]); T, X, Y = p[:, 0], p[:, 1], p[:, 2] * hi

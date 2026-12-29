@@ -216,6 +216,19 @@ macro_rules! need { ($n:expr) => { match open($n) { Some(x) => x, None => { epri
     let mid: Vec<(f32, f32)> = path("women").into_iter().map(|p| (p.0 - dx, p.1 - dy)).collect(); assert!(trace(&mid, &[], b"women", &k, &k, 0.0, &Default::default()).0.iter().all(|t| t.1.abs() < 0.5 && t.2.abs() < 0.5)); let (v, m) = trace(&mid, &[], b"quanbu", &k, &k, 0.0, &Default::default()); assert!(v.is_empty() && m.iter().all(|&x| x == 0.0));
     s.reset(); s.set_lang(Lang::En); s.glide(&path("keyboard"), false); s.end_glide(); s.select(0); assert_eq!(s.traced.0.len(), 8);
 }
+/// One hand goes far past the last letter when it slides right and stops short when it slides left. The other hand is taken to do the same the other way round until it has shown what it does.
+#[test] fn hands_learn_from_each_other() {
+    use typemore_core::glide::{qwerty, trace, From, Habit, Manner}; let k = qwerty(); let m = Manner::default(); let twin = |b: u8| b"lcbjihgfedsazxwqpukyrvontm"[(b - b'a') as usize]; let words = ["women", "mingtian", "xianzai", "zhongguo", "pengyou", "gongzuo", "shijie", "keyi", "zenme", "dajia"];
+    let draw = |w: &[u8], way: f32| { let mut c: Vec<(f32, f32)> = w.iter().map(|b| k[(b - b'a') as usize]).collect(); let n = c.len(); let v = (c[n - 1].0 - c[n - 2].0, c[n - 1].1 - c[n - 2].1); let l = v.0.hypot(v.1 * 1.3); let far = if v.0 * way > 0.0 { 0.45 } else { -0.1 }; c[n - 1].0 += v.0 / l * far; c[n - 1].1 += v.1 / l * far;
+        let mut p = vec![]; for x in c.windows(2) { for t in 0..10 { let t = t as f32 / 10.0; p.push((x[0].0 + (x[1].0 - x[0].0) * t + 0.1 * way, x[0].1 + (x[1].1 - x[0].1) * t + 0.15)); } } p.push((c[n - 1].0 + 0.1 * way, c[n - 1].1 + 0.15)); p };
+    let hand = |way: f32| { let mut h = Habit::default(); for _ in 0..4 { for w in words { let w: Vec<u8> = w.bytes().map(|b| if way > 0.0 { b } else { twin(b) }).collect(); let a = h.applied(&k); let t = trace(&draw(&w, way), &[], &w, &a, &k, 0.0, &m); h.learn(&t); } } h };
+    let (right, left) = (hand(1.0), hand(-1.0)); let past = |h: &Habit, x: f32| { let d = h.manner(&m).drift; d[0] * x + d[4] }; assert!(past(&right, 1.0) > 0.2 && past(&right, -1.0) > -0.1 && past(&left, -1.0) < -0.2 && past(&left, 1.0) < 0.1, "{:?} {:?}", right.manner(&m).drift, left.manner(&m).drift);
+    let near = |a: &Habit, b: &Habit| { let (x, y) = (a.applied(&k), b.applied(&k)); (0..26).all(|i| (x[i].0 - y[i].0).abs() < 0.02 && (x[i].1 - y[i].1).abs() < 0.02) && a.manner(&m).drift.iter().zip(b.manner(&m).drift).all(|(x, y)| (x - y).abs() < 0.02) };
+    let from = |o: &Habit, f: From, most: f32| { let mut h = Habit::default(); h.borrow(o, f, most); h }; assert!(near(&from(&right, From::Other, 1e4), &left)); assert!(near(&from(&right, From::Same, 1e4), &right)); assert!(!near(&right, &left));
+    // Nobody knows which hand: what goes right for one goes left for the other, so only the rest is left. A little is a start and no more.
+    let any = from(&right, From::Any, 1e4); assert!(near(&any, &from(&left, From::Any, 1e4))); let a = any.applied(&k); assert!((0..26).map(|i| a[i].0 - k[i].0).sum::<f32>().abs() < 0.3 && (0..26).map(|i| a[i].1 - k[i].1).sum::<f32>() > 1.0);
+    let mut own = left; own.borrow(&right, From::Same, 4.0); let (a, b, c) = (past(&own, -1.0), past(&left, -1.0), past(&right, -1.0)); assert!((a - b).abs() < (a - c).abs()); assert!(near(&from(&right, From::Same, 0.0), &Habit::default()));
+}
 /// The same line is ti or tui. How long it took to get from t to i tells, for hands of any speed once they are known.
 #[test] fn letters_on_the_way_take_time() {
     use typemore_core::glide::{qwerty, Habit, Manner}; let (mut s, _u) = need!("pace"); let k = qwerty(); s.set_learning(false);

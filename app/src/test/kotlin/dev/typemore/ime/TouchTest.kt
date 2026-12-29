@@ -69,6 +69,13 @@ class TouchTest {
         Prefs.adapt = false; assertTrue(h.model.lean().all { it == 0f }); Prefs.adapt = true; h.model.forget(); assertTrue(h.model.lean().all { it == 0f }); h.close()
         val s = Settings("touch"); s.shot("touch_strokes"); assertTrue(s.says().toString(), s.says().any { "滑行输入" in it }); s.end()
         val p = Harness(InputType.TYPE_CLASS_TEXT, android.view.inputmethod.EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING); p.glide("women"); p.type(" "); p.settle(); assertTrue(p.model.lean().all { it == 0f }); p.close() }
+    /** Every way to hold the phone has its own strokes, and the engine hears of the others and whose hand they are of. */
+    @Test fun hands() {
+        assertEquals(listOf(0, 1, 1, 0, 0, 2, 2, 2), listOf("opl" to "opl", "opl" to "opr", "opr" to "ipl", "opr" to "olr", "ips" to "opb", "op" to "opr", "ops" to "opl", "opl" to "ip").map { TouchModel.whose(it.first, it.second) }); val one = 78 + TouchModel.MOVES
+        val h = Harness(); h.glide("women"); h.type(" "); h.settle(); assertEquals(one, h.model.lean().size); val own = h.model.lean()
+        h.model.use("opl"); var a = h.model.lean(); assertEquals(one * 2 + 1, a.size); assertTrue(a.take(one).all { it == 0f }); assertEquals(2f, a[one], 0f); assertArrayEquals(own, a.copyOfRange(one + 1, a.size), 2e-3f); assertSame(a, h.model.lean())
+        h.model.slid(FloatArray(TouchModel.MOVES + 3) { if (it == 0) 1f else if (it > TouchModel.MOVES) .2f else 0f }); h.model.use("opr"); a = h.model.lean(); assertEquals(one * 3 + 2, a.size); assertEquals(setOf(1f, 2f), setOf(a[one], a[one * 2 + 1])); assertTrue("not what this hand did", a.take(one).all { it == 0f })
+        h.model.forget(); assertEquals(one, h.model.lean().size); h.close() }
     @Test fun passwords() { for (t in listOf(InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD, InputType.TYPE_CLASS_TEXT)) { val h = Harness(t); h.type("qwer"); h.del(); h.type("t"); h.close(); assertEquals(t == InputType.TYPE_CLASS_TEXT, TouchModel.known().isNotEmpty()); assertEquals(t == InputType.TYPE_CLASS_TEXT, Habits.over(1).keys > 0); assertEquals(t == InputType.TYPE_CLASS_TEXT, TouchModel.slips().isNotEmpty()) } }
 
     @Test fun habits() { val h = Harness(); h.type("nihao "); h.type("shijie"); h.settle(); h.ctl.select(1); h.settle(); h.type("a"); h.del(); h.close(); val d = Habits.over(7); assertEquals(12, d.keys); assertEquals(1, d.back); assertEquals(2, d.picks); assertEquals(1, d.first); assertEquals(0, Habits.over(7, 7).keys)

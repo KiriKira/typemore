@@ -29,9 +29,9 @@ class TouchModel {
         override fun toString() = o.joinToString(",") { "%.3f".format(Locale.ROOT, it) } + ";" + n.joinToString(",") + ";" + v.joinToString(",") { "%.4f".format(Locale.ROOT, it) } + if (moves[0] > 0f) ";" + moves.joinToString(",") { "%.3f".format(Locale.ROOT, it) } else ""
         val empty get() = n.all { it == 0 }
     }
-    private var bucket = ""; private var m = Marks(null); private var sl = Marks(null, SLID); private var fresh: FloatArray? = null; private var sent: FloatArray? = null; private var pend = -1; private var px = 0f; private var py = 0f; private var dirty = false
+    private var bucket = ""; private var m = Marks(null); private var sl = Marks(null, SLID); private var others: List<Pair<Int, Marks>> = emptyList(); private var fresh: FloatArray? = null; private var sent: FloatArray? = null; private var pend = -1; private var px = 0f; private var py = 0f; private var dirty = false
     /** Nothing is learned from passwords, and from nothing at all in private mode. */ var quiet = false
-    fun use(b: String) { if (b == bucket) return; save(); bucket = b; m = read(b); sl = read(b + SLIDE); fresh = null; sent = null; last = null; wrong = null }
+    fun use(b: String) { if (b == bucket) return; save(); bucket = b; m = read(b); sl = read(b + SLIDE); others = known().filter { it.endsWith(SLIDE) && it != b + SLIDE }.map { whose(b, it.removeSuffix(SLIDE)) to read(it) }; fresh = null; sent = null; last = null; wrong = null }
 
     // A key that is taken back at once for the one beside it was hit by mistake.
     private var last: Cell? = null; private var lastAt = 0L; private var wrong: Cell? = null; private var wrongAt = 0L; private var slips: HashMap<Int, Int>? = null
@@ -45,8 +45,9 @@ class TouchModel {
     /** What the strokes of a word showed that was just written: [MOVES] numbers about how they were drawn, then letter, right and down in keys, and so on. Like a touch it counts when the next one comes. */
     fun slid(v: FloatArray) { settle(); if (!quiet && Prefs.learn) fresh = v }
     private fun settle() { val v = fresh ?: return; fresh = null; sl.moved(v); for (i in MOVES..v.size - 3 step 3) { val k = v[i].toInt(); if (k in 0 until 26) sl.saw(k, v[i + 1], v[i + 2], true) }; dirty = true; sent = null }
-    /** How far off the letters of strokes are, how often that was seen, and how the strokes are drawn: what the engine wants to know. The same array as long as nothing changes. */
-    fun lean(): FloatArray { if (!Prefs.adapt) return NONE; settle(); return sent ?: FloatArray(78 + MOVES) { if (it < 52) sl.o[it] else if (it < 78) sl.n[it - 52].toFloat() else sl.moves[it - 78] }.also { sent = it } }
+    /** How far off the letters of strokes are, how often that was seen, and how the strokes are drawn: what the engine wants to know. Then the same of the other ways to hold the phone, each after whose hand that is, to start from. The same array as long as nothing changes. */
+    fun lean(): FloatArray { if (!Prefs.adapt) return NONE; settle(); return sent ?: others.fold(told(sl)) { a, (who, m) -> a + who.toFloat() + told(m) }.also { sent = it } }
+    private fun told(m: Marks) = FloatArray(78 + MOVES) { if (it < 52) m.o[it] else if (it < 78) m.n[it - 52].toFloat() else m.moves[it - 78] }
     /** Something else came in between. */ fun other() { last = null; wrong = null }
     /** The user deleted it: that touch was a mistake and teaches nothing about its key. */
     fun undo(now: Long) { pend = -1; fresh = null; wrong = last?.takeIf { now - lastAt < SOON }; wrongAt = now; last = null }
@@ -68,16 +69,18 @@ class TouchModel {
         // Where the border moves to, away from the middle of c when it is more than 0.
         val shift = (m.o[slot(c.key.near) * 2 + axis] + m.o[slot(o.key.near) * 2 + axis]) / 2 * way; return if (-shift.coerceAtLeast(-band) > d) o else null
     }
-    fun forget() { m = Marks(null); sl = Marks(null, SLID); fresh = null; sent = null; pend = -1; dirty = false; slips = null; last = null; wrong = null }
+    fun forget() { m = Marks(null); sl = Marks(null, SLID); others = emptyList(); fresh = null; sent = null; pend = -1; dirty = false; slips = null; last = null; wrong = null }
     /** What is stored was exchanged. */ fun reload() { dirty = false; slips = null; val b = bucket; bucket = ""; use(b) }
     fun save() { settle(); if (!dirty || bucket.isEmpty()) return; dirty = false; val e = Prefs.sp.edit().putString("touch_$bucket", m.toString()); if (!sl.empty) e.putString("touch_$bucket$SLIDE", sl.toString()); slips?.let { s -> e.putString(SLIPS, s.entries.joinToString(",") { "${it.key}:${it.value}" }) }; e.apply() }
 
     companion object {
-        const val KEYS = 26 + 37; private const val RATE = .03f; private const val MOST = .18f; private const val QUICK = .02f; private const val SLID = .35f; /** Behind the name of a way of holding the phone: strokes, not touches. */ const val SLIDE = "~"; private val NONE = FloatArray(78 + MOVES); const val MOVES = 14; private const val KEEP = .99f; /** Of a key: how far a border may move. */ const val BAND = .12f; /** In dp, which matters for large keys. */ private const val NEAREST = 5f; private const val SOON = 2000L; private const val SLIPS = "touch_slips"
+        const val KEYS = 26 + 37; private const val RATE = .03f; private const val MOST = .18f; private const val QUICK = .02f; private const val SLID = .35f; /** Behind the name of a way of holding the phone: strokes, not touches. */ const val SLIDE = "~"; private val NONE = FloatArray(78 + MOVES); const val MOVES = 18; private const val KEEP = .99f; /** Of a key: how far a border may move. */ const val BAND = .12f; /** In dp, which matters for large keys. */ private const val NEAREST = 5f; private const val SOON = 2000L; private const val SLIPS = "touch_slips"
         /** The number of a key by what the engine calls it, and back to what is written on it. */
         fun slot(near: Int) = if (near < 0x80) near - 'a'.code else near - 0x80 + 26
         fun name(slot: Int) = if (slot < 26) ('a' + slot).toString() else ('ㄅ' + (slot - 26)).toString()
         fun read(bucket: String) = Marks(Prefs.sp.getString("touch_$bucket", null), if (bucket.endsWith(SLIDE)) SLID else MOST)
+        /** Whose hand it is that slides when the phone is held like [b], next to [a]: 0 the same, 1 the other one, 2 nobody knows. */
+        fun whose(a: String, b: String): Int { val x = a.drop(2).replace('b', 's'); val y = b.drop(2).replace('b', 's'); return if (x == y) 0 else if (x + y == "lr" || x + y == "rl") 1 else 2 }
         /** How often one key was taken back for another beside it: the first times [KEYS] plus the second. */
         fun slips(): HashMap<Int, Int> { val m = HashMap<Int, Int>(); Prefs.sp.getString(SLIPS, null)?.split(',')?.forEach { val (a, b) = it.split(':').takeIf { p -> p.size == 2 } ?: return@forEach; val k = a.toIntOrNull() ?: return@forEach; val n = b.toIntOrNull() ?: return@forEach; if (k in 0 until KEYS * KEYS && n > 0) m[k] = n }; return m }
         /** Every way of holding the phone that something is known about. */
