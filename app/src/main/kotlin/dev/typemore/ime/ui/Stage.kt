@@ -71,7 +71,7 @@ class Stage(ctx: Context, var theme: Theme, kbHost: KeyboardView.Host, private v
         val resize = h != kbH || !sameHands || (s.hand || s.float) && a.wide != old?.wide; arrange = a; overlay.font = a.font; screen = s; kbH = h; chin = dp(a.chin).toInt()
         // The window may keep its size while the keys inside move, so it is the card that has to ask.
         if (resize) { card.requestLayout(); if (adjust == null) host.onInsetsChanged() }
-        val edge = if (s.split) dp(a.side) else dp(maxOf(a.side, 8f)); strip.bounds(edge, if (s.split) dp(a.gap) else 0f); halve(panel)
+        val edge = if (s.split) dp(a.side) else dp(maxOf(a.side, 8f)); strip.bounds(edge, if (s.split) dp(a.gap) else 0f); strip.lefty = mode == Mode.LEFT; halve(panel)
         fills?.requestLayout(); keyboard.setKeys(layout, lang, a, s, animate); seat(); fitPad(); layPad()
         if (card.width > 0) { val x = handTarget(); if (animate && s.hand && was.hand) { if (push != 0f) slide.v = push; slide.to(x) } else slide.snap(x); push = 0f; follow() }
         invalidate()
