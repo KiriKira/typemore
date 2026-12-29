@@ -82,7 +82,7 @@ enum class Leap { LINE_START, LINE_END, START, END }
  * slow app can never make the keyboard drop a frame. Requests are handled strictly in order.
  */
 class Controller(private val ctx: Context, private val out: Out) {
-    interface Out { fun publish(s: Snap); fun caps(on: Boolean); fun cursorMoved(); /** The touchpad moved the cursor. */ fun roamed(); /** The app did not react to any way of sending. */ fun unsent(); fun outgoing(text: String, state: Outgoing.State, message: String, from: String); fun language(l: Int); /** What is selected now, if it is something to work with. */ fun chosen(c: Chosen?); /** Much is gone or changed at once, which the user may want to take back. */ fun undoable(); /** So many characters at the end of what is being translated are about to be deleted. */ fun marked(n: Int); fun dictionary(waiting: Boolean, ready: Boolean) }
+    interface Out { fun publish(s: Snap); fun caps(on: Boolean); fun cursorMoved(); /** The touchpad moved the cursor. */ fun roamed(); /** The app did not react to any way of sending. */ fun unsent(); /** [at]: where the cursor is in [text]. */ fun outgoing(text: String, at: Int, state: Outgoing.State, message: String, from: String); fun language(l: Int); /** What is selected now, if it is something to work with. */ fun chosen(c: Chosen?); /** Much is gone or changed at once, which the user may want to take back. */ fun undoable(); /** So many characters in front of the cursor in what is being translated are about to be deleted. */ fun marked(n: Int); fun dictionary(waiting: Boolean, ready: Boolean) }
 
     private val thread = HandlerThread("typemore-engine", Process.THREAD_PRIORITY_URGENT_DISPLAY).apply { start() }
     val handler: Handler = Handler.createAsync(thread.looper)
@@ -145,7 +145,7 @@ class Controller(private val ctx: Context, private val out: Out) {
 
     // ---------------------------------------------------------------- editor
 
-    private fun before(n: Int): String = tr?.let { it.text.takeLast(n) } ?: ic?.getTextBeforeCursor(n, 0)?.toString() ?: ""
+    private fun before(n: Int): String = tr?.let { it.before.takeLast(n) } ?: ic?.getTextBeforeCursor(n, 0)?.toString() ?: ""
     private fun commit(s: String) {
         if (s.isEmpty()) return; log?.add("commit") { put("s", s) }
         val t = tr; if (t != null) { t.commit(s); shown = ""; return }
@@ -183,7 +183,7 @@ class Controller(private val ctx: Context, private val out: Out) {
         engine.read(0, PAGE); show(Snap(engine.lang, engine.composing, engine.willFix && field?.fixes == true, engine.preedit, engine.total, engine.cands, engine.side, hl, engine.picked, engine.line, engine.chosen, engine.place, engine.anew)) }
     /** What the stroke that is still being drawn looks like so far is not worth a note. */
     private fun show(s: Snap) { out.publish(s); if (!stroke) log?.shown(s) }
-    private fun caps() { val f = field ?: return; out.caps(engine.lang == Lang.EN && Prefs.autocap && !f.latin && !f.terminal && !engine.composing && (tr?.let { it.text.isEmpty() || END.containsMatchIn(it.text) } ?: ((ic?.getCursorCapsMode(f.caps) ?: 0) != 0))) }
+    private fun caps() { val f = field ?: return; out.caps(engine.lang == Lang.EN && Prefs.autocap && !f.latin && !f.terminal && !engine.composing && (tr?.before?.let { it.isEmpty() || END.containsMatchIn(it) } ?: ((ic?.getCursorCapsMode(f.caps) ?: 0) != 0))) }
 
     fun page(from: Int, max: Int, done: (Array<String>) -> Unit) = handler.post { if (engine.lang >= 0) { engine.read(from, max); done(engine.cands) } }
 
@@ -283,13 +283,13 @@ class Controller(private val ctx: Context, private val out: Out) {
     // ---------------------------------------------------------------- deleting and moving
 
     fun delete(repeat: Int = 0) = handler.post {
-        val f = field ?: return@post; lastSpace = 0; log?.add("delete") { put("held", repeat) }; if (repeat == 0) { if (tr?.text != lostAt) lost = ""; if (mayLearn()) Habits.back() }
+        val f = field ?: return@post; lastSpace = 0; log?.add("delete") { put("held", repeat) }; if (repeat == 0) { if (tr?.text != lostAt || tr?.before != lostTo) lost = ""; if (mayLearn()) Habits.back() }
         if (hl >= 0) { hl = -1; engine.read(0, PAGE); compose(engine.preedit); publish(); return@post }
         if (engine.lang >= 0 && engine.composing) { engine.backspace(); flush(); if (base.isNotEmpty() && tracks()) out.undoable(); if (!engine.composing) caps(); return@post }
         val x = fix; fix = null
         if (x != null && repeat == 0 && before(x.fixed.length + x.tail.length) == x.fixed + x.tail) { batch { erase(x.fixed + x.tail); commit(x.typed) }; engine.reverted(x.typed); engine.other(); publish(); return@post }
         autoSpace = false
-        val t = tr; if (t != null && t.text.isNotEmpty()) { val n = last(t.text); val s = t.text.takeLast(n); val gone = letters(s); lost = s + lost; out.undoable(); t.erase(n); lostAt = t.text; engine.erased(gone); publish(); caps(); return@post }
+        val t = tr; if (t != null && t.text.isNotEmpty()) { val b = t.before; if (b.isEmpty()) return@post /* nor may it go to the app */; val n = last(b); val s = b.takeLast(n); val gone = letters(s); lost = s + lost; out.undoable(); t.erase(n); lostAt = t.text; lostTo = t.before; engine.erased(gone); publish(); caps(); return@post }
         var gone = 0
         if (selection > 0) { val n = selection; val s = selected(); val c = before(History.CTX); ic?.commitText("", 1); cursor = if (cursor >= 0) cursor - n else -1; selection = 0; note(s, "", cursor, c); if (s.isNotEmpty() && tracks()) out.undoable() }
         else { val long = ic?.getTextBeforeCursor(24 + History.CTX, 0)?.toString(); val b = long?.takeLast(24)
@@ -319,22 +319,30 @@ class Controller(private val ctx: Context, private val out: Out) {
     private var dragFrom = -1; /** What the finger may still reach, from the end backwards, and where each character of it begins. */ private var dragged: String? = null; private val cuts = ArrayList<Int>()
     /** How long the last [n] characters are, in what [String] counts. */
     private fun reach(n: Int): Int { val s = dragged ?: return n; if (cuts.isEmpty()) { val b = BreakIterator.getCharacterInstance(); b.setText(s); var i = b.last(); while (i != BreakIterator.DONE) { cuts += s.length - i; i = b.previous() } }; return if (n < cuts.size) cuts[n] else s.length + if (s.length < REACH) 0 else n - cuts.size + 1 }
-    /** What was deleted last while translating, and what that left. */ private var lost = ""; private var lostAt = ""
-    /** The last [n] characters are marked, and deleted once the finger is up. */
+    /** What was deleted last while translating, what that left, and how much of it is in front of the cursor. */ private var lost = ""; private var lostAt = ""; private var lostTo = ""
+    /** The last [n] characters before the cursor are marked, and deleted once the finger is up. */
     fun deleteDrag(n: Int, done: Boolean) = handler.post {
         val c = ic ?: return@post; val t = tr
-        if (t != null) { if (dragged == null) { if (shown.isNotEmpty() || engine.composing) settle(); dragged = t.text; cuts.clear() }; val k = reach(n); if (!done) { out.marked(k); return@post }; dragged = null; out.marked(0); if (k > 0) { lost = t.text.takeLast(k) + lost /* by the touch that the finger began with */; t.erase(k); lostAt = t.text; out.undoable() }; engine.other(); publish(); caps(); return@post }
+        if (t != null) { if (dragged == null) { if (shown.isNotEmpty() || engine.composing) settle(); dragged = t.before; cuts.clear() }; val k = reach(n); if (!done) { out.marked(k); return@post }; dragged = null; out.marked(0); if (k > 0) { lost = t.before.takeLast(k) + lost /* by the touch that the finger began with */; t.erase(k); lostAt = t.text; lostTo = t.before; out.undoable() }; engine.other(); publish(); caps(); return@post }
         if (dragFrom < 0) { settle(); dragFrom = cursor; dragged = if (cursor >= 0) c.getTextBeforeCursor(REACH, 0)?.toString() else null; cuts.clear() }
         if (dragFrom < 0) return@post
         val a = maxOf(0, dragFrom - reach(n)); if (done) dragged = null; if (!done) { c.setSelection(a, dragFrom); cursor = dragFrom; selection = dragFrom - a } else { if (n > 0) { c.setSelection(a, dragFrom); val s = if (tracks()) c.getSelectedText(0)?.toString() else null; c.commitText("", 1); if (s?.length == dragFrom - a) { note(s, "", a, before(History.CTX)); if (s.isNotEmpty()) out.undoable() } else dropEdits() } else c.setSelection(dragFrom, dragFrom); cursor = a; selection = 0; dragFrom = -1; engine.other(); wordContext(); publish(); caps() }
     }
-    fun moveCursor(dx: Int) = handler.post { if (tr != null) return@post; if (engine.composing) { settle(); publish() } else if (engine.lang >= 0) { engine.other(); publish() }; repeat(minOf(abs(dx), 40)) { key(if (dx < 0) KeyEvent.KEYCODE_DPAD_LEFT else KeyEvent.KEYCODE_DPAD_RIGHT) }; cursor = -1 }
+    // While something is being translated the cursor that moves is the one in the text it is made from: in the app there is only what comes out, and the next word replaces that.
+    /** That text, if there is any. */ private fun source() = tr?.takeIf { it.text.isNotEmpty() }
+    private fun move(t: Outgoing, how: Outgoing.() -> Unit) { settle(); t.how(); fix = null; autoSpace = false; lastSpace = 0; if (engine.lang >= 0) { engine.other(); wordContext(); publish(); caps() } }
+    /** Behind the first [i] characters of the text that is being translated. */
+    fun place(i: Int) = handler.post { val t = source() ?: return@post; val from = t.before.length - shown.length; val all = t.text.length; move(t) { /* What was being composed there may have become longer or shorter. */ place(if (i <= from) i else i + text.length - all) } }
+    fun moveCursor(dx: Int) = handler.post { if (tr != null) { source()?.let { move(it) { step(dx) } }; return@post }; if (engine.composing) { settle(); publish() } else if (engine.lang >= 0) { engine.other(); publish() }; repeat(minOf(abs(dx), 40)) { key(if (dx < 0) KeyEvent.KEYCODE_DPAD_LEFT else KeyEvent.KEYCODE_DPAD_RIGHT) }; cursor = -1 }
     /** The keys up and down. Where they do nothing the cursor gets there another way, see [Climb]. */
     fun climb(up: Boolean) = handler.post {
+        source()?.let { t -> move(t) { place(if (up) 0 else text.length) }; return@post }
         val f = field ?: return@post; if (tr == null && selection == 0 && !f.raw && !f.web && !gecko(f)) { settle(); val seen = look(); if (seen != null && (if (up) seen[0] != '\u0000' else seen.last() != '\u0000') && (f.lines || seen.any(::breaks))) { roam(0, if (up) -1 else 1, false); return@post } }
         settle(); publish(); key(if (up) KeyEvent.KEYCODE_DPAD_UP else KeyEvent.KEYCODE_DPAD_DOWN); cursor = -1
     }
-    fun press(code: Int, meta: Int = 0) = handler.post { settle(); publish(); key(code, meta); cursor = -1 }
+    fun press(code: Int, meta: Int = 0) = handler.post {
+        if (meta == 0) source()?.let { t -> val how: (Outgoing.() -> Unit)? = when (code) { KeyEvent.KEYCODE_DPAD_LEFT -> { { step(-1) } }; KeyEvent.KEYCODE_DPAD_RIGHT -> { { step(1) } }; KeyEvent.KEYCODE_MOVE_HOME -> { { place(0) } }; KeyEvent.KEYCODE_MOVE_END -> { { place(text.length) } }; else -> null }; if (how != null) { move(t, how); return@post } }
+        settle(); publish(); key(code, meta); cursor = -1 }
     fun edit(menuId: Int) = handler.post { settle(); publish(); val gone = if (menuId == android.R.id.cut) selected() else ""; val c = if (gone.isEmpty()) "" else before(History.CTX)
         if (menuId == android.R.id.paste) { val s = clipped(); if (s != null) { pasteHere(s); return@post }; systemPaste() } else ic?.performContextMenuAction(menuId); if (gone.isNotEmpty()) { note(gone, "", if (cursor >= 0) cursor - gone.length else -1, c); out.undoable() }; cursor = -1 }
 
@@ -361,7 +369,7 @@ class Controller(private val ctx: Context, private val out: Out) {
     fun undo(again: Boolean) = handler.post { if (field == null) return@post; log?.add("undo") { put("again", again) }; stopSending(); settle(); publish(); asks.addLast(again); if (asks.size == 1) nextUndo() }
     /** The same for the button that comes up after something was deleted or changed at once: what this keyboard did itself comes first. */
     fun takeBack() = handler.post {
-        if (field == null) return@post; val t = tr; if (t != null) { if (lost.isNotEmpty()) { settle(); t.commit(lost, true); lost = ""; engine.other(); publish(); caps() }; return@post }
+        if (field == null) return@post; val t = tr; if (t != null) { if (lost.isNotEmpty()) { settle(); if (t.text == lostAt) t.place(lostTo.length); t.commit(lost, true); lost = ""; engine.other(); publish(); caps() }; return@post }
         log?.add("undo") { put("back", true) }; stopUndo(); settle(); publish(); if (turn(false)) { own = true; undone() } else undo(false)
     }
     private fun nextUndo() {
@@ -526,7 +534,12 @@ class Controller(private val ctx: Context, private val out: Out) {
     }
     private val walk: Runnable = object : Runnable {
         override fun run() {
-            val f = field; if (f == null || f.ic == null || tr != null) { synchronized(way) { way.fill(0); goal = null; walking = false }; roaming = false; askedAt = 0L; unsure = null; climb = null; stepped = 0; return }
+            val f = field; if (f == null || f.ic == null || tr != null) {
+                val x: Int; val y: Int; val to: Leap?; synchronized(way) { x = way[0]; y = if (more) 0 else way[1]; to = goal; way.fill(0); goal = null; walking = false }; roaming = false; askedAt = 0L; unsure = null; climb = null; stepped = 0
+                // There is one line only, so up and down are its ends. A finger that slides along it does not mean them.
+                val t = if (f == null) null else source(); if (t != null && (to != null || x != 0 || y != 0)) { move(t) { if (to == Leap.START || to == Leap.LINE_START || to == null && y < 0) place(0) else if (to != null || y > 0) place(text.length) else step(x) }; out.roamed() }
+                return
+            }
             climb?.let { if (!climbed(f, it)) return }
             // An app gives an arrow key it has no use for to whatever is next to the text field, which then has the focus. So at either end of the text nothing may be sent, and that takes knowing
             // where the last key led. Web pages and terminals keep their keys, and do not always tell what is around the cursor.
@@ -645,7 +658,7 @@ class Controller(private val ctx: Context, private val out: Out) {
         if (on) tr = Outgoing(ctx, handler, { engine.lang }, object : Outgoing.Sink {
             override fun live(s: String) { if (s != liveShown) compose0(s) }
             override fun final(s: String) { dropEdits(); ic?.commitText(s, 1); if (cursor >= 0) cursor = (if (liveShown.isNotEmpty() && liveStart >= 0) liveStart else cursor) + s.length; liveShown = ""; liveStart = -1 }
-            override fun state(text: String, st: Outgoing.State, msg: String, from: String) = out.outgoing(text, st, msg, from)
+            override fun state(text: String, at: Int, st: Outgoing.State, msg: String, from: String) = out.outgoing(text, at, st, msg, from)
         }) else { tr?.close(); tr = null; if (liveShown.isNotEmpty()) ic?.finishComposingText(); liveShown = ""; liveStart = -1 }
         lost = ""; engine.reset(); publish(); caps(); regard()
     }
