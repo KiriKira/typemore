@@ -113,7 +113,7 @@ impl Glider {
     pub fn decode<L: Lexicon>(&mut self, d: &L, raw: &[(f32, f32)], keys: &Keys, top: usize) -> Vec<Hit> {
         if raw.len() < 2 { return vec![]; }
         // From here on the same distance is the same in all directions: fingers do not know about rows.
-        let high = ratio(self.high); let keys = keys.map(|k| (k.0, k.1 * high)); let (p, n, step) = resample(raw, high); let Manner { side, cut: vary, start, end: last, too, over: past, lift: lifted, off: astray, back: turned, lean, soft, pace, drift } = self.manner; let manner = self.manner; let timed = self.ms.len() == raw.len(); let wanted = top; let top = if timed { top + MORE } else { top }; let ease = |v: f32| 2.0 * soft * ((1.0 + v / soft).sqrt() - 1.0); 
+        let high = ratio(self.high); let keys = keys.map(|k| (k.0, k.1 * high)); let (p, n, step) = resample(raw, high); let Manner { side, cut: vary, start, end: last, too, over: past, lift: lifted, off: astray, back: turned, lean, soft, pace, drift } = self.manner; let manner = self.manner; let timed = credible(&self.ms, raw.len()); let wanted = top; let top = if timed { top + MORE } else { top }; let ease = |v: f32| 2.0 * soft * ((1.0 + v / soft).sqrt() - 1.0); 
         let (mut dx, mut dy) = ([0f32; N], [0f32; N]); for j in 1..n { let v = (p[j].0 - p[j - 1].0, p[j].1 - p[j - 1].1); let l = (v.0 * v.0 + v.1 * v.1).sqrt().max(1e-6); (dx[j], dy[j]) = (v.0 / l, v.1 / l); }
         let mut ex = [[0f32; N]; 26]; let mut ey = [[0f32; N]; 26]; for k in 0..26 { for j in 0..n { ex[k][j] = p[j].0 - keys[k].0; ey[k][j] = p[j].1 - keys[k].1; } }
         let mut unit = [[(0f32, 0f32); 26]; 26]; for x in 0..26 { for y in 0..26 { let v = (keys[y].0 - keys[x].0, keys[y].1 - keys[x].1); let l = (v.0 * v.0 + v.1 * v.1).sqrt(); if l > 0.0 { unit[x][y] = (v.0 / l, v.1 / l); } } }
@@ -132,7 +132,8 @@ impl Glider {
         let reach = drift.iter().map(|v| v * v).sum::<f32>().sqrt();
         let waste = 2.0 * turned * step; let end = |k: usize, j: usize| { let e = ((ex[k][j] * ex[k][j] + ey[k][j] * ey[k][j]).sqrt() - reach).max(0.0); let e = e * e * 0.5; ease(e / (last * last)).min(too + ease(e / (lifted * lifted))) + (n - 1 - j) as f32 * waste };
         let lift = |b: usize, k: usize, j: usize| { let u = unit[b][k]; let s = manner.past(u); let (x, y) = (ex[k][j] - s.0, ey[k][j] - s.1); let (a, t) = (x * u.0 + y * u.1, y * u.0 - x * u.1); let v = ease((x * x + y * y) / (2.0 * last * last)); (if a > 0.0 { v.min(too + ease(a * a / (2.0 * lifted * lifted) + t * t / (2.0 * last * last))) } else { v }) + (n - 1 - j) as f32 * waste };
-        let slack = 1.0 / (2.0 * (side * side + (furthest * vary).powi(2))); let furthest = furthest * lean.max(0.0); let mut loose = [[0f32; N]; 26]; for k in 0..26 { for j in 0..n { let e = ((ex[k][j] * ex[k][j] + ey[k][j] * ey[k][j]).sqrt() - furthest).max(0.0); loose[k][j] = ease(e * e * slack); } }
+        // Never more than `leave` asks for, whatever the hand: neither at a turn or the first letter, nor for going too far.
+        let slack = 0.5 / (side * side + (furthest * vary).powi(2)).max(start * start); let beyond = 0.5 / side.max(past).powi(2); let furthest = furthest * lean.max(0.0); let mut loose = [[0f32; N]; 26]; for k in 0..26 { for j in 0..n { let e = ((ex[k][j] * ex[k][j] + ey[k][j] * ey[k][j]).sqrt() - furthest).max(0.0); loose[k][j] = ease(e * e * slack).min(too + ease(e * e * beyond)); } }
         let mut left = [[FAR; N]; 26]; let run = &mut self.run; run.clear(); run.resize(of, FAR); let stops = &mut self.stops; stops.clear(); stops.resize(of, 0); let there = &mut self.there; there.clear(); there.resize(of, 0.0);
         for j in (0..n).rev() {
             if j + 1 < n { for (r, s) in run.iter_mut().zip(&self.step[(j + 1) * of..][..of]) { *r += s; } }
@@ -308,13 +309,15 @@ pub fn trace(raw: &[(f32, f32)], ms: &[f32], word: &[u8], keys: &Keys, middle: &
     if out.iter().any(|o| o.1.abs() > 1.2 || o.2.abs() > 1.0) { return (vec![], q); }
     let off = |i: usize| (at[i].1.0 - keys[w[i]].0, at[i].1.1 - keys[w[i]].1); let square = |a: (f32, f32)| a.0 * a.0 + a.1 * a.1; q[0] = 1.0; q[1] = square(off(0)); q[2] = square(off(last));
     for i in 1..last { let (d, much) = turn(&keys, &w, i); if much < 0.4 { continue; } let e = off(i); q[3] += 1.0; q[4] += (e.1 * d.0 - e.0 * d.1).powi(2); }
-    if ms.len() == raw.len() { let (_, n, step) = resample(raw, high); let when = clock(raw, ms, high, n, step); let when = |i: usize| when[((at[i].2 / step).round() as usize).min(n - 1)]; for i in 1..=last { q[5] += 1.0; q[6] += hop(when(i) - when(i - 1), unit(keys[w[i - 1]], keys[w[i]]).1); } }
+    if credible(ms, raw.len()) { let (_, n, step) = resample(raw, high); let when = clock(raw, ms, high, n, step); let when = |i: usize| when[((at[i].2 / step).round() as usize).min(n - 1)]; for i in 1..=last { q[5] += 1.0; q[6] += hop(when(i) - when(i - 1), unit(keys[w[i - 1]], keys[w[i]]).1); } }
     let (e, u) = (off(last), to); for (a, b) in q[7..].iter_mut().zip([u.0 * u.0, u.0 * u.1, u.1 * u.1, e.0 * u.0, e.1 * u.0, e.0 * u.1, e.1 * u.1, u.0, u.1, e.0, e.1]) { *a = b; }
     (out, q)
 }
 
 fn ratio(high: f32) -> f32 { if high > 0.0 { high.clamp(0.6, 2.2) } else { HIGH } }
 
+/// Whether these can be the times of so many points. Nothing is read from others, nor learned.
+fn credible(ms: &[f32], n: usize) -> bool { ms.len() == n && n > 1 && ms.windows(2).all(|t| t[0] <= t[1]) && (10.0..=60_000.0).contains(&(ms[n - 1] - ms[0])) }
 /// When the finger was at the points that `resample` makes.
 fn clock(raw: &[(f32, f32)], ms: &[f32], high: f32, n: usize, step: f32) -> [f32; N] {
     let seg = |i: usize| (raw[i + 1].0 - raw[i].0).hypot((raw[i + 1].1 - raw[i].1) * high); let mut out = [ms[0]; N]; let (mut i, mut done, mut l) = (0, 0.0, seg(0));

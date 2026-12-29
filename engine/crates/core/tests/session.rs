@@ -238,8 +238,9 @@ macro_rules! need { ($n:expr) => { match open($n) { Some(x) => x, None => { epri
         s.habit = Habit::default(); s.manner = Manner::default(); for w in ["women", "mingtian", "xianzai", "pengyou", "women", "mingtian"] { s.reset(); let (p, t) = draw(w, unit); assert!(s.glide_timed(&p, &t, false)); s.end_glide(); s.select(0); let t = std::mem::take(&mut s.traced); s.habit.learn(&t); } let pace = s.habit.manner(&s.manner).pace; assert!((pace - unit.ln()).abs() < 0.25, "{unit}: {pace}");
         let mut read = |w: &str, timed: bool| { s.reset(); let (p, t) = draw(w, unit); s.glide_timed(&p, if timed { &t } else { &[] }, false); s.end_glide(); s.preedit() }; assert_eq!((read("ti", true), read("tui", true)), ("ti".into(), "tui".into()), "{unit}"); assert_eq!(read("ti", false), read("tui", false));
     }
-    // Times that make no sense are no worse than none.
-    for t in [vec![0.0; 41], vec![1.0; 3], (0..41).map(|i| -i as f32).collect(), vec![f32::MAX; 41]] { s.reset(); let (p, _) = draw("women", 100.0); assert!(s.glide_timed(&p, &t, false)); s.end_glide(); assert!(s.count() > 0); s.select(0); let t = std::mem::take(&mut s.traced); s.habit.learn(&t); assert!(s.habit.manner(&s.manner).pace.is_finite()); }
+    // Times that make no sense are the same as none, and nothing is learned from them.
+    let (p, t) = draw("women", 100.0); let stuck: Vec<f32> = t.iter().map(|&x| if x > 200.0 { x - 150.0 } else { x }).collect(); let mut nan = t.clone(); nan[9] = f32::NAN; let slow = t.iter().map(|x| x * 1e4).collect(); let plain = { s.reset(); s.glide(&p, false); s.end_glide(); let c = top(&s, 12); s.reset(); c };
+    for t in [vec![0.0; 41], vec![1.0; 3], (0..41).map(|i| -i as f32).collect(), vec![f32::MAX; 41], stuck, nan, slow] { let before = s.habit.moves; s.reset(); assert!(s.glide_timed(&p, &t, false)); s.end_glide(); assert_eq!(top(&s, 12), plain); s.select(0); let t = std::mem::take(&mut s.traced); assert!(t.1[0] == 1.0 && t.1[5..7] == [0.0; 2]); s.habit.learn(&t); let after = s.habit.moves; assert!((after[6] / after[5] - before[6] / before[5]).abs() < 1e-4); }
 }
 
 /// Words from the pack behave like any other: found, committed, learned, and still known after a restart.

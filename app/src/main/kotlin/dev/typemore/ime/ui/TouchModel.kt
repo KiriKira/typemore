@@ -80,7 +80,7 @@ class TouchModel {
         fun name(slot: Int) = if (slot < 26) ('a' + slot).toString() else ('ㄅ' + (slot - 26)).toString()
         fun read(bucket: String) = Marks(Prefs.sp.getString("touch_$bucket", null), if (bucket.endsWith(SLIDE)) SLID else MOST)
         /** Whose hand it is that slides when the phone is held like [b], next to [a]: 0 the same, 1 the other one, 2 nobody knows. */
-        fun whose(a: String, b: String): Int { val x = a.drop(2).replace('b', 's'); val y = b.drop(2).replace('b', 's'); return if (x == y) 0 else if (x + y == "lr" || x + y == "rl") 1 else 2 }
+        fun whose(a: String, b: String): Int { val x = a.drop(2).replace('b', 's'); val y = b.drop(2).replace('b', 's'); return if (x == y && x != "") 0 else if (x + y == "lr" || x + y == "rl") 1 else 2 }
         /** How often one key was taken back for another beside it: the first times [KEYS] plus the second. */
         fun slips(): HashMap<Int, Int> { val m = HashMap<Int, Int>(); Prefs.sp.getString(SLIPS, null)?.split(',')?.forEach { val (a, b) = it.split(':').takeIf { p -> p.size == 2 } ?: return@forEach; val k = a.toIntOrNull() ?: return@forEach; val n = b.toIntOrNull() ?: return@forEach; if (k in 0 until KEYS * KEYS && n > 0) m[k] = n }; return m }
         /** Every way of holding the phone that something is known about. */
