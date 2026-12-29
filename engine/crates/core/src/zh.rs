@@ -299,7 +299,7 @@ impl Zh {
             let t = &self.input[i as usize..j]; if cost > if t.iter().any(|c| b"aeiou".contains(c)) { LATIN_MOST } else { LATIN_MOST_INITIALS } { continue; }
             let from = self.cols[i as usize]; let before = self.hy[from.arg as usize]; let initials = before.word != NONE && self.st[before.state as usize].depth > 0 && self.st[before.state as usize].cost >= 3.4;
             // A word chosen before is likelier, but never at the expense of pinyin: whoever once wanted men still types 我们.
-            let score = from.base + cost + C_LATIN - C_LATIN_LETTER * (t.len().min(8) - LATIN_LEAST) as f32 + if Pinyin::spells(t) { C_LATIN_PINYIN } else { -C_LATIN_LIKED * self.taste.english(t).map_or(0, |x| (x.1 - 1).max(0)) as f32 } + if initials { C_LATIN_INITIALS } else { 0.0 };
+            let score = from.base + cost + C_LATIN - C_LATIN_LETTER * (t.len().min(8) - LATIN_LEAST) as f32 + if Pinyin::spells(t) { C_LATIN_PINYIN } else { -C_LATIN_LIKED * self.liked_english(t).map_or(0, |x| (x.1 - 1).max(0)) as f32 } + if initials { C_LATIN_INITIALS } else { 0.0 };
             let h = Hyp { word: w | LATIN, uidx: NONE, lm: LM_NONE, state: self.st.len() as u32, prev: from.arg, score, row: RowAt::default() };
             let mut c = self.cols[j]; let mut at = self.hy.len() as u32;
             if (c.h1 - c.h0) as usize >= BEAM { let worst = (c.h0..c.h1).max_by(|&a, &b| self.hy[a as usize].score.total_cmp(&self.hy[b as usize].score)).unwrap(); if self.hy[worst as usize].score <= score { continue; } at = worst; self.hy[at as usize] = h; if at == c.arg { c.base = f32::MAX; } } else { self.hy.push(h); c.h1 += 1; }
@@ -1078,11 +1078,13 @@ impl Zh {
         for (w, si) in path {
             let mut t = String::new(); self.word_text(w, &mut t); let y = self.state_syls(si);
             // A word that is typed only in part has more characters than syllables: what is missing goes with the last.
-            if y.len() < 2 || abroad(w).is_some() || w & (USER_BIT | LATIN) == LATIN || t.chars().count() < y.len() { v.push((t, self.st[si as usize].end as usize)); continue; }
+            if Self::parts(w, &t, y.len()) == 1 { v.push((t, self.st[si as usize].end as usize)); continue; }
             let mut ch = t.chars(); for (k, s) in y.iter().enumerate() { v.push((if k + 1 < y.len() { ch.next().unwrap().into() } else { ch.as_str().into() }, s.2 as usize)); }
         }
         if v.len() < 2 { v.clear(); } v
     }
+    /// How many pieces the word `w`, which is `t` and was typed in `syls` syllables, is divided into: one for each of these, but English, names and what has fewer characters than that stay whole.
+    fn parts(w: u32, t: &str, syls: usize) -> usize { if syls < 2 || abroad(w).is_some() || w & (USER_BIT | LATIN) == LATIN || t.chars().count() < syls { 1 } else { syls } }
     /// The words of a candidate and the states they end in, unless it is not made of any.
     fn words_of(&self, r: &Ref) -> Option<Vec<(u32, u32)>> {
         let of = |&h: &u32| { let h = &self.hy[h as usize]; (h.word, h.state) };
@@ -1093,11 +1095,10 @@ impl Zh {
         let all = self.pieces(i); if n == 0 || n >= all.len() { return false; } let end = all[n - 1].1; let path = self.words_of(&self.cands[i].r).unwrap();
         let (mut segs, mut left): (Vec<Seg>, usize) = (vec![], n);
         for (w, si) in path {
-            if left == 0 { break; } let s = self.seg(w, si); let whole = self.st[si as usize].end as usize <= end;
-            if whole { left -= if abroad(w).is_some() || w & (USER_BIT | LATIN) == LATIN { 1 } else { self.state_syls(si).len().max(1) }; segs.push(s); continue; }
+            if left == 0 { break; } let s = self.seg(w, si); let k = Self::parts(w, &s.text, self.state_syls(si).len()); if left >= k { left -= k; segs.push(s); continue; }
             // Part of a word is a word itself, or as many as it has characters.
-            let text: String = s.text.chars().take(left).collect(); let mut part = |text: String, key: &[u16]| { let sid = self.d.find(key, &text); if sid.is_some() || key.len() == 1 { segs.push(Seg { text, key: key.to_vec(), sid: sid.unwrap_or(NONE), lm: sid.map_or(LM_NONE, |w| self.d.lm_of(w).0), ja: false }); true } else { false } };
-            if !part(text.clone(), &s.key[..left]) { for (k, c) in text.chars().enumerate() { part(c.into(), &s.key[k..k + 1]); } } left = 0;
+            let text: String = s.text.chars().take(left).collect(); let mut part = |text: String, key: &[u16]| { let sid = if key.is_empty() { None } else { self.d.find(key, &text) }; if sid.is_some() || key.len() < 2 { segs.push(Seg { text, key: key.to_vec(), sid: sid.unwrap_or(NONE), lm: sid.map_or(LM_NONE, |w| self.d.lm_of(w).0), ja: false }); true } else { false } };
+            let key = &s.key[..left.min(s.key.len())]; if key.len() < left || !part(text.clone(), key) { for (k, c) in text.chars().enumerate() { part(c.into(), key.get(k..k + 1).unwrap_or(&[])); } } left = 0;
         }
         self.edit = None; self.drawn = None; self.runs.clear(); self.alts.clear(); self.manual = true; self.offers.clear(); let (used, slid) = self.use_up(end);
         self.fixed.push(Fixed { text: segs.iter().map(|s| s.text.as_str()).collect(), input: used, slid, segs }); self.reset_lattice(); self.refresh(); true
@@ -1136,10 +1137,12 @@ impl Zh {
         let path = match c.r { Ref::Sentence(h) => self.chain(h), Ref::Rival(i) => self.rivals.get(i).to_vec(), _ => vec![] };
         let yes: Vec<(Vec<u8>, String)> = match text(&c.r) { Some(t) => vec![(self.input.clone(), t.clone())], None => path.into_iter().map(|h| self.hy[h as usize]).filter(|h| h.word & (USER_BIT | LATIN) == LATIN && h.word != NONE).map(|h| { let s = self.st[h.state as usize]; (self.input[s.start as usize..s.end as usize].to_vec(), self.english(h.word).to_string()) }).collect() };
         // Only what stands in front because of that, or before everything else, was turned down.
-        let liked = self.taste.english(&self.input).filter(|x| x.1 > 0).map(|x| x.0);
+        let liked = self.liked_english(&self.input).filter(|x| x.1 > 0).map(|x| x.0);
         let no = yes.is_empty() && self.cands[..i].iter().enumerate().any(|(k, a)| text(&a.r).is_some_and(|t| k == 0 || liked == Some(t)));
         for (k, t) in yes { self.taste.choose_english(&k, Some(&t)); } if no { self.taste.choose_english(&self.input, None); }
     }
+    /// The English word that was chosen for the letters `k` and how often, less than 0 if something else was. One that is never to be suggested again counts as not chosen.
+    pub fn liked_english(&self, k: &[u8]) -> Option<(&str, i8)> { self.taste.english(k).filter(|x| x.1 <= 0 || !self.user.is_blocked(x.0)) }
     /// The English word that was chosen for these letters before goes to place `at`, wherever it is now.
     pub fn lead_english(&mut self, at: usize, t: String) {
         let at = at.min(self.cands.len()); let old = (0..self.cands.len().min(LOOK)).find(|&i| self.text(i).as_deref() == Some(&t));

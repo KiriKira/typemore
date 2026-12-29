@@ -429,3 +429,19 @@ fn place(s: &Session) -> Option<(usize, bool)> { let z = s.zh.as_ref().unwrap();
     }
     s.reset(); for w in ["women", "mingtian"] { s.glide(&path(w), false); s.end_glide(); } assert!(s.keep(0, 2)); assert!(s.glide(&path("beijing"), false)); s.end_glide(); assert_eq!(s.preedit(), "我们ming'tian'bei'jing"); s.backspace(); s.backspace(); assert_eq!(s.preedit(), "我们ming'tian"); s.backspace(); assert_eq!(s.preedit(), "我们ming");
 }
+/// A word with fewer characters than syllables, as lists that people make have them, is one piece, and counts as one when the first half is kept.
+#[test] fn keeping_words_shorter_than_their_reading() {
+    let (mut s, _u) = need!("keep_short"); s.set_predict(false); let id = |t: &str| typemore_core::pinyin::id(t).unwrap(); let none = typemore_core::user::NONE;
+    for _ in 0..30 { s.zh.as_mut().unwrap().user.observe(none, &[id("qian"), id("wa")], "瓩", none, 1.0); s.zh.as_mut().unwrap().user.observe(none, &[id("ying"), id("li"), id("mi")], "吋寸", none, 1.0); }
+    s.set_learning(false);
+    for (keys, want, parts) in [("qianwajintianwanshang", "瓩今天晚上", vec!["瓩", "今", "天", "晚", "上"]), ("jintianqianwawanshang", "今天瓩晚上", vec!["今", "天", "瓩", "晚", "上"]), ("jintianyinglimiwanshang", "今天吋寸晚上", vec!["今", "天", "吋寸", "晚", "上"])] {
+        for n in 1..parts.len() { fresh(&mut s, keys); assert_eq!(s.text(0).unwrap(), want); assert_eq!(s.pieces(0), parts); assert!(s.keep(0, n)); let kept = parts[..n].concat(); assert!(s.preedit().starts_with(&kept), "{}", s.preedit()); s.select(0); assert!(committed(&mut s).starts_with(&kept)); }
+    }
+}
+/// English that was chosen before does not come first any more once it is never to be suggested again, wherever that was said.
+#[test] fn english_that_is_blocked() {
+    let (mut s, _u) = need!("blocked"); let at = |s: &Session, w: &str| (0..s.count()).find(|&i| s.text(i).as_deref() == Some(w));
+    let chosen = |s: &mut Session| { s.clear_learned(); for _ in 0..2 { fresh(s, "game"); pick(s, "game"); committed(s); } fresh(s, "game"); assert_eq!(at(s, "game"), Some(0)); };
+    chosen(&mut s); s.zh.as_mut().unwrap().user.forget("game"); fresh(&mut s, "game"); assert_eq!(at(&s, "game"), None, "{:?}", top(&s, 5)); s.zh.as_mut().unwrap().user.unblock("game"); fresh(&mut s, "game"); assert_eq!(at(&s, "game"), Some(0));
+    chosen(&mut s); s.en.as_mut().unwrap().user.forget("game"); fresh(&mut s, "game"); assert!(at(&s, "game") != Some(0) && at(&s, "game") != Some(1), "{:?}", top(&s, 5));
+}

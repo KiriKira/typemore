@@ -125,7 +125,7 @@ impl Session {
         if self.zh.as_ref().is_some_and(|z| !z.told().is_empty()) { return; }
         let english = self.mix_words(); let Some(z) = &mut self.zh else { return };
         if z.japanese == 0 || !z.scheme().is_latin() || z.count() == 0 { return; } let (strain, cost, named) = (z.strain(), z.best_cost(), z.leads_with_name()); let forced = strain >= 3.4;
-        let liked = z.taste.english(z.input()).is_some_and(|x| x.1 > 0); if self.japan.is_some() && !named && (forced || cost >= 20.0) { z.guess_names(1 + liked as usize); }
+        let liked = z.liked_english(z.input()).is_some_and(|x| x.1 > 0); if self.japan.is_some() && !named && (forced || cost >= 20.0) { z.guess_names(1 + liked as usize); }
         // Anything else in romaji, 食べたい for tabetai: when pinyin makes little sense of it, the Japanese engine is asked.
         let s = String::from_utf8_lossy(z.input()).into_owned(); if s.len() < 4 + z.scheme().is_double() as usize || s.contains('\'') || !forced && cost < 13.0 { return; }
         let Some((v, c)) = self.ja.as_mut().and_then(|j| j.hear(&s)) else { return };
@@ -157,7 +157,7 @@ impl Session {
             else if forced && s.len() >= 3 && cost < 16.0 { z.insert_extra(at, t); at += 1; }
         }
         // Chosen once it comes second, chosen again it comes first, until something behind it is chosen.
-        match z.taste.english(s.as_bytes()).map(|(t, n)| (t.to_string(), n)) { Some((t, n)) if n > 0 => { z.lead_english((n < 2) as usize, t.clone()); return Some(t); } Some((_, n)) if n < 0 => z.hold_english(), _ => {} }
+        match z.liked_english(s.as_bytes()).map(|(t, n)| (t.to_string(), n)) { Some((t, n)) if n > 0 && !e.user.is_blocked(&t) => { z.lead_english((n < 2) as usize, t.clone()); return Some(t); } Some((_, n)) if n < 0 => z.hold_english(), _ => {} }
         common
     }
     fn dates_ja(&mut self) { let Some(j) = &mut self.ja else { return }; let r = j.reading(); let now = self.now.unwrap_or_else(|| SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs() as i64)) + self.tz_minutes as i64 * 60; if let Some(v) = Self::date_words(&r, now, true) { for (i, t) in v.into_iter().enumerate() { j.insert_extra(2 + i, t); } } }
