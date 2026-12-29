@@ -133,6 +133,9 @@ fn stroke(word: &str, keys: &typemore_core::glide::Keys, high: f32, hand: &Hand,
     }
     let hurry = (hand.hurry * (1.0 + 0.3 * r.normal())).clamp(0.0, 0.8); let bent = r.normal() * 0.05; let mut moves: Vec<(f32, f32, (f32, f32), f32)> = vec![]; let mut at = 0.0f32;
     for w in to.windows(2) { let d = (w[1].0 - w[0].0, w[1].1 - w[0].1); let l = d.0.hypot(d.1 * high); let t = (0.06 + 0.07 * (1.0 + l).log2()) * (0.15 * r.normal()).exp(); let from = match moves.last() { Some(m) => at - hurry * t.min(m.1), None => 0.0 }; moves.push((from, t, d, bent + r.normal() * 0.03)); at = from + t; }
+    // OVER: goes past every letter by about so much, in key widths, and comes back while it is already on the way to the next. After the last one it often just lifts.
+    let over: f32 = std::env::var("OVER").ok().and_then(|v| v.parse().ok()).unwrap_or(0.0); let mut back = vec![]; let last = moves.len();
+    if over > 0.0 { for (i, m) in moves.iter_mut().enumerate() { let l = m.2.0.hypot(m.2.1 * high).max(0.1); let o = (over * (l / 3.0).clamp(0.4, 1.8).sqrt() * (0.4 * r.normal()).exp() / l).min(0.6); let d = m.2; m.2 = (d.0 * (1.0 + o), d.1 * (1.0 + o)); if i + 1 < last || r.unit() < 0.4 { back.push((m.0 + m.1 * 0.8, 0.12, (-d.0 * o, -d.1 * o), 0.0)); if i + 1 == last { at = at.max(m.0 + m.1 * 0.8 + 0.1); } } } moves.extend(back); }
     let end = at - r.unit() * 0.02; let mut out: Vec<(f32, f32)> = vec![]; let mut shake = (0.0f32, 0.0f32); let n = (end * 120.0).max(2.0) as usize;
     for i in 0..=n {
         let t = end * i as f32 / n as f32; let mut p = to[0]; shake = (shake.0 * 0.8 + r.normal() * 0.012, shake.1 * 0.8 + r.normal() * 0.012);
