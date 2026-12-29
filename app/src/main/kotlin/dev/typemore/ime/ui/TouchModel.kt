@@ -21,7 +21,7 @@ class TouchModel {
         init { val p = s?.split(';') ?: emptyList(); fun each(i: Int, f: (Int, String) -> Unit) { p.getOrNull(i)?.split(',')?.forEachIndexed(f) }
             each(0) { i, x -> if (i < o.size) o[i] = x.toFloatOrNull()?.takeIf { it.isFinite() }?.coerceIn(-most, most) ?: 0f }
             each(1) { i, x -> if (i < n.size) n[i] = maxOf(0, x.toIntOrNull() ?: 0) }; each(2) { i, x -> if (i < v.size) v[i] = x.toFloatOrNull()?.takeIf { it.isFinite() }?.coerceIn(0f, 1f) ?: 0f }
-            val w = p.getOrNull(3)?.split(',')?.mapNotNull { x -> x.toFloatOrNull()?.takeIf { it.isFinite() && it >= 0f } }; if (w?.size == MOVES) w.forEachIndexed { i, x -> moves[i] = x } }
+            val w = p.getOrNull(3)?.split(',')?.mapNotNull { x -> x.toFloatOrNull()?.takeIf { it.isFinite() } }; if (w?.size == MOVES && w.take(7).all { it >= 0f }) w.forEachIndexed { i, x -> moves[i] = x } }
         /** What one or more strokes add to that, the first number being how many. */
         fun moved(w: FloatArray) { val keep = KEEP.pow(w[0]); for (i in moves.indices) moves[i] = moves[i] * keep + w[i] }
         /** [quick]: the first few count in full. */
@@ -73,7 +73,7 @@ class TouchModel {
     fun save() { settle(); if (!dirty || bucket.isEmpty()) return; dirty = false; val e = Prefs.sp.edit().putString("touch_$bucket", m.toString()); if (!sl.empty) e.putString("touch_$bucket$SLIDE", sl.toString()); slips?.let { s -> e.putString(SLIPS, s.entries.joinToString(",") { "${it.key}:${it.value}" }) }; e.apply() }
 
     companion object {
-        const val KEYS = 26 + 37; private const val RATE = .03f; private const val MOST = .18f; private const val QUICK = .02f; private const val SLID = .35f; /** Behind the name of a way of holding the phone: strokes, not touches. */ const val SLIDE = "~"; private val NONE = FloatArray(78 + MOVES); const val MOVES = 7; private const val KEEP = .99f; /** Of a key: how far a border may move. */ const val BAND = .12f; /** In dp, which matters for large keys. */ private const val NEAREST = 5f; private const val SOON = 2000L; private const val SLIPS = "touch_slips"
+        const val KEYS = 26 + 37; private const val RATE = .03f; private const val MOST = .18f; private const val QUICK = .02f; private const val SLID = .35f; /** Behind the name of a way of holding the phone: strokes, not touches. */ const val SLIDE = "~"; private val NONE = FloatArray(78 + MOVES); const val MOVES = 14; private const val KEEP = .99f; /** Of a key: how far a border may move. */ const val BAND = .12f; /** In dp, which matters for large keys. */ private const val NEAREST = 5f; private const val SOON = 2000L; private const val SLIPS = "touch_slips"
         /** The number of a key by what the engine calls it, and back to what is written on it. */
         fun slot(near: Int) = if (near < 0x80) near - 'a'.code else near - 0x80 + 26
         fun name(slot: Int) = if (slot < 26) ('a' + slot).toString() else ('ㄅ' + (slot - 26)).toString()

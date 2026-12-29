@@ -65,7 +65,7 @@ pub extern "system" fn Java_dev_typemore_ime_engine_Native_glide(env: JNIEnv, _:
 /// How the user slides, a to z: twice as many mean distances from the middle of the key, right and down in key units, then how often each was seen, then the numbers of `glide::Moves`.
 #[no_mangle]
 pub extern "system" fn Java_dev_typemore_ime_engine_Native_habit(env: JNIEnv, _: JClass, h: jlong, v: JFloatArray) {
-    let mut b = [0f32; 85]; if env.get_float_array_region(&v, 0, &mut b).is_ok() { let k = unsafe { &mut host(h).s.habit }; for i in 0..26 { k.mean[i] = (b[i * 2], b[i * 2 + 1]); k.seen[i] = b[52 + i] as u32; } k.moves.copy_from_slice(&b[78..]); if !k.moves.iter().all(|x| x.is_finite() && *x >= 0.0) { k.moves = Default::default(); } }
+    let mut b = [0f32; 78 + typemore_core::glide::MOVES]; if env.get_float_array_region(&v, 0, &mut b).is_ok() { let k = unsafe { &mut host(h).s.habit }; for i in 0..26 { k.mean[i] = (b[i * 2], b[i * 2 + 1]); k.seen[i] = b[52 + i] as u32; } k.moves.copy_from_slice(&b[78..]); if !k.moves.iter().all(|x| x.is_finite()) || k.moves[..7].iter().any(|x| *x < 0.0) { k.moves = [0.0; typemore_core::glide::MOVES]; } }
 }
 /// What strokes showed of that since the last call, once their words were chosen: the numbers of `glide::Moves`, then letter (0 for a), right, down, and so on. Null if there is nothing.
 #[no_mangle]
