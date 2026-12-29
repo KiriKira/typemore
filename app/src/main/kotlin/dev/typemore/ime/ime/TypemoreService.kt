@@ -5,6 +5,8 @@ import android.content.Intent
 import android.content.SharedPreferences
 import android.content.res.Configuration
 import android.graphics.Color
+import android.graphics.RectF
+import android.graphics.Region
 import android.inputmethodservice.InputMethodService
 import android.os.Build
 import android.os.Bundle
@@ -12,6 +14,7 @@ import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.view.KeyEvent
+import android.view.MotionEvent
 import android.view.View
 import android.view.WindowInsets
 import android.view.inputmethod.EditorInfo
@@ -57,6 +60,7 @@ import dev.typemore.ime.ui.Adjust
 import dev.typemore.ime.ui.CandPanel
 import dev.typemore.ime.ui.ClipPanel
 import dev.typemore.ime.ui.EmojiPanel
+import dev.typemore.ime.ui.Flight
 import dev.typemore.ime.ui.Floats
 import dev.typemore.ime.ui.KeyBar
 import dev.typemore.ime.ui.Icons
@@ -137,13 +141,15 @@ class TypemoreService : InputMethodService(), KeyboardView.Host, StripView.Host,
     private fun debug() { val k = stage?.keyboard ?: return; if (Prefs.debug) { Diary.init(this); if (k.times == null) k.times = IntArray(KeyboardView.POINTS) } else k.times = null }
     override fun onStartInput(info: EditorInfo, restarting: Boolean) { super.onStartInput(info, restarting); if (!restarting) fill(emptyList(), emptyList()); if (info.packageName != asked?.packageName) away = true }
     override fun onUnbindInput() { super.onUnbindInput(); away = true }
-    override fun onFinishInputView(finishing: Boolean) { super.onFinishInputView(finishing); visible = false; stage?.run { if (finishing) pad?.cancel() else dropPad() }; retract.run(); settled.run(); drop(); fill(emptyList(), emptyList()); adjusted(); stage?.dismiss(); heard = ""; if (translating) translate(false); ctl.end(); hands.set(false, false); stage?.run { keyboard.cancelTouches(); keyboard.touches.save(); overlay.reset(); (widget(K.PAD_CLIP) as? ClipPanel)?.closed(); (widget(K.PAD_TOUCH) as? Pad)?.cancel(); if (panel === clips) clips?.closed(); closePanel() } }
+    override fun onFinishInputView(finishing: Boolean) { super.onFinishInputView(finishing); visible = false; stage?.run { if (finishing) pad?.cancel() else dropPad() }; retract.run(); settled.run(); flight?.drop(); drop(); fill(emptyList(), emptyList()); adjusted(); stage?.dismiss(); heard = ""; if (translating) translate(false); ctl.end(); hands.set(false, false); stage?.run { keyboard.cancelTouches(); keyboard.touches.save(); overlay.reset(); (widget(K.PAD_CLIP) as? ClipPanel)?.closed(); (widget(K.PAD_TOUCH) as? Pad)?.cancel(); if (panel === clips) clips?.closed(); closePanel() } }
     override fun onWindowHidden() { super.onWindowHidden(); stage?.dropPad(); floats?.keyboard(Int.MAX_VALUE) }
     override fun onUpdateSelection(os: Int, oe: Int, ns: Int, ne: Int, cs: Int, ce: Int) { super.onUpdateSelection(os, oe, ns, ne, cs, ce); ctl.selectionChanged(os, oe, ns, ne, cs, ce) }
     override fun onConfigurationChanged(c: Configuration) { posture = Posture.of(c); Icons.clear(); super.onConfigurationChanged(c); floats?.let { ui.post(it::refit) } }
     override fun onTrimMemory(level: Int) { super.onTrimMemory(level); if (level >= TRIM_MEMORY_UI_HIDDEN) { val p = stage?.panel; if (p !== emoji) emoji = null; if (p !== clips) clips = null; if (p !== cands) cands = null; if (p !== tiles) tiles = null; if (p !== result) result = null; if (p !== picker) picker = null; if (!visible) stage?.dropWidgets() } }
-    override fun onComputeInsets(o: Insets) { super.onComputeInsets(o); val s = stage ?: return; if (s.height == 0) return; val c = IntArray(1); s.insets(c, o.touchableRegion); o.contentTopInsets = c[0]; o.visibleTopInsets = c[0]; o.touchableInsets = Insets.TOUCHABLE_INSETS_REGION; if (floats != null) { s.getLocationOnScreen(place); val top = if (c[0] >= s.height) Int.MAX_VALUE else place[1] + c[0]; ui.post { if (visible) floats?.keyboard(top) } } }
+    override fun onComputeInsets(o: Insets) { super.onComputeInsets(o); val s = stage ?: return; if (s.height == 0) return; val c = IntArray(1); s.insets(c, o.touchableRegion); o.contentTopInsets = c[0]; o.visibleTopInsets = c[0]; o.touchableInsets = Insets.TOUCHABLE_INSETS_REGION; if (floats != null) { val top = top(s, c[0]); ui.post { if (visible) floats?.keyboard(top) } } }
     private val place = IntArray(2)
+    /** Upper edge of the keyboard on the screen. A floating one has none. */
+    private fun top(s: Stage, inset: Int): Int { if (inset >= s.height) return Int.MAX_VALUE; s.getLocationOnScreen(place); return place[1] + inset }
     override fun onInsetsChanged() { window?.window?.decorView?.requestLayout() }
 
     // ---------------------------------------------------------------- arrangement
@@ -392,19 +398,39 @@ class TypemoreService : InputMethodService(), KeyboardView.Host, StripView.Host,
     private var floats: Floats? = null
     /** What is between the halves. A new view gets it again. */ private var kept: Shown? = null
     /** What is to float as soon as the user has allowed it, and until when. */ private var wanted: Clip? = null; private var wantedTill = 0L
-    private fun look(c: Clip, done: (Shown) -> Unit) { if (c.secret) return; if (c.image) store.picture(c) { if (it == null) say(str(S.image_broken)) else done(Shown(c.id, null, it)) } else store.full(c.id) { done(Shown(c.id, it.text, null)) } }
+    private fun look(c: Clip, fail: () -> Unit = {}, done: (Shown) -> Unit) { if (c.secret) return; if (c.image) store.picture(c) { if (it == null) { say(str(S.image_broken)); fail() } else done(Shown(c.id, null, it)) } else store.full(c.id) { done(Shown(c.id, it.text, null)) } }
     private fun say(s: String) = Toast.makeText(this, s, Toast.LENGTH_SHORT).show()
+    private fun windows() = floats ?: Floats(applicationContext) { store.copyText(it); say(str(S.copied)) }.also { floats = it }
     override fun float(c: Clip) {
-        if (Floats.allowed(this)) { look(c) { w -> val f = floats ?: Floats(applicationContext) { store.copyText(it); say(str(S.copied)) }.also { floats = it }; if (f.show(w, theme)) { closePanel(); onInsetsChanged() } else say(str(S.float_denied)) }; return }
+        if (Floats.allowed(this)) { look(c) { w -> if (windows().show(w, theme) != null) { closePanel(); onInsetsChanged() } else say(str(S.float_denied)) }; return }
         stage?.strip?.prompt(StripView.Prompt(R.drawable.ic_picture_in_picture_alt, str(S.float_ask), null, listOf(str(S.float_allow) to { wanted = c; wantedTill = SystemClock.elapsedRealtime() + 5 * 60_000; requestHideSelf(0); allow() })) {})
     }
     /** Since Android 11 this is the list of all apps, whatever is asked for. */
     private fun allow() { val i = Intent(android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION, android.net.Uri.parse("package:$packageName")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK); if (Build.VERSION.SDK_INT >= 30) Toast.makeText(this, str(S.float_find, str(S.app_name)), Toast.LENGTH_LONG).show(); runCatching { startActivity(i) }.onFailure { say(str(S.no_setting)) } }
     private fun floatAsked() { val c = wanted ?: return; if (SystemClock.elapsedRealtime() > wantedTill) wanted = null else if (Floats.allowed(this)) { wanted = null; float(c) } }
     override val roomy get() = stage?.roomy == true
-    override fun carry(c: Clip, e: android.view.MotionEvent) {
-        val s = stage ?: return; val end = e.actionMasked != android.view.MotionEvent.ACTION_MOVE; val to = s.carry(if (c.image) c.name else c.text.trim().take(60).replace(Regex("\\s+"), " "), e.rawX, e.rawY, end); if (e.actionMasked != android.view.MotionEvent.ACTION_UP) return
-        when (to) { Stage.Place.APP -> float(c); Stage.Place.GAP -> between(c); null -> {} }
+    /** What is under the finger or on its way from there. What it holds is read right away, so that it is there when the finger lets go. */
+    private var flight: Flight? = null; private var load: Clip? = null; private var loaded: Shown? = null; /** Let go of before it was read. */ private var early = false
+    override fun lift(c: Clip, card: View, at: RectF, e: MotionEvent, hidden: (Boolean) -> Unit) {
+        val s = stage ?: return; flight?.drop(); load = c; loaded = null; early = false; lateinit var f: Flight
+        f = Flight(this, theme, card, c.image, at, e.rawX, e.rawY, s.gap(), s.edge, object : Flight.Host { override fun onLifted() { hidden(true); s.peek(true) }; override fun onLanded() { hidden(false); if (flight === f) { flight = null; load = null; loaded = null } } }); flight = f; f.start(s)
+        look(c, { if (flight === f) { s.peek(false); f.back() } }) { w -> if (flight !== f) return@look; loaded = w; if (Floats.allowed(this)) { val o = windows(); val top = IntArray(1); s.insets(top, Region()); o.keyboard(top(s, top[0])); o.preview(f, w, theme) }; if (f.gap != null) f.asBoard(Sheet(this, theme, Shown(w.id, w.text?.take(4000), w.picture), this)); if (early) land(f, w) }
+    }
+    override fun carry(e: MotionEvent) {
+        val f = flight ?: return
+        when (e.actionMasked) {
+            MotionEvent.ACTION_MOVE -> if (f.move(e.rawX, e.rawY)) stage?.performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK)
+            MotionEvent.ACTION_UP -> { f.move(e.rawX, e.rawY); val w = loaded; if (f.over == null) back(f) else if (w == null) early = true else land(f, w) }
+            else -> back(f)
+        }
+    }
+    private fun back(f: Flight) { stage?.peek(false); f.back() }
+    private fun land(f: Flight, w: Shown) {
+        val s = stage ?: return f.drop()
+        if (f.over == Flight.Place.GAP) { kept = w; closePanel(); val b = Sheet(this, theme, w, this); s.openBoard(b, false); b.alpha = 0f; f.land { b.alpha = 1f }; return }
+        // Without the permission it goes back, and the keyboard asks for that.
+        val at = f.window(); if (at == null) { val c = load; back(f); if (c != null) float(c); return }
+        val v = windows().show(w, theme, at); if (v == null) { back(f); say(str(S.float_denied)); return }; v.alpha = 0f; closePanel(); onInsetsChanged(); f.land { v.alpha = 1f }
     }
     override fun between(c: Clip) = look(c) { w -> kept = w; closePanel(); stage?.openBoard(Sheet(this, theme, w, this), true) }
     override fun onSheetClosed(s: Sheet) { kept = null; stage?.dropBoard() }

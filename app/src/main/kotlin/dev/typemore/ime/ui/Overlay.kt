@@ -4,7 +4,6 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Paint
-import android.graphics.RectF
 import android.os.SystemClock
 import android.view.View
 import kotlin.math.abs
@@ -22,19 +21,6 @@ class Overlay(ctx: Context, var theme: Theme) : View(ctx), Ticker.Anim {
     // menu
     private var items: List<String> = emptyList(); private var sel = 0; private var menuA = 0f; private var menuOn = false
     private var mx = 0f; private var my = 0f; private var cw = 0f; private var ch = 0f; private var cols = 1; /** Where the mark of what is chosen is on its way to that. */ private var sx = 0f; private var sy = 0f
-
-    // something that is dragged, and where it can go
-    class Drop(val area: RectF, val label: String)
-    private var load: String? = null; private var lx = 0f; private var ly = 0f; private var drops = emptyList<Drop>(); private var over = -1; private val card = textPaint(dp(14f), align = Paint.Align.LEFT)
-    /** Returns whether it came over another place than before. */
-    fun carry(text: String, x: Float, y: Float, to: List<Drop>, at: Int): Boolean { val new = at != over && at >= 0; load = text; lx = x; ly = y; drops = to; over = at; invalidate(); return new }
-    fun land() { if (load == null) return; load = null; drops = emptyList(); over = -1; invalidate() }
-    private fun drawLoad(c: Canvas) {
-        val s = load ?: return; val r = dp(14f)
-        for ((i, d) in drops.withIndex()) { val on = i == over; fill.color = if (on) theme.chip else theme.card; fill.alpha = 225; c.drawRoundRect(d.area, r, r, fill); fill.alpha = 255; line.color = theme.accent; line.alpha = if (on) 255 else 110; line.strokeWidth = dp(if (on) 2f else 1f); c.drawRoundRect(d.area, r, r, line)
-            card.color = if (on) theme.text else theme.textDim; card.textAlign = Paint.Align.CENTER; c.drawText(d.label, d.area.centerX(), card.baseline(d.area.centerY()), card); card.textAlign = Paint.Align.LEFT }
-        val w = minOf(card.measureText(s) + dp(28f), dp(190f)); val h = dp(40f); val l = (lx - w / 2).coerceIn(0f, maxOf(0f, width - w)); val t = maxOf(0f, ly - h - dp(14f)); shade.color = theme.chip; c.drawRoundRect(l, t, l + w, t + h, r, r, shade); card.color = theme.text; c.drawText(card.fit(s, w - dp(26f)), l + dp(14f), card.baseline(t + h / 2), card); card.textSize = dp(14f)
-    }
 
     // trail: ring buffer of points with time stamps
     private val n = 96; private val px = FloatArray(n); private val py = FloatArray(n); private val pt = LongArray(n); private var head = 0; private var count = 0; private var trailing = false
@@ -100,8 +86,7 @@ class Overlay(ctx: Context, var theme: Theme) : View(ctx), Ticker.Anim {
                 val s = items[i]; label.color = if (on) theme.onAccent else theme.onBubble; label.alpha = a; label.textSize = dp(22f); val w = label.measureText(s); if (w > cw - dp(6f)) label.textSize = dp(22f) * (cw - dp(6f)) / w; c.drawText(s, x + cw / 2 + label.nudge(s), label.baseline(y + ch / 2), label) }
             c.restore()
         }
-        drawLoad(c)
     }
-    fun reset() { land(); for (b in bubbles) { b.on = false; b.a = 0f }; menuOn = false; menuA = 0f; count = 0; invalidate() }
+    fun reset() { for (b in bubbles) { b.on = false; b.a = 0f }; menuOn = false; menuA = 0f; count = 0; invalidate() }
     companion object { private const val TRAIL_MS = 260f; fun near(a: Float, b: Float) = abs(a - b) < .5f }
 }

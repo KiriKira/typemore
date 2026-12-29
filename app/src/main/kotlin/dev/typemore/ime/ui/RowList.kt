@@ -44,6 +44,7 @@ abstract class RowList(ctx: Context, var theme: Theme) : View(ctx), Ticker.Anim 
     fun reload(keep: Boolean = false) { if (width == 0) return; arrange(width); val n = rows(); tops = IntArray(n + 1); for (i in 0 until n) tops[i + 1] = tops[i] + rowHeight(i); drop(); if (!keep) { scroller.abortAnimation(); off = 0f } else off = off.coerceIn(0f, max); downRow = -1; hotRect = null; invalidate() }
     fun refresh(i: Int) { live.get(i)?.let { pool += it; live.remove(i) }; invalidate() }
     fun rowTop(i: Int) = tops[i]
+    /** Where it is in the view now. */ fun rowY(i: Int) = tops[i] - off
     fun scrollToRow(i: Int) { scroller.abortAnimation(); scroller.startScroll(0, off.toInt(), 0, (tops[i].toFloat().coerceAtMost(max) - off).toInt(), 260); Ticker.start(this) }
     /** Row [i] at the top, or as far up as it gets, without any movement to see. */
     fun show(i: Int) { if (i in 1 until tops.size) { off = tops[i].toFloat().coerceAtMost(max); invalidate() } }
@@ -75,7 +76,7 @@ abstract class RowList(ctx: Context, var theme: Theme) : View(ctx), Ticker.Anim 
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN -> { val moving = !scroller.isFinished; scroller.abortAnimation(); y0 = e.y; x0 = e.x; off0 = off; drag = moving; down = true; held = false; downRow = if (e.y + off < total) find(e.y + off) else -1
                 if (!moving && downRow >= 0) { hotRect = hot(downRow, e.x, e.y + off - tops[downRow]); hotA = 1f; postDelayed(hold, 380); invalidate() }; parent.requestDisallowInterceptTouchEvent(true) }
-            MotionEvent.ACTION_MOVE -> { if (carrying) { onCarry(e); return true }; if (held && !drag && maxOf(abs(e.y - y0), abs(e.x - x0)) > dp(10f) && onCarry(e)) { carrying = true; return true }; if (!drag && abs(e.y - y0) > dp(7f)) { drag = true; y0 = e.y; off0 = off; removeCallbacks(hold); down = false; Ticker.start(this) }; if (drag) { off = (off0 + y0 - e.y).coerceIn(0f, max); invalidate() } }
+            MotionEvent.ACTION_MOVE -> { if (carrying) { onCarry(e); return true }; if (held && !drag && maxOf(abs(e.y - y0), abs(e.x - x0)) > dp(7f) && onCarry(e)) { carrying = true; return true }; if (!drag && abs(e.y - y0) > dp(7f)) { drag = true; y0 = e.y; off0 = off; removeCallbacks(hold); down = false; Ticker.start(this) }; if (drag) { off = (off0 + y0 - e.y).coerceIn(0f, max); invalidate() } }
             MotionEvent.ACTION_UP -> { removeCallbacks(hold); down = false; Ticker.start(this); if (carrying) { carrying = false; onCarry(e) } else
                 if (drag) { v.computeCurrentVelocity(1000); if (abs(v.yVelocity) > dp(60f)) { scroller.fling(0, off.toInt(), 0, -v.yVelocity.toInt(), 0, 0, 0, max.toInt()); Ticker.start(this) } }
                 else if (!held && downRow >= 0 && hot(downRow, e.x, e.y + off - tops[downRow]) != null) { if (Prefs.haptic > 0) performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP); onTap(downRow, e.x, e.y + off - tops[downRow]) }; vt?.recycle(); vt = null }
