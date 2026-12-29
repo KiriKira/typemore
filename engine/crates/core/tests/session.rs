@@ -213,7 +213,7 @@ macro_rules! need { ($n:expr) => { match open($n) { Some(x) => x, None => { epri
     // A thumb that does not reach the sides: what the other keys show is expected of those that were never seen, each on its own side.
     let mut short = Habit::default(); for c in b"wertyuiosdfghjkxcvbnm" { let i = (c - b'a') as usize; short.learn(&[(i as u8, (5.0 - k[i].0) * 0.06, 0.0); 9]); } let a = short.applied(&k); let off = |c: u8| { let i = (c - b'a') as usize; a[i].0 - k[i].0 }; assert!(off(b'q') > 0.1 && off(b'p') < -0.1 && off(b'g').abs() < 0.05, "{} {} {}", off(b'q'), off(b'p'), off(b'g'));
     // In the middle of the keys there is little to learn, only that turns are not cut as short as most people do, and nothing at all from a stroke that means something else.
-    let mid: Vec<(f32, f32)> = path("women").into_iter().map(|p| (p.0 - dx, p.1 - dy)).collect(); assert!(trace(&mid, b"women", &k, &k, 0.0).iter().all(|t| t.1.abs() < 0.5 && t.2.abs() < 0.5)); assert!(trace(&mid, b"quanbu", &k, &k, 0.0).is_empty());
+    let mid: Vec<(f32, f32)> = path("women").into_iter().map(|p| (p.0 - dx, p.1 - dy)).collect(); assert!(trace(&mid, b"women", &k, &k, 0.0, &Default::default()).iter().all(|t| t.1.abs() < 0.5 && t.2.abs() < 0.5)); assert!(trace(&mid, b"quanbu", &k, &k, 0.0, &Default::default()).is_empty());
     s.reset(); s.set_lang(Lang::En); s.glide(&path("keyboard"), false); s.end_glide(); s.select(0); assert_eq!(s.traced.len(), 8);
 }
 
