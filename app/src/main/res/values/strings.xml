@@ -677,6 +677,17 @@
     <string name="debug_clear_msg">Everything recorded will be deleted. This can’t be undone.</string>
     <string name="debug_note">Recorded: keys, touch positions, glide paths, suggestions, the text you enter, a few characters before the cursor, and which app it was.\nNot recorded: password and number fields, terminals, incognito mode and fields that ask not to be learned from. Of pasted text, only the length.\nThe log stays on this phone. An exported file contains what you typed, so don’t make it public.</string>
 
+    <!-- Crash reports -->
+    <string name="crash_title">%1$s stopped unexpectedly last time</string>
+    <string name="crash_note">Nothing you typed is in this report. Once it is on GitHub, anyone can read it.</string>
+    <string name="crash_github">Post on GitHub</string>
+    <string name="crash_doing">What I was doing before the crash:</string>
+    <string name="crash_section">Crash reports</string>
+    <string name="crash_none">No crashes so far</string>
+    <string name="crash_clear_ask">Clear the crash reports?</string>
+    <string name="crash_strip">The keyboard just crashed</string>
+    <string name="crash_look">View report</string>
+
     <!-- About -->
     <string name="version">Version</string>
     <string name="update_check">Check for updates</string>

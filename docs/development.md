@@ -57,14 +57,14 @@ gradle :app:assembleRelease -Pkeystore=你的.jks -PkeystorePass=密码
 ## 测试
 
 ```bash
-scripts/dict.sh unpack /tmp/dict && cd engine && TYPEMORE_DICT=/tmp/dict cargo test --release -p typemore-core
+scripts/dict.sh unpack /tmp/dict && cd engine && TYPEMORE_DICT=/tmp/dict cargo test --release -p typemore-core -p typemore-jni
 ```
 
 ```bash
 cd engine && cargo build --release -p typemore-jni && cd .. && scripts/ut.sh 'dev.typemore.ime.*Test'
 ```
 
-手机上认错的字，可以打开调试记录再导出来查，格式见 [debug-log.md](debug-log.md)。
+手机上认错的字，可以打开调试记录再导出来查，格式见 [debug-log.md](debug-log.md)。崩溃报告怎么读，见 [crash-reports.md](crash-reports.md)。
 
 `tests/chaos.rs` 用随机操作压引擎，`ROUNDS=2000000` 可以跑久一点。
 

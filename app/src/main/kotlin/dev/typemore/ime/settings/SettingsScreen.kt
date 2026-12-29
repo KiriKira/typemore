@@ -14,6 +14,7 @@ import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
+import dev.typemore.ime.Crash
 import dev.typemore.ime.Lang
 import dev.typemore.ime.Mode
 import dev.typemore.ime.Posture
@@ -52,10 +53,21 @@ class SettingsScreen : Activity() {
     private val name get() = getString(R.string.app_name)
     private val stack = ArrayList<String>(); lateinit var theme: Theme; private set
      private var editing: Profile? = null; private var exporting: Layout? = null; private var withWords = false
-    override fun onCreate(b: Bundle?) { super.onCreate(b); Prefs.init(this); if (b == null && Prefs.guide == Prefs.GUIDE_DUE && intent.getStringExtra("section") == null) { Prefs.news = version; startActivity(Intent(this, GuideActivity::class.java)); finish(); return }; runCatching { Girls.settle(this) }; dev.typemore.ime.engine.Dicts.prepare(this); theme = Theme(this); Page.bars(this, theme); size = resources.configuration.let { Triple(it.screenWidthDp, it.screenHeightDp, it.densityDpi) }; val s = b?.getStringArrayList("stack")?.filter { it != "profile" && it != "rule" }; if (s.isNullOrEmpty()) { stack += "home"; intent.getStringExtra("section")?.let { stack += it } } else stack += s; show(); if (b == null) asked(intent); updated() }
-    override fun onDestroy() { super.onDestroy(); news?.drop() }
+    override fun onCreate(b: Bundle?) { super.onCreate(b); Prefs.init(this); if (b == null && Prefs.guide == Prefs.GUIDE_DUE && intent.getStringExtra("section") == null) { Prefs.news = version; startActivity(Intent(this, GuideActivity::class.java)); finish(); return }; runCatching { Girls.settle(this) }; dev.typemore.ime.engine.Dicts.prepare(this); theme = Theme(this); Page.bars(this, theme); size = resources.configuration.let { Triple(it.screenWidthDp, it.screenHeightDp, it.densityDpi) }; val s = b?.getStringArrayList("stack")?.filter { it != "profile" && it != "rule" }; if (s.isNullOrEmpty()) { stack += "home"; intent.getStringExtra("section")?.let { stack += it } } else stack += s; show(); if (b == null) asked(intent); updated(); crashed() }
+    override fun onDestroy() { super.onDestroy(); news?.drop(); report?.dismiss() }
     /** The first time after an update: what is new. Whoever was sent here to answer a question is not asked to read it now. */
     private fun updated() { if (Prefs.news == version || intent.getStringExtra("ask") != null || intent.getBooleanExtra("only", false)) return; val l = News.since(Prefs.news, version); if (l.isEmpty()) Prefs.news = version else tell(str(S.news_title, News.plain(version)), l) }
+    /** After a crash, what is known of it, until the user has decided what to do with it. */
+    private fun crashed() { if (intent.getBooleanExtra("only", false) || intent.getStringExtra("ask") == "shots") return; kotlin.concurrent.thread(name = "crash") { val r = runCatching { Crash.unseen() }.getOrNull() ?: return@thread; runOnUiThread { if (!isDestroyed && !isFinishing && report?.isShowing != true) tell(r, str(S.crash_title, name)) } } }
+    private var report: AlertDialog? = null
+    /** The report as it would be passed on: issues can be read by anyone, so it is to be seen before. */
+    private fun tell(r: Crash.Report, title: String) {
+        val b = AlertDialog.Builder(this).setTitle(title); val c = b.context; val box = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(24), dp(8), dp(24), 0) }
+        box.addView(TextView(c).apply { text = str(S.crash_note); textSize = 14f })
+        box.addView(android.widget.ScrollView(c).apply { addView(TextView(c).apply { text = r.text.trim(); textSize = 11f; typeface = android.graphics.Typeface.MONOSPACE; setTextIsSelectable(true); setPadding(0, dp(12), 0, dp(4)) }) }, LinearLayout.LayoutParams(-1, -2, 1f))
+        fun done() = Crash.seen(r)
+        report = b.setView(box).setPositiveButton(str(S.crash_github)) { _, _ -> done(); web(Crash.issue(r, str(S.crash_doing))) }.setNeutralButton(str(S.key_copy)) { _, _ -> done(); ClipStore.get(this).copyText(r.text); toast(str(S.copied)) }.setNegativeButton(str(S.close)) { _, _ -> done() }.setOnCancelListener { done() }.show()
+    }
     private var news: NewsWindow? = null; private var again: (() -> Unit)? = null
     private fun tell(title: String, l: List<News.Release>) { again = { tell(title, l) }; news?.drop(); news = NewsWindow(this, theme, title, l, { n -> stack.clear(); stack += "home"; stack += n; show() }) { news = null; again = null; Prefs.news = version } }
     override fun onNewIntent(i: Intent) { super.onNewIntent(i); stack.clear(); stack += "home"; i.getStringExtra("section")?.let { stack += it }; show(); asked(i) }
@@ -316,7 +328,7 @@ class SettingsScreen : Activity() {
         if (req == 8) { d?.data?.let { Backup.export(this, withWords, it) }; return }; if (req == 9) { d?.data?.let { u -> restore { contentResolver.openInputStream(u) ?: throw java.io.IOException(str(S.cannot_read)) } }; return }
         if (req == 3) { val many = d?.clipData; val l = if (many != null) List(many.itemCount) { many.getItemAt(it).uri }.filterNotNull() else listOfNotNull(d?.data); if (l.isNotEmpty()) Books.import(this, l); return }
         val u = d?.data ?: return; if (req == 5 || req == 6) { colours.file(req, u); return }; if (req == 7) { Diary.export(this, u) { e -> runOnUiThread { toast(if (e == null) str(S.exported) else str(S.failed, e)) } }; return }; if (req == 4) { val (from, f) = saving ?: return; Books.export(this, from, f, u); return }
-        try { if (req == 1) { val t = contentResolver.openInputStream(u)!!.use { val b = it.readNBytesCompat(1 shl 20); String(b) }; val l = Layouts.import(this, t); toast(str(S.imported, l.name)); show() } else if (req == 2) { val x = exporting ?: return; contentResolver.openOutputStream(u, "wt")!!.use { it.write(x.toJson().toString(2).toByteArray()) }; toast(str(S.exported)) } } catch (e: Exception) { toast(str(S.failed, e.message ?: str(S.cannot_read))) } }
+        try { if (req == 1) { val t = contentResolver.openInputStream(u)!!.use { val b = it.readNBytesCompat(1 shl 20); String(b) }; val l = Layouts.import(this, t); toast(str(S.imported, l.name)); show() } else if (req == 10) { contentResolver.openOutputStream(u, "wt")!!.use { it.write(Crash.all().joinToString("\n\n") { r -> r.text }.toByteArray()) }; toast(str(S.exported)) } else if (req == 2) { val x = exporting ?: return; contentResolver.openOutputStream(u, "wt")!!.use { it.write(x.toJson().toString(2).toByteArray()) }; toast(str(S.exported)) } } catch (e: Exception) { toast(str(S.failed, e.message ?: str(S.cannot_read))) } }
     fun java.io.InputStream.readNBytesCompat(max: Int): ByteArray { val o = java.io.ByteArrayOutputStream(); val b = ByteArray(8192); while (o.size() <= max) { val n = read(b); if (n < 0) return o.toByteArray(); o.write(b, 0, n) }; throw java.io.IOException(str(S.too_big)) }
 
     private fun debug(p: Page) {
@@ -325,6 +337,10 @@ class SettingsScreen : Activity() {
         Diary.look { n, since -> runOnUiThread { size.isEnabled = n > 0; size.findViewWithTag<android.widget.TextView>("sub").text = if (n == 0L) str(S.debug_empty) else str(S.debug_since, android.text.format.Formatter.formatShortFileSize(this, n), android.text.format.DateUtils.formatDateTime(this, since, android.text.format.DateUtils.FORMAT_SHOW_DATE or android.text.format.DateUtils.FORMAT_SHOW_TIME or android.text.format.DateUtils.FORMAT_NO_YEAR or android.text.format.DateUtils.FORMAT_ABBREV_MONTH)) } }
         p.row(str(S.clear)) { p.confirm(str(S.debug_clear_ask), str(S.debug_clear_msg), str(S.clear)) { Diary.clear { runOnUiThread { toast(str(S.cleared)); if (stack.last() == "debug") show() } } } }
         p.note(str(S.debug_note))
+        p.section(str(S.crash_section)); val all = Crash.all(); if (all.isEmpty()) { p.row(str(S.crash_none), f = null); return }
+        for (r in all) { val at = java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.MEDIUM, java.text.DateFormat.SHORT).format(java.util.Date(r.time)); p.row(at, r.head) { tell(r, at) } }
+        p.row(str(S.export)) { @Suppress("DEPRECATION") startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("text/plain").putExtra(Intent.EXTRA_TITLE, "typemore-crash-${java.text.SimpleDateFormat("yyyyMMdd-HHmm", java.util.Locale.ROOT).format(java.util.Date())}.txt"), 10) }
+        p.row(str(S.clear)) { p.confirm(str(S.crash_clear_ask), str(S.debug_clear_msg), str(S.clear)) { Crash.clear(); toast(str(S.cleared)); show() } }
     }
 
     private fun about(p: Page) {

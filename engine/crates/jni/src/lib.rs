@@ -2,7 +2,16 @@
 //! shared direct buffer.
 use typemore_core::{bin::Container, book, pinyin::Scheme, session::{Lang, Session}};
 use jni::{objects::{JByteBuffer, JClass, JFloatArray, JString}, sys::{jboolean, jfloat, jint, jlong}, JNIEnv};
-use std::{fs::File, io::Read, os::unix::fs::FileExt, path::{Path, PathBuf}};
+use std::{fs::File, io::{Read, Write}, os::unix::fs::FileExt, path::{Path, PathBuf}};
+
+/// Where in the source the engine broke goes into a file in `dir`, one line each time, for the report of the crash (Crash.kt).
+/// Only the place: the message may quote what was typed.
+fn note_breaks(dir: PathBuf) {
+    static ONCE: std::sync::Once = std::sync::Once::new(); let p = dir.join("engine-errors.txt");
+    ONCE.call_once(|| std::panic::set_hook(Box::new(move |i| { let Some(l) = i.location() else { return };
+        if std::fs::metadata(&p).is_ok_and(|m| m.len() > 4096) { let _ = std::fs::remove_file(&p); }
+        if let Ok(mut f) = File::options().create(true).append(true).open(&p) { let _ = writeln!(f, "{}:{}:{}", l.file(), l.line(), l.column()); } })));
+}
 
 struct Host { s: Session, buf: *mut u16, cap: usize, near: Vec<(u8, f32)> }
 
@@ -11,7 +20,7 @@ unsafe fn host<'a>(h: jlong) -> &'a mut Host { &mut *(h as *mut Host) }
 
 #[no_mangle]
 pub extern "system" fn Java_dev_typemore_ime_engine_Native_create(mut env: JNIEnv, _: JClass, dir: JString, buf: JByteBuffer) -> jlong {
-    let Ok(d) = env.get_string(&dir) else { return 0 }; let d: String = d.into();
+    let Ok(d) = env.get_string(&dir) else { return 0 }; let d: String = d.into(); note_breaks(PathBuf::from(&d));
     let (Ok(p), Ok(n)) = (env.get_direct_buffer_address(&buf), env.get_direct_buffer_capacity(&buf)) else { return 0 };
     Box::into_raw(Box::new(Host { s: Session::new(&PathBuf::from(d)), buf: p as *mut u16, cap: n / 2, near: Vec::new() })) as jlong
 }
@@ -163,4 +172,13 @@ pub extern "system" fn Java_dev_typemore_ime_engine_Native_teach(mut env: JNIEnv
 pub extern "system" fn Java_dev_typemore_ime_engine_Native_exportBook(mut env: JNIEnv, _: JClass, dir: JString, from: JString, format: jint, file: JString) -> jint {
     let mut get = |s: &JString| env.get_string(s).map(String::from).unwrap_or_default(); let (dir, from, file) = (get(&dir), get(&from), get(&file)); let Some(&f) = book::Format::ALL.get(format as usize) else { return -1 };
     book::export(Path::new(&dir), &from, f).and_then(|(b, n)| std::fs::write(file, b).map(|_| n as jint)).unwrap_or(-1)
+}
+
+#[cfg(test)]
+mod tests {
+    #[test] fn a_break_leaves_its_place_and_nothing_typed() {
+        let dir = std::env::temp_dir().join(format!("typemore-breaks-{}", std::process::id())); let _ = std::fs::remove_dir_all(&dir); std::fs::create_dir_all(&dir).unwrap(); super::note_breaks(dir.clone());
+        for _ in 0..300 { let _ = std::panic::catch_unwind(|| panic!("我的密码")); } let s = std::fs::read_to_string(dir.join("engine-errors.txt")).unwrap(); std::fs::remove_dir_all(dir).unwrap();
+        assert!(s.lines().all(|l| l.contains("lib.rs:")) && s.len() < 5000, "{s}");
+    }
 }
