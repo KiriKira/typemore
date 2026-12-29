@@ -3,6 +3,15 @@
 <resources>
     <string name="news">What’s new</string>
     <string name="news_title">Updated to %1$s</string>
+    <!-- 0.3.1 -->
+    <string name="news_whole">Glide typing reads the whole sentence</string>
+    <string name="news_whole_sub">The next stroke can still correct the words before it</string>
+    <string name="news_slide">Gliding learns your habits, too</string>
+    <string name="news_slide_sub">It remembers where you usually draw each letter</string>
+    <string name="news_drop">Clips stay where you drop them</string>
+    <string name="news_drop_sub">Hold one and drag it off the keyboard to float it, or into the gap of a split one</string>
+    <string name="news_caret">Move the cursor in text to translate</string>
+    <string name="news_caret_sub">Tap the original text or slide on the space bar to fix something in the middle</string>
     <!-- 0.3.0 -->
     <string name="news_chat">Tune by chatting with Ayano</string>
     <string name="news_chat_sub">Keep talking after she makes a plan, until it suits you</string>

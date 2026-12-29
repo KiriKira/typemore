@@ -113,6 +113,7 @@ $T eval-zh zh.bin $W/eval/chat.tsv full        # full t9 flypy zrm mspy sogou ab
 SLIP=wrong $T eval-zh zh.bin $W/eval/review.tsv full   # 每句随机错一个键；还有 swap drop extra
 $T eval-tap zh.bin $W/eval/chat.tsv 0.3 0.38   # 落点散布 0.3 个键宽；加 WALK=1 用走路时的容错
 $T eval-glide DICTDIR words.tsv normal         # 模拟的滑动轨迹，词表用 glide_eval.py 生成，见 docs/glide.md
+$T eval-real DICTDIR real.held.tsv              # 真人的滑动轨迹，下载和整理见 docs/glide.md
 cargo run --release -p typemore-core --example footprint -- DICTDIR $W/eval/chat.tsv
 ```
 

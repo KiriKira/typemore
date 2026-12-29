@@ -5,6 +5,7 @@ mod build_zh;
 mod build_jp;
 mod clean;
 mod eval;
+mod real;
 fn main() {
     let a: Vec<String> = std::env::args().skip(1).collect();
     let r: Vec<&str> = a.iter().map(|s| s.as_str()).collect();
@@ -19,6 +20,11 @@ fn main() {
         ["build-en", aosp, corpus, out, extra @ ..] => build_en::build(aosp, corpus, extra, out),
         ["show-en", bin, inputs @ ..] => eval::show_en(bin, inputs),
         ["eval-glide", dir, test, hand] => eval::glide(dir, test, hand),
+        ["eval-real", dir, test] => real::english(dir, test),
+        ["eval-real-zh", dir, test] => real::chinese(dir, test),
+        ["read-real-zh", dir, test] => real::readings(dir, test),
+        ["draw", test, hand] => eval::draw(test, hand),
+        ["letters", test] => real::letters(test),
         ["eval-zh", bin, test, scheme] => eval::zh(bin, test, scheme),
         ["eval-tap", bin, test, sigma, tol] => eval::tap(bin, test, sigma.parse().unwrap(), tol.parse().unwrap()),
         ["eval-tap-en", dir, test, sigma, base] => eval::tap_en(dir, test, sigma.parse().unwrap(), base.parse().unwrap()),

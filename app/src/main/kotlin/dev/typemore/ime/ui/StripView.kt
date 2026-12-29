@@ -59,11 +59,14 @@ class StripView(ctx: Context, var theme: Theme, private val host: Host) : View(c
     val keying get() = keyed && prompt == null && snap?.composing != true && (front == 2 || front == 0 && !filled && (picks.isNotEmpty() || snap?.cands.isNullOrEmpty()))
     /** Whether something is left of it that leads on to the others: from the keys to what is done with selected text, to the buttons and back. */ private val gate get() = if (keying) !railed || picks.isNotEmpty() else keyed || !railed
     /** The buttons are on show, with a way back to the keys before them. */ private val tooled get() = keyed && !railed && toolsForced && prompt == null && snap?.composing != true
-    /** The two ends of the room for them, and between these the gap of a split keyboard. */ fun keyRoom() = floatArrayOf(if (gate) head + side else margin, right, if (apart) to(0) else 0f, if (apart) from(1) else 0f)
+    /** The two ends of the room for them, and between these the gap of a split keyboard. */ fun keyRoom() = floatArrayOf(if (lefty && undoable) back + side else if (gate) head + side else margin, right, if (apart) to(0) else 0f, if (apart) from(1) else 0f)
     /** For the selected text. They come before predictions and the entries of a password manager. */
     var picks: List<Pick> = emptyList(); set(v) { val was = field.isEmpty(); field = v; if (was != v.isEmpty()) { toolsForced = false; appear = .35f; Ticker.start(this) } else if (v.any { it.busy }) Ticker.start(this); invalidate(); changed() }
     /** Beside the last button there is one that takes back what just happened to the text. */
-    var undoable = false; set(v) { if (field == v) return; field = v; lay(); scroll = scroll.coerceIn(0f, max); invalidate(); changed() }
+    var undoable = false; set(v) { if (field == v) return; kept = !v && lefty && showingCands; field = v; lay(); scroll = scroll.coerceIn(0f, max); invalidate(); changed() }
+    /** The keyboard is at the left for one hand, so that button is at the left end, where the thumb is. */
+    var lefty = false; set(v) { if (field != v) { field = v; kept = false; lay(); invalidate(); changed() } }
+    /** The button at the left is gone, but the candidates stay where they are until there are others. */ private var kept = false
     private val side get() = dp(44f)
 
     /** There are entries of a password manager for this field. They come before predictions, but give way to what is being typed. */
@@ -76,17 +79,20 @@ class StripView(ctx: Context, var theme: Theme, private val host: Host) : View(c
     /** Everything is above the halves right now, and nothing between them. */
     val hollow get() = apart && (prompt == null || prompt is Offer)
     /** That room: its two ends, and between them the two sides of the gap in a split keyboard. */
-    fun room() = floatArrayOf(head + side, right, if (apart) to(0) else 0f, if (apart) from(1) else 0f)
+    fun room() = floatArrayOf(if (lefty && undoable) back + side else head + side, right, if (apart) to(0) else 0f, if (apart) from(1) else 0f)
 
     val showingCands get() = prompt == null && !keying && !toolsForced && !filling && !choosing && snap.let { it != null && it.cands.isNotEmpty() }
     /** The buttons at both ends may use some of the empty margin of a split keyboard, but never touch the edge of the screen. */
     private val head get() = maxOf(margin - dp(34f), minOf(margin, dp(8f))); private val tail get() = width - maxOf(margin - dp(18f), minOf(margin, dp(8f)))
     private val idle get() = showingCands && snap?.composing == false && gate
-    /** The button that brings back the others. */ private fun drawMenu(c: Canvas) { if (gate && !(railed && (filling || prompt != null))) Icons.draw(c, context, if (tooled || keyed && (showingCands || railed && choosing)) R.drawable.ic_keyboard else R.drawable.ic_grid_view, theme.textDim, head + side / 2, height / 2f, dp(20f)) }
+    private val menued get() = gate && !(railed && (filling || prompt != null))
+    /** The button that brings back the others. */ private fun drawMenu(c: Canvas) { if (menued) Icons.draw(c, context, if (tooled || keyed && (showingCands || railed && choosing)) R.drawable.ic_keyboard else R.drawable.ic_grid_view, theme.textDim, head + side / 2, height / 2f, dp(20f)) }
     private fun toTools() { if (!gate) return; val to = if (keying) (if (picks.isNotEmpty()) 3 else 1) else if (tooled || keyed && (showingCands || railed && choosing)) 2 else 1; if (to == 1 && railed) return; front = to; changed(); lay(); invalidate(); appear = .35f; Ticker.start(this) }
-    private val left get() = if (idle || tooled) maxOf(margin, head + side) else margin
+    private val left get() = if (lefty && (undoable || kept && showingCands)) maxOf(margin, back + side) else if (idle || tooled) maxOf(margin, head + side) else margin
+    /** Where the button that takes something back begins: before the last one, or for the left hand first of all or behind [drawMenu]. */
+    private val back get() = if (!lefty) right else if (idle || tooled || (keying || filling || choosing) && menued) head + side else head
     /** Where the last button begins, and what is before it ends. */
-    private val edge get() = tail - side; private val right get() = edge - if (undoable) side else 0f
+    private val edge get() = tail - side; private val right get() = edge - if (undoable && !lefty) side else 0f
 
     // Split keyboard: everything stays above the two halves. Candidates fill the left one, then the right one, and
     // a swipe turns both to the next page; nothing ever stops in the middle, where neither thumb reaches.
@@ -121,7 +127,7 @@ class StripView(ctx: Context, var theme: Theme, private val host: Host) : View(c
     }
 
     fun show(s: Snap) {
-        val was = showingCands; val past = snap; val from = scroll; snap = s; if (s.composing) toolsForced = false; if (prompt?.onClose == null && (s.composing || s.cands.isNotEmpty() && prompt !is Offer)) prompt = null
+        val was = showingCands; val past = snap; val from = scroll; snap = s; kept = false; if (s.composing) toolsForced = false; if (prompt?.onClose == null && (s.composing || s.cands.isNotEmpty() && prompt !is Offer)) prompt = null
         scroller.abortAnimation(); scroll = 0f; lay(); if (s.hl >= 0 && s.hl < n) scroll = if (split) (xs[s.hl] / span(part[s.hl])).toInt() * span(0) else (xs[s.hl] - dp(40f)).coerceIn(0f, max)
         // Another one of the same candidates: the mark goes there. While somebody types everything is where it belongs at once.
         markAt = if (past != null && was && past.hl >= 0 && s.hl >= 0 && past.hl < n && s.hl < n && past.hl != s.hl && part[past.hl] == part[s.hl] && past.cands.contentEquals(s.cands) && !Ticker.still) past.hl else -1
@@ -185,7 +191,7 @@ class StripView(ctx: Context, var theme: Theme, private val host: Host) : View(c
             if (p.onText != null) { fill.color = theme.card; c.drawRoundRect(o, dp(6f), x - dp(4f), height - dp(6f), dp(18f), dp(18f), fill) }
             Icons.draw(c, context, p.icon, theme.link, o + dp(18f), cy, dp(18f)); text.textSize = dp(15f); text.color = theme.text; c.drawText(text.fit(p.text, x - o - dp(46f)), o + dp(34f), text.baseline(cy), text); text.textSize = dp(20f); return
         }
-        if (undoable) { val x = right + side / 2; fill.color = theme.chip; c.drawCircle(x, cy, dp(17f), fill); Icons.draw(c, context, R.drawable.ic_undo, theme.link, x, cy, dp(20f)) }
+        if (undoable) { val x = back + side / 2; fill.color = theme.chip; c.drawCircle(x, cy, dp(17f), fill); Icons.draw(c, context, R.drawable.ic_undo, theme.link, x, cy, dp(20f)) }
         if (keying) { drawMenu(c); Icons.draw(c, context, R.drawable.ic_keyboard_hide, theme.textDim, tail - side / 2, cy, dp(21f)); return }
         if (filling) { drawMenu(c); Icons.draw(c, context, R.drawable.ic_close, theme.textDim, tail - side / 2, cy, dp(20f)); return }
         if (choosing) { drawPicks(c); drawMenu(c); Icons.draw(c, context, R.drawable.ic_keyboard_hide, theme.textDim, tail - side / 2, cy, dp(21f)); return }
@@ -242,7 +248,7 @@ class StripView(ctx: Context, var theme: Theme, private val host: Host) : View(c
         val v = vt ?: VelocityTracker.obtain().also { vt = it }; v.addMovement(e)
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN -> { drag = !scroller.isFinished; scroller.abortAnimation(); x0 = e.x; s0 = scroll; down = true; held = false; hotA = 1f
-                hot = if (prompt != null || filling || undoable && e.x in right..edge) -1 else if (choosing) chips().firstOrNull { e.x >= it.l - dp(3f) && e.x < it.r + dp(3f) }?.i ?: -1 else if (showingCands) candAt(e.x) else toolAt(e.x); if (hot >= 0) postDelayed(hold, 420); if (Prefs.haptic > 0) performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP); invalidate() }
+                hot = if (prompt != null || filling || undoable && e.x in back..back + side) -1 else if (choosing) chips().firstOrNull { e.x >= it.l - dp(3f) && e.x < it.r + dp(3f) }?.i ?: -1 else if (showingCands) candAt(e.x) else toolAt(e.x); if (hot >= 0) postDelayed(hold, 420); if (Prefs.haptic > 0) performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP); invalidate() }
             MotionEvent.ACTION_MOVE -> if (menu != null) { if (overlay!!.moveMenu(left0 + e.x, top + e.y)) performHapticFeedback(HapticFeedbackConstants.TEXT_HANDLE_MOVE) } else if (showingCands) { if (!drag && abs(e.x - x0) > dp(7f)) { drag = true; x0 = e.x; s0 = scroll; down = false; removeCallbacks(hold); Ticker.start(this) }; if (drag) { scroll = (s0 + x0 - e.x).coerceIn(0f, max); invalidate() } }
             MotionEvent.ACTION_UP -> { removeCallbacks(hold); down = false; Ticker.start(this); menu?.let { m -> menu = null; overlay!!.closeMenu()?.let(m.onMenu) }
                 if (drag) { v.computeCurrentVelocity(1000); if (showingCands && split) turnPage(-v.xVelocity) else if (showingCands) { scroller.fling(scroll.toInt(), 0, -v.xVelocity.toInt(), 0, 0, max.toInt(), 0, 0); Ticker.start(this) } } else if (!held) { tapped(e.x); changed() }; vt?.recycle(); vt = null }
@@ -253,7 +259,7 @@ class StripView(ctx: Context, var theme: Theme, private val host: Host) : View(c
     private fun tapped(x: Float) {
         val p = prompt; if (p is Offer) { tapped(p, x); return }
         if (p != null) { if (x > edge) { prompt(null); p.onClose?.invoke(); return }; var r = right; for (act in p.actions.reversed()) { val w = label.measureText(act.first) + dp(26f); if (x > r - w && x <= r) { prompt = null; invalidate(); act.second(); return }; r -= w }; if (x < r) p.onText?.let { prompt = null; invalidate(); it() }; return }
-        if (undoable && x > right && x <= edge) { undoable = false; host.onTakeBack(); return }
+        if (undoable && x > back && x <= back + side) { undoable = false; host.onTakeBack(); return }
         if (keying) { if (x > edge) host.onTool(Tool.HIDE) else if (x < head + side) toTools(); return }
         if (choosing) { if (x > edge) host.onTool(Tool.HIDE) else if (x < head + side) toTools() else picks.getOrNull(hot)?.run?.invoke(); return }
         if (filling) { if (x > edge) host.onFillsClosed() else if (x < head + side) toTools(); return }
@@ -264,27 +270,49 @@ class StripView(ctx: Context, var theme: Theme, private val host: Host) : View(c
 
 /** Shows what is being typed while the app receives the translation. */
 @SuppressLint("ViewConstructor")
-class TranslateBar(ctx: Context, var theme: Theme, private val onTarget: () -> Unit, private val onClose: () -> Unit, private val onRetry: () -> Unit) : View(ctx), Ticker.Anim {
-    private var text = ""; private var st = Outgoing.State.IDLE; private var msg = ""; private var spin = 0f
+class TranslateBar(ctx: Context, var theme: Theme, private val onTarget: () -> Unit, private val onClose: () -> Unit, private val onRetry: () -> Unit, private val onCursor: (Int) -> Unit) : View(ctx), Ticker.Anim {
+    private var text = ""; /** Where the cursor is in it. */ private var at = 0; /** How far it is scrolled, below 0. */ private var shift = 0f; private var st = Outgoing.State.IDLE; private var msg = ""; private var spin = 0f
     /** What is being typed in, which decides what it is translated into. */
     var from = Langs.typed(Prefs.lang); private set
     private val p = textPaint(dp(16f), align = Paint.Align.LEFT); private val b = textPaint(dp(14f), medium); private val fill = Paint(Paint.ANTI_ALIAS_FLAG); private val ring = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = dp(2.2f); strokeCap = Paint.Cap.ROUND }
-    fun set(t: String, s: Outgoing.State, m: String, f: String) { from = f; text = t; st = s; msg = m; if (s == Outgoing.State.BUSY) Ticker.start(this); invalidate() }
-    /** This many characters at the end are about to be deleted. */
+    fun set(t: String, i: Int, s: Outgoing.State, m: String, f: String) { from = f; text = t; at = i.coerceIn(0, t.length); st = s; msg = m; val l = flat(); follow(p.measureText(l), p.measureText(l, 0, at)); if (s == Outgoing.State.BUSY) Ticker.start(this); invalidate() }
+    /** This many characters in front of the cursor are about to be deleted. */
     var marked = 0; set(v) { if (field != v) { field = v; invalidate() } }
     override fun tick(dt: Float): Boolean { spin = (spin + dt * 420f) % 360f; invalidate(); return st == Outgoing.State.BUSY && isShown }
     private val chipW get() = b.measureText(Into.of(from)) + dp(28f)
+    /** Where the text begins, and how much of it can be seen. */ private val x0 = dp(40f); private val room get() = width - dp(42f) - chipW - dp(16f) - x0; private val EDGE = dp(24f)
+    private fun flat() = text.replace('\n', ' ')
+    /** Scrolls no further than it has to for the cursor to be in sight, along with what is next to it. Returns how far it can go. [w]: how wide all of the text is, [here]: up to the cursor. */
+    private fun follow(w: Float, here: Float): Float { val least = minOf(0f, room - w - dp(2f)); shift = shift.coerceIn(minOf(EDGE, room / 2) - here, maxOf(room - EDGE, room / 2) - here).coerceIn(least, 0f); return least }
     override fun onDraw(c: Canvas) {
         val cy = height / 2f; val close = width - dp(22f); val chipR = width - dp(42f); val chipL = chipR - chipW
         fill.color = theme.card; c.drawRoundRect(dp(6f), dp(4f), chipL - dp(6f), height - dp(4f), dp(12f), dp(12f), fill)
         if (st == Outgoing.State.BUSY) { ring.color = theme.accent; c.drawArc(dp(15f), cy - dp(8f), dp(31f), cy + dp(8f), spin, 250f, false, ring) } else Icons.draw(c, context, if (st == Outgoing.State.ERROR) R.drawable.ic_info else R.drawable.ic_translate, if (st == Outgoing.State.ERROR) theme.danger else theme.link, dp(23f), cy, dp(18f))
-        val x = dp(40f); val max = chipL - dp(16f) - x; val err = st == Outgoing.State.ERROR
+        val x = x0; val max = room; val err = st == Outgoing.State.ERROR
         if (err && marked == 0) { p.textSize = dp(13f); p.color = theme.danger; c.drawText(p.ellipsize(str(S.strip_retry, msg), max), x, p.baseline(cy), p); p.textSize = dp(16f) }
         else if (text.isEmpty()) { p.color = theme.textDim; c.drawText(p.ellipsize(str(S.strip_translate), max), x, p.baseline(cy), p) }
-        else { val line = text.replace('\n', ' '); val w = p.measureText(line); p.color = theme.text; c.save(); c.clipRect(x, 0f, x + max, height.toFloat()); val m = marked.coerceIn(0, line.length); val gone = if (m == 0) 0f else p.measureText(line, line.length - m, line.length); /* What is marked stays in sight from where it begins. */ val dx = if (m == 0) minOf(0f, max - w - dp(2f)) else minOf(0f, maxOf(max - w - dp(2f), max * .35f - (w - gone)))
-            if (m > 0) { fill.color = theme.accent; fill.alpha = 70; c.drawRoundRect(x + dx + w - gone, cy - dp(12f), x + dx + w, cy + dp(12f), dp(4f), dp(4f), fill) }; c.drawText(line, x + dx, p.baseline(cy), p); fill.color = theme.accent; c.drawRect(x + dx + w + dp(1f), cy - dp(10f), x + dx + w + dp(2.8f), cy + dp(10f), fill); c.restore() }
+        else { val line = flat(); val w = p.measureText(line); val here = p.measureText(line, 0, at); p.color = theme.text; c.save(); c.clipRect(x, 0f, x + max, height.toFloat()); val m = marked.coerceIn(0, at); val gone = if (m == 0) 0f else p.measureText(line, at - m, at)
+            val least = follow(w, here); /* What is marked stays in sight from where it begins. */ val dx = if (m == 0) shift else maxOf(shift, max * .35f - (here - gone)).coerceIn(least, 0f); val end = x + dx + here
+            if (m > 0) { fill.color = theme.accent; fill.alpha = 70; c.drawRoundRect(end - gone, cy - dp(12f), end, cy + dp(12f), dp(4f), dp(4f), fill) }; c.drawText(line, x + dx, p.baseline(cy), p); fill.color = theme.accent; val o = if (at == text.length) dp(1f) else dp(-.9f); c.drawRect(maxOf(x, end + o), cy - dp(10f), maxOf(x, end + o) + dp(1.8f), cy + dp(10f), fill); c.restore() }
         fill.color = theme.chip; c.drawRoundRect(chipL, dp(7f), chipR, height - dp(7f), dp(16f), dp(16f), fill); b.color = theme.text; c.drawText(Into.of(from), (chipL + chipR) / 2, b.baseline(cy), b); Icons.draw(c, context, R.drawable.ic_close, theme.textDim, close, cy, dp(20f))
     }
+    /** The finger is on the text, and has moved. */ private var grip = false; private var sliding = false; private var downX = 0f; private var fx = 0f; private var last = -1; private val onward = Runnable { point() }
+    /** Puts the cursor where the finger is. Near either end that brings more of the text into sight, and goes on for as long as there is more. */
+    private fun point() {
+        val line = flat(); val i = p.getOffsetForAdvance(line, 0, line.length, 0, line.length, false, fx.coerceIn(x0, x0 + room) - x0 - shift); removeCallbacks(onward)
+        if (sliding && (fx < x0 + EDGE && shift < 0f || fx > x0 + room - EDGE && shift > room - p.measureText(line) - dp(1f))) postDelayed(onward, 60)
+        if (i == last && i == at) return; last = i; if (Prefs.haptic > 0) performHapticFeedback(if (sliding) HapticFeedbackConstants.TEXT_HANDLE_MOVE else HapticFeedbackConstants.KEYBOARD_TAP); onCursor(i)
+    }
     @SuppressLint("ClickableViewAccessibility")
-    override fun onTouchEvent(e: MotionEvent): Boolean { if (e.actionMasked == MotionEvent.ACTION_UP) { val r = width - dp(42f); performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP); if (e.x > r) onClose() else if (e.x > r - chipW) onTarget() else if (st == Outgoing.State.ERROR) onRetry() }; return true }
+    override fun onTouchEvent(e: MotionEvent): Boolean {
+        fx = e.x; val r = width - dp(42f)
+        when (e.actionMasked) {
+            MotionEvent.ACTION_DOWN -> { grip = fx < r - chipW && text.isNotEmpty() && st != Outgoing.State.ERROR; sliding = false; downX = fx; last = -1; if (grip) point() }
+            MotionEvent.ACTION_MOVE -> if (grip) { if (!sliding && abs(fx - downX) > dp(7f)) sliding = true; if (sliding) point() }
+            MotionEvent.ACTION_UP -> if (grip) release() else { performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP); if (fx > r) onClose() else if (fx > r - chipW) onTarget() else if (st == Outgoing.State.ERROR) onRetry() }
+            MotionEvent.ACTION_CANCEL -> release()
+        }
+        return true
+    }
+    private fun release() { grip = false; sliding = false; removeCallbacks(onward) }
 }
