@@ -270,7 +270,7 @@ class TypemoreService : InputMethodService(), KeyboardView.Host, StripView.Host,
     override fun dictionary(waiting: Boolean, ready: Boolean) { ui.post { val s = stage?.strip ?: return@post
         s.prompt(if (waiting) StripView.Prompt(R.drawable.ic_history, str(S.dicts_wait), null, emptyList()) else if (ready) null else StripView.Prompt(R.drawable.ic_info, str(S.dicts_full), null, listOf(str(S.retry) to { ctl.language(lang) }))); if (ready) offer() } }
     override fun marked(n: Int) { ui.post { stage?.translate?.marked = n } }
-    override fun outgoing(text: String, state: Outgoing.State, message: String, from: String) { ui.post { stage?.translate?.set(text, state, message, from) } }
+    override fun outgoing(text: String, at: Int, state: Outgoing.State, message: String, from: String) { ui.post { stage?.translate?.set(text, at, state, message, from) } }
 
     // ---------------------------------------------------------------- strip and panels
 
@@ -447,6 +447,7 @@ class TypemoreService : InputMethodService(), KeyboardView.Host, StripView.Host,
     private fun translateIncoming(text: String) { val s = stage ?: return; if (s.panel === clips) clips?.closed(); val p = result ?: ResultPanel(this, theme, { ctl.paste(it); closePanel() }, { store.copyText(it) }, { closePanel() }).also { result = it }; p.restyle(theme); show(p); p.start(text) }
     private fun translate(on: Boolean) { translating = on; ctl.translate(on); stage?.showTranslate(on); if (on && page != Page.MAIN) setPage(Page.MAIN) }
     override fun translateClose() = translate(false)
+    override fun translateCursor(at: Int) { settled.run(); ctl.place(at) }
     override fun translateRetry() { ctl.retranslate() }
     override fun translateTarget() { val p = tiles ?: TilePanel(this, theme).also { tiles = it }; p.theme = theme; show(p); val from = stage?.translate?.from ?: return; val to = Into.of(from)
         p.set(Langs.ALL.filter { it != from }.map { l -> TilePanel.Tile(0, l, l == to) { Into.keep(from, "", l); stage?.translate?.invalidate(); ctl.retranslate(); closePanel() } }) }

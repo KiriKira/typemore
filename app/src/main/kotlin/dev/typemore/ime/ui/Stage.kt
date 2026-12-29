@@ -27,11 +27,11 @@ import dev.typemore.ime.layout.Screen
  */
 @SuppressLint("ViewConstructor")
 class Stage(ctx: Context, var theme: Theme, kbHost: KeyboardView.Host, private val stripHost: StripView.Host, private val host: Host) : ViewGroup(ctx) {
-    interface Host { fun onInsetsChanged(); fun translateTarget(); fun translateClose(); fun translateRetry()
+    interface Host { fun onInsetsChanged(); fun translateTarget(); fun translateClose(); fun translateRetry(); /** Somebody pointed at a place in the text that is being translated. */ fun translateCursor(at: Int)
         /** What lies beside the keys for one of [K.WIDGETS]. It is asked for again after [dropWidgets]. */ fun widget(code: Int): View? = null }
 
     val overlay = Overlay(ctx, theme); val keyboard = KeyboardView(ctx, theme, overlay, kbHost); val strip = StripView(ctx, theme, stripHost)
-    val translate = TranslateBar(ctx, theme, host::translateTarget, host::translateClose, host::translateRetry); val spelling = Spelling(ctx, theme) { stripHost.onPoint(it) }
+    val translate = TranslateBar(ctx, theme, host::translateTarget, host::translateClose, host::translateRetry, host::translateCursor); val spelling = Spelling(ctx, theme) { stripHost.onPoint(it) }
     /** The visible keyboard. Only a floating one is smaller than the window. */
     private val card = object : ViewGroup(ctx) { override fun onLayout(c: Boolean, l: Int, t: Int, r: Int, b: Int) = place(r - l, b - t) }
     private val bg = Paint()

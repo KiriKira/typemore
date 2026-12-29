@@ -264,27 +264,49 @@ class StripView(ctx: Context, var theme: Theme, private val host: Host) : View(c
 
 /** Shows what is being typed while the app receives the translation. */
 @SuppressLint("ViewConstructor")
-class TranslateBar(ctx: Context, var theme: Theme, private val onTarget: () -> Unit, private val onClose: () -> Unit, private val onRetry: () -> Unit) : View(ctx), Ticker.Anim {
-    private var text = ""; private var st = Outgoing.State.IDLE; private var msg = ""; private var spin = 0f
+class TranslateBar(ctx: Context, var theme: Theme, private val onTarget: () -> Unit, private val onClose: () -> Unit, private val onRetry: () -> Unit, private val onCursor: (Int) -> Unit) : View(ctx), Ticker.Anim {
+    private var text = ""; /** Where the cursor is in it. */ private var at = 0; /** How far it is scrolled, below 0. */ private var shift = 0f; private var st = Outgoing.State.IDLE; private var msg = ""; private var spin = 0f
     /** What is being typed in, which decides what it is translated into. */
     var from = Langs.typed(Prefs.lang); private set
     private val p = textPaint(dp(16f), align = Paint.Align.LEFT); private val b = textPaint(dp(14f), medium); private val fill = Paint(Paint.ANTI_ALIAS_FLAG); private val ring = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = dp(2.2f); strokeCap = Paint.Cap.ROUND }
-    fun set(t: String, s: Outgoing.State, m: String, f: String) { from = f; text = t; st = s; msg = m; if (s == Outgoing.State.BUSY) Ticker.start(this); invalidate() }
-    /** This many characters at the end are about to be deleted. */
+    fun set(t: String, i: Int, s: Outgoing.State, m: String, f: String) { from = f; text = t; at = i.coerceIn(0, t.length); st = s; msg = m; val l = flat(); follow(p.measureText(l), p.measureText(l, 0, at)); if (s == Outgoing.State.BUSY) Ticker.start(this); invalidate() }
+    /** This many characters in front of the cursor are about to be deleted. */
     var marked = 0; set(v) { if (field != v) { field = v; invalidate() } }
     override fun tick(dt: Float): Boolean { spin = (spin + dt * 420f) % 360f; invalidate(); return st == Outgoing.State.BUSY && isShown }
     private val chipW get() = b.measureText(Into.of(from)) + dp(28f)
+    /** Where the text begins, and how much of it can be seen. */ private val x0 = dp(40f); private val room get() = width - dp(42f) - chipW - dp(16f) - x0; private val EDGE = dp(24f)
+    private fun flat() = text.replace('\n', ' ')
+    /** Scrolls no further than it has to for the cursor to be in sight, along with what is next to it. Returns how far it can go. [w]: how wide all of the text is, [here]: up to the cursor. */
+    private fun follow(w: Float, here: Float): Float { val least = minOf(0f, room - w - dp(2f)); shift = shift.coerceIn(minOf(EDGE, room / 2) - here, maxOf(room - EDGE, room / 2) - here).coerceIn(least, 0f); return least }
     override fun onDraw(c: Canvas) {
         val cy = height / 2f; val close = width - dp(22f); val chipR = width - dp(42f); val chipL = chipR - chipW
         fill.color = theme.card; c.drawRoundRect(dp(6f), dp(4f), chipL - dp(6f), height - dp(4f), dp(12f), dp(12f), fill)
         if (st == Outgoing.State.BUSY) { ring.color = theme.accent; c.drawArc(dp(15f), cy - dp(8f), dp(31f), cy + dp(8f), spin, 250f, false, ring) } else Icons.draw(c, context, if (st == Outgoing.State.ERROR) R.drawable.ic_info else R.drawable.ic_translate, if (st == Outgoing.State.ERROR) theme.danger else theme.link, dp(23f), cy, dp(18f))
-        val x = dp(40f); val max = chipL - dp(16f) - x; val err = st == Outgoing.State.ERROR
+        val x = x0; val max = room; val err = st == Outgoing.State.ERROR
         if (err && marked == 0) { p.textSize = dp(13f); p.color = theme.danger; c.drawText(p.ellipsize(str(S.strip_retry, msg), max), x, p.baseline(cy), p); p.textSize = dp(16f) }
         else if (text.isEmpty()) { p.color = theme.textDim; c.drawText(p.ellipsize(str(S.strip_translate), max), x, p.baseline(cy), p) }
-        else { val line = text.replace('\n', ' '); val w = p.measureText(line); p.color = theme.text; c.save(); c.clipRect(x, 0f, x + max, height.toFloat()); val m = marked.coerceIn(0, line.length); val gone = if (m == 0) 0f else p.measureText(line, line.length - m, line.length); /* What is marked stays in sight from where it begins. */ val dx = if (m == 0) minOf(0f, max - w - dp(2f)) else minOf(0f, maxOf(max - w - dp(2f), max * .35f - (w - gone)))
-            if (m > 0) { fill.color = theme.accent; fill.alpha = 70; c.drawRoundRect(x + dx + w - gone, cy - dp(12f), x + dx + w, cy + dp(12f), dp(4f), dp(4f), fill) }; c.drawText(line, x + dx, p.baseline(cy), p); fill.color = theme.accent; c.drawRect(x + dx + w + dp(1f), cy - dp(10f), x + dx + w + dp(2.8f), cy + dp(10f), fill); c.restore() }
+        else { val line = flat(); val w = p.measureText(line); val here = p.measureText(line, 0, at); p.color = theme.text; c.save(); c.clipRect(x, 0f, x + max, height.toFloat()); val m = marked.coerceIn(0, at); val gone = if (m == 0) 0f else p.measureText(line, at - m, at)
+            val least = follow(w, here); /* What is marked stays in sight from where it begins. */ val dx = if (m == 0) shift else maxOf(shift, max * .35f - (here - gone)).coerceIn(least, 0f); val end = x + dx + here
+            if (m > 0) { fill.color = theme.accent; fill.alpha = 70; c.drawRoundRect(end - gone, cy - dp(12f), end, cy + dp(12f), dp(4f), dp(4f), fill) }; c.drawText(line, x + dx, p.baseline(cy), p); fill.color = theme.accent; val o = if (at == text.length) dp(1f) else dp(-.9f); c.drawRect(maxOf(x, end + o), cy - dp(10f), maxOf(x, end + o) + dp(1.8f), cy + dp(10f), fill); c.restore() }
         fill.color = theme.chip; c.drawRoundRect(chipL, dp(7f), chipR, height - dp(7f), dp(16f), dp(16f), fill); b.color = theme.text; c.drawText(Into.of(from), (chipL + chipR) / 2, b.baseline(cy), b); Icons.draw(c, context, R.drawable.ic_close, theme.textDim, close, cy, dp(20f))
     }
+    /** The finger is on the text, and has moved. */ private var grip = false; private var sliding = false; private var downX = 0f; private var fx = 0f; private var last = -1; private val onward = Runnable { point() }
+    /** Puts the cursor where the finger is. Near either end that brings more of the text into sight, and goes on for as long as there is more. */
+    private fun point() {
+        val line = flat(); val i = p.getOffsetForAdvance(line, 0, line.length, 0, line.length, false, fx.coerceIn(x0, x0 + room) - x0 - shift); removeCallbacks(onward)
+        if (sliding && (fx < x0 + EDGE && shift < 0f || fx > x0 + room - EDGE && shift > room - p.measureText(line) - dp(1f))) postDelayed(onward, 60)
+        if (i == last && i == at) return; last = i; if (Prefs.haptic > 0) performHapticFeedback(if (sliding) HapticFeedbackConstants.TEXT_HANDLE_MOVE else HapticFeedbackConstants.KEYBOARD_TAP); onCursor(i)
+    }
     @SuppressLint("ClickableViewAccessibility")
-    override fun onTouchEvent(e: MotionEvent): Boolean { if (e.actionMasked == MotionEvent.ACTION_UP) { val r = width - dp(42f); performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP); if (e.x > r) onClose() else if (e.x > r - chipW) onTarget() else if (st == Outgoing.State.ERROR) onRetry() }; return true }
+    override fun onTouchEvent(e: MotionEvent): Boolean {
+        fx = e.x; val r = width - dp(42f)
+        when (e.actionMasked) {
+            MotionEvent.ACTION_DOWN -> { grip = fx < r - chipW && text.isNotEmpty() && st != Outgoing.State.ERROR; sliding = false; downX = fx; last = -1; if (grip) point() }
+            MotionEvent.ACTION_MOVE -> if (grip) { if (!sliding && abs(fx - downX) > dp(7f)) sliding = true; if (sliding) point() }
+            MotionEvent.ACTION_UP -> if (grip) release() else { performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP); if (fx > r) onClose() else if (fx > r - chipW) onTarget() else if (st == Outgoing.State.ERROR) onRetry() }
+            MotionEvent.ACTION_CANCEL -> release()
+        }
+        return true
+    }
+    private fun release() { grip = false; sliding = false; removeCallbacks(onward) }
 }
