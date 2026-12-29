@@ -595,7 +595,7 @@ impl Zh {
     /// Give back memory that is only needed while strokes are drawn.
     pub fn rest(&mut self) { self.glider = Glider::default(); }
     /// How much higher than wide the keys are, see `glide::HIGH`.
-    pub fn set_high(&mut self, v: f32) { self.glider.high = v; }
+    pub fn set_hand(&mut self, high: f32, manner: crate::glide::Manner) { self.glider.high = high; self.glider.manner = manner; }
     /// Nine-key: the user picked number `i` of `head_syllables`. Its letters take the place of the digits, and the next syllable is on offer.
     pub fn pick_head(&mut self, i: usize) -> bool {
         let Some(&(t, n)) = self.head_syllables().get(i) else { return false }; let p = self.digits(); let mut with = t.as_bytes().to_vec(); self.edit = None; if self.input.get(p + n) != Some(&b'\'') { with.push(b'\''); }
