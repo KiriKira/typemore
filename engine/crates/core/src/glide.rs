@@ -36,8 +36,8 @@ pub const W_LM: f32 = 0.75;
 /// Rows are this much higher than keys are wide, unless the host says otherwise.
 pub const HIGH: f32 = 1.3;
 /// How far fingers stray, in key widths: to the side of a letter, and more towards the inside of a turn, where they are also `CUT` off on average
-/// when they turn right around; then for the first and the last letter.
-const SIDE: f32 = 0.32; const CUT: f32 = 0.35; const CUTS: f32 = 0.35; const START: f32 = 0.27; const END: f32 = 0.3;
+/// when they turn right around, give or take as much again; then for the first and the last letter.
+const SIDE: f32 = 0.32; const CUT: f32 = 0.35; const START: f32 = 0.27; const END: f32 = 0.3;
 /// `CUT` is for turns with three key widths to go on the shorter side. Fast hands cut more off long ways and less off short ones.
 fn cut(long: f32) -> f32 { CUT * (long / 3.0).clamp(0.33, 2.0).powf(0.7) }
 /// Per key width between two letters: the square of the distance from the straight line, and going some other way, up to twice this for going back.
@@ -92,7 +92,7 @@ impl Glider {
         // The least that is still to come, from behind.
         let single = |k: usize, j: usize, s: f32| (ex[k][j] * ex[k][j] + ey[k][j] * ey[k][j]) / (2.0 * s * s);
         let waste = 2.0 * BACK * step; let end = |k: usize, j: usize| single(k, j, END) + (n - 1 - j) as f32 * waste;
-        let slack = 1.0 / (2.0 * (SIDE * SIDE + CUTS * CUTS)); let mut loose = [[0f32; N]; 26]; for k in 0..26 { for j in 0..n { let e = ((ex[k][j] * ex[k][j] + ey[k][j] * ey[k][j]).sqrt() - furthest).max(0.0); loose[k][j] = e * e * slack; } }
+        let slack = 1.0 / (2.0 * (SIDE * SIDE + furthest * furthest)); let mut loose = [[0f32; N]; 26]; for k in 0..26 { for j in 0..n { let e = ((ex[k][j] * ex[k][j] + ey[k][j] * ey[k][j]).sqrt() - furthest).max(0.0); loose[k][j] = e * e * slack; } }
         let mut left = [[FAR; N]; 26]; let run = &mut self.run; run.clear(); run.resize(of, FAR); let stops = &mut self.stops; stops.clear(); stops.resize(of, 0); let there = &mut self.there; there.clear(); there.resize(of, 0.0);
         for j in (0..n).rev() {
             if j + 1 < n { for (r, s) in run.iter_mut().zip(&self.step[(j + 1) * of..][..of]) { *r += s; } }
@@ -121,7 +121,7 @@ for (v, &y) in there.iter_mut().zip(&h.to) { *v = here[(y & 31).min(25) as usize
                 let mut gone = [0f32; N];
                 if b == NOBODY { for j in lo..hi { gone[j] = old[j] + single(c, j, START); } } else {
                     let v = (unit[c][b as usize].0 + unit[c][y].0, unit[c][b as usize].1 + unit[c][y].1); let l = (v.0 * v.0 + v.1 * v.1).sqrt(); let sharp = l * 0.5; let m = if l > 1e-3 { (v.0 / l, v.1 / l) } else { (1.0, 0.0) };
-                    let mid = far[c][b as usize].min(far[c][y]) * sharp; let (wi, ws) = (1.0 / (2.0 * (SIDE * SIDE + CUTS * CUTS * sharp * sharp)), 1.0 / (2.0 * SIDE * SIDE));
+                    let mid = far[c][b as usize].min(far[c][y]) * sharp; let (wi, ws) = (1.0 / (2.0 * (SIDE * SIDE + mid * mid)), 1.0 / (2.0 * SIDE * SIDE));
                     for j in lo..hi { let i = exc[j] * m.0 + eyc[j] * m.1 - mid; let s = eyc[j] * m.0 - exc[j] * m.1; gone[j] = old[j] + i * i * wi + s * s * ws; } }
                 let s = h.slot[c * 26 + y] as usize; let t = &mut self.sums[s]; if !self.summed[s] { self.summed[s] = true; t[0] = 0.0; for j in 1..n { t[j] = t[j - 1] + self.step[j * of + s]; } }
                 let r = &left[y]; let mut new = [FAR; N]; let (mut m, mut g, mut peak) = (FAR, FAR, now);
@@ -189,9 +189,9 @@ pub fn trace(raw: &[(f32, f32)], word: &[u8], keys: &Keys, middle: &Keys, high: 
     let high = ratio(high); let keys = keys.map(|k| (k.0, k.1 * high)); let (p, n, step) = resample(raw, high); let n1 = n - 1;
     let unit = |a: (f32, f32), b: (f32, f32)| { let v = (b.0 - a.0, b.1 - a.1); let l = (v.0 * v.0 + v.1 * v.1).sqrt().max(1e-6); ((v.0 / l, v.1 / l), l) };
     // Towards the inside of the turn at a letter, and how far that is expected.
-    let turn = |i: usize| { if i == 0 || i + 1 == w.len() { return ((1.0, 0.0), 0.0, 0.0); } let ((a, la), (b, lb)) = (unit(keys[w[i]], keys[w[i - 1]]), unit(keys[w[i]], keys[w[i + 1]])); let v = (a.0 + b.0, a.1 + b.1); let l = (v.0 * v.0 + v.1 * v.1).sqrt(); (if l > 1e-3 { (v.0 / l, v.1 / l) } else { (1.0, 0.0) }, l * 0.5 * cut(la.min(lb)), l * 0.5) };
+    let turn = |i: usize| { if i == 0 || i + 1 == w.len() { return ((1.0, 0.0), 0.0); } let ((a, la), (b, lb)) = (unit(keys[w[i]], keys[w[i - 1]]), unit(keys[w[i]], keys[w[i + 1]])); let v = (a.0 + b.0, a.1 + b.1); let l = (v.0 * v.0 + v.1 * v.1).sqrt(); (if l > 1e-3 { (v.0 / l, v.1 / l) } else { (1.0, 0.0) }, l * 0.5 * cut(la.min(lb))) };
     let miss = |i: usize, j: usize| { let k = keys[w[i]]; let (x, y) = (p[j].0 - k.0, p[j].1 - k.1); if i == 0 || i + 1 == w.len() { let s = if i == 0 { START } else { END }; return (x * x + y * y) / (2.0 * s * s); }
-        let (m, mid, sharp) = turn(i); let a = x * m.0 + y * m.1 - mid; let b = y * m.0 - x * m.1; a * a / (2.0 * (SIDE * SIDE + CUTS * CUTS * sharp * sharp)) + b * b / (2.0 * SIDE * SIDE) };
+        let (m, mid) = turn(i); let a = x * m.0 + y * m.1 - mid; let b = y * m.0 - x * m.1; a * a / (2.0 * (SIDE * SIDE + mid * mid)) + b * b / (2.0 * SIDE * SIDE) };
     let waste = 2.0 * BACK * step; let mut cost: Vec<f32> = (0..n).map(|j| j as f32 * waste + miss(0, j)).collect(); let mut from: Vec<[u8; N]> = vec![[0; N]; w.len()];
     for i in 1..w.len() {
         let (a, (u, long)) = (keys[w[i - 1]], unit(keys[w[i - 1]], keys[w[i]])); let mut best = cost[0]; let mut at = 0; let mut new = vec![FAR; n]; new[0] = best + miss(i, 0);
@@ -201,7 +201,7 @@ pub fn trace(raw: &[(f32, f32)], word: &[u8], keys: &Keys, middle: &Keys, high: 
     }
     for (j, c) in cost.iter_mut().enumerate() { *c += (n1 - j) as f32 * waste; }
     let mut j = (0..n).min_by(|&a, &b| cost[a].total_cmp(&cost[b])).unwrap_or(n1); let mut out = vec![];
-    for i in (0..w.len()).rev() { let (m, mid, _) = turn(i); let k = middle[w[i]]; out.push((w[i] as u8, p[j].0 - m.0 * mid - k.0, (p[j].1 - m.1 * mid) / high - k.1)); j = from[i][j] as usize; }
+    for i in (0..w.len()).rev() { let (m, mid) = turn(i); let k = middle[w[i]]; out.push((w[i] as u8, p[j].0 - m.0 * mid - k.0, (p[j].1 - m.1 * mid) / high - k.1)); j = from[i][j] as usize; }
     // Something else was drawn, or the hand slipped.
     if out.iter().any(|o| o.1.abs() > 1.2 || o.2.abs() > 1.0) { return vec![]; } out.reverse(); out
 }
