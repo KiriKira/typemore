@@ -55,7 +55,7 @@ The settings are in Chinese for now.
 
 ## Privacy
 
-Your clipboard, what the keyboard learns and the debug log (off by default) are stored only on your phone. The app goes online only when:
+Your clipboard, what the keyboard learns, the debug log (off by default) and crash reports are stored only on your phone. The app goes online only when:
 
 - you translate, or fetch the model list in the translation settings. It connects only to the API you set up.
 - you use AI tuning. It sends the learned words you agree to, your mistyped keys and some settings to the API you set up, never what you wrote. You can take out single words first.
@@ -63,6 +63,8 @@ Your clipboard, what the keyboard learns and the debug log (off by default) are 
 - you tap “Check for updates” under About. It asks GitHub.
 
 While “Tune from a computer” is open, one device on the same network that has the token can see the same information. It ends when you leave that page.
+
+After a crash typemore shows you a report, and you decide whether to copy it, post it on GitHub in your browser, or leave it. It says where the app broke, which version it was and what phone you have, never what you typed.
 
 Verification codes work only after you allow them in the system settings, and typemore only looks at notifications from the apps you choose, at first your messaging and email apps. A code stays in memory for 5 minutes and is never saved or uploaded.
 

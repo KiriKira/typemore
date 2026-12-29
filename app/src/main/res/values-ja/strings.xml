@@ -676,6 +676,17 @@
     <string name="debug_clear_msg">記録した内容が削除されます。元に戻せません。</string>
     <string name="debug_note">記録するもの：キー、タッチの位置、グライドの軌跡、候補、入力した文字、カーソルの前の数文字、アプリ名。\n記録しないもの：パスワード欄、数字欄、ターミナル、シークレットモード、学習を断っている入力欄。貼り付けた内容は文字数だけ記録します。\n記録はこの端末の中だけに残ります。書き出したファイルには入力した文字が含まれるので、公開しないでください。</string>
 
+    <!-- Crash reports -->
+    <string name="crash_title">%1$sが前回、予期せず停止しました</string>
+    <string name="crash_note">レポートに入力した内容は含まれません。GitHub に投稿すると、誰でも読めるようになります。</string>
+    <string name="crash_github">GitHub に投稿</string>
+    <string name="crash_doing">クラッシュ前にしていたこと：</string>
+    <string name="crash_section">クラッシュレポート</string>
+    <string name="crash_none">クラッシュの記録はありません</string>
+    <string name="crash_clear_ask">クラッシュレポートを消去しますか？</string>
+    <string name="crash_strip">キーボードが予期せず停止しました</string>
+    <string name="crash_look">レポートを見る</string>
+
     <!-- About -->
     <string name="version">バージョン</string>
     <string name="update_check">アップデートを確認</string>

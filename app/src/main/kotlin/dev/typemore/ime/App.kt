@@ -3,7 +3,7 @@ package dev.typemore.ime
 import android.app.Application
 import android.content.Context
 
-class App : Application() { override fun onCreate() { super.onCreate(); words = this; Prefs.init(this) } }
+class App : Application() { override fun onCreate() { super.onCreate(); Crash.init(this); words = this; Prefs.init(this) } }
 
 private lateinit var words: Context
 /** A text from the resources, in the language of the system, also where there is no context at hand. */

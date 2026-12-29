@@ -23,6 +23,7 @@ import android.view.inputmethod.InlineSuggestionsRequest
 import android.view.inputmethod.InlineSuggestionsResponse
 import android.view.inputmethod.InputMethodManager
 import android.widget.Toast
+import dev.typemore.ime.Crash
 import dev.typemore.ime.Form
 import dev.typemore.ime.Lang
 import dev.typemore.ime.Mode
@@ -114,9 +115,11 @@ class TypemoreService : InputMethodService(), KeyboardView.Host, StripView.Host,
         super.onStartInputView(info, restarting); visible = true; val f = Field(currentInputConnection, info).also { field = it }
         if (Layouts.version != layoutVersion) layoutVersion = Layouts.version
         if (!restarting) { page = if (f.numeric) Page.NUM else Page.MAIN; stage?.closePanel(); if (translating) translate(false) }
-        visit(f, info.packageName, restarting); val l = if (f.latin && lang != Lang.EN) Lang.EN else lang; debug(); posture = Posture.of(resources.configuration); ctl.begin(f, l, posture, restarting); attend(); shownLang = l; arrange(false); enterKey(f); if (adjustNext) { adjustNext = false; ui.post { adjust() } }; stage?.keyboard?.canGlide = f.compose; stage?.hushed = locked(); sense(); floatAsked(); beside()?.opened(); if (!restarting) { late = false; store.catchUp(); offer(); again(f) }
+        visit(f, info.packageName, restarting); val l = if (f.latin && lang != Lang.EN) Lang.EN else lang; debug(); posture = Posture.of(resources.configuration); ctl.begin(f, l, posture, restarting); attend(); shownLang = l; arrange(false); enterKey(f); if (adjustNext) { adjustNext = false; ui.post { adjust() } }; stage?.keyboard?.canGlide = f.compose; stage?.hushed = locked(); sense(); floatAsked(); beside()?.opened(); if (!restarting) { late = false; store.catchUp(); offer(); crashed(); again(f) }
     }
     private var shownLang = 0
+    /** Says so once if the app crashed. It gives way as soon as something is typed; the settings ask again. */
+    private fun crashed() { if (!Crash.due || locked()) return; val s = stage?.strip ?: return; if (s.prompting || stage?.adjust != null) return; Crash.told(); s.prompt(StripView.Prompt(R.drawable.ic_info, str(S.crash_strip), null, listOf(str(S.crash_look) to { openSettings("debug", "crash") }))) }
     // Some apps have keys of their own and keep their own language, see [Apps]. The one that all the others share waits meanwhile.
     private var home: String? = null; private var rule: Apps.Rule? = null; private var common = 0
     private fun visit(f: Field, app: String?, again: Boolean) {

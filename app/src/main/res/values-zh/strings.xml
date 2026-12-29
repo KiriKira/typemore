@@ -676,6 +676,17 @@
     <string name="debug_clear_msg">已经记下的内容将被删除，且无法恢复。</string>
     <string name="debug_note">会记下按键、触摸位置、滑动轨迹、候选词、输入的文字、光标前的几个字，以及是哪个应用。\n密码框、数字框、终端、无痕模式和要求不学习的输入框不记，粘贴的内容只记字数。\n记录只存在本机，导出的文件里有你打过的字，不要公开。</string>
 
+    <!-- Crash reports -->
+    <string name="crash_title">%1$s上次意外停止了</string>
+    <string name="crash_note">报告里没有你输入的内容。发到 GitHub 后，所有人都能看到。</string>
+    <string name="crash_github">发到 GitHub</string>
+    <string name="crash_doing">崩溃前在做什么：</string>
+    <string name="crash_section">崩溃报告</string>
+    <string name="crash_none">还没有崩溃过</string>
+    <string name="crash_clear_ask">清空崩溃报告？</string>
+    <string name="crash_strip">键盘刚才意外停止了</string>
+    <string name="crash_look">查看报告</string>
+
     <!-- About -->
     <string name="version">版本</string>
     <string name="update_check">检查新版本</string>
