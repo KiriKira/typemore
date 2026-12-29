@@ -49,6 +49,12 @@ fn pick(s: &mut Session, w: &str) { let i = at(&top(s), w); s.select(i); s.reset
     let mut s = load(&u.0, &d); let v = ty(&mut s, Lang::Hant, "helanmeilu"); assert!(v.contains(&"荷蘭梅鹿".into()) && !v.contains(&"荷兰梅鹿".into()), "{v:?}"); assert_eq!(ty(&mut s, Lang::Hant, "wutanqilu")[0], "霧灘琪露");
     let v = ty(&mut s, Lang::Hant, "shijian"); assert!(v[0] == "事件" && !v.contains(&"实践".into()), "{v:?}"); assert!(at(&ty(&mut s, Lang::Zh, "shijian"), "实践") < 2); assert!(ty(&mut s, Lang::Zh, "helanmeilu").contains(&"荷兰梅鹿".into()));
 }
+/// English that was chosen is remembered, each Chinese for itself, and candidates can be kept in part.
+#[test] fn english_and_halves() {
+    let (d, u) = need!("halves"); let mut s = load(&u.0, &d); let first = at(&ty(&mut s, Lang::Hant, "change"), "change"); assert!(first > 1, "{:?}", top(&s)); pick(&mut s, "change"); assert_eq!(at(&ty(&mut s, Lang::Hant, "change"), "change"), 1); pick(&mut s, "change"); assert_eq!(ty(&mut s, Lang::Hant, "change")[0], "change");
+    assert!(at(&ty(&mut s, Lang::Zh, "change"), "change") > 1); s.save().unwrap(); drop(s); let mut s = load(&u.0, &d); assert_eq!(ty(&mut s, Lang::Hant, "change")[0], "change");
+    let v = ty(&mut s, Lang::Hant, "womenmingtianyiqiquchifan"); assert_eq!(s.pieces(0).concat(), v[0]); assert!(s.keep(0, 4)); assert!(s.preedit().starts_with("我們明天yi")); assert!(!s.text(0).unwrap().contains('们'));
+}
 
 /// The syllables on offer, and what was committed.
 fn shown(s: &mut Session) -> (Vec<String>, String) { let mut b = vec![0u16; 8192]; s.firsts = true; s.write(0, 0, &mut b); let mut at = 2; let mut text = |b: &[u16]| { let n = b[at] as usize; at += n + 1; String::from_utf16_lossy(&b[at - n..at]) }; let commit = text(&b); let _ = text(&b); let n = b[at]; at += 1; let side = (0..n).map(|_| { let l = b[at + 1] as usize; at += l + 2; String::from_utf16_lossy(&b[at - l..at]) }).collect(); (side, commit) }
@@ -74,6 +80,15 @@ fn shown(s: &mut Session) -> (Vec<String>, String) { let mut b = vec![0u16; 8192
     // The tone goes with the character that is chosen, and comes back with it.
     ty(&mut s, Lang::Hant, "ㄋㄧˇㄏㄠˇ"); let i = at(&top(&s), "你"); s.select(i); assert_eq!(s.preedit(), "你ㄏㄠˇ"); for _ in "ㄏㄠˇ".chars() { s.backspace(); } assert_eq!(s.preedit(), "ㄋㄧˇ");
     ty(&mut s, Lang::Hant, "ㄅㄧㄤˋ"); s.commit_raw(); assert_eq!(shown(&mut s).1, "ㄅㄧㄤˋ");
+}
+/// A candidate can be kept in part, and the tones stay with their characters.
+#[test] fn halves_in_zhuyin() {
+    let (d, u) = need!("parts"); let mut s = load(&u.0, &d); s.configure(Scheme::Full, Scheme::Zhuyin, 0, true);
+    for (t, rest) in [("ㄨㄛˇㄇㄣ˙ㄇㄧㄥˊㄊㄧㄢㄧˋㄑㄧˇㄑㄩˋㄔㄈㄢˋ", "ㄊㄧㄢ ㄧˋㄑㄧˇㄑㄩˋㄔ ㄈㄢˋ"), ("ㄨㄛㄇㄣㄇㄧㄥㄊㄧㄢㄧㄑㄧㄑㄩㄔㄈㄢ", "ㄊㄧㄢ ㄧ ㄑㄧ ㄑㄩ ㄔ ㄈㄢ")] {
+        for n in 1..9 { let v = ty(&mut s, Lang::Hant, t); assert_eq!(v[0], "我們明天一起去吃飯"); let p = s.pieces(0); assert_eq!(p.len(), 9); assert!(s.keep(0, n)); assert!(s.preedit().starts_with(&p[..n].concat()), "{}", s.preedit()); if n == 3 { assert_eq!(s.preedit(), format!("我們明{rest}")); }
+            while !s.preedit().starts_with('ㄨ') { assert!(s.backspace()); } let left = s.preedit(); let typed: String = t.chars().filter(|c| *c != ' ').collect(); assert!(typed.starts_with(&left.replace(' ', "")), "{left}"); }
+    }
+    ty(&mut s, Lang::Hant, "ㄋㄧˇㄏㄠˇ"); assert_eq!(s.pieces(0), ["你", "好"]); assert!(s.keep(0, 1)); assert_eq!(s.preedit(), "你ㄏㄠˇ"); s.select(0); assert!(shown(&mut s).1.starts_with('你'));
 }
 /// What a character may be read as is offered in zhuyin too, also when only its beginning was typed.
 #[test] fn syllables_in_zhuyin() {

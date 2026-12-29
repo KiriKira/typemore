@@ -58,6 +58,9 @@ class Engine(private val ctx: Context) {
     /** Hears where the letters of strokes were drawn once their words are written. */ var traced: ((FloatArray) -> Unit)? = null
     fun backspace() = Native.op(h, 0, 0)
     fun select(i: Int) = Native.op(h, 1, i)
+    /** The parts of candidate [i], mostly characters, or none if it cannot be divided; and the first [n] of them are right, the rest is still open. */
+    fun pieces(i: Int): List<String> = Native.pieces(h, i).let { if (it.isEmpty()) emptyList() else it.split('\n') }
+    fun keep(i: Int, n: Int) = Native.op(h, 17, i shl 8 or n)
     fun raw() = Native.op(h, 2, 0)
     fun reset() = Native.op(h, 3, 0)
     fun other() = Native.op(h, 4, 0)

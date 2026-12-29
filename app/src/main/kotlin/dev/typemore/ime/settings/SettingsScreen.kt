@@ -331,6 +331,8 @@ class SettingsScreen : Activity() {
         p.section(if (name == "Typemore") name else "$name · Typemore"); p.row(str(S.version), null, version, f = null); News.since("", version).let { l -> if (l.isNotEmpty()) p.row(str(S.news)) { tell(str(S.news), l) } }
         update = p.row(str(S.update_check), null, "") { look() }.findViewWithTag<TextView>("value").apply { accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE }; found()
         p.row(str(S.source), Updates.HOME.substringAfter("//")) { web(Updates.HOME) }
+        // Written by the engine, see engine/crates/jni/src/host.rs: places in the source, nothing of what was typed.
+        val broke = java.io.File(filesDir, "engine-errors.txt").takeIf { it.exists() }?.readLines().orEmpty(); if (broke.isNotEmpty()) p.row(str(S.engine_errors), str(S.engine_errors_sub), "×${broke.size}") { getSystemService(android.content.ClipboardManager::class.java).setPrimaryClip(android.content.ClipData.newPlainText("", "Typemore $version\n" + broke.groupingBy { it }.eachCount().entries.joinToString("\n") { (l, n) -> "$l ×$n" })); toast(str(S.copied)) }
         p.section(str(S.about_data)); p.note(resources.openRawResource(R.raw.notice).bufferedReader().use { it.readText() }); p.open("licenses")
     }
     private val version get() = Prefs.version(this)

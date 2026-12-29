@@ -243,6 +243,9 @@ class Controller(private val ctx: Context, private val out: Out) {
         if (field == null) return@post; log?.add("pick") { put("i", i) }; hl = -1; val en = engine.lang == Lang.EN; val typing = engine.composing; if (typing) picked(i); engine.select(i)
         if (en) { batch { if (!typing && before(1).let { it.isNotEmpty() && !it[0].isWhitespace() }) commit(" "); flushCommitOnly(); commit(" ") }; autoSpace = true; publish(); caps() } else flush()
     }
+    fun pieces(i: Int, done: (List<String>) -> Unit) = handler.post { done(if (Lang.han(engine.lang) && engine.composing) engine.pieces(i) else emptyList()) }
+    /** Of candidate [i] only the first [n] pieces are right. */
+    fun keep(i: Int, n: Int) = handler.post { if (field == null) return@post; log?.add("keep") { put("i", i); put("n", n) }; engine.keep(i, n); flush() }
     fun forget(i: Int) = handler.post { log?.add("forget") { put("i", i) }; engine.forget(i); publish(); engine.saveSoon() }
     /** The user pointed at a piece of what is being composed. */
     fun point(i: Int) = handler.post { if (!engine.composing) return@post; log?.add("point") { put("i", i) }; engine.point(i); flush() }

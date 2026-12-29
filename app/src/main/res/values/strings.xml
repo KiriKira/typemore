@@ -687,6 +687,8 @@
     <string name="update_get">Download</string>
     <string name="source">Source code</string>
     <string name="no_browser">No app can open web pages</string>
+    <string name="engine_errors">Engine errors</string>
+    <string name="engine_errors_sub">Recovered automatically. Tap to copy them for a bug report. Nothing you typed is in there</string>
     <string name="about_data">Dictionaries &amp; data</string>
 
     <!-- Link cleaning -->

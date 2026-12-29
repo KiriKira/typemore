@@ -21,6 +21,8 @@ internal object Native {
     /** What the strokes of words that were chosen showed of it since the last call: [dev.typemore.ime.ui.TouchModel.MOVES] numbers, then letter, right, down, and so on. */
     @JvmStatic external fun traced(h: Long): FloatArray?
     @JvmStatic external fun op(h: Long, op: Int, arg: Int): Boolean
+    /** What candidate [i] can be divided into, one a line. */
+    @JvmStatic external fun pieces(h: Long, i: Int): String
     @JvmStatic external fun result(h: Long, from: Int, max: Int): Int
     @JvmStatic external fun context(h: Long, word: String?)
     @JvmStatic external fun reverted(h: Long, word: String)

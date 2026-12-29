@@ -686,6 +686,8 @@
     <string name="update_get">下載</string>
     <string name="source">原始碼</string>
     <string name="no_browser">找不到可以開啟網頁的應用程式</string>
+    <string name="engine_errors">引擎錯誤記錄</string>
+    <string name="engine_errors_sub">已自動復原。點一下複製，回報問題時附上。不含輸入的內容</string>
     <string name="about_data">詞庫與資料</string>
 
     <!-- Link cleaning -->

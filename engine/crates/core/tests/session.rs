@@ -173,6 +173,8 @@ macro_rules! need { ($n:expr) => { match open($n) { Some(x) => x, None => { epri
     slide(&mut s, &path("mingtian")); back(&mut s, &["ming"]); slide(&mut s, &path("nian")); assert_eq!(s.text(0).unwrap(), "明年"); back(&mut s, &["ming"]); ty(&mut s, "nian"); assert_eq!(s.text(0).unwrap(), "明年"); back(&mut s, &["ming'nia"]);
     // Words that were chosen come back when nothing is left behind them, still in syllables.
     s.reset(); slide(&mut s, &path("womenmingtianqu")); pick(&mut s, "我们"); back(&mut s, &["我们ming'tian", "我们ming", "wo'men", "wo", ""]); assert!(!s.is_composing());
+    // The same when only the first half of a candidate was kept.
+    slide(&mut s, &path("womenmingtianqu")); assert!(s.pieces(0).concat().starts_with("我们明天") && s.keep(0, 2)); assert_eq!(s.preedit(), "我们ming'tian'qu"); back(&mut s, &["我们ming'tian", "我们ming", "wo'men", "wo", ""]); assert!(!s.is_composing());
     // A stroke that is still being drawn goes as a whole, and is drawn on.
     slide(&mut s, &path("mingtian")); assert!(s.glide(&path("tianqi"), false)); back(&mut s, &["ming'tian"]); slide(&mut s, &path("tianqi")); assert_eq!(s.text(0).unwrap(), "明天天气");
 }
@@ -365,6 +367,41 @@ fn tell(s: &mut Session, t: &str) { let (told, next) = syllables(s); let i = nex
     fresh(&mut s, "jqui"); assert_eq!(syllables(&mut s).1[0], "jiu"); tell(&mut s, "qu"); assert!(top(&s, 20).iter().all(|t| "去取趣区曲屈驱趋渠龋瞿蛆祛".contains(t.chars().next().unwrap())), "{:?}", top(&s, 20)); s.syllable(0); assert_eq!(s.text(0).unwrap(), "就是");
     fresh(&mut s, "nihc"); s.syllable(0); assert_eq!(s.text(0).unwrap(), "你好"); assert!((0..s.count()).all(|i| !s.text(i).unwrap().starts_with('比')));
 }
+
+/// An English word chosen while typing Chinese is second the next time and first the time after, until something else is chosen.
+#[test] fn english_that_was_chosen() {
+    let (mut s, u) = need!("english"); let at = |s: &Session, w: &str| (0..s.count()).find(|&i| s.text(i).as_deref() == Some(w));
+    for (k, w) in [("game", "game"), ("china", "China"), ("change", "change"), ("token", "token"), ("app", "app"), ("pr", "PR")] {
+        s.clear_learned(); fresh(&mut s, k); let first = at(&s, w).unwrap(); assert!(first > 0, "{w}"); let zh = s.text(0).unwrap();
+        pick(&mut s, w); assert_eq!(committed(&mut s), w); fresh(&mut s, k); assert_eq!(at(&s, w), Some(1), "{w}: {:?}", top(&s, 5)); pick(&mut s, w); committed(&mut s); fresh(&mut s, k); assert_eq!(at(&s, w), Some(0), "{w}: {:?}", top(&s, 5));
+        // Every candidate is there once, and typing the last letter again changes nothing.
+        let v = top(&s, 30); let mut d = v.clone(); d.sort(); d.dedup(); assert_eq!(d.len(), v.len(), "{v:?}"); s.backspace(); ty(&mut s, &k[k.len() - 1..]); assert_eq!(top(&s, 30), v);
+        // Not wanted this time: back behind the Chinese.
+        pick(&mut s, &zh); s.reset(); committed(&mut s); fresh(&mut s, k); assert!(at(&s, w).unwrap() > 0, "{w}: {:?}", top(&s, 5));
+    }
+    // It is still known after a restart, is not learned when nothing may be, and goes for good when it is not to be recommended.
+    s.clear_learned(); for _ in 0..2 { fresh(&mut s, "game"); pick(&mut s, "game"); } s.save().unwrap(); let mut t = Session::new(&u); load(&mut t, &dict().unwrap()); ty(&mut t, "game"); assert_eq!(t.text(0).unwrap(), "game");
+    t.forget(0); fresh(&mut t, "game"); assert_eq!(at(&t, "game"), None); t.clear_learned(); t.set_learning(false); for _ in 0..3 { fresh(&mut t, "game"); pick(&mut t, "game"); } fresh(&mut t, "game"); assert_eq!(at(&t, "game"), Some(3));
+    // Pinyin does not suffer from English that looks like it.
+    s.clear_learned(); for (k, w) in [("men", "men"), ("dan", "Dan"), ("hen", "hen"), ("game", "game")] { for _ in 0..4 { fresh(&mut s, k); if at(&s, w).is_some() { pick(&mut s, w); committed(&mut s); } } }
+    for (k, w) in [("womenkaishi", "我们开始"), ("nanrenhenduo", "男人很多"), ("danshiwobuzhidao", "但是我不知道"), ("women", "我们"), ("henhao", "很好")] { fresh(&mut s, k); assert_eq!(s.text(0).unwrap(), w); }
+}
+/// The first half of a sentence is right: it stays, and what was typed for the rest can be chosen again.
+#[test] fn keeping_the_first_half() {
+    let (mut s, _u) = need!("keep"); s.set_predict(false);
+    fresh(&mut s, "woyongpythonxiedaima"); assert_eq!(s.text(0).unwrap(), "我用Python写代码"); assert_eq!(s.pieces(0), ["我", "用", "Python", "写", "代", "码"]);
+    assert!(!s.keep(0, 0) && !s.keep(0, 6) && !s.keep(0, 9)); assert!(s.keep(0, 3)); assert_eq!(s.text(0).unwrap(), "写代码"); assert_eq!(s.preedit(), "我用Pythonxie'dai'ma"); s.select(0); assert_eq!(committed(&mut s), "我用Python写代码");
+    // In the middle of a word, for initials, for nine keys and for double pinyin; and deleting goes back over it.
+    fresh(&mut s, "zhonghuarenmingongheguo"); assert_eq!(s.text(0).unwrap(), "中华人民共和国"); assert!(s.keep(0, 3)); assert!(s.preedit().starts_with("中华人min")); s.select(0); assert!(committed(&mut s).starts_with("中华人民"));
+    fresh(&mut s, "jintiantianqihenhao"); let n = s.pieces(0).len(); assert_eq!(n, 6); for k in 1..n { fresh(&mut s, "jintiantianqihenhao"); let t: String = s.pieces(0)[..k].concat(); assert!(s.keep(0, k)); assert!(s.preedit().starts_with(&t)); while s.is_composing() { s.backspace(); } assert_eq!(s.preedit(), ""); }
+    fresh(&mut s, "nihao"); let i = (0..s.count()).find(|&i| s.text(i).as_deref() == Some("你")).unwrap(); assert!(s.pieces(i).is_empty() && !s.keep(i, 1) && s.pieces(9999).is_empty());
+    // Syllables picked by hand behind it still hold, those within it are done with; and what comes next can be picked.
+    for t in ["fangan", "fan'gan"] { fresh(&mut s, t); tell(&mut s, "fan"); tell(&mut s, "gan"); assert!(s.keep(0, 1), "{t}"); assert_eq!(syllables(&mut s), (vec!["gan".into()], vec![]), "{t}"); assert!(s.preedit().starts_with('反')); s.select(0); assert!(committed(&mut s).starts_with('反')); }
+    fresh(&mut s, "wentida"); tell(&mut s, "wen"); assert!(s.keep(0, 1)); let (told, next) = syllables(&mut s); assert!(told.is_empty()); assert_eq!(next[0], "ti");
+    let han = |t: &str| t.chars().count();
+    for (scheme, k) in [(Scheme::T9, "5468426842644326"), (Scheme::Flypy, "jbtmtmqihfhc")] { s.zh.as_mut().unwrap().configure(scheme, 0, true); fresh(&mut s, k); let p = s.pieces(0); assert_eq!(han(&s.text(0).unwrap()), p.len(), "{p:?}"); assert!(s.keep(0, 2)); assert!(s.preedit().starts_with(&p[..2].concat())); s.select(0); assert!(committed(&mut s).starts_with(&p[..2].concat())); }
+    s.set_lang(Lang::En); ty(&mut s, "hello"); assert!(s.pieces(0).is_empty() && !s.keep(0, 1));
+}
 fn pieces(s: &Session) -> Vec<String> { s.zh.as_ref().unwrap().line().into_iter().map(|p| p.text).collect() }
 fn place(s: &Session) -> Option<(usize, bool)> { let z = s.zh.as_ref().unwrap(); z.place(&z.line()) }
 /// A syllable that was pointed at is typed anew, and what stands around it stays.
@@ -398,4 +435,39 @@ fn place(s: &Session) -> Option<(usize, bool)> { let z = s.zh.as_ref().unwrap();
     let (mut s, _u) = need!("middle3"); let k = typemore_core::glide::qwerty(); let path = |w: &str| w.bytes().map(|c| k[(c - b'a') as usize]).collect::<Vec<_>>();
     fresh(&mut s, "womenmingtianqu"); s.point(2); for n in 1..=3 { s.glide(&path("jin")[..n], false); } s.end_glide(); assert_eq!(s.text(0).unwrap(), "我们今天去"); assert_eq!(place(&s), Some((3, false)));
     s.glide(&path("nian"), false); s.end_glide(); assert_eq!(s.preedit(), "wo'men'jin'nian'tian'qu"); for _ in 0..4 { s.backspace(); } assert_eq!(s.preedit(), "wo'men'jin'tian'qu");
+}
+/// Keeping half of a candidate and pointing at a syllable go together, whichever comes first.
+#[test] fn keeping_and_pointing() {
+    let (mut s, _u) = need!("keep_point"); s.set_predict(false); let k = "jintianwanshangchifan";
+    fresh(&mut s, k); assert_eq!(s.text(0).unwrap(), "今天晚上吃饭"); assert!(s.keep(0, 4)); assert_eq!(pieces(&s), ["今", "天", "晚", "上", "chi", "fan"]);
+    s.point(1); assert_eq!(pieces(&s), ["jin", "tian", "wan", "shang", "chi", "fan"]); assert_eq!(place(&s), Some((2, true))); ty(&mut s, "nian"); s.select(0); assert_eq!(committed(&mut s), "今年晚上吃饭");
+    // What is kept ends the typing in the middle, as choosing does: keys go behind it all.
+    fresh(&mut s, k); s.point(2); assert!(s.keep(0, 2)); assert_eq!(place(&s), None); ty(&mut s, "le"); assert_eq!(s.preedit(), "今天wan'shang'chi'fan'le");
+    fresh(&mut s, "jintianwenshangchifan"); s.point(2); ty(&mut s, "wan"); assert!(s.keep(0, 3)); assert_eq!((s.preedit(), place(&s)), ("今天晚shang'chi'fan".into(), None));
+    while s.is_composing() { s.backspace(); } assert_eq!(s.preedit(), "");
+}
+/// Half of what was slid is kept: strokes within it are known to be right, one it ends in the middle of is not, and the others go on.
+#[test] fn keeping_strokes() {
+    let (mut s, _u) = need!("keep_strokes"); s.set_predict(false); let k = typemore_core::glide::qwerty(); let path = |w: &str| w.bytes().map(|b| k[(b - b'a') as usize]).collect::<Vec<_>>();
+    for (n, left, seen) in [(2, "我们ming'tian", 13), (3, "我们明tian", 5)] {
+        s.reset(); for w in ["women", "mingtian"] { assert!(s.glide(&path(w), false)); s.end_glide(); } assert_eq!(s.text(0).unwrap(), "我们明天");
+        assert!(s.keep(0, n)); assert_eq!(s.preedit(), left); assert!(s.traced.is_empty(), "nothing is written yet"); s.select(0); assert_eq!(committed(&mut s), "我们明天"); assert_eq!(std::mem::take(&mut s.traced).len(), seen);
+    }
+    s.reset(); for w in ["women", "mingtian"] { s.glide(&path(w), false); s.end_glide(); } assert!(s.keep(0, 2)); assert!(s.glide(&path("beijing"), false)); s.end_glide(); assert_eq!(s.preedit(), "我们ming'tian'bei'jing"); s.backspace(); s.backspace(); assert_eq!(s.preedit(), "我们ming'tian"); s.backspace(); assert_eq!(s.preedit(), "我们ming");
+}
+/// A word with fewer characters than syllables, as lists that people make have them, is one piece, and counts as one when the first half is kept.
+#[test] fn keeping_words_shorter_than_their_reading() {
+    let (mut s, _u) = need!("keep_short"); s.set_predict(false); let id = |t: &str| typemore_core::pinyin::id(t).unwrap(); let none = typemore_core::user::NONE;
+    for _ in 0..30 { s.zh.as_mut().unwrap().user.observe(none, &[id("qian"), id("wa")], "瓩", none, 1.0); s.zh.as_mut().unwrap().user.observe(none, &[id("ying"), id("li"), id("mi")], "吋寸", none, 1.0); }
+    s.set_learning(false);
+    for (keys, want, parts) in [("qianwajintianwanshang", "瓩今天晚上", vec!["瓩", "今", "天", "晚", "上"]), ("jintianqianwawanshang", "今天瓩晚上", vec!["今", "天", "瓩", "晚", "上"]), ("jintianyinglimiwanshang", "今天吋寸晚上", vec!["今", "天", "吋寸", "晚", "上"])] {
+        for n in 1..parts.len() { fresh(&mut s, keys); assert_eq!(s.text(0).unwrap(), want); assert_eq!(s.pieces(0), parts); assert!(s.keep(0, n)); let kept = parts[..n].concat(); assert!(s.preedit().starts_with(&kept), "{}", s.preedit()); s.select(0); assert!(committed(&mut s).starts_with(&kept)); }
+    }
+}
+/// English that was chosen before does not come first any more once it is never to be suggested again, wherever that was said.
+#[test] fn english_that_is_blocked() {
+    let (mut s, _u) = need!("blocked"); let at = |s: &Session, w: &str| (0..s.count()).find(|&i| s.text(i).as_deref() == Some(w));
+    let chosen = |s: &mut Session| { s.clear_learned(); for _ in 0..2 { fresh(s, "game"); pick(s, "game"); committed(s); } fresh(s, "game"); assert_eq!(at(s, "game"), Some(0)); };
+    chosen(&mut s); s.zh.as_mut().unwrap().user.forget("game"); fresh(&mut s, "game"); assert_eq!(at(&s, "game"), None, "{:?}", top(&s, 5)); s.zh.as_mut().unwrap().user.unblock("game"); fresh(&mut s, "game"); assert_eq!(at(&s, "game"), Some(0));
+    chosen(&mut s); s.en.as_mut().unwrap().user.forget("game"); fresh(&mut s, "game"); assert!(at(&s, "game") != Some(0) && at(&s, "game") != Some(1), "{:?}", top(&s, 5));
 }

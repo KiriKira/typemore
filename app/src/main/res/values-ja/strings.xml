@@ -686,6 +686,8 @@
     <string name="update_get">ダウンロード</string>
     <string name="source">ソースコード</string>
     <string name="no_browser">ウェブページを開けるアプリがありません</string>
+    <string name="engine_errors">エンジンのエラー記録</string>
+    <string name="engine_errors_sub">自動で復旧しました。タップでコピーして、不具合の報告に添えてください。入力した内容は含まれません</string>
     <string name="about_data">辞書とデータ</string>
 
     <!-- Link cleaning -->

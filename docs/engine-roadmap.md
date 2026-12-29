@@ -17,6 +17,15 @@
 | ✅ | 7. 数字后面的标点用半角 | 打 3 再点句号得到“3。” | librime [1.13](https://newreleases.io/project/github/rime/librime/release/1.13.0) 加了数字分隔符转换 |
 | ✅ | 14. 保存学习记录不占用打字线程 | 整个文件重写并同步到磁盘，和按键处理在同一线程；词表满时约 1.1 MB | librime 1.2.9 起用 LevelDB 逐条写入 |
 
+对照 [librime-js-plugin 0.4.0](https://github.com/WhiredPlanck/librime-js-plugin/releases/tag/v0.4.0) 加的：
+
+| 状态 | 优化 | 原来的表现 | 前人怎么做 |
+|---|---|---|---|
+| ✅ | 15. 记住选过的英文 | 打中文时选 `game`，选多少次都排第四 | 候选经过加工也不能丢掉“身份”，否则选了学不到 |
+| ✅ | 16. 整句只对前半段时，先留下前半段 | 只能从头一个词一个词选过去。只看首选错的句子，全拼平均要选 2.11 次，留下前半段后是 1.83 次 | 示例 `partial_commit` 按音节边界切开 |
+| ✅ | 17. 引擎出错不连累键盘 | 引擎内部一出错，整个键盘进程退出 | 脚本出错时退回原来的候选 |
+| ✅ | 18. CI 检查准确率和速度 | 评测靠手动跑 | `run-benchmark.py --check` 对照基线 |
+
 ## 之后再做
 
 | 状态 | 优化 | 现状和理由 | 参考 |
@@ -42,6 +51,7 @@
 
 ## 来源
 
+- librime-js-plugin：[设计说明](https://github.com/WhiredPlanck/librime-js-plugin/blob/v0.4.0/doc/design.zh-CN.md)、[性能基线](https://github.com/WhiredPlanck/librime-js-plugin/blob/v0.4.0/doc/benchmark.zh-CN.md)
 - librime：[版本记录](https://src.opensuse.org/pool/librime/src/branch/factory/librime.changes)，1.11 到 1.19 的[发布说明](https://newreleases.io/project/github/rime/librime/release/1.19.0)
 - libime：[版本记录](https://src.opensuse.org/pool/libime/src/branch/factory/libime.changes)、[原理一](https://www.csslayer.info/wordpress/fcitx-dev/libime-intro-1/)、[原理二](https://www.csslayer.info/wordpress/fcitx-dev/libime-intro-2/)
 - fcitx5-chinese-addons：[版本记录](https://build.opensuse.org/projects/M17N/packages/fcitx5-chinese-addons/files/fcitx5-chinese-addons.changes?expand=0)

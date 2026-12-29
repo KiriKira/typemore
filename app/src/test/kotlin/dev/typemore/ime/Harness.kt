@@ -86,6 +86,9 @@ class Harness(type: Int = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_
     fun glide(w: String) = swipe(w.map { c -> at(cell(c.toString())) })
     fun flick(c: Cell, dx: Float, dy: Float) { swipe(listOf(at(c), at(c, dx, dy))) }
     fun stripTap(x: Float) { val s = stage.strip; for (a in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) { val t = SystemClock.uptimeMillis(); val e = MotionEvent.obtain(t, t, a, x, s.height / 2f, 0); s.dispatchTouchEvent(e); e.recycle() }; settle(5) }
+    /** Where [t] is in the strip, which is the first place it has there. */
+    fun stripAt(t: String): Float = (0 until stage.strip.width step 4).map { it.toFloat() }.filter { stripText(it) == t }.let { if (it.isEmpty()) error("no $t in the strip") else it[it.size / 2] }
+    fun stripHold(x: Float) { val s = stage.strip; fun at(a: Int) { val t = SystemClock.uptimeMillis(); val e = MotionEvent.obtain(t, t, a, x, s.height / 2f, 0); s.dispatchTouchEvent(e); e.recycle() }; at(MotionEvent.ACTION_DOWN); settle(500); at(MotionEvent.ACTION_UP); settle(5) }
     fun shot(name: String, wait: Long = 600) {
         val dir = System.getProperty("typemore.shots").orEmpty(); if (dir.isEmpty()) return
         settle(wait); val b = Bitmap.createBitmap(stage.width, stage.height, Bitmap.Config.ARGB_8888); val c = Canvas(b); c.drawColor(if (stage.theme.dark) 0xFF101114.toInt() else 0xFFF8F9FD.toInt())
