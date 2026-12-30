@@ -23,12 +23,20 @@ class Plan(val id: String, var title: String, /** Who made it. */ val from: Stri
      * [name]: the word or the [Knobs] setting; [value]: how the word is typed, or what the setting is to become; [line]: the word the way the engine writes it,
      * of the others only the kind.
      */
-    class Item(val what: What, val name: String, val value: String, val line: String, val why: String, @Volatile var on: Boolean = true) { val kind get() = line.substringBefore('\t'); val id get() = "${if (what == What.NEVER) What.FORGET else what}\t$kind\t$name" }
+    class Item(val what: What, val name: String, val value: String, val line: String, val why: String, @Volatile var on: Boolean = true, /** What the words are about, if that was said. */ val field: String = "") { val kind get() = line.substringBefore('\t'); val id get() = "${if (what == What.NEVER) What.FORGET else what}\t$kind\t$name" }
     val chosen get() = items.filter { it.on }
     fun of(w: What) = items.filter { it.what == w }
 
-    internal fun json() = JSONObject().put("id", id).put("title", title).put("from", from).put("at", at).put("items", JSONArray(items.map { JSONObject().put("what", it.what.name).put("name", it.name).put("value", it.value).put("line", it.line).put("why", it.why).put("on", it.on) }))
-    companion object { internal fun of(o: JSONObject) = Plan(o.getString("id"), o.getString("title"), o.getString("from"), o.getLong("at"), o.getJSONArray("items").let { a -> List(a.length()) { i -> a.getJSONObject(i).run { Item(What.valueOf(getString("what")), getString("name"), getString("value"), getString("line"), getString("why"), getBoolean("on")) } } }) }
+    /** What belongs together and is accepted or refused in one go. */
+    enum class Part { SLIPS, SOUNDS_ON, SOUNDS_OFF, FIELD, BOOST, ADD, FORGET, NEVER, OTHER }
+    class Group(val part: Part, val name: String, val items: List<Item>) { val key get() = "$part:$name"; var on: Boolean get() = items.any { it.on }; set(v) { for (i in items) i.on = v }; fun of(w: What) = items.filter { it.what == w } }
+    val groups: List<Group> get() = items.groupBy { i -> when {
+        i.what == What.SET -> when { i.name.startsWith("pair:") -> Part.SLIPS to ""; i.name.startsWith("fuzzy:") -> (if (i.value == "on") Part.SOUNDS_ON else Part.SOUNDS_OFF) to ""; else -> Part.OTHER to i.name }
+        i.field.isNotEmpty() && (i.what == What.ADD || i.what == What.BOOST) -> Part.FIELD to i.field
+        else -> Part.valueOf(i.what.name) to "" } }.map { (k, l) -> Group(k.first, k.second, l) }.sortedBy { it.part }
+
+    internal fun json() = JSONObject().put("id", id).put("title", title).put("from", from).put("at", at).put("items", JSONArray(items.map { JSONObject().put("what", it.what.name).put("name", it.name).put("value", it.value).put("line", it.line).put("why", it.why).put("on", it.on).put("field", it.field) }))
+    companion object { internal fun of(o: JSONObject) = Plan(o.getString("id"), o.getString("title"), o.getString("from"), o.getLong("at"), o.getJSONArray("items").let { a -> List(a.length()) { i -> a.getJSONObject(i).run { Item(What.valueOf(getString("what")), getString("name"), getString("value"), getString("line"), getString("why"), getBoolean("on"), optString("field")) } } }) }
 }
 
 /** What was changed, and all that it takes to undo it. */

@@ -14,10 +14,10 @@ import java.util.Locale
  */
 object Knobs {
     const val VERSION = 1
-    private val FUZZY = listOf("zh=z", "ch=c", "sh=s", "n=l", "f=h", "r=l", "ang=an", "eng=en", "ing=in"); private val JAPANESE = listOf("never", "alone", "always"); private const val PAIR = "pair:"
+    internal val FUZZY = listOf("zh=z", "ch=c", "sh=s", "n=l", "f=h", "r=l", "ang=an", "eng=en", "ing=in"); private val JAPANESE = listOf("never", "alone", "always"); private const val PAIR = "pair:"
     private val SWITCHES = listOf("typo_correction", "english_in_chinese", "touch_borders", "space_around_english", "word_prediction", "emoji_candidates", "english_autocorrect")
     /** Told to whoever makes a plan. */
-    val GUIDE = "Settings and their values: " + FUZZY.joinToString(", ") { "fuzzy:$it" } + " (on|off; the two sounds count as the same in pinyin); typo_correction (on|off; mistyped pinyin and neighbouring keys); english_in_chinese (on|off; English words among Chinese candidates); " +
+    val GUIDE = "Settings and their values: " + FUZZY.joinToString(", ") { "fuzzy:$it" } + " (on|off; the two sounds count as the same in pinyin. It costs accuracy where it is not needed: only turn it on for sounds this person mixes up at least once in twenty times, see mixed_sounds, and turn it off when that hardly ever happens in 300 times); typo_correction (on|off; mistyped pinyin and neighbouring keys); english_in_chinese (on|off; English words among Chinese candidates); " +
         "japanese_in_chinese (never|alone|always; Japanese words while typing Chinese: not at all, only when typed on their own, in sentences too); touch_borders (on|off; the borders between keys move to where this person hits them); " +
         "space_around_english (on|off; automatic space between Chinese and English); word_prediction (on|off; next-word suggestions after committing); emoji_candidates (on|off; emoji among candidates); english_autocorrect (on|off; English typo auto-correction); " +
         "pair:XY (a number from -2 to 2; X is the letter key that was hit, Y the neighbouring one that was meant; below 0 makes Y likelier, 0 is neutral). A pair needs evidence: only set it for pairs in the mistyped list, about -0.3 for 3 times, -1 for 20 or more, and never beyond -1 without a very clear pattern."

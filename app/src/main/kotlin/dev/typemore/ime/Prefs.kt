@@ -120,7 +120,7 @@ object Prefs {
     var fills by B("fills", true)
     /** Codes out of text messages and mail, there too. Does nothing until the system allows it, see code/Codes. */
     var codes by B("codes", true)
-    /** See ime/Habits. */ var days by S("touch_days", "")
+    /** See ime/Habits. */ var days by S("touch_days", ""); var sounds by S("touch_sounds", "")
     /** The borders between keys go by where they are really hit. See ui/TouchModel. */ var adapt by B("adapt", true)
     /** See ui/Pairs. */ var pairs by S("pairs", "")
     /** How many of the learned words may be shown to a language model at most, which model that is and how long it thinks (0 to 2). See tune/. */ var tuneMost by I("tune_most", 300); var tuneModel by L("tune_model"); var tuneLevel by I("tune_level", 1)

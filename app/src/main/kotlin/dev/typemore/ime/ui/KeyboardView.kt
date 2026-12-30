@@ -72,7 +72,7 @@ class KeyboardView(ctx: Context, var theme: Theme, private val overlay: Overlay,
     var side: Array<String> = emptyArray(); set(v) { if (!field.contentEquals(v)) { field = v; sideScroll = 0f; relabel(true) } }
     private var sideScroll = 0f
     var walking = false
-    /** Assumed scatter of touches in key widths, tuned with `typemore-tools eval-tap`. */
+    /** Assumed scatter of touches in key widths, tuned with `typemore-tools eval-tap`; for pinyin on letter keys [TouchModel.spread] learns it. */
     companion object { private const val SPREAD = .38f;
         /** As many as a stroke may have. */ const val POINTS = 1024
         /** Where the keys of [l] are on a view [w] wide. */
@@ -359,9 +359,9 @@ class KeyboardView(ctx: Context, var theme: Theme, private val overlay: Overlay,
 
     /** How plausible it is that a neighbouring key was meant, given where the finger landed. */
     private fun near(hit: Cell, x: Float, y: Float): Long {
-        val g = geo ?: return 0; val inv = 1f / (2 * SPREAD * SPREAD); val d0 = touches.dist(hit, x, y); var out = 0L; var n = 0
+        val g = geo ?: return 0; val d0 = touches.dist(hit, x, y); var out = 0L; var n = 0
         // Chinese weighs every reading of every touch, so standing still it only gets the plausible ones; while walking it gets them all.
-        val tight = Lang.han(lang) && !walking; val limit = if (tight) 5f else 31f; val cap = if (tight) 2 else 4; val best = FloatArray(4) { 99f }; val who = IntArray(4)
+        val tight = Lang.han(lang) && !walking; val limit = if (tight) 5f else 31f; val wide = if (tight && layout?.kind == Layout.Kind.QWERTY) touches.spread(SPREAD) else SPREAD; val inv = 1f / (2 * wide * wide); val cap = if (tight) 2 else 4; val best = FloatArray(4) { 99f }; val who = IntArray(4)
         for (c in g.cells) { if (c === hit || c.extra || c.key.near == 0 || c.key.near == hit.key.near || abs(c.x - x) > c.w * 1.6f || abs(c.y - y) > c.h * 1.6f) continue
             val cost = (.3f + (touches.dist(c, x, y) - d0) * inv + Pairs.cost(hit.key.near, c.key.near)).coerceIn(.25f, 31f); if (cost > limit) continue; var i = 3; if (cost >= best[3]) continue; while (i > 0 && best[i - 1] > cost) { best[i] = best[i - 1]; who[i] = who[i - 1]; i-- }; best[i] = cost; who[i] = c.key.near }
         while (n < cap && who[n] != 0) { out = out or ((who[n].toLong() or ((best[n] * 8).toLong() shl 8)) shl (n * 16)); n++ }

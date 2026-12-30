@@ -56,6 +56,7 @@ class Engine(private val ctx: Context) {
     /** How the user slides, see [dev.typemore.ime.ui.TouchModel.lean]. The same array says the same. */
     fun habit(v: FloatArray) { if (v !== lean) { lean = v; Native.habit(h, v) } }
     /** Hears where the letters of strokes were drawn once their words are written. */ var traced: ((FloatArray) -> Unit)? = null
+    /** Hears which sounds were mixed up in what was just written, see [Native.sounds]. */ var heard: ((IntArray) -> Unit)? = null
     fun backspace() = Native.op(h, 0, 0)
     fun select(i: Int) = Native.op(h, 1, i)
     /** The parts of candidate [i], mostly characters, or none if it cannot be divided; and the first [n] of them are right, the rest is still open. */
@@ -90,6 +91,7 @@ class Engine(private val ctx: Context) {
     fun read(from: Int, max: Int) {
         Native.result(h, from, max); pos = 0; val f = u(); composing = f and 1 != 0; willFix = f and 2 != 0; total = u(); commit = s(); preedit = s()
         if (drew && commit.isNotEmpty()) { drew = composing; Native.traced(h)?.let { traced?.invoke(it) } }
+        if (commit.isNotEmpty() && Lang.han(lang)) Native.sounds(h)?.let { heard?.invoke(it) }
         val n = u(); picked = -1; side = if (n == 0) NONE else Array(n) { if (u() == 1) picked = it; s() }; val p = u(); place = if (p == 65535) -1 else p shr 1; anew = place >= 0 && p and 1 == 1; val m = u(); chosen = 0; line = if (m == 0) NONE else Array(m) { chosen += u(); s() }; val k = u(); cands = if (k == 0) NONE else Array(k) { s() }
     }
     private fun u() = chars.get(pos++).code

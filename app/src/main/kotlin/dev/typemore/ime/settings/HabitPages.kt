@@ -41,7 +41,8 @@ class HabitPages(private val act: SettingsScreen) {
             if ((0 until 26).any { m.n[it] > 0 }) p.add(TouchMap(act, p.theme, Layouts.standard(Form.ENGLISH), m)); if ((26 until TouchModel.KEYS).any { m.n[it] > 0 }) p.add(TouchMap(act, p.theme, Layouts.standard(Form.ZHUYIN), m)) }
         val slips = TouchModel.slips().entries.filter { it.value > 1 }.sortedByDescending { it.value }.take(8)
         if (slips.isNotEmpty()) { p.section(str(S.touch_slips)); for (s in slips) p.row(str(S.touch_slip, TouchModel.name(s.key / TouchModel.KEYS), TouchModel.name(s.key % TouchModel.KEYS)), null, str(S.touch_times, s.value), f = null) }
-        if (all.isNotEmpty() || Prefs.days.isNotEmpty()) { p.section(str(S.touch_data)); p.row(str(S.touch_clear)) { p.confirm(str(S.touch_clear_ask), str(S.touch_clear_msg), str(S.forget_yes)) { TypemoreService.clearTouch { act.runOnUiThread { act.show(false) } } } } }
+        val h = Habits.sounds(); val mix = h.mixed.indices.filter { h.mixed[it] > 1 }.sortedByDescending { h.mixed[it] }; if (mix.isNotEmpty()) { p.section(str(S.touch_sounds)); for (i in mix) p.row(SettingsScreen.FUZZY[i], null, str(S.touch_of, h.mixed[i], h.seen[i]), f = null) }
+        if (all.isNotEmpty() || Prefs.days.isNotEmpty() || Prefs.sounds.isNotEmpty()) { p.section(str(S.touch_data)); p.row(str(S.touch_clear)) { p.confirm(str(S.touch_clear_ask), str(S.touch_clear_msg), str(S.forget_yes)) { TypemoreService.clearTouch { act.runOnUiThread { act.show(false) } } } } }
     }
     private var seen = 0; private fun state() = Prefs.sp.all.filterKeys { it.startsWith("touch_") }.hashCode()
     /** How the phone was held, the way [TypemoreService] names it. */

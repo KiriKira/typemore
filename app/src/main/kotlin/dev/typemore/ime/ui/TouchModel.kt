@@ -56,6 +56,10 @@ class TouchModel {
 
     /** Squared distance to where [c] is really hit, in keys. */
     fun dist(c: Cell, x: Float, y: Float): Float { val i = slot(c.key.near); val ex = x - c.x; val ey = y - c.y; val dx = c.across(ex, ey) / c.dw - m.o[i * 2]; val dy = c.down(ex, ey) / c.dh - m.o[i * 2 + 1]; return dx * dx + dy * dy }
+    /** How far the touches of this person scatter, in key widths and a little wider, as it takes to judge which key was meant. Until there are enough of them, [usual] is taken into account. */
+    fun spread(usual: Float): Float { var n = 0f; var v = 0f; for (i in 0 until 26) { n += m.n[i]; v += m.n[i] * (m.v[i * 2] + m.v[i * 2 + 1]) }; if (n == 0f) return usual
+        // The height of a key counts less: fingers scatter by three quarters as much there.
+        val u = usual / WIDER; return (WIDER * sqrt((v + SOME * u * u * BOTH) / (n + SOME) / BOTH)).coerceIn(.25f, .5f) }
     /** [c] was hit at [x], [y]. Close to the border with another letter, that one may be meant: the border lies where the two are really hit, but never further off than [BAND]. */
     fun aim(g: Geometry, c: Cell, x: Float, y: Float): Cell {
         if (c.key.near == 0 || c.extra) return c; val ex = x - c.x; val ey = y - c.y; val u = c.across(ex, ey) / c.dw; val v = c.down(ex, ey) / c.dh
@@ -74,7 +78,7 @@ class TouchModel {
     fun save() { settle(); if (!dirty || bucket.isEmpty()) return; dirty = false; val e = Prefs.sp.edit().putString("touch_$bucket", m.toString()); if (!sl.empty) e.putString("touch_$bucket$SLIDE", sl.toString()); slips?.let { s -> e.putString(SLIPS, s.entries.joinToString(",") { "${it.key}:${it.value}" }) }; e.apply() }
 
     companion object {
-        const val KEYS = 26 + 37; private const val RATE = .03f; private const val MOST = .18f; private const val QUICK = .02f; private const val SLID = .35f; /** Behind the name of a way of holding the phone: strokes, not touches. */ const val SLIDE = "~"; private val NONE = FloatArray(78 + MOVES); const val MOVES = 18; private const val KEEP = .99f; /** Of a key: how far a border may move. */ const val BAND = .12f; /** In dp, which matters for large keys. */ private const val NEAREST = 5f; private const val SOON = 2000L; private const val SLIPS = "touch_slips"
+        const val KEYS = 26 + 37; private const val RATE = .03f; private const val MOST = .18f; private const val QUICK = .02f; private const val SLID = .35f; /** Behind the name of a way of holding the phone: strokes, not touches. */ const val SLIDE = "~"; private val NONE = FloatArray(78 + MOVES); const val MOVES = 18; private const val KEEP = .99f; /** Of a key: how far a border may move. */ const val BAND = .12f; /** In dp, which matters for large keys. */ private const val NEAREST = 5f; private const val SOON = 2000L; private const val WIDER = 1.45f; private const val BOTH = 1.58f; /** So many touches weigh as much as what is usual. */ private const val SOME = 300f; private const val SLIPS = "touch_slips"
         /** The number of a key by what the engine calls it, and back to what is written on it. */
         fun slot(near: Int) = if (near < 0x80) near - 'a'.code else near - 0x80 + 26
         fun name(slot: Int) = if (slot < 26) ('a' + slot).toString() else ('ㄅ' + (slot - 26)).toString()
@@ -84,6 +88,6 @@ class TouchModel {
         /** How often one key was taken back for another beside it: the first times [KEYS] plus the second. */
         fun slips(): HashMap<Int, Int> { val m = HashMap<Int, Int>(); Prefs.sp.getString(SLIPS, null)?.split(',')?.forEach { val (a, b) = it.split(':').takeIf { p -> p.size == 2 } ?: return@forEach; val k = a.toIntOrNull() ?: return@forEach; val n = b.toIntOrNull() ?: return@forEach; if (k in 0 until KEYS * KEYS && n > 0) m[k] = n }; return m }
         /** Every way of holding the phone that something is known about. */
-        fun known() = Prefs.sp.all.keys.filter { it.startsWith("touch_") && it != SLIPS && it != "touch_days" }.map { it.removePrefix("touch_") }.filter { !read(it).empty }
+        fun known() = Prefs.sp.all.keys.filter { it.startsWith("touch_") && it != SLIPS && it != "touch_days" && it != "touch_sounds" }.map { it.removePrefix("touch_") }.filter { !read(it).empty }
     }
 }

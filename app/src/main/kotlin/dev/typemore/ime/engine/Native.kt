@@ -20,6 +20,8 @@ internal object Native {
     @JvmStatic external fun habit(h: Long, v: FloatArray)
     /** What the strokes of words that were chosen showed of it since the last call: [dev.typemore.ime.ui.TouchModel.MOVES] numbers, then letter, right, down, and so on. */
     @JvmStatic external fun traced(h: Long): FloatArray?
+    /** Since the last call: how often each of the nine pairs of fuzzy pinyin mattered in what was chosen, how often the wrong sound was typed, and how many syllables there were. Null if there were none. */
+    @JvmStatic external fun sounds(h: Long): IntArray?
     @JvmStatic external fun op(h: Long, op: Int, arg: Int): Boolean
     /** What candidate [i] can be divided into, one a line. */
     @JvmStatic external fun pieces(h: Long, i: Int): String

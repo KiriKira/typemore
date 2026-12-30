@@ -366,6 +366,13 @@ impl Pinyin {
         }
     }
 
+    /// How many of the keys `t`, which has no separators, spell syllable `id` at its beginning. `open`: `t` may end in the middle of it. Nothing in zhuyin.
+    pub fn begins(&self, t: &[u8], id: u16, open: bool) -> Option<usize> {
+        if self.scheme == Scheme::Zhuyin { return None; }
+        if self.scheme.is_double() { let fits = |n: usize| self.double.iter().any(|e| e.1 == id && e.0[..n] == t[..n]); return if t.len() >= 2 { fits(2).then_some(2) } else { (open && t.len() == 1 && fits(1)).then_some(1) }; }
+        let s = SYL[id as usize]; let n = s.len().min(t.len()); if n < s.len() && !open { return None; }
+        (agrees(&t[..n], s) && t.iter().zip(s.bytes()).all(|(&a, b)| !a.is_ascii_digit() || a == T9_KEY[(b - b'a') as usize])).then_some(n)
+    }
     /// Letters to show for `syl` when only `n` keys of it were typed.
     pub fn shown(&self, syl: u16, n: usize) -> &'static str {
         let s = SYL[syl as usize];

@@ -1,6 +1,6 @@
 //! Chinese decoder. A column per typed key holds the partial words (trie states) and the best
 //! sentences (hypotheses) ending there; typing one key computes one column, deleting one pops it.
-use crate::{en::EnDict, glide::{Drawn, Glider}, japan::{self, Japan, Taste}, pinyin::{NEAR, NEAR_MAX, Edge, Kind, Pinyin, Scheme, SYL}, user::{Fx, FxMap, User, NONE}, zhuyin, zhdict::{search_lm, ZhDict, LM_BOS, LM_NONE, NO_CLASS, Lw, RowAt, MAX_SYL, EXTRA, CLASS_LEAST, CLASS_STEP}};
+use crate::{en::EnDict, glide::{Drawn, Glider}, japan::{self, Japan, Taste}, pinyin::{NEAR, NEAR_MAX, Edge, Kind, Pinyin, Scheme, SYL}, sounds::Sounds, user::{Fx, FxMap, User, NONE}, zhuyin, zhdict::{search_lm, ZhDict, LM_BOS, LM_NONE, NO_CLASS, Lw, RowAt, MAX_SYL, EXTRA, CLASS_LEAST, CLASS_STEP}};
 use std::{cmp::Reverse, collections::BinaryHeap, hash::Hasher, sync::Arc};
 
 const BEAM: usize = 10;
@@ -190,6 +190,7 @@ pub struct Zh {
     runs: Vec<Run>, now: Run, before: Run, strokes: Vec<Stroke>,
     /// Strokes and the letters that the user took them to be, by choosing a candidate.
     pub sure: Vec<(Vec<u8>, Arc<Drawn>)>,
+    pub sounds: Sounds,
     /** Where in the input every syllable that came of a stroke ends, its separator included. They are deleted whole. */ slid: Vec<u16>, glider: Glider,
     /// The syllables at the beginning that the user has picked by hand, each with the number of keys up to its end, and whether the input made no sense before that.
     told: Vec<(u16, u16)>, was_lost: bool,
@@ -215,7 +216,7 @@ pub struct Zh {
 
 impl Zh {
     pub fn new(d: Arc<ZhDict>, user: User) -> Self {
-        let mut z = Self { d, user, py: Pinyin::default(), input: vec![], near: vec![], lost_at: 0, over: 0, drawn: None, glide_open: false, alts: vec![], runs: vec![], now: Run::default(), before: Run::default(), strokes: vec![], sure: vec![], slid: vec![], glider: Glider::default(), told: vec![], was_lost: false, offers: vec![], fixed: vec![], edit: None, st: vec![], hy: vec![], cols: vec![], tail: Col::default(), english: None, lat: vec![], edges: vec![], scratch: vec![], order: vec![], cls_hy: vec![], lm_hy: vec![], spans: vec![], group: vec![], cands: vec![], extra: vec![], seen: Default::default(), rivals: Rivals::default(), lead: None, kept: Default::default(), plain: Default::default(), readings: Default::default(), ctx: (LM_BOS, NONE), led: LM_NONE, last_seg: None, manual: false, said: vec![], follow: Follow::default(), emoji: true, learn: true, predict: true, japan: None, japanese: 1, taste: Taste::default(), ja: vec![] };
+        let mut z = Self { d, user, py: Pinyin::default(), input: vec![], near: vec![], lost_at: 0, over: 0, drawn: None, glide_open: false, alts: vec![], runs: vec![], now: Run::default(), before: Run::default(), strokes: vec![], sure: vec![], sounds: Sounds::default(), slid: vec![], glider: Glider::default(), told: vec![], was_lost: false, offers: vec![], fixed: vec![], edit: None, st: vec![], hy: vec![], cols: vec![], tail: Col::default(), english: None, lat: vec![], edges: vec![], scratch: vec![], order: vec![], cls_hy: vec![], lm_hy: vec![], spans: vec![], group: vec![], cands: vec![], extra: vec![], seen: Default::default(), rivals: Rivals::default(), lead: None, kept: Default::default(), plain: Default::default(), readings: Default::default(), ctx: (LM_BOS, NONE), led: LM_NONE, last_seg: None, manual: false, said: vec![], follow: Follow::default(), emoji: true, learn: true, predict: true, japan: None, japanese: 1, taste: Taste::default(), ja: vec![] };
         z.reset_lattice(); z
     }
     pub fn configure(&mut self, scheme: Scheme, fuzzy: u32, typos: bool) { self.py = Pinyin::new(scheme, fuzzy); self.py.correct_typos = typos; self.clear(); }
@@ -569,6 +570,7 @@ impl Zh {
     pub fn is_composing(&self) -> bool { !self.input.is_empty() || !self.fixed.is_empty() }
     pub fn input(&self) -> &[u8] { &self.input }
     pub fn push(&mut self, c: u8, near: &[(u8, f32)]) -> bool {
+        self.sounds.typed();
         if let Some(e) = self.edit { return self.push_at(e, c, near); }
         // A key that is ignored must not disturb the candidates on screen.
         if c == b'\'' && (self.input.is_empty() || self.input.last() == Some(&b'\'')) || self.keys() >= MAX_ALL { return false; }
@@ -583,6 +585,7 @@ impl Zh {
         self.refresh(); if !self.runs.is_empty() { self.judge(); } true
     }
     pub fn backspace(&mut self) -> bool {
+        let (fixed, input, slid) = (&self.fixed, &self.input, !self.slid.is_empty() || self.drawn.is_some()); self.sounds.deleted(|| if slid { vec![] } else { fixed.iter().flat_map(|f| f.input.iter()).chain(input).copied().collect() });
         if let Some(e) = self.edit { if e.at > 0 { return self.backspace_at(e); } self.edit = None; }
         self.offers.clear();
         self.alts.clear(); let len = self.input.len(); if len == 0 { return self.unfix(); }
@@ -1311,6 +1314,8 @@ impl Zh {
         self.fixed.push(Fixed { text: written.unwrap_or_else(|| segs.iter().map(|s| s.text.as_str()).collect()), input: used, slid, segs, lacks, auto: false });
         if !self.input.is_empty() { self.reset_lattice(); self.refresh(); return None; }
         let text = self.fixed.iter().map(|f| f.text.as_str()).collect();
+        // Strokes are not spelled, and what is written in Japan is not read like this.
+        let parts = self.fixed.iter().map(|f| (f.input.clone(), if !f.slid.is_empty() || f.segs.iter().any(|s| s.ja || s.key.is_empty()) { vec![] } else { f.segs.iter().flat_map(|s| s.key.iter().copied()).collect() })).collect(); self.sounds.chosen(&self.py, parts, self.learn);
         let sizes = self.fixed.iter().flat_map(|f| sizes(f).into_iter().map(|n| (n, f.lacks))).collect(); let segs = std::mem::take(&mut self.fixed).into_iter().flat_map(|f| f.segs).collect();
         self.finish(segs, sizes, i);
         Some(Commit { text })
@@ -1453,9 +1458,9 @@ impl Zh {
         let sid = self.d.find(&key, &text).unwrap_or(NONE); self.user.observe(NONE, &key, &text, sid, 2.0);
     }
     /// Punctuation or other text went in: sentence start for the model.
-    pub fn committed_other(&mut self) { self.user.settle(); self.ctx = (LM_BOS, NONE); self.led = LM_NONE; self.last_seg = None; self.said.clear(); self.clear(); }
+    pub fn committed_other(&mut self) { self.sounds.drop(); self.user.settle(); self.ctx = (LM_BOS, NONE); self.led = LM_NONE; self.last_seg = None; self.said.clear(); self.clear(); }
     /// The user deleted `n` characters in front of the cursor, right after what was committed last.
-    pub fn erased(&mut self, n: usize) { self.user.unsay(n); self.ctx = (LM_BOS, NONE); self.led = LM_NONE; self.last_seg = None; self.said.clear(); self.clear(); }
+    pub fn erased(&mut self, n: usize) { self.sounds.erased(); self.user.unsay(n); self.ctx = (LM_BOS, NONE); self.led = LM_NONE; self.last_seg = None; self.said.clear(); self.clear(); }
     /// The cursor came to stand after `before`, which this engine may never have seen: go on from the word it ends with.
     pub fn set_context(&mut self, before: &str) {
         if self.is_composing() { return; } self.forget_context();

@@ -106,7 +106,7 @@ class Controller(private val ctx: Context, private val out: Out) {
     private val history = History()
     private var base = ""           // text that was there before the composing text took its place
 
-    init { engine.traced = { if (mayLearn()) out.slid(it) }; handler.post { engine.open() } }
+    init { engine.traced = { if (mayLearn()) out.slid(it) }; engine.heard = { if (mayLearn()) Habits.heard(it) }; handler.post { engine.open() } }
     inline fun run(crossinline f: Controller.() -> Unit) { handler.post { f() } }
     fun shutdown() { handler.post { tr?.close(); engine.close(); thread.quitSafely() } }
 

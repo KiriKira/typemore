@@ -398,7 +398,7 @@ class TunePages(private val act: SettingsScreen) {
             val waiting = Plans.find(pid)
             val past = Plans.past(pid)
             when {
-                waiting != null -> bubble.addView(inlinePlanCard(t, waiting.title, str(S.tune_chat_plan_summary, waiting.items.size), str(S.tune_look), true) { act.go("plan:$pid") }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
+                waiting != null -> bubble.addView(inlinePlanCard(t, waiting.title, waiting.groups.filter { it.on }.joinToString("\n") { "· " + title(it) }.ifEmpty { str(S.tune_none_on) }, str(if (Plans.busy) S.tune_running else S.tune_apply), true, { act.go("plan:$pid") }) { carry(waiting) {} }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
                 past != null -> bubble.addView(inlinePlanCard(t, past.plan.title, str(if (past.undone) S.tune_undone else S.tune_chat_plan_applied), str(S.tune_look), false) { act.go("done:$pid") }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
                 else -> bubble.addView(TextView(act).apply { text = str(S.tune_chat_plan_rejected); setTextColor(t.textDim); setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f); setPadding(0, dp(8), 0, 0) })
             }
@@ -409,6 +409,8 @@ class TunePages(private val act: SettingsScreen) {
                 Tuner.retry(act, chosen, seen())
             }, LinearLayout.LayoutParams(-1, dp(40)).apply { topMargin = dp(10) })
         }
+
+        if (m.note.isNotEmpty()) bubble.addView(TextView(act).apply { text = m.note; setTextColor(t.textDim); setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f); setLineSpacing(0f, 1.2f); setPadding(0, dp(8), 0, 0) })
 
         row.addView(bubble, LinearLayout.LayoutParams(0, -2, 1f))
         p.loose(row)
@@ -484,14 +486,15 @@ class TunePages(private val act: SettingsScreen) {
         return v
     }
 
-    private fun inlinePlanCard(t: Theme, title: String, sub: String, btn: String, primary: Boolean, click: () -> Unit): View {
+    private fun inlinePlanCard(t: Theme, title: String, sub: String, btn: String, primary: Boolean, /** To see all of it, where the button does something else. */ look: (() -> Unit)? = null, click: () -> Unit): View {
         val box = LinearLayout(act).apply {
             orientation = LinearLayout.VERTICAL
             background = GradientDrawable().apply { setColor(t.bg); cornerRadius = dp(12f); setStroke(maxOf(1, dp(1.2f).toInt()), if (primary) t.accent else t.divider) }
             setPadding(dp(12), dp(10), dp(12), dp(10))
             addView(TextView(act).apply { text = title; typeface = medium; setTextColor(t.text); setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f) })
-            addView(TextView(act).apply { text = sub; setTextColor(t.textDim); setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f); setPadding(0, dp(3), 0, dp(8)) })
+            addView(TextView(act).apply { text = sub; setTextColor(t.textDim); setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f); setLineSpacing(0f, 1.2f); setPadding(0, dp(3), 0, dp(8)) })
             addView(actionButton(t, btn, primary, click), LinearLayout.LayoutParams(-1, dp(40)))
+            if (look != null) addView(actionButton(t, str(S.tune_look), false, look), LinearLayout.LayoutParams(-1, dp(40)).apply { topMargin = dp(6) })
         }
         return box
     }
@@ -504,7 +507,7 @@ class TunePages(private val act: SettingsScreen) {
         addView(LinearLayout(act).apply {
             orientation = LinearLayout.VERTICAL
             addView(TextView(act).apply { text = "${str(S.tune_waiting)} · ${x.title}"; typeface = medium; setTextColor(t.text); setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f) })
-            addView(TextView(act).apply { text = "${str(S.tune_from, x.from, ago(x.at))} · ${str(S.tune_items, x.items.size)}"; setTextColor(t.textDim); setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f) })
+            addView(TextView(act).apply { text = "${str(S.tune_from, x.from, ago(x.at))} · ${str(S.tune_items, x.groups.size)}"; setTextColor(t.textDim); setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f) })
         }, LinearLayout.LayoutParams(0, -2, 1f))
         addView(TextView(act).apply { text = str(S.tune_look); typeface = medium; setTextColor(t.link); setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f) })
         setOnClickListener { act.go("plan:${x.id}") }
@@ -530,7 +533,7 @@ class TunePages(private val act: SettingsScreen) {
 
     private fun model(l: List<Profile>) = l.firstOrNull { it.id == Prefs.tuneModel } ?: l.firstOrNull { it.on } ?: l[0]
     private fun shares(p: Page) = p.row(str(S.tune_words), null, words?.let { count(R.plurals.n_words, seen().size) } ?: "…") { act.go("share") }
-    private fun offered(p: Page, x: Plan) = p.row(x.title, str(S.tune_from, x.from, ago(x.at)), str(S.tune_items, x.items.size)) { act.go("plan:${x.id}") }
+    private fun offered(p: Page, x: Plan) = p.row(x.title, str(S.tune_from, x.from, ago(x.at)), str(S.tune_items, x.groups.size)) { act.go("plan:${x.id}") }
 
     /** Text that streams in goes into the active bubble in place; structural changes rebuild the chat. */
     private fun live() {
@@ -556,7 +559,7 @@ class TunePages(private val act: SettingsScreen) {
         val log = Plans.log
         if (log.isNotEmpty()) {
             p.section(str(S.tune_past))
-            for (d in log) p.row(d.plan.title, str(S.tune_from, d.plan.from, ago(d.plan.at)), if (d.undone) str(S.tune_undone) else str(S.tune_items, d.plan.items.size)) { act.go("done:${d.plan.id}") }
+            for (d in log) p.row(d.plan.title, str(S.tune_from, d.plan.from, ago(d.plan.at)), if (d.undone) str(S.tune_undone) else str(S.tune_items, d.plan.groups.size)) { act.go("done:${d.plan.id}") }
         }
         if (Prefs.pairs.isNotEmpty()) {
             p.section(str(S.tune_pairs))
@@ -595,31 +598,36 @@ class TunePages(private val act: SettingsScreen) {
         if (x == null) { if (Plans.past(id) != null) done(p, id) else p.note(str(S.tune_nothing)); return }
         p.note(str(S.tune_from, x.from, ago(x.at))); items(p, x, true)
         if (Plans.busy) { p.note(str(S.tune_running)); return }
-        p.button(str(S.tune_apply)) {
-            if (x.chosen.isNotEmpty()) Plans.apply(act, x) { ok ->
-                act.toast(str(if (ok) S.tune_applied else S.tune_partly))
-                if (!act.isDestroyed && act.at("plan:$id")) act.turn("done:$id")
-            }
-        }
+        p.button(str(S.tune_apply)) { carry(x) { if (!act.isDestroyed && act.at("plan:$id")) act.turn("done:$id") } }
         p.button(str(S.tune_reject), false) { Plans.refuse(x); if (act.at("plan:$id")) act.back() }
     }
 
+    private fun carry(x: Plan, then: () -> Unit) { if (x.chosen.isEmpty()) act.toast(str(S.tune_none_on)) else Plans.apply(act, x) { ok -> act.toast(str(if (ok) S.tune_applied else S.tune_partly)); then() } }
+
+    /** A line for each group, with one switch for all of it; what is in it is a tap away. */
     private fun items(p: Page, x: Plan, choose: Boolean) {
-        val set = x.of(Plan.What.SET)
-        if (set.isNotEmpty()) p.section(str(S.settings))
-        for (i in set) {
-            val to = Knobs.say(i.name, i.value)
-            if (choose) p.toggle(str(S.tune_change, Knobs.title(i.name), to), i.why, i.on) { i.on = it; Plans.touched() }
-            else p.row(Knobs.title(i.name), i.why, to, f = null)
-        }
-        val groups = listOf(Plan.What.BOOST to S.tune_boost, Plan.What.ADD to S.tune_add, Plan.What.FORGET to S.tune_forget, Plan.What.NEVER to S.tune_never)
-        for ((w, title) in groups) {
-            val l = x.of(w); if (l.isEmpty()) continue
-            p.section(str(title, count(R.plurals.n_words, l.size)))
-            for ((why, g) in l.groupBy { it.why }) {
-                if (why.isNotEmpty()) p.note(why)
-                chips(p, g.map { it.name to it.value.takeIf { _ -> w == Plan.What.ADD || w == Plan.What.BOOST } }, { g[it].on }, set = if (choose) ({ i, v -> g[i].on = v; Plans.touched() }) else null)
-            }
+        for (g in x.groups) { val open = { act.go("part:${x.id}:${g.key}") }
+            if (choose) p.both(title(g), some(g), g.on, set = { g.on = it; Plans.touched() }, f = open) else p.row(title(g), some(g), f = open) }
+    }
+    private fun title(g: Plan.Group): String { val n = count(R.plurals.n_words, g.items.size); return when (g.part) {
+        Plan.Part.SLIPS -> str(S.tune_part_slips); Plan.Part.SOUNDS_ON -> str(S.tune_part_sounds_on); Plan.Part.SOUNDS_OFF -> str(S.tune_part_sounds_off)
+        Plan.Part.FIELD -> str(S.tune_part_field, g.name, n); Plan.Part.BOOST -> str(S.tune_boost, n); Plan.Part.ADD -> str(S.tune_add, n); Plan.Part.FORGET -> str(S.tune_forget, n); Plan.Part.NEVER -> str(S.tune_never, n)
+        Plan.Part.OTHER -> g.items[0].let { str(S.tune_change, Knobs.title(it.name), Knobs.say(it.name, it.value)) } } }
+    /** The first few of it. */
+    private fun some(g: Plan.Group): String? { if (g.part == Plan.Part.OTHER) return g.items[0].why.ifEmpty { null }; val few = if (g.part == Plan.Part.SLIPS) 2 else 5
+        return g.items.take(few).joinToString(" · ") { if (g.part == Plan.Part.SLIPS) Knobs.title(it.name) else if (it.what == Plan.What.SET) Knobs.title(it.name).substringAfter(' ') else it.name } + if (g.items.size > few) " …" else "" }
+
+    private fun group(at: String): Triple<Plan, Plan.Group, Boolean>? { val id = at.substringBefore(':'); val open = Plans.find(id); val x = open ?: Plans.past(id)?.plan ?: return null; return x.groups.firstOrNull { it.key == at.substringAfter(':') }?.let { Triple(x, it, open != null) } }
+    fun partTitle(at: String): String = group(at)?.let { title(it.second) } ?: str(S.page_plan)
+    /** Everything in one group, for whoever wants to leave some of it out. */
+    fun part(p: Page, at: String) {
+        on = p; val (_, g, choose) = group(at) ?: return p.note(str(S.tune_nothing))
+        for (i in g.of(Plan.What.SET)) { val to = Knobs.say(i.name, i.value)
+            if (choose) p.toggle(if (g.part == Plan.Part.SLIPS) Knobs.title(i.name) else str(S.tune_change, Knobs.title(i.name), to), i.why, i.on) { i.on = it; Plans.touched() } else p.row(Knobs.title(i.name), i.why, to, f = null) }
+        for ((w, title) in listOf(Plan.What.BOOST to S.tune_boost, Plan.What.ADD to S.tune_add, Plan.What.FORGET to S.tune_forget, Plan.What.NEVER to S.tune_never)) {
+            val l = g.of(w); if (l.isEmpty()) continue; if (g.part == Plan.Part.FIELD) p.section(str(title, count(R.plurals.n_words, l.size)))
+            for ((why, v) in l.groupBy { it.why }) { if (why.isNotEmpty()) p.note(why)
+                chips(p, v.map { it.name to it.value.takeIf { _ -> w == Plan.What.ADD || w == Plan.What.BOOST } }, { v[it].on }, set = if (choose) ({ i, y -> v[i].on = y; Plans.touched() }) else null) }
         }
     }
 
