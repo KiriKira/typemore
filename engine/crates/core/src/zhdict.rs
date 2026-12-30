@@ -110,6 +110,8 @@ impl ZhDict {
         if self.lm_step == 1 { return Lw { lm, share, alone: self.cost(w), class: NO_CLASS }; } let y = self.lm_id[i * 2 + 1]; Lw { lm, share, alone: (y >> 16) as f32 * BI_STEP, class: if y & 0xffff == 0xffff { NO_CLASS } else { y & 0xffff } }
     }
     pub fn word_of_lm(&self, lm: u32) -> u32 { self.lm_word[lm as usize] }
+    /// What stands for a digit in the language model: its last number if that is no word, and the beginning of the text where digits were not counted.
+    pub fn digit(&self) -> u32 { if self.lm_word.last() == Some(&u32::MAX) { self.lm_word.len() as u32 - 1 } else { LM_BOS } }
 
     pub fn depth_of(&self, w: u32) -> usize { let (t, w, _) = self.at(w); t.depth(w as u32) }
     fn depth(&self, w: u32) -> usize { let n = self.level.len() / 2; (1..n).rev().find(|&d| self.level[d * 2] <= w).unwrap_or(1) }

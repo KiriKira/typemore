@@ -8,8 +8,9 @@ use std::{collections::{HashMap, HashSet}, fs, io::Write, path::Path, sync::{ato
 
 /// Numbers of words: in front of the text and after punctuation, where it was cut off by a letter or a digit, and the first word.
 pub const BOS: u32 = 0; pub const CUT: u32 = 1; pub const FIRST: u32 = 2;
-/// What ends a text, in pairs and triples. Words from this number on are too rare to count in pairs.
-pub const EOS: u32 = 1; pub const LIM: u32 = 1 << 20;
+/// What ends a text, and as the first of a pair a digit that is in front of it. Words from `LIM` on are too rare to count in pairs.
+pub const EOS: u32 = 1; pub const DIGIT: u32 = 1; pub const LIM: u32 = 1 << 20;
+const AFTER_DIGIT: u32 = u32::MAX;
 /// Pairs and triples are kept in parts by their first word(s).
 pub const SH: usize = 64;
 #[inline(always)] pub fn shard(ab: u64) -> usize { (ab.wrapping_mul(0x9E3779B97F4A7C15) >> 58) as usize }
@@ -63,11 +64,11 @@ pub fn count(bin: &str, t2s_path: &str, out: &str, avoid: &str, files: &[&str]) 
                     // Words of the line, each text between two marks of where it begins and ends.
                     words.clear(); let mut last = BOS; let mut bad = false; run.clear();
                     let mut flush = |run: &mut Vec<u16>, start: u32, end: u32, words: &mut Vec<u32>| { if run.is_empty() { return; } bad |= banned(run); sg.run(&trie, run, &cost); words.push(start); words.extend(&sg.out); words.push(end); run.clear(); };
-                    for ch in l.chars() { let c = ch as usize; let k = if c < t2s.len() { trie.code.get(t2s[c] as usize).copied().unwrap_or(0) } else { 0 }; if k != 0 { run.push(k); } else { let e = if ch.is_alphanumeric() { CUT } else { BOS }; flush(&mut run, last, e, &mut words); last = e; } }
+                    for ch in l.chars() { let c = ch as usize; let k = if c < t2s.len() { trie.code.get(t2s[c] as usize).copied().unwrap_or(0) } else { 0 }; if k != 0 { run.push(k); } else { let e = if ch.is_alphanumeric() { CUT } else { BOS }; flush(&mut run, last, e, &mut words); last = if ch.is_numeric() { AFTER_DIGIT } else { e }; } }
                     flush(&mut run, last, BOS, &mut words); if bad { avoided.fetch_add(1, Ordering::Relaxed); continue; }
                     let mut i = 0; let mut n = 0;
                     while i < words.len() {
-                        let start = words[i]; i += 1; let (mut x, mut y) = (u32::MAX, if start == BOS { BOS } else { u32::MAX }); if start == BOS { u[0] += 1; }
+                        let start = words[i]; i += 1; let (mut x, mut y) = (u32::MAX, match start { BOS => BOS, AFTER_DIGIT => DIGIT, _ => u32::MAX }); if start == BOS { u[0] += 1; }
                         loop { let w = words[i]; i += 1; let end = w < FIRST; if !end { u[w as usize] += 1; n += 1; }
                             let z = if end { if w == CUT { u32::MAX } else { EOS } } else if w < LIM { w } else { u32::MAX };
                             if z != u32::MAX && y != u32::MAX { push(&mut bb, &bi, shard(y as u64), (y as u64) << 20 | z as u64); if x != u32::MAX { let c = (x as u64) << 20 | y as u64; push(&mut tb, &tri, shard(c), c << 20 | z as u64); } }

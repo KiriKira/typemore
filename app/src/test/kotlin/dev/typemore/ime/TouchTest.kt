@@ -47,7 +47,7 @@ class TouchTest {
         h.learn("g", 0f, .15f); h.learn("t", 0f, .15f); h.learn("y", 0f, .15f); assertTrue(h.aim(g, 0f, -.45f) in "ty"); assertEquals("g", h.aim(g, 0f, .45f)); assertEquals("g", h.aim(g, 0f, 0f)); h.close() }
     /** Keys that are no letters have fixed borders, and the switch has all of them fixed. */
     @Test fun fixed() { val h = Harness(); for (k in listOf("z", "m", "b", "v")) h.learn(k, -.15f, .15f); val s = h.code(K.SPACE); val (x, y) = h.at(s, 0f, -.48f); val g = h.keys.geometry!!; assertSame(s, h.model.aim(g, s, x, y))
-        h.learn("f", .15f, 0f); h.learn("g", .15f, 0f); val c = h.cell("g"); h.tap(c, -.45f, 0f); h.settle(); assertTrue(h.cands().toString(), h.cands()[0] in listOf("非", "发", "飞", "分", "放", "副", "福", "法", "房")); h.type(" "); Prefs.adapt = false; h.tap(c, -.45f, 0f); h.settle(); val v = h.cands()[0]; h.type(" "); h.tap(c); h.settle(); assertEquals(v, h.cands()[0]); h.close() }
+        h.learn("f", .15f, 0f); h.learn("g", .15f, 0f); val c = h.cell("g"); h.tap(c, -.45f, 0f); h.settle(); assertTrue(h.cands().toString(), h.cands()[0] in listOf("非", "发", "飞", "分", "放", "副", "福", "法", "房")); h.type(" "); Prefs.adapt = false; h.tap(c, -.45f, 0f); h.settle(); val v = h.cands(); h.del(); h.tap(c); h.settle(); assertEquals(v, h.cands()); h.close() }
 
     private fun Harness.del() { tap(code(K.DEL)); settle(1) }
     @Test fun slips() { val h = Harness(); fun n(a: Char, b: Char): Int { h.model.save(); return TouchModel.slips()[(a - 'a') * TouchModel.KEYS + (b - 'a')] ?: 0 }

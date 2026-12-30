@@ -4,7 +4,7 @@
 //! Pairs and triples are kept where they make the text that was counted likelier by enough (`PAIRS`, `TRIPLES`, in counts times nats).
 //! What a kept one does not explain goes to the next lower level, with absolute discounting. The lower level is made of what is left
 //! over (as Kneser-Ney does with what is not kept), so that a word that comes mostly in kept pairs is not offered for others as often.
-use crate::{classes::cluster, ngram::{shard, vocab, EOS, LIM, SH}};
+use crate::{classes::cluster, ngram::{shard, vocab, DIGIT, EOS, LIM, SH}};
 use typemore_core::{bin::{Container, Ranked, Writer}, zhdict::ZhDict};
 use std::{collections::HashMap, fs, path::Path, sync::{atomic::{AtomicUsize, Ordering}, Mutex}, time::Instant};
 
@@ -16,6 +16,8 @@ const ROW: f64 = 0.02;
 /// How likely what is typed ends where it does although the text goes on, because somebody pauses there.
 const PAUSE: f64 = 0.1;
 const LOW: u64 = LIM as u64 - 1;
+/// What comes after a digit is only counted for itself: it says nothing about how likely a word is after another, or about classes.
+fn digit(x: &(u64, f32)) -> bool { (x.0 >> 20) as u32 == DIGIT }
 
 /// One file of counts and its weight.
 struct Counts { m: memmap2::Mmap, w: f64, lens: Vec<usize> }
@@ -33,7 +35,7 @@ fn merged(fs: &[Counts], s: usize) -> Vec<(u64, f32)> {
 fn rows(b: &[(u64, f32)]) -> Vec<(u32, usize, usize)> { let mut o = vec![]; let mut at = 0; for g in b.chunk_by(|x, y| x.0 >> 20 == y.0 >> 20) { o.push(((g[0].0 >> 20) as u32, at, at + g.len())); at += g.len(); } o }
 /// How much likelier than on its own a word of one class is after one of another; 1 without classes.
 struct Fac { k: usize, g: Vec<u16>, c: Vec<u16>, f: Vec<f32> }
-impl Fac { #[inline] fn of(&self, h: u32, w: usize) -> f64 { if self.k == 0 || w >= LIM as usize { 1.0 } else { self.f[self.g[h as usize] as usize * self.k + self.c[w] as usize] as f64 } } }
+impl Fac { #[inline] fn of(&self, h: u32, w: usize) -> f64 { if self.k == 0 || h == DIGIT || w >= LIM as usize { 1.0 } else { self.f[self.g[h as usize] as usize * self.k + self.c[w] as usize] as f64 } } }
 /// Probabilities of the pairs that are kept, and per first word what is left for the others and how likely the text ends there.
 struct Model { p: Vec<Vec<f32>>, bo: Vec<f32>, eos: Vec<f32> }
 
@@ -58,16 +60,16 @@ pub fn build(bin: &str, dir: &str, out: &str, corpora: &[&str]) {
             let bo = (1.0 - kept).clamp(ROW, 1.0); for i in from..to { let w = (b[i].0 & LOW) as usize; if keep[s][i] { p[i] = ((b[i].1 as f64 - d2).max(0.0) / n + bo * pb[w] * fac.of(h, w)) as f32; } } bos.push((h, bo as f32, eos as f32)); } (p, bos) }) {
             m.p.push(p); for (h, bo, e) in bos { m.bo[h as usize] = bo; m.eos[h as usize] = e; } } m };
     // What is left of every word's count where it comes second, once the kept pairs have taken theirs; and some of `p1`.
-    let back = |bi: &[Vec<(u64, f32)>], keep: &[Vec<bool>]| -> Vec<f64> { let mut r = vec![0f64; nv]; for part in par(8, |g| { let mut r = vec![0f64; LIM as usize]; for s in (g..SH).step_by(8) { for (x, k) in bi[s].iter().zip(&keep[s]) { r[(x.0 & LOW) as usize] += if *k { (x.1 as f64).min(d2) } else { x.1 as f64 }; } } r }) { for (a, b) in r.iter_mut().zip(part) { *a += b; } }
+    let back = |bi: &[Vec<(u64, f32)>], keep: &[Vec<bool>]| -> Vec<f64> { let mut r = vec![0f64; nv]; for part in par(8, |g| { let mut r = vec![0f64; LIM as usize]; for s in (g..SH).step_by(8) { for (x, k) in bi[s].iter().zip(&keep[s]).filter(|x| !digit(x.0)) { r[(x.0 & LOW) as usize] += if *k { (x.1 as f64).min(d2) } else { x.1 as f64 }; } } r }) { for (a, b) in r.iter_mut().zip(part) { *a += b; } }
         r[0] = 0.0; r[1] = 0.0; let z: f64 = r.iter().sum(); (0..nv).map(|i| 0.9 * r[i] / z + 0.1 * p1[i]).collect() };
-    let factors = |bi: &[Vec<(u64, f32)>], keep: &[Vec<bool>], g: &[u16], c: &[u16]| -> Vec<f32> { let mut j = vec![0f64; k * k]; for part in par(8, |q| { let mut j = vec![0f64; k * k]; for s in (q..SH).step_by(8) { for (x, kp) in bi[s].iter().zip(&keep[s]) { let w = (x.0 & LOW) as usize; if w != EOS as usize { j[g[(x.0 >> 20) as usize] as usize * k + c[w] as usize] += if *kp { (x.1 as f64).min(d2) } else { x.1 as f64 }; } } } j }) { for (a, b) in j.iter_mut().zip(part) { *a += b; } }
+    let factors = |bi: &[Vec<(u64, f32)>], keep: &[Vec<bool>], g: &[u16], c: &[u16]| -> Vec<f32> { let mut j = vec![0f64; k * k]; for part in par(8, |q| { let mut j = vec![0f64; k * k]; for s in (q..SH).step_by(8) { for (x, kp) in bi[s].iter().zip(&keep[s]).filter(|x| !digit(x.0)) { let w = (x.0 & LOW) as usize; if w != EOS as usize { j[g[(x.0 >> 20) as usize] as usize * k + c[w] as usize] += if *kp { (x.1 as f64).min(d2) } else { x.1 as f64 }; } } } j }) { for (a, b) in j.iter_mut().zip(part) { *a += b; } }
         let z: f64 = j.iter().sum(); let (mut row, mut col) = (vec![0f64; k], vec![0f64; k]); for i in 0..k * k { row[i / k] += j[i]; col[i % k] += j[i]; }
         (0..k * k).map(|i| { let q = col[i % k] / z; (((j[i] + 20.0 * q) / (row[i / k] + 20.0)) / q.max(1e-12)) as f32 }).collect() };
     let mut fac = Fac { k: 0, g: vec![], c: vec![], f: vec![] };
     let mut keep: Vec<Vec<bool>> = par(SH, |s| pick(&bi, s, &p1, &fac)); let mut pb = back(&bi, &keep); eprintln!("[{:.0?}] {:.2}M pairs kept", t0.elapsed(), keep.iter().flatten().filter(|x| **x).count() as f64 / 1e6);
     if k > 0 {
         // Classes from what the kept pairs leave over, then the pairs again, now that the classes explain some of them.
-        let left: Vec<Vec<(u64, f32)>> = par(SH, |s| bi[s].iter().zip(&keep[s]).filter(|x| x.0 .0 & LOW != EOS as u64).map(|(x, kp)| (x.0, if *kp { x.1.min(d2 as f32) } else { x.1 })).collect());
+        let left: Vec<Vec<(u64, f32)>> = par(SH, |s| bi[s].iter().zip(&keep[s]).filter(|x| x.0 .0 & LOW != EOS as u64 && !digit(x.0)).map(|(x, kp)| (x.0, if *kp { x.1.min(d2 as f32) } else { x.1 })).collect());
         let cl = cluster(&left, LIM as usize, k, 12); drop(left); fac = Fac { k, f: factors(&bi, &keep, &cl.g, &cl.c), g: cl.g, c: cl.c }; eprintln!("[{:.0?}] {k} classes", t0.elapsed());
         for _ in 0..2 { keep = par(SH, |s| pick(&bi, s, &pb, &fac)); pb = back(&bi, &keep); fac.f = factors(&bi, &keep, &fac.g, &fac.c); }
         eprintln!("[{:.0?}] {:.2}M pairs kept", t0.elapsed(), keep.iter().flatten().filter(|x| **x).count() as f64 / 1e6);
@@ -90,10 +92,10 @@ pub fn build(bin: &str, dir: &str, out: &str, corpora: &[&str]) {
         pb = back(&bi, &keep); if k > 0 { fac.f = factors(&bi, &keep, &fac.g, &fac.c); } m = model(&bi, &keep, &pb, &fac);
     }
 
-    // Numbers in the file: the words that some kept pair has, likeliest first; 0 is the beginning of the text.
-    let mut used = vec![false; LIM as usize]; for (b, k) in bi.iter().zip(&keep) { for (x, _) in b.iter().zip(k).filter(|x| *x.1) { used[(x.0 >> 20) as usize] = true; used[(x.0 & LOW) as usize] = true; } } used[1] = false;
+    // Numbers in the file: the words that some kept pair has, likeliest first; 0 is the beginning of the text and the last one a digit.
+    let mut used = vec![false; LIM as usize]; for (b, k) in bi.iter().zip(&keep) { for (x, _) in b.iter().zip(k).filter(|x| *x.1) { used[(x.0 >> 20) as usize] = true; used[(x.0 & LOW) as usize] = true; } }
     let mut order: Vec<u32> = (2..LIM).filter(|&i| used[i as usize]).collect(); order.sort_by(|&a, &b| p1[b as usize].total_cmp(&p1[a as usize]).then(a.cmp(&b)));
-    let mut id = vec![u32::MAX; LIM as usize]; id[0] = 0; for (i, &w) in order.iter().enumerate() { id[w as usize] = i as u32 + 1; } let n = order.len() + 1; let word = |i: usize| if i == 0 { 0 } else { order[i - 1] as usize };
+    let mut id = vec![u32::MAX; LIM as usize]; id[0] = 0; for (i, &w) in order.iter().enumerate() { id[w as usize] = i as u32 + 1; } id[DIGIT as usize] = order.len() as u32 + 1; let n = order.len() + 2; let word = |i: usize| if i == 0 { 0 } else { order.get(i - 1).map_or(DIGIT as usize, |&w| w as usize) };
     let q = |p: f64| ((-p.max(1e-12).ln() / 0.005).round().clamp(0.0, 4095.0)) as u32; let small = |p: f64, step: f64| (-p.max(1e-9).ln() / step).round().clamp(0.0, 255.0) as u8;
     let mut rs: Vec<Vec<(u32, u32, u64)>> = vec![vec![]; n]; for s in 0..SH { for (i, x) in bi[s].iter().enumerate() { if keep[s][i] { rs[id[(x.0 >> 20) as usize] as usize].push((id[(x.0 & LOW) as usize], q(m.p[s][i] as f64), x.0)); } } }
     let mut ts: HashMap<u64, Vec<(u32, f32)>> = HashMap::new(); for x in tri.iter().flatten() { ts.entry(x.0 >> 20).or_default().push(((x.0 & LOW) as u32, x.1)); }
@@ -109,8 +111,8 @@ pub fn build(bin: &str, dir: &str, out: &str, corpora: &[&str]) {
     assert!(tr.len() < 1 << 24, "too many triples for TROW"); trow.push(tr.len() as u32);
     // Every word of the dictionary with a number: the number and the cost of its reading, then the cost without a pair and its class as the second of one.
     let mut of: HashMap<&str, u32> = HashMap::new(); for (i, &w) in order.iter().enumerate() { of.insert(&v[w as usize - 2].0, i as u32 + 1); } let alone: HashMap<&str, f32> = v.iter().map(|x| (x.0.as_str(), x.1)).collect();
-    let cls = |i: usize, second: bool| -> u32 { if k == 0 { 0xffff } else { (if second { fac.c[word(i)] } else { fac.g[word(i)] }) as u32 } };
-    let (mut lhas, mut lmid) = (vec![], vec![]); let mut lmwd = vec![0u32; n]; let mut best = vec![f32::MAX; n]; let mut t = String::new();
+    let cls = |i: usize, second: bool| -> u32 { if k == 0 || i == n - 1 { 0xffff } else { (if second { fac.c[word(i)] } else { fac.g[word(i)] }) as u32 } };
+    let (mut lhas, mut lmid) = (vec![], vec![]); let mut lmwd = vec![0u32; n]; lmwd[n - 1] = u32::MAX; let mut best = vec![f32::MAX; n]; let mut t = String::new();
     for w in 0..d.words() as u32 { t.clear(); d.push_text(w, &mut t); let Some(&l) = of.get(t.as_str()) else { continue }; let share = match d.lm_of(w) { (u32::MAX, _) => (d.cost(w) - alone[t.as_str()]).max(0.0), (_, s) => s };
         let q = (share / 0.02).round().min(4095.0) as u32; let back = -pb[word(l as usize)].ln() + q as f64 * 0.02; lhas.push(w as usize); lmid.extend([l | q << 20, ((back / 0.005).round().min(65535.0) as u32) << 16 | cls(l as usize, true)]); if share < best[l as usize] { best[l as usize] = share; lmwd[l as usize] = w; } }
     let be: Vec<u32> = (0..n).map(|i| cls(i, false) << 8 | if i == 0 { 0 } else { let p = m.eos[word(i)] as f64; small(p + PAUSE * (1.0 - p), 0.01) as u32 }).collect();

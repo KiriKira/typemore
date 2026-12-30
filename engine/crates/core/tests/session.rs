@@ -472,6 +472,15 @@ fn place(s: &Session) -> Option<(usize, bool)> { let z = s.zh.as_ref().unwrap();
     chosen(&mut s); s.zh.as_mut().unwrap().user.forget("game"); fresh(&mut s, "game"); assert_eq!(at(&s, "game"), None, "{:?}", top(&s, 5)); s.zh.as_mut().unwrap().user.unblock("game"); fresh(&mut s, "game"); assert_eq!(at(&s, "game"), Some(0));
     chosen(&mut s); s.en.as_mut().unwrap().user.forget("game"); fresh(&mut s, "game"); assert!(at(&s, "game") != Some(0) && at(&s, "game") != Some(1), "{:?}", top(&s, 5));
 }
+/// What follows a number is counted for itself: a sentence hardly ever begins with 岁. The finger may well have been nearer to the next key.
+#[test] fn after_a_number() {
+    let (mut s, _u) = need!("number"); s.mix_english = false;
+    for (before, typed, want) in [("我12", "sui", "岁"), ("第3", "ci", "次"), ("买了 2", "ge", "个"), ("8", "yuefen", "月份"), ("跑了5", "gonglile", "公里了"), ("我１２", "suile", "岁了")] {
+        s.reset(); s.set_context(Some(before)); for c in typed.chars() { s.key(c, &if c == 's' { vec![('d' as u8, 3.7), ('a' as u8, 3.7)] } else { vec![] }); } assert_eq!(s.text(0).unwrap(), want, "{before} {:?}", top(&s, 5));
+        // Nothing is suggested after a number that was not asked for.
+        s.reset(); s.set_context(Some(before)); assert_eq!(s.count(), 0);
+    }
+}
 /// Strokes that may be several words, one after the other and with letters in between: the columns of one reading are taken back for those of the next.
 #[test] fn strokes_and_letters_by_turns() {
     use typemore_core::glide::qwerty; let (mut s, _u) = need!("turns"); let k = qwerty(); let words = ["jintian", "women", "chifan", "mingtian", "shanghai", "qu", "jian", "zenme", "haode"];

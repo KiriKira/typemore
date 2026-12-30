@@ -1200,6 +1200,8 @@ impl Zh {
         if self.is_composing() { return; } self.forget_context();
         let t: Vec<u16> = before.encode_utf16().collect(); let n = t.iter().rev().take(5).take_while(|c| (0x3400..0xa000).contains(*c)).count();
         let t = &t[t.len() - n..];
+        // Letters, kana and digits cut the text, as they do where the words were counted: 岁 and 个 are likely after a number, and nowhere less than where a sentence begins.
+        if let Some(c) = before.chars().next_back().filter(|c| n == 0 && c.is_alphanumeric()) { self.led = LM_NONE; self.ctx = (if c.is_numeric() { self.d.digit() } else { LM_NONE }, NONE); self.reset_lattice(); return; }
         let Some((w, k)) = (0..n).find_map(|k| Some((self.d.word_for(&t[k..])?, k))) else { return };
         // The beginning of a word need not be one: 新干 is only ever followed by 线.
         let read: Vec<Vec<u16>> = t.iter().map(|&c| self.d.readings(c)).collect(); let from = (0..k).find(|&i| !self.d.longer(&t[i..], &read[i..].iter().collect::<Vec<_>>(), 0.0).1.is_empty());
@@ -1212,7 +1214,7 @@ impl Zh {
     fn predictions(&mut self) {
         let (lm, u) = self.ctx; let mut v: Vec<(f32, u32)> = vec![];
         if u != NONE { for (w, c) in self.user.nexts(u).into_iter().take(8) { let sid = self.user.word(w).sid; v.push((-3.0 - c.ln_1p(), if sid != NONE { sid } else { w | USER_BIT })); } }
-        if lm != LM_BOS && lm != LM_NONE {
+        if lm != LM_BOS && lm != LM_NONE && lm != self.d.digit() {
             let r = self.d.row(lm); let mut top: Vec<(u32, u32)> = r.e.iter().map(|&e| (e & 0xfff, e >> 12)).collect();
             let k = 24.min(top.len()); if k > 0 { top.select_nth_unstable(k - 1); top.truncate(k); }
             v.extend(top.into_iter().filter(|t| t.1 != LM_BOS).map(|(c, l)| (c as f32 * crate::zhdict::BI_STEP, self.d.word_of_lm(l))));
