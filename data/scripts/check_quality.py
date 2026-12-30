@@ -11,7 +11,9 @@ import argparse, concurrent.futures, hashlib, json, os, pathlib, re, subprocess,
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]; FLOOR = ROOT / "data/quality.json"
 SETS = [("review", "full"), ("review", "t9"), ("review", "flypy"), ("mixed", "full")]
-DROP = 0.1    # percentage points that the first candidate and the first five may lose
+LEARN = {"learn/sentences": 0, "learn/pieces": 3}    # written by somebody the engine learns from: sentence by sentence, and in pieces of up to three characters
+NAMES = {"first": "首选", "top5": "前五", "once": "选一次就排第一"}
+DROP = {"first": 0.1, "top5": 0.1, "once": 2}    # percentage points that may be lost
 SLOWER = {"p50": 1.20, "p95": 1.25}; ROUNDS = 5; SENTENCES = 800
 
 def run(tools, dicts, tsv, scheme):
@@ -20,16 +22,25 @@ def run(tools, dicts, tsv, scheme):
     if out.returncode or not m: sys.exit(f"{tools} eval-zh failed:\n{out.stdout}{out.stderr}")
     return dict(zip(("first", "top5", "p50", "p95"), map(float, m.groups())))
 
+def learn(tools, dicts, tsv, most):
+    out = subprocess.run([tools, "eval-learn", f"{dicts}/zh.bin", tsv, "full", str(most)], capture_output=True, text=True)
+    m = re.search(r"learning ([\d.]+)%.*?first ([\d.]+)%", out.stdout)
+    if out.returncode or not m: sys.exit(f"{tools} eval-learn failed:\n{out.stdout}{out.stderr}")
+    return dict(zip(("first", "once"), map(float, m.groups())))
+
 def accuracy(a, floor, bad):
     files = {"review": a.review, "mixed": str(ROOT / "data/curated/mixed_eval.tsv")}
-    with concurrent.futures.ThreadPoolExecutor(os.cpu_count()) as ex: got = list(ex.map(lambda s: run(a.tools, a.dict, files[s[0]], s[1]), SETS))
-    got = {f"{f}/{s}": {k: g[k] for k in ("first", "top5")} for (f, s), g in zip(SETS, got)}
+    with concurrent.futures.ThreadPoolExecutor(os.cpu_count()) as ex:
+        runs = {k: ex.submit(learn, a.tools, a.dict, a.review, n) for k, n in LEARN.items()} | {f"{f}/{s}": ex.submit(run, a.tools, a.dict, files[f], s) for f, s in SETS}
+        got = {k: {x: v for x, v in runs[k].result().items() if x in DROP} for k in [f"{f}/{s}" for f, s in SETS] + list(LEARN)}
     if a.write: return got
-    print("| 准确率 | 首选 | 底线 | 前五 | 底线 |\n|---|---|---|---|---|")
-    for k, g in got.items():
-        f = floor["accuracy"][k]; print(f"| {k} | {g['first']} | {f['first']} | {g['top5']} | {f['top5']} |")
-        bad += [f"{k}：{n} {g[x]}%，低于底线 {f[x]}%" for x, n in (("first", "首选"), ("top5", "前五")) if g[x] < f[x] - DROP - 1e-6]
-    if any(g[x] > floor["accuracy"][k][x] + DROP for k, g in got.items() for x in g): print("\n比底线好，可以用 `--write` 把底线提上去。")
+    for title, second, keys in (("准确率", "top5", [k for k in got if k not in LEARN]), ("边打边学", "once", list(LEARN))):
+        print(f"| {title} | 首选 | 底线 | {NAMES[second]} | 底线 |\n|---|---|---|---|---|")
+        for k in keys:
+            g, f = got[k], floor["accuracy"][k]; print(f"| {k} | {g['first']} | {f['first']} | {g[second]} | {f[second]} |")
+            bad += [f"{k}：{NAMES[x]} {g[x]}%，低于底线 {f[x]}%" for x in g if g[x] < f[x] - DROP[x] - 1e-6]
+        print()
+    if any(g[x] > floor["accuracy"][k][x] + DROP[x] for k, g in got.items() for x in g): print("比底线好，可以用 `--write` 把底线提上去。")
     return got
 
 def speed(a, bad):

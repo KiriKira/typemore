@@ -42,6 +42,7 @@ pub fn build(aosp: &str, corpus: &str, extra: &[&str], out: &str) {
     eprintln!("{n} words, {:.0}M tokens, {} nodes, {} bigrams", tot / 1e6, q.len(), big.len());
     let mut w = Writer::default();
     let (a, b) = Mono::encode(&child); w.add(b"NLAB", &label); w.add(b"NCHB", &a); w.add(b"NCHD", &b); let (a, b) = Mono::encode(&word); w.add(b"NWOB", &a); w.add(b"NWOD", &b); w.add(b"NMAX", &best); w.add(b"WCST", &cost); let (a, b) = Mono::encode(&to); w.add(b"WTXB", &a); w.add(b"WTXD", &b); w.add(b"WTXT", &tx); w.add(b"BROW", &row); w.add(b"BIGR", &big); w.add(b"BBOF", &bo);
+    let id = w.id(); w.add(b"META", &[id]);
     w.write(Path::new(out)).unwrap();
 }
 const NONE: u32 = u32::MAX;

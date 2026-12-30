@@ -157,12 +157,20 @@ fn suggested() {
     let id = make(&t.0, &known, "调优", "一\t二", &es).unwrap(); let s = shelf(&t.0); assert_eq!((s[0].id.clone(), s[0].zh, s[0].format.as_str()), (id, 2, "调优")); teach(&t.0, &es).unwrap(); assert_eq!(take_queue(&t.0, Kind::Zh).len(), 2);
 }
 
+/// Nor is it in vain for somebody who has just begun, for whom three uses are a large part of everything.
+#[test] fn lifted_above_what_was_used() {
+    let Some(d) = dicts() else { return }; let known = Known::open(&d);
+    for uses in [1, 3] {
+        let t = Tmp::new(&format!("lifted-{uses}")); let mut s = session(&t.0, &d); s.set_lang(Lang::Zh); for _ in 0..uses { for c in "shijian".chars() { s.key(c, &[]); } assert_eq!(s.text(0).unwrap(), "时间"); s.select(0); } s.reset();
+        make(&t.0, &known, book::TUNED, "x", &book::lines("zh\tshi jian\t实践\t20\n")).unwrap(); s.books_changed(); assert_eq!(cands(&mut s, Lang::Zh, "shijian")[..2], ["实践", "时间"], "{uses}");
+    }
+}
 /// A word that is to rank higher does so without a trace in what was learned, and only as long as its book is there.
 #[test] fn lifted_words() {
     let Some(d) = dicts() else { return }; let t = Tmp::new("lifted"); let known = Known::open(&d); let mut s = session(&t.0, &d); let was = cands(&mut s, Lang::Zh, "shijian"); assert_ne!(was[0], "实践"); let ja = cands(&mut s, Lang::Ja, "kikai"); let other = ja[1].clone();
     // One that is really used, but only a little.
     let used = cands(&mut s, Lang::Zh, "shishi")[2].clone(); teach(&t.0, &book::lines(&format!("zh\tshi shi\t{used}\t4"))).unwrap(); s.books_changed(); let mine = cands(&mut s, Lang::Zh, "shishi"); s.save().unwrap(); let learned = export(&t.0, "", Format::Own).unwrap();
-    let mut l = format!("zh\tshi jian\t实践\t12\nja\tきかい\t{other}\t12\nabc\tkubectl\tkubectl\t12\nzh\the lan mei lu\t荷兰梅鹿\t0\n"); let sy = ["ba", "bo", "da", "fa", "ga", "ha", "ka", "la", "ma", "na", "pa", "sa", "ta", "wa", "ya", "za", "zi", "ci", "si", "li", "mi", "ni"];
+    let mut l = format!("zh\tshi jian\t实践\t16\nja\tきかい\t{other}\t12\nabc\tkubectl\tkubectl\t12\nzh\the lan mei lu\t荷兰梅鹿\t0\n"); let sy = ["ba", "bo", "da", "fa", "ga", "ha", "ka", "la", "ma", "na", "pa", "sa", "ta", "wa", "ya", "za", "zi", "ci", "si", "li", "mi", "ni"];
     for (n, a) in sy.iter().enumerate() { for (m, b) in sy.iter().enumerate() { l += &format!("zh\t{a} {b}\t{}{}\t20\n", char::from_u32(0x4e00 + n as u32 * 50).unwrap(), char::from_u32(0x4e07 + m as u32 * 50).unwrap()); } }
     let id = make(&t.0, &known, book::TUNED, "x", &book::lines(&l)).unwrap(); s.books_changed();
     assert_eq!(cands(&mut s, Lang::Zh, "shijian")[0], "实践"); assert_eq!(cands(&mut s, Lang::Ja, "kikai")[0], other); assert!(cands(&mut s, Lang::En, "kubectl").contains(&"kubectl".to_string())); assert_eq!(cands(&mut s, Lang::Zh, "helanmeilu")[0], "荷兰梅鹿");

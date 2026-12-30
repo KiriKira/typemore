@@ -68,7 +68,7 @@ cd engine && cargo build --release -p typemore-jni && cd .. && scripts/ut.sh 'de
 
 `tests/chaos.rs` 用随机操作压引擎，`ROUNDS=2000000` 可以跑久一点。
 
-CI 还会检查引擎有没有变差、变慢（`data/scripts/check_quality.py`）：首选和前五的准确率不能低于 `data/quality.json` 里的底线，每次按键的耗时和上一版在同一台机器上轮流跑，中位数不能慢 20% 以上。准确率提高之后，用 `--write` 把底线提上去。
+CI 还会检查引擎有没有变差、变慢（`data/scripts/check_quality.py`）：首选和前五的准确率、边打边学时的首选准确率、选一次就排第一的比例都不能低于 `data/quality.json` 里的底线，每次按键的耗时和上一版在同一台机器上轮流跑，中位数不能慢 20% 以上。准确率提高之后，用 `--write` 把底线提上去。
 
 引擎出错时键盘不会退出：打到一半的字母原样上屏，引擎重新启动（`engine/crates/jni/src/host.rs`）。出错的位置记在“关于与许可”里，不记输入的内容。
 
