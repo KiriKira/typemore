@@ -55,8 +55,8 @@ class CodesTest {
         val e = AccessibilityEvent.obtain(AccessibilityEvent.TYPE_NOTIFICATION_STATE_CHANGED); e.packageName = from; e.className = Notification::class.java.name; e.parcelableData = n
         Robolectric.buildService(AccessReader::class.java).create().get().onAccessibilityEvent(e); Codes.worker.submit {}.get(); settle(20) }
 
-    /** Long enough for the keyboard to look whether a code is there. */
-    private fun Harness.pass() { settle(400); settle() }
+    /** Long enough for a code to be typed, and for the keyboard to look whether it is there. */
+    private fun Harness.pass() { repeat(80) { settle(20) } }
     private val number = android.text.InputType.TYPE_CLASS_NUMBER
     private fun field(hint: String?, type: Int = android.text.InputType.TYPE_CLASS_TEXT) = android.widget.EditText(app).apply { inputType = type; this.hint = hint }
     private val code = sms("【某某】验证码 483920，5 分钟内有效")
@@ -79,15 +79,49 @@ class CodesTest {
         val h = Harness(); h.focus(field("验证码", number).apply { setText("12"); setSelection(1) }); h.post(SMS, code); h.pass(); assertEquals("12", h.text); assertEquals("验证码 483920", h.offer())
         h.stripTap(h.stage.strip.width / 2f); h.pass(); assertEquals("in place of it", "483920", h.text); assertEquals(null, h.offer())
         // Sent again, the new one takes the place of the old.
-        h.post(SMS, sms("验证码 771203")); h.pass(); assertEquals("483920", h.text); h.stripTap(h.stage.strip.width / 2f); h.settle(20); assertEquals("771203", h.text); h.close()
+        h.post(SMS, sms("验证码 771203")); h.pass(); assertEquals("483920", h.text); h.stripTap(h.stage.strip.width / 2f); h.pass(); assertEquals("771203", h.text); h.close()
     }
     /** An app that does not take it still has the offer, and one that writes it its own way has taken it. */
     @Test fun offeredUntilItIsReallyThere() {
         val h = Harness(); val f = field("验证码", number); var deaf = true; f.filters = arrayOf(android.text.InputFilter { s, _, _, _, _, _ -> if (deaf) "" else s }); h.focus(f); h.post(SMS, code); h.pass(); assertEquals("", h.text); assertEquals("验证码 483920", h.offer())
-        deaf = false; h.pass(); assertEquals("not tried twice", "", h.text); h.stripTap(h.stage.strip.width / 2f); h.settle(20); assertEquals("483920", h.text)
-        val g = field("验证码"); g.filters = arrayOf(android.text.InputFilter { s, _, _, _, _, _ -> if (s.length == 6) "${s.take(3)} ${s.drop(3)}" else s }); h.focus(g); h.post(SMS, sms("验证码 771203")); h.pass(); assertEquals("771 203", h.text); assertEquals(null, h.offer())
+        deaf = false; h.pass(); assertEquals("not tried twice", "", h.text); h.stripTap(h.stage.strip.width / 2f); h.pass(); assertEquals("483920", h.text)
+        val g = field("验证码"); g.filters = arrayOf(android.text.InputFilter { s, _, _, d, _, _ -> if (d.length == 3 && s.isNotEmpty()) " $s" else s }); h.focus(g); h.post(SMS, sms("验证码 771203")); h.pass(); assertEquals("771 203", h.text); assertEquals(null, h.offer())
         // The app goes on by itself as soon as the code is in, here to a new password.
-        h.focus(field("验证码", number)); h.post(SMS, sms("验证码 118204")); val e = h.edit; h.focus(field("新密码", android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD)); h.pass(); assertEquals("118204", e.text.toString()); assertEquals("", h.text); assertEquals(null, h.offer()); h.close()
+        h.focus(field("验证码", number)); h.post(SMS, sms("验证码 118204")); repeat(18) { h.settle(20) }; val e = h.edit; h.focus(field("新密码", android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD)); h.pass(); assertEquals("118204", e.text.toString()); assertEquals("", h.text); assertEquals(null, h.offer()); h.close()
+    }
+    /** A page or an app with a box for each character, which goes on to the next one [after] so many ms, but only if a single character was typed. */
+    private inner class Boxes(val h: Harness, type: Int, val web: Boolean = true, after: Long = 0, n: Int = 6, max: Int = 1, val last: android.widget.EditText? = null) {
+        val ui = android.os.Handler(Looper.getMainLooper()); val all = List(n) { field(null, type).apply { filters = arrayOf(android.text.InputFilter.LengthFilter(max)) } }
+        val said get() = all.joinToString("|") { it.text }
+        fun go(e: android.widget.EditText) { if (web) h.refocus(e) else h.focus(e) }
+        init { for ((i, b) in all.withIndex()) b.addTextChangedListener(object : android.text.TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, a: Int, c: Int, n: Int) {}; override fun onTextChanged(s: CharSequence?, a: Int, c: Int, n: Int) {}
+            override fun afterTextChanged(s: android.text.Editable) { if (s.length == 1) (all.getOrNull(i + 1) ?: last)?.let { ui.postDelayed({ go(it) }, after) } } }) }
+    }
+    @Test fun oneBoxForEachCharacter() {
+        val h = Harness()
+        for ((i, b) in listOf(Boxes(h, number), Boxes(h, number, web = false), Boxes(h, number, after = 100), Boxes(h, number, after = 350), Boxes(h, number, max = 9)).withIndex()) { val c = "44822$i"; h.focus(b.all[0]); h.post(SMS, sms("验证码 $c")); h.pass(); h.pass(); assertEquals("$i", c.toList().joinToString("|"), b.said); assertEquals("$i", null, h.offer()) }
+        // Boxes for any text get it with a tap, also when the last code is still in them.
+        val b = Boxes(h, android.text.InputType.TYPE_CLASS_TEXT); h.focus(b.all[0]); h.post(SMS, sms("验证码 771203")); h.pass(); assertEquals("|||||", b.said); h.stripTap(h.stage.strip.width / 2f); h.pass(); assertEquals("7|7|1|2|0|3", b.said)
+        val o = Boxes(h, number); for (e in o.all) e.setText("7"); shadowOf(Looper.getMainLooper()).idle(); h.focus(o.all[0]); h.post(SMS, sms("验证码 118274")); h.pass(); assertEquals("7|7|7|7|7|7", o.said); h.stripTap(h.stage.strip.width / 2f); h.pass(); assertEquals("1|1|8|2|7|4", o.said); h.close()
+    }
+    /** The page goes on to something else before the code is complete. */
+    @Test fun neverIntoAnotherField() {
+        val h = Harness(); val tel = android.text.InputType.TYPE_CLASS_PHONE
+        for ((i, e) in listOf(field(null, tel), field("金额", number), field(null), field(null, number).apply { setText("5") }).withIndex()) for (web in listOf(true, false)) { val was = e.text.toString(); val b = Boxes(h, number, web, n = 3, last = e); val c = if (web) "44827$i" else "44828$i"; h.focus(b.all[0]); h.post(SMS, sms("验证码 $c")); h.pass(); h.pass(); assertEquals("4|4|8", b.said); assertEquals("$i $web", was, h.text); assertEquals("$i $web", "验证码 $c", h.offer()) }
+        // A field that took more than one of them is no box, so what follows is something else even if it looks the same.
+        val f = field(null, number); val g = field(null, number); f.addTextChangedListener(object : android.text.TextWatcher { override fun beforeTextChanged(s: CharSequence?, a: Int, c: Int, n: Int) {}; override fun onTextChanged(s: CharSequence?, a: Int, c: Int, n: Int) {}; override fun afterTextChanged(s: android.text.Editable) { if (s.length == 3) android.os.Handler(Looper.getMainLooper()).post { h.refocus(g) } } })
+        h.focus(f); h.post(SMS, sms("验证码 118204")); h.pass(); assertEquals("118", f.text.toString()); assertEquals("", g.text.toString()); assertEquals("验证码 118204", h.offer())
+        // Closed, and opened again somewhere else a moment later.
+        val b = Boxes(h, number, n = 2); h.focus(b.all[0]); h.post(SMS, sms("验证码 483920")); h.service.onFinishInputView(true); h.pass(); val n = field(null, number); h.focus(n); h.pass(); assertEquals("", h.text); h.close()
+    }
+    /** The boxes are only drawn, and the field behind them is emptied after each character. */
+    @Test fun aFieldThatIsEmptiedEachTime() {
+        val h = Harness(); val got = StringBuilder(); val f = field(null, number); f.filters = arrayOf(android.text.InputFilter { s, _, _, _, _, _ -> if (s.length == 1) got.append(s); "" }); h.focus(f); h.post(SMS, code); h.pass(); assertEquals("483920", got.toString()); h.close()
+    }
+    @Test fun whoeverTypesComesFirst() {
+        val h = Harness(); val f = field(null, number); h.focus(f); h.post(SMS, code); assertEquals("4", h.text); h.ctl.type("5", 0); h.pass(); assertEquals("45", h.text); assertEquals("验证码 483920", h.offer())
+        h.focus(field(null, number)); h.post(SMS, sms("验证码 771203")); h.ctl.delete(); h.pass(); assertTrue(h.text, h.text.length < 2); h.close()
     }
     @Test fun knowsTheFieldByItsHint() {
         fun asks(hint: String) = dev.typemore.ime.ime.Field(null, android.view.inputmethod.EditorInfo().apply { inputType = number; hintText = hint }).code
@@ -96,13 +130,13 @@ class CodesTest {
     }
 
     @Test fun oneTapFillsItIn() {
-        val h = Harness(); h.post(SMS, sms("【某某】验证码 483920，5 分钟内有效")); assertEquals("验证码 483920", h.offer()); h.shot("code_offer"); h.stripTap(h.stage.strip.width / 2f); h.settle(20); assertEquals("483920", h.text); assertEquals(null, h.offer())
+        val h = Harness(); h.post(SMS, sms("【某某】验证码 483920，5 分钟内有效")); assertEquals("验证码 483920", h.offer()); h.shot("code_offer"); h.stripTap(h.stage.strip.width / 2f); h.pass(); assertEquals("483920", h.text); assertEquals(null, h.offer())
         h.focus(android.widget.EditText(app)); assertEquals("used up", null, h.offer())
         // Another message in the same conversation.
         h.post(SMS, sms("【某某】验证码 483920，5 分钟内有效", "【某某】验证码 771203，5 分钟内有效")); assertEquals("验证码 771203", h.offer()); h.close()
     }
     @Test fun mails() {
-        val h = Harness(); h.post(MAIL, mail("Sign in to Example", "Enter this code to continue:\n447120")); assertEquals("验证码 447120", h.offer()); h.stripTap(h.stage.strip.width / 2f); h.settle(20); assertEquals("447120", h.text)
+        val h = Harness(); h.post(MAIL, mail("Sign in to Example", "Enter this code to continue:\n447120")); assertEquals("验证码 447120", h.offer()); h.stripTap(h.stage.strip.width / 2f); h.pass(); assertEquals("447120", h.text)
         // The same mail again, in the notification for all of them.
         h.post(MAIL, note { setContentTitle("2 封新邮件"); setStyle(Notification.InboxStyle().addLine("Example  Verification code 447120").addLine("Someone  Lunch?")) }); assertEquals(null, h.offer())
         h.post(MAIL, note { setContentTitle("Your verification code"); setContentText("Example: 60218843") }); assertEquals("the subject is the title here", "验证码 60218843", h.offer()); h.close()
@@ -133,11 +167,11 @@ class CodesTest {
     }
     /** Not on the lock screen, not in the history, and not in the log for finding mistakes. */
     @Test fun keptSecret() {
-        val h = Harness { debug = true }; dev.typemore.ime.ime.Diary.init(app); h.post(SMS, sms("验证码 483920")); h.stripTap(h.stage.strip.width / 2f); h.settle(20); assertEquals("483920", h.text); h.close(); h.app.filesDir.walk().filter { it.isFile && it.length() < 1_000_000 }.forEach { assertTrue(it.name, "483920" !in it.readText()) }
+        val h = Harness { debug = true }; dev.typemore.ime.ime.Diary.init(app); h.post(SMS, sms("验证码 483920")); h.stripTap(h.stage.strip.width / 2f); h.pass(); assertEquals("483920", h.text); h.close(); h.app.filesDir.walk().filter { it.isFile && it.length() < 1_000_000 }.forEach { assertTrue(it.name, "483920" !in it.readText()) }
         val k = Harness(); shadowOf(app.getSystemService(android.app.KeyguardManager::class.java)).setKeyguardLocked(true); k.post(SMS, sms("验证码 118204")); assertEquals(null, k.offer()); k.close()
     }
     @Test @Config(sdk = [34], qualifiers = INNER) fun splitKeyboard() {
-        val h = Harness { setMode(Posture.INNER_PORT, Mode.SPLIT); setMode(Posture.INNER_LAND, Mode.SPLIT); twin = true }; h.post(SMS, sms("验证码 483920")); h.shot("code_split"); h.stripTap(h.stage.strip.width / 2f); assertEquals("nothing in the middle", "", h.text); h.stripTap(h.stage.strip.width * .8f); h.settle(20); assertEquals("483920", h.text); h.close()
+        val h = Harness { setMode(Posture.INNER_PORT, Mode.SPLIT); setMode(Posture.INNER_LAND, Mode.SPLIT); twin = true }; h.post(SMS, sms("验证码 483920")); h.shot("code_split"); h.stripTap(h.stage.strip.width / 2f); assertEquals("nothing in the middle", "", h.text); h.stripTap(h.stage.strip.width * .8f); h.pass(); assertEquals("483920", h.text); h.close()
     }
 
     private fun all(v: View): List<View> = listOf(v) + if (v is ViewGroup) (0 until v.childCount).flatMap { all(v.getChildAt(it)) } else emptyList()
