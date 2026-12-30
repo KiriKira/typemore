@@ -3,6 +3,15 @@
 <resources>
     <string name="news">新機能</string>
     <string name="news_title">%1$s に更新しました</string>
+    <!-- 0.4.0 -->
+    <string name="news_sentence">中国語の文がより正確に</string>
+    <string name="news_sentence_sub">全拼、12 キー、双拼、グライド入力のほか、数字の後の言葉も正しく出やすくなりました</string>
+    <string name="news_once">一度選べば記憶</string>
+    <string name="news_once_sub">単語だけを入力して一度選ぶと、次から先頭に出ます</string>
+    <string name="news_complete">よく使う言葉の補完漏れを解消</string>
+    <string name="news_complete_sub">zenme と打つと、候補に「怎么样」が出ます</string>
+    <string name="news_long">長い文も一気に入力</string>
+    <string name="news_long_sub">前の部分は自動で確定し、タップするか削除で戻ると直せます</string>
     <!-- 0.3.2 -->
     <string name="news_pace">グライド入力が使うほど正確に</string>
     <string name="news_pace_sub">なぞる速さや大まかさを、配列ごとに学習します</string>

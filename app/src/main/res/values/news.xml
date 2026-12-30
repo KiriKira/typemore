@@ -3,6 +3,15 @@
 <resources>
     <string name="news">What’s new</string>
     <string name="news_title">Updated to %1$s</string>
+    <!-- 0.4.0 -->
+    <string name="news_sentence">Better whole sentences in Chinese</string>
+    <string name="news_sentence_sub">With full pinyin, 9-key, double pinyin and gliding, and after numbers</string>
+    <string name="news_once">Pick a word once to remember it</string>
+    <string name="news_once_sub">Type a word on its own and choose it. Next time it comes first</string>
+    <string name="news_complete">Common words are no longer missed</string>
+    <string name="news_complete_sub">Type zenme and 怎么样 is among the suggestions</string>
+    <string name="news_long">Type as long as you like</string>
+    <string name="news_long_sub">The beginning settles by itself. Tap it or go back to change it</string>
     <!-- 0.3.2 -->
     <string name="news_pace">Glide typing gets better with use</string>
     <string name="news_pace_sub">It learns how fast and how loosely you draw, for each layout</string>

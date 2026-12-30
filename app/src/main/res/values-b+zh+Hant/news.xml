@@ -3,6 +3,15 @@
 <resources>
     <string name="news">更新介紹</string>
     <string name="news_title">已更新到 %1$s</string>
+    <!-- 0.4.0 -->
+    <string name="news_sentence">簡體整句更準了</string>
+    <string name="news_sentence_sub">全拼、九宮格、雙拼和滑行都是，數字後面的字詞也更容易打對</string>
+    <string name="news_once">選一次就記住</string>
+    <string name="news_once_sub">單獨打一個詞，選過一次，下次就排第一</string>
+    <string name="news_complete">補全不漏常用詞</string>
+    <string name="news_complete_sub">打 zenme，候選字裡就有「怎麼樣」</string>
+    <string name="news_long">再長的句子也能一口氣打完</string>
+    <string name="news_long_sub">前面的會先定下來，點一下或退格回去還能改</string>
     <!-- 0.3.2 -->
     <string name="news_pace">滑行越用越準</string>
     <string name="news_pace_sub">會學你滑得多快、多鬆，每種鍵盤配置分開記</string>
