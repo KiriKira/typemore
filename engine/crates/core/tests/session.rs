@@ -472,3 +472,9 @@ fn place(s: &Session) -> Option<(usize, bool)> { let z = s.zh.as_ref().unwrap();
     chosen(&mut s); s.zh.as_mut().unwrap().user.forget("game"); fresh(&mut s, "game"); assert_eq!(at(&s, "game"), None, "{:?}", top(&s, 5)); s.zh.as_mut().unwrap().user.unblock("game"); fresh(&mut s, "game"); assert_eq!(at(&s, "game"), Some(0));
     chosen(&mut s); s.en.as_mut().unwrap().user.forget("game"); fresh(&mut s, "game"); assert!(at(&s, "game") != Some(0) && at(&s, "game") != Some(1), "{:?}", top(&s, 5));
 }
+/// Strokes that may be several words, one after the other and with letters in between: the columns of one reading are taken back for those of the next.
+#[test] fn strokes_and_letters_by_turns() {
+    use typemore_core::glide::qwerty; let (mut s, _u) = need!("turns"); let k = qwerty(); let words = ["jintian", "women", "chifan", "mingtian", "shanghai", "qu", "jian", "zenme", "haode"];
+    let path = |w: &str| { let c: Vec<(f32, f32)> = w.bytes().map(|b| k[(b - b'a') as usize]).collect(); let mut p = vec![]; for x in c.windows(2) { for t in 0..10 { let t = t as f32 / 10.0; p.push((x[0].0 + (x[1].0 - x[0].0) * t, x[0].1 + (x[1].1 - x[0].1) * t)); } } p.push(*c.last().unwrap()); p };
+    for a in words { for b in words { for typed in [0b0000, 0b0001, 0b0010, 0b0101] { s.reset(); for (i, w) in [a, b, "women", a, b].into_iter().enumerate() { if typed >> i & 1 == 1 { ty(&mut s, w); } else if s.unfinished().len() < 70 { s.glide(&path(w), false); s.end_glide(); } assert!(s.count() > 0, "{a} {b} {typed:b}"); } } } }
+}

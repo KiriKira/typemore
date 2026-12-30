@@ -252,7 +252,9 @@ impl Zh {
         // The touch knows better than the table how likely the key next to it is.
         if self.py.scheme().is_double() { e.sort_unstable_by(|a, b| (a.start, a.lo).cmp(&(b.start, b.lo)).then(a.cost.total_cmp(&b.cost))); e.dedup_by(|a, b| a.start == b.start && a.lo == b.lo); }
         self.settled(j, &mut e);
-        let mut c = self.column(j, &e, BEAM); if !spelled { self.names(j, &mut c); } self.cols.push(c); self.edges = e;
+        let mut c = self.column(j, &e, BEAM); if !spelled { self.names(j, &mut c); } self.edges = e;
+        // A column of a stroke has no English words, but `lat` is cut off where the last column says when others are taken back.
+        c.l0 = self.lat.len() as u32; c.l1 = c.l0; self.cols.push(c);
         if !spelled { self.latin(j); if j < self.input.len() { self.initials(j); } if self.py.lost { self.pass_over(j); } }
     }
     /// How many keys the syllables take that were picked by hand.
