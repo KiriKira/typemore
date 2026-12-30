@@ -2,15 +2,15 @@
   "review": "3724debc0e4295ddaeec53c9801fc84bc79acdce924a4af064fa3eff8f1fd804",
   "accuracy": {
     "review/full": {
-      "first": 75.7,
+      "first": 75.5,
       "top5": 90.5
     },
     "review/t9": {
-      "first": 61.0,
-      "top5": 80.2
+      "first": 60.8,
+      "top5": 80.1
     },
     "review/flypy": {
-      "first": 75.6,
+      "first": 75.5,
       "top5": 90.3
     },
     "mixed/full": {

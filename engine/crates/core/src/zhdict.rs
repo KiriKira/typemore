@@ -3,7 +3,7 @@
 //! Words at trie depth d are exactly d UTF-16 units long, so their text needs no offsets at all:
 //! position = level_text[d] + (id - level_word[d]) * d.
 use crate::{bin::{Container, Mono, Ranked, Sec}, glide::{Glider, CHAIN, Hit, Lexicon, Next}, pinyin::SYL};
-use std::{borrow::Cow, collections::HashMap, io, sync::OnceLock};
+use std::{borrow::Cow, cmp::Reverse, collections::{BinaryHeap, HashMap}, io, sync::OnceLock};
 
 // Characters outside the BMP live in the table ASTR and are stored as private-use units, so that one
 // character is always one unit.
@@ -157,7 +157,7 @@ impl ZhDict {
     /// The least that may be after any class.
     #[inline(always)] pub fn class_floor(&self, c: u32) -> f32 { self.cls.as_ref().unwrap().1[c as usize] }
     /// What it costs to end the text after a word.
-    pub fn stop(&self, lm: u32) -> f32 { match &self.lm_more { Some(m) if lm != LM_NONE => (m[lm as usize] & 0xff) as f32 * 0.05, _ => 0.0 } }
+    pub fn stop(&self, lm: u32) -> f32 { match &self.lm_more { Some(m) if lm != LM_NONE => (m[lm as usize] & 0xff) as f32 * 0.01, _ => 0.0 } }
     /// Number of the pair, if there is one.
     #[inline] pub fn pair(&self, r: RowAt, lm: u32) -> Option<u32> { if lm == LM_NONE { return None; } let e = &self.bi[r.from as usize..r.to as usize]; let k = lm << 12; let i = e.partition_point(|&x| x < k); e.get(i).filter(|&&x| x >> 12 == lm).map(|_| r.from + i as u32) }
     /// The triples that begin with a pair.
@@ -241,15 +241,14 @@ impl ZhDict {
     /// Longer words that begin with `text`: (syllables of the rest, word, cost), and the cost of `text` itself. `readings`: of its characters.
     pub fn longer(&self, text: &[u16], readings: &[&Vec<u16>], reach: f32) -> (f32, Vec<(Vec<u16>, u32, f32)>) {
         let from = self.spellings(readings.iter().copied()); let own = from.iter().flat_map(|&n| self.node_words(n)).filter(|&w| self.text(w) == text).map(|w| self.cost(w)).fold(f32::MAX, f32::min);
-        let limit = if own == f32::MAX { 17.0 } else { own + reach }; let mut out = vec![]; let mut stack: Vec<(u32, Vec<u16>)> = from.into_iter().map(|n| (n, vec![])).collect(); let mut budget = 6000;
-        while let Some((n, key)) = stack.pop() {
-            for c in self.children(n) {
-                budget -= 1; if budget < 0 { return (own, out); }
-                if self.node_best(c) > limit { continue; }
-                let mut k = key.clone(); k.push(self.label(c));
-                for w in self.node_words(c) { let v = self.cost(w); if v > limit { break; } let t = self.text(w); if t.len() == text.len() + k.len() && t.starts_with(text) { out.push((k.clone(), w, v)); } }
-                if k.len() < 4 { stack.push((c, k)); }
-            }
+        let limit = if own == f32::MAX { 17.0 } else { own + reach }; let mut out = vec![]; let mut budget = 12000;
+        // Where the likeliest words are comes first: thousands begin with 还 and 不. `way`: node, the one in front of it, how many syllables after `text`.
+        let mut way: Vec<(u32, u32, u32)> = from.into_iter().map(|n| (n, 0, 0)).collect(); let mut open: BinaryHeap<Reverse<(u32, u32)>> = (0..way.len() as u32).map(|i| Reverse((0, i))).collect();
+        while let Some(Reverse((_, i))) = open.pop() {
+            let (n, _, k) = way[i as usize];
+            if k > 0 { for w in self.node_words(n) { let v = self.cost(w); if v > limit { break; } let t = self.text(w); if t.len() == text.len() + k as usize && t.starts_with(text) { let mut key = vec![]; let mut at = i; while way[at as usize].2 > 0 { key.push(self.label(way[at as usize].0)); at = way[at as usize].1; } key.reverse(); out.push((key, w, v)); } } }
+            if k < 4 { for c in self.children(n) { budget -= 1; let best = self.node_best(c); if best <= limit { open.push(Reverse(((best * 64.0) as u32, way.len() as u32))); way.push((c, i, k + 1)); } } }
+            if budget < 0 { break; }
         }
         (own, out)
     }

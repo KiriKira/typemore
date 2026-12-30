@@ -13,6 +13,8 @@ fn env(k: &str, d: f64) -> f64 { std::env::var(k).ok().and_then(|v| v.parse().ok
 pub fn par<T: Send>(n: usize, f: impl Fn(usize) -> T + Sync) -> Vec<T> { let next = AtomicUsize::new(0); let out: Vec<Mutex<Option<T>>> = (0..n).map(|_| Mutex::new(None)).collect(); std::thread::scope(|s| for _ in 0..4 { s.spawn(|| loop { let i = next.fetch_add(1, Ordering::Relaxed); if i >= n { break; } let r = f(i); *out[i].lock().unwrap() = Some(r); }); }); out.into_iter().map(|x| x.into_inner().unwrap().unwrap()).collect() }
 /// The least that is left over for what was not seen after a word.
 const ROW: f64 = 0.02;
+/// How likely what is typed ends where it does although the text goes on, because somebody pauses there.
+const PAUSE: f64 = 0.1;
 const LOW: u64 = LIM as u64 - 1;
 
 /// One file of counts and its weight.
@@ -111,7 +113,7 @@ pub fn build(bin: &str, dir: &str, out: &str, corpora: &[&str]) {
     let (mut lhas, mut lmid) = (vec![], vec![]); let mut lmwd = vec![0u32; n]; let mut best = vec![f32::MAX; n]; let mut t = String::new();
     for w in 0..d.words() as u32 { t.clear(); d.push_text(w, &mut t); let Some(&l) = of.get(t.as_str()) else { continue }; let share = match d.lm_of(w) { (u32::MAX, _) => (d.cost(w) - alone[t.as_str()]).max(0.0), (_, s) => s };
         let q = (share / 0.02).round().min(4095.0) as u32; let back = -pb[word(l as usize)].ln() + q as f64 * 0.02; lhas.push(w as usize); lmid.extend([l | q << 20, ((back / 0.005).round().min(65535.0) as u32) << 16 | cls(l as usize, true)]); if share < best[l as usize] { best[l as usize] = share; lmwd[l as usize] = w; } }
-    let be: Vec<u32> = (0..n).map(|i| cls(i, false) << 8 | if i == 0 { 0 } else { small((m.eos[word(i)] as f64).max(1e-5), 0.05) as u32 }).collect();
+    let be: Vec<u32> = (0..n).map(|i| cls(i, false) << 8 | if i == 0 { 0 } else { let p = m.eos[word(i)] as f64; small(p + PAUSE * (1.0 - p), 0.01) as u32 }).collect();
 
     let mut wr = Writer::default(); let mut level = base.sec::<u32>(b"LEVL").unwrap().to_vec();
     for tag in [b"NLAB", b"NCHB", b"NCHD", b"NWOB", b"NWOD", b"NMAX", b"WCST", b"WTXT", b"ASTR", b"EKEY", b"EVAL", b"GBKT", b"GOFB", b"GOFD", b"GTXT", b"GCST", b"GIDS"] { if let Ok(s) = base.sec::<u8>(tag) { wr.add(tag, &s); } }
