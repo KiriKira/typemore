@@ -132,7 +132,7 @@
     <string name="tune_nothing">没有找到要改的地方。</string>
     <string name="tune_long">来回太多次，还是没有给出方案。</string>
     <string name="tune_cut">回答太长被截断了，可以把要求缩小一点。</string>
-    <string name="tune_no_tools">%1$s 不支持工具调用，没法用来调优，请换一个模型。</string>
+    <string name="tune_no_tools">%1$s 不支持工具调用，没法用来调优，请换一个模型。\n服务商的原话：%2$s</string>
     <string name="tune_add">添加 %1$s</string>
     <string name="tune_boost">排得更靠前 %1$s</string>
     <string name="tune_chat_plan_ready">方案整理好了，点下面逐条确认～</string>

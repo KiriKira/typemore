@@ -133,7 +133,7 @@
     <string name="tune_nothing">It found nothing to change.</string>
     <string name="tune_long">It went on for too long without a proposal.</string>
     <string name="tune_cut">The answer was cut off because it was too long. Ask for less at once.</string>
-    <string name="tune_no_tools">%1$s cannot use tools, which this needs. Choose another model.</string>
+    <string name="tune_no_tools">%1$s cannot use tools, which this needs. Choose another model.\nThe provider says: %2$s</string>
     <string name="tune_add">Add %1$s</string>
     <string name="tune_boost">Move up %1$s</string>
     <string name="tune_chat_plan_ready">The proposal is ready. Confirm each change below.</string>

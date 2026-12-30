@@ -36,9 +36,12 @@ object Providers {
         return when {
             p.anthropic -> if (Llm.official(p) && Llm.EFFORT.containsMatchIn(p.model)) JSONObject().put("output_config", JSONObject().put("effort", e)) else null
             at("deepseek.com") -> JSONObject().put("reasoning_effort", listOf("low", "high", "max")[level.coerceIn(0, 2)])
-            at("openai.com") -> if (Regex("^(gpt-[5-9]|o\\d)").containsMatchIn(m)) JSONObject().put("reasoning_effort", e) else null
+            at("openai.com") -> if (THINKS.containsMatchIn(m)) JSONObject().put("reasoning_effort", e) else null
             at("googleapis.com") -> JSONObject().put("reasoning_effort", e); at("openrouter.ai") -> JSONObject().put("reasoning", JSONObject().put("effort", e))
             else -> null } }
+    /** The models of OpenAI that think. */ private val THINKS = Regex("^(gpt-[5-9]|o\\d)")
+    /** Whether [p] has to be talked to in the Responses format to think and use tools: OpenAI refuses the two together in the other one, by December 2026 some of its models take no tools there at all. */
+    internal fun responses(p: Profile): Boolean { val h = host(p.url); return !p.anthropic && (h == "openai.com" || h.endsWith(".openai.com")) && THINKS.containsMatchIn(p.model.trim().lowercase()) }
     private const val OFF = """{"thinking":{"type":"disabled"}}"""; private const val LOW = """{"reasoning_effort":"low"}"""
     private val THINKING = listOf("thinking", "enable_thinking", "reasoning", "reasoning_effort")
     /**
@@ -55,7 +58,7 @@ object Providers {
             at("moonshot.cn") || at("moonshot.ai") -> if (m.startsWith("kimi-k2")) listOf(OFF) else listOf(LOW)
             at("aliyuncs.com") || at("siliconflow.cn") || at("siliconflow.com") -> listOf("""{"enable_thinking":false}""", LOW)
             at("openrouter.ai") -> listOf("""{"reasoning":{"effort":"none"}}""", """{"reasoning":{"effort":"low"}}""")
-            at("openai.com") -> if (Regex("^(gpt-[5-9]|o\\d)").containsMatchIn(m)) listOf("""{"reasoning_effort":"none"}""", """{"reasoning_effort":"minimal"}""", LOW) else emptyList()
+            at("openai.com") -> if (THINKS.containsMatchIn(m)) listOf("""{"reasoning_effort":"none"}""", """{"reasoning_effort":"minimal"}""", LOW) else emptyList()
             at("googleapis.com") -> listOf("""{"reasoning_effort":"minimal"}""", LOW)
             else -> emptyList()
         }.map(::JSONObject)
