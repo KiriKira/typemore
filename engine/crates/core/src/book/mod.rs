@@ -6,9 +6,10 @@
 mod binary;
 mod text;
 mod write;
+mod names;
 pub mod learned;
 pub mod index;
-use crate::{bin::Container, en::EnDict, jadict::JaDict, pinyin::{self, SYL}, zhdict::{ZhDict, EXTRA, MAX_SYL}};
+use crate::{bin::Container, en::EnDict, jadict::JaDict, japan::Japan, pinyin::{self, SYL}, zhdict::{ZhDict, EXTRA, MAX_SYL}};
 use std::{collections::{HashMap, HashSet}, fs, io::{self, Write}, path::{Path, PathBuf}};
 pub use write::{export, Format};
 
@@ -21,12 +22,12 @@ const OWN: &str = "# Typemore words 1";
 /// The format of books that somebody suggested. In these a weight is no rank among the others: it says how many uses a word is to be given, see `lifted`.
 pub const TUNED: &str = "AI 词本";
 
-/// How a word is typed: pinyin syllables, kana, or plain letters.
+/// How a word is typed: pinyin syllables, kana, or plain letters; the last kind has names in Chinese and Latin letters that lead to something Japanese, see `names`.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Hash, PartialOrd, Ord)]
-pub enum Kind { Zh, Ja, Raw }
+pub enum Kind { Zh, Ja, Raw, Jp }
 impl Kind {
-    pub const ALL: [Kind; 3] = [Kind::Zh, Kind::Ja, Kind::Raw];
-    pub fn tag(self) -> &'static str { match self { Kind::Zh => "zh", Kind::Ja => "ja", Kind::Raw => "abc" } }
+    pub const ALL: [Kind; 4] = [Kind::Zh, Kind::Ja, Kind::Raw, Kind::Jp];
+    pub fn tag(self) -> &'static str { match self { Kind::Zh => "zh", Kind::Ja => "ja", Kind::Raw => "abc", Kind::Jp => "jp" } }
     pub fn of(s: &str) -> Option<Kind> { Self::ALL.into_iter().find(|k| k.tag() == s) }
 }
 #[derive(Clone, Debug, PartialEq)]
@@ -34,32 +35,33 @@ pub struct Entry { pub kind: Kind, pub key: String, pub text: String, pub weight
 
 /// A line as it stands in the file.
 #[derive(Default, Debug)]
-struct Row { text: String, code: String, weight: f32, uses: f32, lang: Option<Kind>, short: bool }
+struct Row { text: String, code: String, /** Only of the last kind, whose Chinese names are in `code`. */ latin: String, weight: f32, uses: f32, lang: Option<Kind>, short: bool }
 #[derive(Default)]
 struct Source { format: &'static str, title: Option<String>, rows: Vec<Row>, bad: usize, cut: bool, refers: Vec<String> }
 
 /// The dictionaries the app has, as far as they are there.
 #[derive(Default)]
-pub struct Known { pub zh: Option<ZhDict>, pub ja: Option<JaDict>, pub en: Option<EnDict>, pub hant: Option<ZhDict> }
+pub struct Known { pub zh: Option<ZhDict>, pub ja: Option<JaDict>, pub en: Option<EnDict>, pub hant: Option<ZhDict>, pub jp: Option<Japan> }
 impl Known {
-    /// `paths`: zh, moe, ja, en and hant.
-    pub fn at(paths: [&Path; 5]) -> Self { let [zh, moe, ja, en, hant] = paths.map(|p| Container::open(p).ok()); Self { hant: hant.and_then(|c| ZhDict::new(c).ok()), ..Self::from(zh, moe, ja, en) } }
-    pub fn open(dir: &Path) -> Self { let o = |n: &str| Container::open(&dir.join(n)).ok(); Self::from(o("zh.bin"), o("moe.bin"), o("ja.bin"), o("en.bin")) }
+    /// `paths`: zh, moe, ja, en, hant and jp.
+    pub fn at(paths: [&Path; 6]) -> Self { let [zh, moe, ja, en, hant, jp] = paths.map(|p| Container::open(p).ok()); Self { hant: hant.and_then(|c| ZhDict::new(c).ok()), jp: jp.and_then(|c| Japan::new(c).ok()), ..Self::from(zh, moe, ja, en) } }
+    pub fn open(dir: &Path) -> Self { let o = |n: &str| Container::open(&dir.join(n)).ok(); Self { jp: o("jp.bin").and_then(|c| Japan::new(c).ok()), ..Self::from(o("zh.bin"), o("moe.bin"), o("ja.bin"), o("en.bin")) } }
     pub fn from(zh: Option<Container>, pack: Option<Container>, ja: Option<Container>, en: Option<Container>) -> Self {
         let mut zh = zh.and_then(|c| ZhDict::new(c).ok()); if let (Some(z), Some(p)) = (&mut zh, pack) { let _ = z.set_pack(p); }
-        Self { zh, ja: ja.and_then(|c| JaDict::new(c).ok()), en: en.and_then(|c| EnDict::new(c).ok()), hant: None }
+        Self { zh, ja: ja.and_then(|c| JaDict::new(c).ok()), en: en.and_then(|c| EnDict::new(c).ok()), hant: None, jp: None }
     }
     fn has(&self, e: &Entry) -> bool { match e.kind {
         Kind::Zh => self.zh.as_ref().is_some_and(|d| zh_key(&e.key).is_some_and(|k| d.find(&k, &e.text).is_some_and(|w| w & EXTRA != crate::zhdict::BOOK))),
         Kind::Ja => self.ja.as_ref().is_some_and(|d| d.find(&e.key.chars().collect::<Vec<_>>(), &e.text).is_some()),
         Kind::Raw => self.en.as_ref().is_some_and(|d| d.find(&e.text).is_some_and(|w| d.text(w) == e.text) && index::letters(&e.text) == e.key),
+        Kind::Jp => self.jp.as_ref().is_some_and(|j| names::has(j, e)),
     } }
 }
 pub(crate) fn zh_key(s: &str) -> Option<Vec<u16>> { s.split(' ').map(pinyin::id).collect() }
 
 /// What became of a file.
 #[derive(Debug, Default, PartialEq)]
-pub struct Report { pub format: String, pub title: String, pub id: String, pub zh: usize, pub ja: usize, pub raw: usize, pub learned: usize, pub known: usize, pub bad: usize, pub cut: bool }
+pub struct Report { pub format: String, pub title: String, pub id: String, pub zh: usize, pub ja: usize, pub raw: usize, pub jp: usize, pub learned: usize, pub known: usize, pub bad: usize, pub cut: bool }
 #[derive(Debug, PartialEq)]
 pub enum Refused { TooBig, Unknown, Empty, Refers(Vec<String>), Io }
 
@@ -80,7 +82,7 @@ pub fn import(dir: &Path, known: &Known, bytes: &[u8], name: &str) -> Result<Rep
     rep.learned = learn.len();
     if !learn.is_empty() { queue(&at, &learn).map_err(|_| Refused::Io)?; }
     if !book.is_empty() {
-        for e in &book { match e.kind { Kind::Zh => rep.zh += 1, Kind::Ja => rep.ja += 1, Kind::Raw => rep.raw += 1 } }
+        for e in &book { match e.kind { Kind::Zh => rep.zh += 1, Kind::Ja => rep.ja += 1, Kind::Raw => rep.raw += 1, Kind::Jp => rep.jp += 1 } }
         rep.known = book.iter().filter(|e| known.has(e)).count();
         let id = fresh(&at);
         save(&at.join(format!("{id}.book")), &rep, &book).map_err(|_| Refused::Io)?; rep.id = id;
@@ -166,7 +168,9 @@ fn resolve(src: Source, known: &Known, bad: &mut usize) -> (Vec<Entry>, Vec<Entr
     let mut put = |r: &Row, kind: Kind, key: String| { let e = Entry { kind, key, text: r.text.clone(), weight: if r.uses > 0.0 { r.uses } else { r.weight } }; if r.uses > 0.0 { learn.push(e) } else { out.push(e) } };
     let han = |s: &str| -> Option<Vec<u16>> { s.chars().filter(|&c| text::is_han(c)).map(|c| u16::try_from(c as u32).ok()).collect() };
     let guess = |s: &str| -> Option<String> { let t = han(s)?; let k = rd.as_ref()?.read(&t)?; (k.len() <= MAX_SYL).then(|| spell(&k)) };
+    let jp = names::Names::new(known, rd.as_ref()); let mut named = vec![];
     for mut r in src.rows {
+        if r.lang == Some(Kind::Jp) { match jp.entry(&r.text, &r.code, &r.latin) { Some(e) => named.push(e), None => *bad += 1 } continue; }
         r.text = r.text.trim().to_string(); let n = r.text.chars().count();
         if n == 0 || n > if r.short { 300 } else { MAX_TEXT } || r.text.chars().any(char::is_control) { *bad += 1; continue; }
         let code = r.code.trim(); let kana = |s: &str| !s.is_empty() && s.chars().all(text::is_kana) && s.chars().count() <= 40;
@@ -197,7 +201,7 @@ fn resolve(src: Source, known: &Known, bad: &mut usize) -> (Vec<Entry>, Vec<Entr
     // table for Wubi or the like, of which only the words are of use here.
     let table = odd.iter().filter(|x| !x.0.short).count() > 300;
     for (r, code) in odd { if r.short || !table { if code.len() >= 2 && code.len() <= 48 { put(&r, Kind::Raw, code); } else { *bad += 1; } } else { match guess(&r.text) { Some(k) => put(&r, Kind::Zh, k), None => *bad += 1 } } }
-    (out, learn)
+    out.extend(named); (out, learn)
 }
 
 // ---------------------------------------------------------------- files
@@ -208,19 +212,22 @@ fn write_new(path: &Path, f: impl FnOnce(&mut io::BufWriter<fs::File>) -> io::Re
     for f in fs::read_dir(dir)?.flatten() { let n = f.file_name(); let n = n.to_string_lossy(); if n.ends_with(".tmp") && !n.starts_with(&mine) { let _ = fs::remove_file(f.path()); } }
     let tmp = dir.join(format!("{mine}{}.tmp", N.fetch_add(1, std::sync::atomic::Ordering::Relaxed))); { let mut w = io::BufWriter::new(fs::File::create(&tmp)?); f(&mut w)?; w.flush()?; w.get_ref().sync_data()?; } fs::rename(tmp, path)
 }
-/// First line: format, title and counts, for the list in the settings. Then one word a line.
+/// First line: format, title and counts, the last kind behind the rest because it was the last to come, for the list in the settings. Then one word a line.
 fn save(path: &Path, r: &Report, es: &[Entry]) -> io::Result<()> {
-    write_new(path, |w| { writeln!(w, "{}\t{}\t{}\t{}\t{}\t{}", r.format, r.title, r.zh, r.ja, r.raw, r.known)?; for e in es { writeln!(w, "{}\t{}\t{}\t{}", e.kind.tag(), e.key, e.text, e.weight)?; } Ok(()) })
+    write_new(path, |w| { writeln!(w, "{}\t{}\t{}\t{}\t{}\t{}\t{}", r.format, r.title, r.zh, r.ja, r.raw, r.known, r.jp)?; for e in es { writeln!(w, "{}\t{}\t{}\t{}", e.kind.tag(), e.key, e.text, e.weight)?; } Ok(()) })
 }
 fn parse(s: &str) -> impl Iterator<Item = Entry> + '_ { s.lines().filter_map(|l| { let mut f = l.split('\t'); Some(Entry { kind: Kind::of(f.next()?)?, key: f.next()?.into(), text: f.next()?.into(), weight: f.next()?.parse().ok()? }) }) }
 pub fn open(path: &Path) -> io::Result<Vec<Entry>> { let s = fs::read_to_string(path)?; Ok(parse(s.split_once('\n').map_or("", |x| x.1)).collect()) }
-fn tuned(path: &Path) -> bool { let mut l = String::new(); fs::File::open(path).and_then(|f| io::BufRead::read_line(&mut io::BufReader::new(f), &mut l)).is_ok() && l.split('\t').next() == Some(TUNED) }
+fn first(path: &Path) -> String { let mut l = String::new(); let _ = fs::File::open(path).and_then(|f| io::BufRead::read_line(&mut io::BufReader::new(f), &mut l)); l }
+fn tuned(path: &Path) -> bool { first(path).split('\t').next() == Some(TUNED) }
+/// Whether there is anything Japanese in it to be found by its Chinese name.
+fn names(path: &Path) -> bool { first(path).trim_end().split('\t').nth(6).is_some_and(|n| n != "0") }
 /// Words that a book wants to rank higher, those of the dictionary among them, for `User::lift`. They go when the book does.
 pub fn lifted(dir: &Path) -> Vec<Entry> { list(dir).iter().filter(|p| tuned(p)).filter_map(|p| open(p).ok()).flatten().filter(|e| e.weight > 0.0).collect() }
 /// The books there are, latest first: id and what `import` said about it.
 pub fn shelf(dir: &Path) -> Vec<Report> {
     let mut v: Vec<Report> = list(dir).iter().filter_map(|p| { let mut l = String::new(); io::BufRead::read_line(&mut io::BufReader::new(fs::File::open(p).ok()?), &mut l).ok()?; let f: Vec<&str> = l.trim_end().split('\t').collect(); let n = |i: usize| f.get(i).and_then(|x| x.parse().ok()).unwrap_or(0);
-        Some(Report { id: p.file_stem()?.to_str()?.into(), format: f.first()?.to_string(), title: f.get(1)?.to_string(), zh: n(2), ja: n(3), raw: n(4), known: n(5), ..Report::default() }) }).collect(); v.reverse(); v
+        Some(Report { id: p.file_stem()?.to_str()?.into(), format: f.first()?.to_string(), title: f.get(1)?.to_string(), zh: n(2), ja: n(3), raw: n(4), known: n(5), jp: n(6), ..Report::default() }) }).collect(); v.reverse(); v
 }
 /// Words somebody suggests, each with how it is to be typed, as far as that can be typed at all: characters with a reading they have, kana, or plain letters.
 /// Unlike in a file, where it may be a shortcut, characters with any other code are a mistake.
@@ -239,9 +246,12 @@ pub fn check(known: &Known, rows: &[(&str, &str)]) -> Vec<Option<Entry>> {
         if (2..=48).contains(&joined.len()) { e(Kind::Raw, joined) } else { None }
     }).collect()
 }
+/// The same for something Japanese that is to be found while typing Chinese. Of each: how it is written, what it is called in Chinese, and Latin letters, with `|` in between.
+/// Names that cannot be typed are left out.
+pub fn check_names(known: &Known, rows: &[[&str; 3]]) -> Vec<Option<Entry>> { let rd = known.zh.as_ref().map(Reader::new); let n = names::Names::new(known, rd.as_ref()); rows.iter().map(|[f, zh, latin]| n.entry(f, zh, latin)).collect() }
 /// A book made here. Returns its id.
 pub fn make(dir: &Path, known: &Known, format: &str, title: &str, es: &[Entry]) -> io::Result<String> {
-    let at = books(dir); fs::create_dir_all(&at)?; let n = |k| es.iter().filter(|e| e.kind == k).count(); let r = Report { format: format.into(), title: clean(title), zh: n(Kind::Zh), ja: n(Kind::Ja), raw: n(Kind::Raw), known: es.iter().filter(|e| known.has(e)).count(), ..Report::default() };
+    let at = books(dir); fs::create_dir_all(&at)?; let n = |k| es.iter().filter(|e| e.kind == k).count(); let r = Report { format: format.into(), title: clean(title), zh: n(Kind::Zh), ja: n(Kind::Ja), raw: n(Kind::Raw), jp: n(Kind::Jp), known: es.iter().filter(|e| known.has(e)).count(), ..Report::default() };
     let id = fresh(&at); save(&at.join(format!("{id}.book")), &r, es)?; Ok(id)
 }
 /// Which of these come with the app, in either kind of Chinese.
@@ -255,7 +265,7 @@ pub fn misread(known: &Known, es: &[Entry]) -> Vec<bool> {
 pub fn teach(dir: &Path, es: &[Entry]) -> io::Result<()> { let at = books(dir); fs::create_dir_all(&at)?; queue(&at, es) }
 pub fn lines(s: &str) -> Vec<Entry> { parse(s).collect() }
 /// Make the indexes that are missing or old, so that the keyboard does not have to.
-pub fn prepare(dir: &Path, known: &Known) { for d in known.zh.iter().chain(&known.hant) { index::chinese(dir, d); } if let Some(d) = &known.ja { index::japanese(dir, d); } index::Letters::load(dir); }
+pub fn prepare(dir: &Path, known: &Known) { for d in known.zh.iter().chain(&known.hant) { index::chinese(dir, d); } if let Some(d) = &known.ja { index::japanese(dir, d); } index::Letters::load(dir); index::japan(dir); }
 /// Books in the order they came.
 fn list(dir: &Path) -> Vec<PathBuf> { let mut v: Vec<PathBuf> = fs::read_dir(books(dir)).into_iter().flatten().flatten().map(|e| e.path()).filter(|p| p.extension().is_some_and(|e| e == "book")).collect(); v.sort(); v }
 
@@ -267,4 +277,4 @@ pub fn take_hant(dir: &Path) -> Vec<Entry> { take(dir, HANT) }
 const HANT: &str = "hant";
 fn take(dir: &Path, name: &str) -> Vec<Entry> { let p = books(dir).join(format!("{name}.used")); let Ok(s) = fs::read_to_string(&p) else { return vec![] }; let _ = fs::remove_file(p); parse(&s).collect() }
 /// Key units the way the engine's own table has them.
-pub fn units(k: Kind, key: &str) -> Option<Vec<u16>> { match k { Kind::Zh => zh_key(key), Kind::Ja => Some(crate::ja::key_units(&key.chars().collect::<Vec<_>>())), Kind::Raw => Some(key.encode_utf16().collect()) } }
+pub fn units(k: Kind, key: &str) -> Option<Vec<u16>> { match k { Kind::Zh => zh_key(key), Kind::Ja => Some(crate::ja::key_units(&key.chars().collect::<Vec<_>>())), Kind::Raw => Some(key.encode_utf16().collect()), Kind::Jp => None } }

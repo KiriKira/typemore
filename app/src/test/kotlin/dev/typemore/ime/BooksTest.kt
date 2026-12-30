@@ -40,6 +40,18 @@ class BooksTest {
     private fun answer(a: Activity, i: Intent) { val r = shadowOf(a).nextStartedActivityForResult; shadowOf(a).receiveResult(r.intent, Activity.RESULT_OK, i) }
     private fun said(): Pair<String, String> { val d = shadowOf(ShadowAlertDialog.getLatestAlertDialog()); return d.title.toString() to d.message.toString() }
 
+    /** A list somebody wrote for typing Chinese and getting Japanese, and the same list out again for somebody else. */
+    @Test fun japaneseForChinese() {
+        val h = Harness(); fun top(w: String): List<String> { h.type(w); h.settle(60); val c = h.cands(); for (i in w) h.tap(h.code(dev.typemore.ime.layout.K.DEL)); h.settle(30); return c }
+        val c = Robolectric.buildActivity(SettingsScreen::class.java, Intent().putExtra("section", "words")).setup(); val a = c.get(); row(a, "从文件导入").performClick()
+        answer(a, Intent().setData(file("jpop.txt", "# Typemore Japanese 1\n# title: 新艺人\nよるしかぜ\t夜行魂\t\nOddRei:\t\t\nドンキ\t唐吉诃德\tdonki\n？\t\t\n".toByteArray()))); done()
+        assertEquals("jpop.txt\n打中文出日文的词库，3 个词，其中 1 个自带词库里已有。\n1 行无法识别，已跳过。", said().second); assertTrue(texts(a.window.decorView).any { it.text == "打中文出日文的词库 · 3 个词" }); shot(a.window.decorView, "settings_words_japanese")
+        assertEquals(listOf("よるしかぜ", "夜行魂"), top("yexinghun").take(2)); assertEquals("OddRei:", top("oddrei")[0])
+        row(a, "新艺人").performClick(); shadowOf(ShadowAlertDialog.getLatestAlertDialog()).clickOnItem(0); val l = shadowOf(ShadowAlertDialog.getLatestAlertDialog()).items; shadowOf(ShadowAlertDialog.getLatestAlertDialog()).clickOnItem(l.indexOfFirst { "打中文出日文" in it })
+        val out = ByteArrayOutputStream(); val to = Uri.parse("content://words/jp"); shadowOf(app.contentResolver).registerOutputStream(to, out); answer(a, Intent().setData(to)); done(); assertEquals("# Typemore Japanese 1\nよるしかぜ\t夜行魂(ye xing hun)\tよるしかぜ\nOddRei:\t\toddrei\nドンキ\t唐吉诃德(tang ji he de)\tdonki\n", out.toString("UTF-8"))
+        h.close(); c.pause().stop().destroy()
+    }
+
     @Test fun importTypeExportDelete() {
         val h = Harness(); fun top(w: String): List<String> { h.type(w); h.settle(60); val c = h.cands(); for (i in w) h.tap(h.code(dev.typemore.ime.layout.K.DEL)); h.settle(30); return c }
         assertTrue("" + top("helanmeiluwutan"), "荷兰梅鹿雾滩" !in top("helanmeiluwutan"))

@@ -6,7 +6,7 @@ use std::{collections::HashSet, io, path::Path};
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Change { /** As if it had never been typed. */ Forget, /** And never suggest it again. */ Never, /** Suggest it after all. */ Again }
 
-fn files(k: Kind) -> &'static [&'static str] { match k { Kind::Zh => &["zh.user", "hant.user"], Kind::Ja => &["ja.user"], Kind::Raw => &["en.user"] } }
+fn files(k: Kind) -> &'static [&'static str] { match k { Kind::Zh => &["zh.user", "hant.user"], Kind::Ja => &["ja.user"], Kind::Raw => &["en.user"], Kind::Jp => &[] } }
 fn plain(s: &str) -> String { s.chars().filter(|c| !c.is_whitespace() && *c != '\'').flat_map(char::to_lowercase).collect() }
 
 /// Words whose reading begins with `query` or that contain it, the most used first; and those that are never suggested. An empty query fits all.

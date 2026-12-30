@@ -1,14 +1,14 @@
 //! Writing words out the way other programs read them.
-use super::{books, index::letters, open, Entry, Kind};
+use super::{books, index::letters, names, open, Entry, Kind};
 use crate::{ja::unit_char, pinyin::SYL};
 use std::{fmt::Write, io, path::Path};
 
 /// The order is that of the list in the settings.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum Format { Rime, Sogou, Qq, Baidu, Fcitx, Gboard, Mozc, MsIme, Plain, Own }
+pub enum Format { Rime, Sogou, Qq, Baidu, Fcitx, Gboard, Mozc, MsIme, Plain, Own, Japan }
 impl Format {
-    pub const ALL: [Format; 10] = [Self::Rime, Self::Sogou, Self::Qq, Self::Baidu, Self::Fcitx, Self::Gboard, Self::Mozc, Self::MsIme, Self::Plain, Self::Own];
-    fn takes(self, k: Kind) -> bool { match self { Self::Rime | Self::Sogou | Self::Qq | Self::Baidu | Self::Fcitx => k == Kind::Zh, Self::Mozc | Self::MsIme => k == Kind::Ja, Self::Gboard | Self::Plain | Self::Own => true } }
+    pub const ALL: [Format; 11] = [Self::Rime, Self::Sogou, Self::Qq, Self::Baidu, Self::Fcitx, Self::Gboard, Self::Mozc, Self::MsIme, Self::Plain, Self::Own, Self::Japan];
+    fn takes(self, k: Kind) -> bool { match self { Self::Rime | Self::Sogou | Self::Qq | Self::Baidu | Self::Fcitx => k == Kind::Zh, Self::Mozc | Self::MsIme => k == Kind::Ja, Self::Gboard => k != Kind::Jp, Self::Plain | Self::Own => true, Self::Japan => k == Kind::Jp } }
 }
 
 /// What the engine has learned, as it was last saved. Words with a reading of one syllable only say how characters are used.
@@ -16,7 +16,7 @@ pub(super) fn learned(dir: &Path, singles: bool) -> Vec<Entry> {
     let mut out = vec![]; let user = |n: &str| crate::store::peek(&dir.join(n));
     for (kind, file) in [(Kind::Zh, "zh.user"), (Kind::Zh, "hant.user"), (Kind::Ja, "ja.user"), (Kind::Raw, "en.user")] {
         let u = user(file); let mut v: Vec<Entry> = u.iter().filter(|(_, t, _)| !u.is_blocked(t) && !t.chars().any(char::is_control) && (singles || t.chars().count() > 1)).filter_map(|(k, t, n)| {
-            let key = match kind { Kind::Zh => k.iter().map(|&s| SYL.get(s as usize).copied()).collect::<Option<Vec<_>>>()?.join(" "), Kind::Ja => k.iter().map(|&u| unit_char(u)).collect(), Kind::Raw => t.to_lowercase() };
+            let key = match kind { Kind::Zh => k.iter().map(|&s| SYL.get(s as usize).copied()).collect::<Option<Vec<_>>>()?.join(" "), Kind::Ja => k.iter().map(|&u| unit_char(u)).collect(), Kind::Raw | Kind::Jp => t.to_lowercase() };
             // Hiragana typed as hiragana is nothing to learn from.
             if kind == Kind::Ja && !singles && key == t { return None; } Some(Entry { kind, key, text: t.into(), weight: n })
         }).collect();
@@ -40,11 +40,12 @@ pub fn export(dir: &Path, from: &str, f: Format) -> io::Result<(Vec<u8>, usize)>
         Format::Baidu => { for e in &es { let _ = write!(s, "{}\t{}\t{}\r\n", e.text, quote(&e.key), whole(e.weight)); } utf16(&s) }
         Format::Fcitx => { for e in &es { let _ = writeln!(s, "{} {} {}", e.text, quote(&e.key), whole(e.weight)); } s.into_bytes() }
         Format::Gboard => {
-            s.push_str("# Gboard Dictionary version:1\n"); for e in &es { let (k, l) = match e.kind { Kind::Zh => (e.key.replace(' ', ""), "zh-CN"), Kind::Ja => (e.key.clone(), "ja-JP"), Kind::Raw => (if letters(&e.text) == letters(&e.key) { String::new() } else { e.key.clone() }, if e.text.is_ascii() { "en-US" } else { "zh-CN" }) }; let _ = writeln!(s, "{k}\t{}\t{l}", e.text); }
+            s.push_str("# Gboard Dictionary version:1\n"); for e in &es { let (k, l) = match e.kind { Kind::Zh => (e.key.replace(' ', ""), "zh-CN"), Kind::Ja => (e.key.clone(), "ja-JP"), Kind::Raw | Kind::Jp => (if letters(&e.text) == letters(&e.key) { String::new() } else { e.key.clone() }, if e.text.is_ascii() { "en-US" } else { "zh-CN" }) }; let _ = writeln!(s, "{k}\t{}\t{l}", e.text); }
             zip("dictionary.txt", s.as_bytes()) }
         Format::Mozc => { for e in &es { let _ = writeln!(s, "{}\t{}\t名詞\t", e.key, e.text); } s.into_bytes() }
         Format::MsIme => { s.push_str("!Microsoft IME Dictionary Tool\r\n!Version:\r\n!Format:WORDLIST\r\n\r\n"); for e in &es { let _ = write!(s, "{}\t{}\t名詞\r\n", e.key, e.text); } utf16(&s) }
-        Format::Plain => { for e in &es { let _ = writeln!(s, "{}", e.text); } s.into_bytes() }
+        Format::Plain => { for e in &es { let _ = writeln!(s, "{}", if e.kind == Kind::Jp { e.text.replace('|', "\n") } else { e.text.clone() }); } s.into_bytes() }
+        Format::Japan => { let _ = writeln!(s, "{} 1", names::HEAD); for e in &es { s.push_str(&names::line(e)); } s.into_bytes() }
         Format::Own => { let _ = writeln!(s, "{}", super::OWN); for e in &es { let _ = writeln!(s, "{}\t{}\t{}\t{:.2}", e.kind.tag(), e.key, e.text, e.weight.max(0.1)); } s.into_bytes() }
     }, n))
 }

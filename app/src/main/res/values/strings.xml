@@ -397,7 +397,7 @@
 
     <!-- Dictionaries -->
     <string name="books_background">Continues if you leave this page</string>
-    <string name="books_formats">Supported formats:\n· Sogou .scel, QQ .qcel .qpyd, Baidu .bdict .bcd, and text exported by any of them\n· Rime dictionaries .dict.yaml and user dictionaries .userdb.txt\n· Gboard personal dictionary .zip, Apple text replacements .plist\n· Google Japanese Input, Microsoft Japanese IME, ATOK and SKK dictionaries\n· Microsoft Pinyin .dat, custom phrases, plain text with one word per line\nWords without Pinyin get theirs automatically.</string>
+    <string name="books_formats">Supported formats:\n· Sogou .scel, QQ .qcel .qpyd, Baidu .bdict .bcd, and text exported by any of them\n· Rime dictionaries .dict.yaml and user dictionaries .userdb.txt\n· Gboard personal dictionary .zip, Apple text replacements .plist\n· Google Japanese Input, Microsoft Japanese IME, ATOK and SKK dictionaries\n· Microsoft Pinyin .dat, custom phrases, plain text with one word per line\n· Japanese names for Chinese input: how to write such a list is in the README on GitHub\nWords without Pinyin get theirs automatically.</string>
     <string name="books_mine">Imported</string>
     <plurals name="n_words"><item quantity="one">%1$d word</item><item quantity="other">%1$d words</item></plurals>
     <string name="books_delete_msg">Words you have already used stay among your own.</string>
@@ -431,6 +431,7 @@
     <string name="book_qcel">QQ Pinyin topic dictionary</string>
     <string name="book_ms_phrases">Microsoft custom phrases</string>
     <string name="book_ms_learned">Microsoft Pinyin learned words</string>
+    <string name="book_japan">Japanese names for Chinese input</string>
     <string name="book_named">Dictionary</string>
     <string name="books_importing">Importing…</string>
     <string name="books_deleting">Deleting…</string>

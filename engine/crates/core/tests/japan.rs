@@ -79,3 +79,26 @@ fn pick(s: &mut Session, t: &str) -> String { let i = at(&top(s), t); s.select(i
     s.zh.as_mut().unwrap().configure(Scheme::Flypy, 0, true); let v = ty(&mut s, "qmye"); assert!(at(&v, "千葉") < at(&v, "千叶"), "{v:?}"); assert!(ty(&mut s, "shinjuku").contains(&"新宿".into()));
     for t in ["nihc", "womf", "jbtm", "xmzd", "tama", "nara"] { let v = ty(&mut s, t); assert!(v[0].chars().all(|c| ('\u{4e00}'..'\u{a000}').contains(&c)), "{t}: {v:?}"); }
 }
+/// Words from a file lead to the Japanese like those that come with the app: by a Chinese name in every scheme, by Latin letters, in sentences.
+#[test] fn imported() {
+    use typemore_core::book::{self, export, import, shelf, Format, Kind, Known};
+    let (mut s, u) = need!("imported"); let d = PathBuf::from(std::env::var_os("TYPEMORE_DICT").unwrap()); let k = Known::open(&d);
+    assert!(!ty(&mut s, "yexinghun").contains(&"よるしかぜ".into())); assert!(!ty(&mut s, "sakanagumo").iter().any(|t| t.contains("雲") && t.contains("魚")));
+    let file = "# Typemore Japanese 1\n# title: J-POP 测试\n# 说明\nよるしかぜ\t夜行魂|~晚上好|-普通|a不行\t\nなとりん|ナトリン\t名取凛(ming qu lin)\tnatorin\nOddRei:\t\t\n魚雲\t鱼韵云\tsakanagumo|~wo men\n出口屋\t\tchuko|!nihao\n10-FEETX\t\t\n";
+    let r = import(&u, &k, file.as_bytes(), "x.txt").unwrap(); assert_eq!((r.format.as_str(), r.title.as_str(), r.jp, r.zh + r.ja + r.raw + r.learned, r.bad), ("日文写法词库", "J-POP 测试", 5, 0, 1), "{r:?}"); assert_eq!(shelf(&u)[0].jp, 5); s.books_changed();
+    let v = ty(&mut s, "yexinghun"); assert_eq!(v[..2], ["よるしかぜ", "夜行魂"], "{v:?}"); let v = ty(&mut s, "wanshanghao"); assert_eq!(v[..2], ["晚上好", "よるしかぜ"], "{v:?}");
+    assert_eq!(ty(&mut s, "yorushikaze")[0], "よるしかぜ"); assert_eq!(ty(&mut s, "natorin")[0], "なとりん"); assert_eq!(ty(&mut s, "oddrei")[0], "OddRei:"); assert_eq!(ty(&mut s, "wozaitingnatorin")[0], "我在听なとりん");
+    assert_eq!(ty(&mut s, "chukou")[0], "出口"); let v = ty(&mut s, "nihao"); assert!(v[0] == "你好" && at(&v, "出口屋") < 3, "{v:?}"); assert!(at(&ty(&mut s, "sakanag"), "魚雲") < 4);
+    // In a sentence too, as soon as it was chosen.
+    let v = ty(&mut s, "xianzaitingyexinghun"); assert!(v[1].contains("よるしかぜ"), "{v:?}"); ty(&mut s, "yexinghun"); pick(&mut s, "よるしかぜ"); assert_eq!(ty(&mut s, "xianzaitingyexinghun")[0], "现在听よるしかぜ");
+    // The app's own are still there, and what is known already is counted as such.
+    assert_eq!(ty(&mut s, "tangjihede")[0], "ドンキ"); assert_eq!(import(&u, &k, "# Typemore Japanese 1\nドンキ\t唐吉诃德\tdonki\nドンキ\t唐吉诃德(tang ji he de)|新的说法\t\n".as_bytes(), "y").unwrap().known, 1);
+    let z = s.zh.as_mut().unwrap(); z.configure(Scheme::T9, 0, true); let v = ty(&mut s, "939464486"); assert!(at(&v, "よるしかぜ") < at(&v, "夜行魂"), "{v:?}"); s.zh.as_mut().unwrap().configure(Scheme::Flypy, 0, true); assert!(ty(&mut s, "yexkhy").contains(&"よるしかぜ".into())); s.zh.as_mut().unwrap().configure(Scheme::Full, 0, true);
+    // Out and in again, as a list of its own and among everything.
+    let id = r.id; let was = book::open(&book::books(&u).join(format!("{id}.book"))).unwrap(); assert!(was.iter().all(|e| e.kind == Kind::Jp));
+    for f in [Format::Japan, Format::Own] { let (b, n) = export(&u, &id, f).unwrap(); assert_eq!(n, 5); let r = import(&u, &k, &b, "z").unwrap(); assert_eq!((r.jp, r.learned, r.bad), (5, 0, 0)); assert_eq!(book::open(&book::books(&u).join(format!("{}.book", r.id))).unwrap(), was, "{f:?}"); }
+    assert_eq!(export(&u, &id, Format::Rime).unwrap().1, 0); assert!(String::from_utf8(export(&u, &id, Format::Plain).unwrap().0).unwrap().contains("なとりん\nナトリン\n"));
+    // Also after a restart, and gone with the file.
+    s.save().unwrap(); let mut t = load(&u, &d); assert_eq!(ty(&mut t, "natorin")[0], "なとりん"); assert_eq!(ty(&mut t, "yexinghun")[0], "よるしかぜ");
+    for r in shelf(&u) { std::fs::remove_file(book::books(&u).join(format!("{}.book", r.id))).unwrap(); } t.books_changed(); assert!(!ty(&mut t, "natorin").contains(&"なとりん".into())); assert_eq!(ty(&mut t, "tangjihede")[0], "ドンキ");
+}

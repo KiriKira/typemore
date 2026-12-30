@@ -1,8 +1,8 @@
 //! All books of one kind as one file to look things up in. It is made again whenever a book comes or goes or the app brings a
 //! new dictionary, which its number tells.
-use super::{books, list, open, units, Entry, Kind};
-use crate::{bin::{Container, Mono, Sec, Writer}, jadict::{self, JaDict}, zhdict::{build as zh, ZhDict}};
-use std::{collections::HashMap, fs, io, path::Path};
+use super::{books, list, names, open, units, Entry, Kind};
+use crate::{bin::{Container, Mono, Sec, Writer}, jadict::{self, JaDict}, japan::{self, Japan}, zhdict::{build as zh, ZhDict}};
+use std::{collections::{HashMap, HashSet}, fs, io, path::Path};
 
 /// Raise it to have every index made anew.
 const VERSION: u64 = 2;
@@ -31,6 +31,7 @@ fn current(dir: &Path, kind: Kind, name: &str, base: u32, make: impl FnOnce(Vec<
 fn entries(dir: &Path, kind: Kind) -> Vec<(Entry, f32)> {
     let mut at: HashMap<(String, String), usize> = HashMap::new(); let mut out: Vec<(Entry, f32)> = vec![];
     for p in list(dir) {
+        if kind == Kind::Jp && !super::names(&p) { continue; }
         let Ok(mut es) = open(&p) else { continue }; if super::tuned(&p) { for e in &mut es { e.weight = 0.0; } } let es: Vec<Entry> = es.into_iter().filter(|e| e.kind == kind).collect(); if es.is_empty() { continue; }
         let (lo, hi) = es.iter().fold((f32::MAX, 0f32), |a, e| (a.0.min(e.weight), a.1.max(e.weight))); let middle = 15.0 + 0.6 * (es.len().max(10) as f32 / 10.0).log10();
         for e in es {
@@ -43,9 +44,15 @@ fn entries(dir: &Path, kind: Kind) -> Vec<(Entry, f32)> {
     out.retain(|e| { if e.0.key == last { n += 1; } else { n = 0; last.clone_from(&e.0.key); } n < SAME }); out
 }
 
+/// The Chinese names of everything Japanese, in the characters of `d`: whoever types one must be able to get there. Nothing here says how common they are.
+fn said(dir: &Path, d: &ZhDict) -> Vec<(Entry, f32)> {
+    let mut seen = HashSet::new(); let unfolded = d.unfolded(); let mut out = vec![];
+    for e in list(dir).iter().filter(|p| super::names(p)).filter_map(|p| open(p).ok()).flatten().filter(|e| e.kind == Kind::Jp) { for (w, k, _) in names::chinese(&e.key) { let Some(text) = unfolded(w) else { continue }; if seen.insert((k.to_string(), text.clone())) { out.push((Entry { kind: Kind::Zh, key: k.into(), text, weight: 0.0 }, 15.6)); } } } out
+}
 /// Imported Chinese words that `d` does not have itself.
 pub fn chinese(dir: &Path, d: &ZhDict) -> Option<ZhDict> {
-    ZhDict::new(current(dir, Kind::Zh, if d.is_hant() { "hant" } else { "zh" }, d.build_id(), |es, id| {
+    ZhDict::new(current(dir, Kind::Zh, if d.is_hant() { "hant" } else { "zh" }, d.build_id(), |mut es, id| {
+        let more = said(dir, d); if !more.is_empty() { let have: HashSet<(String, String)> = es.iter().map(|e| (e.0.key.clone(), e.0.text.clone())).collect(); es.extend(more.into_iter().filter(|e| !have.contains(&(e.0.key.clone(), e.0.text.clone())))); }
         let mut astral: Vec<u32> = vec![]; let writes = d.writes();
         let v: Vec<zh::E> = es.into_iter().filter_map(|(e, cost)| {
             let key = units(Kind::Zh, &e.key)?; if key.is_empty() || key.len() > crate::zhdict::MAX_SYL || d.find(&key, &e.text).is_some() || !writes(&e.text) { return None; }
@@ -67,6 +74,9 @@ pub fn japanese(dir: &Path, d: &JaDict) -> Option<JaDict> {
         (!v.is_empty()).then(|| jadict::build::emit(v, &[], &[], &[], Some(id)))
     })?).ok()
 }
+
+/// Everything Japanese that is found by a Chinese name or Latin letters.
+pub fn japan(dir: &Path) -> Option<Japan> { Japan::new(current(dir, Kind::Jp, "jp", 0, |es, _| (!es.is_empty()).then(|| japan::build::emit(&es.iter().map(|e| names::built(&e.0)).collect::<Vec<_>>())))?).ok() }
 
 /// Words and phrases typed by their letters: English, and whatever somebody has a shortcut for.
 pub struct Letters { key: Sec<u8>, kat: Mono, text: Sec<u8>, tat: Mono, cost: Sec<u8> }

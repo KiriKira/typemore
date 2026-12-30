@@ -33,40 +33,48 @@ impl<T: Pod + Ord> Table<T> {
         if t.at.len() != t.to.len() + 1 || t.at.windows(2).any(|w| w[0] > w[1]) || t.at.last().copied().unwrap_or(0) as usize > t.data.len() { return Err(io::ErrorKind::InvalidData.into()); } Ok(t)
     }
     fn key(&self, i: usize) -> &[T] { &self.data[self.at[i] as usize..self.at[i + 1] as usize] }
+    fn keys(&self) -> impl Iterator<Item = &[T]> { (0..self.to.len()).map(|i| self.key(i)) }
+    /// Where everything for `k` is.
+    fn all(&self, k: &[T]) -> &[u32] { let a = self.first(k); let n = (a..self.to.len()).take_while(|&i| self.key(i) == k).count(); &self.to[a..a + n] }
     fn first(&self, k: &[T]) -> usize { let (mut a, mut b) = (0, self.to.len()); while a < b { let m = (a + b) / 2; if self.key(m) < k { a = m + 1 } else { b = m } } a }
 }
 
-pub struct Japan { c: Container, zh: Table<u16>, latin: Table<u8>, zh_bloom: Vec<u64>, zh_max: usize, latin_bloom: Vec<u64>, latin_max: usize, form_at: Sec<u32>, forms: Sec<u16>, rank: Sec<u8> }
+pub struct Japan { c: Container, zh: Table<u16>, latin: Table<u8>, zh_bloom: Vec<u64>, zh_max: usize, latin_bloom: Vec<u64>, latin_max: usize, form_at: Sec<u32>, forms: Sec<u16>, rank: Sec<u8>, /** Imported entries. Their numbers go on after those of the app's own; they are in the filters above as well, so that whatever is in neither is turned away as fast as ever. */ book: Option<Box<Japan>> }
 
 impl Japan {
     pub fn new(c: Container) -> io::Result<Self> {
         let zh = Table::load(&c, b"JZAT", b"JZTX", b"JZTO")?;
         let latin = Table::load(&c, b"JLAT", b"JLTX", b"JLTO")?;
-        let (mut zh_bloom, mut zh_max) = (vec![0u64; BLOOM_WORDS], 0usize);
-        for i in 0..zh.to.len() { let k = zh.key(i); zh_max = zh_max.max(k.len()); bloom_set(&mut zh_bloom, hash_u16(k)); }
-        let (mut latin_bloom, mut latin_max) = (vec![0u64; BLOOM_WORDS], 0usize);
-        for i in 0..latin.to.len() { let k = latin.key(i); latin_max = latin_max.max(k.len()); bloom_set(&mut latin_bloom, hash_u8(k)); }
-        let s = Self { zh, latin, zh_bloom, zh_max, latin_bloom, latin_max, form_at: c.sec(b"JFAT")?, forms: c.sec(b"JFTX")?, rank: c.sec(b"JRNK")?, c };
-        let n = s.rank.len() as u32; if s.form_at.len() != n as usize + 1 || s.form_at[n as usize] as usize > s.forms.len() || s.zh.to.iter().any(|x| x & !SECOND >= n) || s.latin.to.iter().any(|x| x & !SECOND >= n) { return Err(io::ErrorKind::InvalidData.into()); } Ok(s)
+        let mut s = Self { zh, latin, zh_bloom: vec![], zh_max: 0, latin_bloom: vec![], latin_max: 0, book: None, form_at: c.sec(b"JFAT")?, forms: c.sec(b"JFTX")?, rank: c.sec(b"JRNK")?, c };
+        let n = s.rank.len() as u32; if s.form_at.len() != n as usize + 1 || s.form_at[n as usize] as usize > s.forms.len() || s.zh.to.iter().any(|x| x & !SECOND >= n) || s.latin.to.iter().any(|x| x & !SECOND >= n) { return Err(io::ErrorKind::InvalidData.into()); } s.set_book(None); Ok(s)
     }
     pub fn open(path: &Path) -> io::Result<Self> { Self::new(Container::open(path)?) }
+    /// Exchange the imported entries.
+    pub fn set_book(&mut self, book: Option<Japan>) {
+        self.book = book.map(Box::new); let all = || [&*self].into_iter().chain(self.book.as_deref());
+        let (mut zb, mut zm, mut lb, mut lm) = (vec![0u64; BLOOM_WORDS], 0, vec![0u64; BLOOM_WORDS], 0);
+        for k in all().flat_map(|j| j.zh.keys()) { zm = k.len().max(zm); bloom_set(&mut zb, hash_u16(k)); } for k in all().flat_map(|j| j.latin.keys()) { lm = k.len().max(lm); bloom_set(&mut lb, hash_u8(k)); }
+        (self.zh_bloom, self.zh_max, self.latin_bloom, self.latin_max) = (zb, zm, lb, lm);
+    }
+    /// How many entries came with the app.
     pub fn len(&self) -> usize { self.rank.len() }
     pub fn is_empty(&self) -> bool { self.rank.is_empty() }
-    pub fn release(&self) { self.c.release(); }
+    pub fn release(&self) { self.c.release(); if let Some(b) = &self.book { b.release(); } }
+    /// Where entry `e` is, and its number there.
+    fn at(&self, e: u32) -> (&Self, usize) { let e = e as usize; match &self.book { Some(b) if e >= self.len() => (b, e - self.len()), _ => (self, e) } }
+    /// The imported entries first: somebody wanted those.
+    fn both<'a>(&self, book: &'a [u32], own: &'a [u32]) -> impl Iterator<Item = (u32, bool)> + 'a { let n = self.len() as u32; book.iter().map(move |&x| ((x & !SECOND) + n, x & SECOND == 0)).chain(own.iter().map(|&x| (x & !SECOND, x & SECOND == 0))) }
     /// Ways of writing entry `e`, the usual one first.
-    pub fn forms(&self, e: u32) -> impl Iterator<Item = String> + '_ { self.forms[self.form_at[e as usize] as usize..self.form_at[e as usize + 1] as usize].split(|&c| c == 0).map(String::from_utf16_lossy) }
+    pub fn forms(&self, e: u32) -> impl Iterator<Item = String> + '_ { let (j, e) = self.at(e); j.forms[j.form_at[e] as usize..j.form_at[e + 1] as usize].split(|&c| c == 0).map(String::from_utf16_lossy) }
     /// 0: a place, shop or word everybody there knows, 2: one that few people type.
-    pub fn rank(&self, e: u32) -> u8 { self.rank[e as usize] }
+    pub fn rank(&self, e: u32) -> u8 { let (j, e) = self.at(e); j.rank[e] }
     /// Entries for a Chinese word, and whether they go in front of it.
     pub fn chinese(&self, w: &[u16]) -> impl Iterator<Item = (u32, bool)> + '_ {
-        let slice = if w.len() > self.zh_max || !bloom_has(&self.zh_bloom, hash_u16(w)) { &self.zh.to[0..0] } else {
-            let a = self.zh.first(w); let n = (a..self.zh.to.len()).take_while(|&i| self.zh.key(i) == w).count(); &self.zh.to[a..a + n]
-        };
-        slice.iter().map(|&x| (x & !SECOND, x & SECOND == 0))
+        if w.len() > self.zh_max || !bloom_has(&self.zh_bloom, hash_u16(w)) { self.both(&[], &[]) } else { self.both(self.book.as_ref().map_or(&[], |b| b.zh.all(w)), self.zh.all(w)) }
     }
     #[inline] pub(crate) fn has_chinese(&self, w: &[u16]) -> bool {
         if w.len() > self.zh_max || !bloom_has(&self.zh_bloom, hash_u16(w)) { return false; }
-        let a = self.zh.first(w); a < self.zh.to.len() && self.zh.key(a) == w
+        let has = |z: &Table<u16>| { let a = z.first(w); a < z.to.len() && z.key(a) == w }; has(&self.zh) || self.book.as_ref().is_some_and(|b| has(&b.zh))
     }
     /// Fast exact pre-check for `abroad_for` on UTF-16 text without allocations.
     #[inline] pub(crate) fn has_chinese_or_ending(&self, w: &[u16]) -> bool {
@@ -82,14 +90,12 @@ impl Japan {
     /// Entries for romaji or an English name (in the spelling of `canon`), and whether they may go in front of what it is as pinyin.
     pub fn latin(&self, k: &str) -> impl Iterator<Item = (u32, bool)> + '_ { self.latin_bytes(k.as_bytes()) }
     pub fn latin_bytes(&self, k: &[u8]) -> impl Iterator<Item = (u32, bool)> + '_ {
-        let slice = if k.len() > self.latin_max || !bloom_has(&self.latin_bloom, hash_u8(k)) { &self.latin.to[0..0] } else {
-            let a = self.latin.first(k); let n = (a..self.latin.to.len()).take_while(|&i| self.latin.key(i) == k).count(); &self.latin.to[a..a + n]
-        };
-        slice.iter().map(|&x| (x & !SECOND, x & SECOND == 0))
+        if k.len() > self.latin_max || !bloom_has(&self.latin_bloom, hash_u8(k)) { self.both(&[], &[]) } else { self.both(self.book.as_ref().map_or(&[], |b| b.latin.all(k)), self.latin.all(k)) }
     }
     /// The best known entries among those that begin like this.
     pub fn begins(&self, k: &str, max: usize) -> Vec<u32> {
-        let k = k.as_bytes(); let a = self.latin.first(k); let mut v: Vec<(u8, usize, u32)> = (a..self.latin.to.len()).take_while(|&i| self.latin.key(i).starts_with(k)).take(3000).filter(|&i| self.latin.key(i).len() > k.len()).map(|i| { let e = self.latin.to[i] & !SECOND; (self.rank(e), self.latin.key(i).len(), e) }).collect();
+        let k = k.as_bytes(); let mut v: Vec<(u8, usize, u32)> = vec![];
+        for (j, n) in [(self, 0)].into_iter().chain(self.book.as_deref().map(|b| (b, self.len() as u32))) { let l = &j.latin; v.extend((l.first(k)..l.to.len()).take_while(|&i| l.key(i).starts_with(k)).take(3000).filter(|&i| l.key(i).len() > k.len()).map(|i| { let e = l.to[i] & !SECOND; (j.rank[e as usize], l.key(i).len(), e + n) })); }
         v.sort_unstable(); let mut o: Vec<u32> = vec![]; for (_, _, e) in v { if !o.contains(&e) { o.push(e); if o.len() == max { break; } } } o
     }
 }
@@ -219,6 +225,14 @@ mod tests {
         let z = |s: &str| j.chinese(&s.encode_utf16().collect::<Vec<_>>()).collect::<Vec<_>>();
         assert_eq!(z("唐吉"), [(0, true)]); assert_eq!(z("便利店"), [(2, false)]); assert!(z("唐").is_empty()); let l = |s: &str| j.latin(&canon(s)).collect::<Vec<_>>(); assert_eq!(l("chiba"), [(1, true)]); assert_eq!(l("tiba"), [(1, true)]); assert_eq!(l("chihaya"), [(3, false)]); assert!(l("chi").is_empty()); assert_eq!(j.begins(&canon("chi"), 5), [1, 3]); assert_eq!(j.begins("donk", 5), [0]); assert_eq!(j.forms(0).collect::<Vec<_>>(), ["ドンキ", "ドン・キホーテ"]);
         assert!(Japan::new(Container::from_bytes(&build::emit(&[]).to_bytes()).unwrap()).unwrap().latin("tiba").next().is_none());
+    }
+    #[test] fn imported() {
+        let e = |f: &str, zh: &str, k: &str| build::Entry { forms: vec![f.into()], rank: 0, zh: vec![(zh.into(), false)], keys: vec![k.into()] }; let make = |v: &[build::Entry]| Japan::new(Container::from_bytes(&build::emit(v).to_bytes()).unwrap()).unwrap();
+        let mut j = make(&[e("千葉", "千叶", "chiba"), e("名取", "名取", "natori")]); j.set_book(Some(make(&[e("なとり", "名取", "natori"), e("サカナクション", "鱼韵", "sakanaction")])));
+        let form = |j: &Japan, e: u32| j.forms(e).next().unwrap(); let z = |j: &Japan, s: &str| j.chinese(&s.encode_utf16().collect::<Vec<_>>()).map(|x| form(j, x.0)).collect::<Vec<_>>();
+        assert_eq!(z(&j, "名取"), ["なとり", "名取"]); assert_eq!(z(&j, "千叶"), ["千葉"]); assert_eq!(z(&j, "鱼韵"), ["サカナクション"]); assert!(j.has_chinese(&"鱼韵".encode_utf16().collect::<Vec<_>>()));
+        assert_eq!(j.latin(&canon("natori")).map(|x| form(&j, x.0)).collect::<Vec<_>>(), ["なとり", "名取"]); assert_eq!(j.begins(&canon("sakan"), 3).into_iter().map(|e| form(&j, e)).collect::<Vec<_>>(), ["サカナクション"]);
+        j.set_book(None); assert!(z(&j, "鱼韵").is_empty()); assert_eq!(z(&j, "名取"), ["名取"]);
     }
     #[test] fn taste() {
         let mut t = Taste::default(); assert!(t.get("千叶").is_none()); t.choose("千叶", None, 1); assert_eq!(t.get("千叶"), Some(("", 0))); t.choose("千叶", None, 1); assert_eq!(t.get("千叶").unwrap().1, -1); t.choose("千叶", Some("千葉"), 1); assert_eq!(t.get("千叶"), Some(("千葉", 1)));

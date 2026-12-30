@@ -28,7 +28,7 @@ impl Session {
     /// Extra Chinese words from a file of their own. Takes effect when Chinese is loaded, so call it first.
     pub fn add_pack(&mut self, c: Container) { self.pack = Some(c); }
     /// Names as they are written in Japan, offered while typing Chinese. Without them everything else still works.
-    pub fn add_japan(&mut self, c: Container) -> io::Result<()> { let j = Arc::new(Japan::new(c)?); for z in self.chinese() { z.clear(); z.japan = Some(j.clone()); } self.japan = Some(j); Ok(()) }
+    pub fn add_japan(&mut self, c: Container) -> io::Result<()> { let mut j = Japan::new(c)?; j.set_book(index::japan(&self.dir)); let j = Arc::new(j); for z in self.chinese() { z.clear(); z.japan = Some(j.clone()); } self.japan = Some(j); Ok(()) }
     /// Every Chinese there is.
     pub fn chinese(&mut self) -> impl Iterator<Item = &mut Zh> { self.zh.iter_mut().chain(self.spare.iter_mut()) }
     /// How the simplified and the traditional one are typed. Those who write the latter may do so in zhuyin.
@@ -67,6 +67,7 @@ impl Session {
     /// Files were imported or deleted.
     pub fn books_changed(&mut self) {
         self.reset(); let dir = self.dir.clone(); if let Some(e) = &mut self.en { e.committed_other(); } for z in self.chinese() { z.set_book(|d| index::chinese(&dir, d)); } if let Some(j) = &mut self.ja { j.set_book(|d| index::japanese(&dir, d)); }
+        if let Some(mut j) = self.japan.take() { for z in self.chinese() { z.japan = None; } if let Some(j) = Arc::get_mut(&mut j) { j.set_book(index::japan(&dir)); } for z in self.chinese() { z.japan = Some(j.clone()); } self.japan = Some(j); }
         self.letters = Letters::load(&dir).map(Arc::new); self.take_in(); self.reset();
     }
     pub fn loaded(&self, l: Lang) -> bool { match l { Lang::En => self.en.is_some(), Lang::Ja => self.ja.is_some(), _ => self.chinese_of(l).is_some() } }

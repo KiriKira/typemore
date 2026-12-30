@@ -396,7 +396,7 @@
 
     <!-- Dictionaries -->
     <string name="books_background">离开这个页面也会继续</string>
-    <string name="books_formats">支持的格式：\n· 搜狗 .scel、QQ .qcel .qpyd、百度 .bdict .bcd，以及各家导出的文本\n· Rime 词典 .dict.yaml 和用户词典 .userdb.txt\n· Gboard 个人词典 .zip，苹果文本替换 .plist\n· Google 日文输入法、微软日文输入法、ATOK、SKK 词典\n· 微软拼音 .dat，自定义短语，一行一个词的纯文字\n没有标注拼音的词会自动注音。</string>
+    <string name="books_formats">支持的格式：\n· 搜狗 .scel、QQ .qcel .qpyd、百度 .bdict .bcd，以及各家导出的文本\n· Rime 词典 .dict.yaml 和用户词典 .userdb.txt\n· Gboard 个人词典 .zip，苹果文本替换 .plist\n· Google 日文输入法、微软日文输入法、ATOK、SKK 词典\n· 微软拼音 .dat，自定义短语，一行一个词的纯文字\n· 打中文出日文的词库，写法见 GitHub 上的说明\n没有标注拼音的词会自动注音。</string>
     <string name="books_mine">已导入</string>
     <plurals name="n_words"><item quantity="other">%1$d 个词</item></plurals>
     <string name="books_delete_msg">其中你已经用过的词会留在个人词里。</string>
@@ -430,6 +430,7 @@
     <string name="book_qcel">QQ 拼音分类词库</string>
     <string name="book_ms_phrases">微软自定义短语</string>
     <string name="book_ms_learned">微软拼音自学习词库</string>
+    <string name="book_japan">打中文出日文的词库</string>
     <string name="book_named">词库</string>
     <string name="books_importing">正在导入…</string>
     <string name="books_deleting">正在删除…</string>

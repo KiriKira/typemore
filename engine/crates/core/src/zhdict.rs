@@ -259,6 +259,16 @@ impl ZhDict {
         let Some(f) = &self.fold else { return Cow::Borrowed(text) }; let n = f.len() / 2;
         Cow::Owned(text.encode_utf16().map(|c| { let (mut a, mut b) = (0, n); while a < b { let m = (a + b) / 2; if f[m * 2] < c { a = m + 1 } else { b = m } } if a < n && f[a * 2] == c { f[a * 2 + 1] } else { c } }).map(|c| char::from_u32(c as u32).unwrap_or('\u{fffd}')).collect())
     }
+    /// Turns `text`, in simplified characters, into those used here; None where it is not clear which one is meant: 发 is 發 and 髮.
+    pub fn unfolded(&self) -> impl Fn(&str) -> Option<String> + '_ {
+        let ways = self.fold.as_ref().map(|f| {
+            let (a, b, o) = (self.level[2] as usize, self.level[4] as usize, self.level[3] as usize); let mut cost: HashMap<u16, f32> = HashMap::new(); for i in 0..b - a { let c = cost.entry(self.text[o + i]).or_insert(f32::MAX); *c = c.min(self.cost[a + i] as f32 * COST_STEP); }
+            let mut m: HashMap<u16, Vec<(f32, u16)>> = HashMap::new(); let mut add = |t: u16, s: u16| if let Some(&c) = cost.get(&t) { let v = m.entry(s).or_default(); if !v.iter().any(|x| x.1 == t) { v.push((c, t)); } };
+            for p in f.chunks_exact(2).filter(|p| p[0] != p[1]) { add(p[0], p[1]); add(p[1], p[1]); } for v in m.values_mut() { v.sort_by(|a, b| a.0.total_cmp(&b.0)); } m
+        });
+        // Twenty times as common is clear enough.
+        move |t| { let Some(m) = &ways else { return Some(t.into()) }; let v: Option<Vec<u16>> = t.encode_utf16().map(|c| match m.get(&c).map_or(&[][..], |v| v) { [] => Some(c), [x] => Some(x.1), [x, y, ..] => (x.0 + 3.0 < y.0).then_some(x.1) }).collect(); String::from_utf16(&v?).ok() }
+    }
     /// Characters written on their own that are not rare.
     fn known(&self) -> Vec<bool> { let (a, b, o) = (self.level[2] as usize, self.level[4] as usize, self.level[3] as usize); let mut k = vec![false; 1 << 16]; for i in 0..b - a { if self.cost[a + i] as f32 * COST_STEP < RARE { k[self.text[o + i] as usize] = true; } } k }
     /// Simplified ways of writing a word that the sources of the traditional dictionary had. They are not words to the decoder.

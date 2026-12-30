@@ -2,6 +2,8 @@
 use typemore_core::{bin::Container, session::{Lang, Session}}; use std::{path::Path, time::Instant};
 fn main() {
     let a: Vec<String> = std::env::args().collect(); let d = Path::new(&a[1]); let t = std::env::temp_dir().join(format!("tm-misfire-{}", std::process::id())); std::fs::create_dir_all(&t).unwrap();
+    // BOOK=file: with these words imported.
+    if let Ok(f) = std::env::var("BOOK") { use typemore_core::book; let t0 = Instant::now(); let r = book::import(&t, &book::Known::open(d), &std::fs::read(&f).unwrap(), &f).unwrap(); let t1 = Instant::now(); book::prepare(&t, &book::Known::open(d)); println!("{r:?}, read in {:?}, indexed in {:?}", t1 - t0, t1.elapsed()); }
     let mut s = Session::new(&t); let c = |n: &str| Container::open(&d.join(n)).unwrap(); s.add_pack(c("moe.bin")); s.add_japan(c("jp.bin")).unwrap(); s.load(Lang::Zh, c("zh.bin")).unwrap(); s.load(Lang::En, c("en.bin")).unwrap(); s.load(Lang::Ja, c("ja.bin")).unwrap(); s.set_learning(false);
     for f in &a[2..] {
         let raw = std::fs::read_to_string(f).unwrap(); let (mut all, mut ok, mut moved, mut lost) = (0.0, [0.0; 2], 0.0, vec![]); let mut us = [vec![], vec![]];

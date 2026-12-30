@@ -396,7 +396,7 @@
 
     <!-- Dictionaries -->
     <string name="books_background">この画面を離れても続きます</string>
-    <string name="books_formats">対応形式：\n· 搜狗 .scel、QQ .qcel .qpyd、百度 .bdict .bcd、各社が書き出したテキスト\n· Rime の辞書 .dict.yaml とユーザー辞書 .userdb.txt\n· Gboard の単語リスト .zip、Apple のユーザ辞書 .plist\n· Google 日本語入力、Microsoft IME、ATOK、SKK の辞書\n· Microsoft Pinyin .dat、カスタム語句、1 行 1 語のテキスト\nピンインのない単語には自動で付けます。</string>
+    <string name="books_formats">対応形式：\n· 搜狗 .scel、QQ .qcel .qpyd、百度 .bdict .bcd、各社が書き出したテキスト\n· Rime の辞書 .dict.yaml とユーザー辞書 .userdb.txt\n· Gboard の単語リスト .zip、Apple のユーザ辞書 .plist\n· Google 日本語入力、Microsoft IME、ATOK、SKK の辞書\n· Microsoft Pinyin .dat、カスタム語句、1 行 1 語のテキスト\n· 中国語入力から日本語を出す単語リスト（書き方は GitHub の説明を参照）\nピンインのない単語には自動で付けます。</string>
     <string name="books_mine">読み込み済み</string>
     <plurals name="n_words"><item quantity="other">%1$d 語</item></plurals>
     <string name="books_delete_msg">すでに使った単語は個人の単語に残ります。</string>
@@ -430,6 +430,7 @@
     <string name="book_qcel">QQ ピンインの分類辞書</string>
     <string name="book_ms_phrases">Microsoft カスタム語句</string>
     <string name="book_ms_learned">Microsoft Pinyin の学習辞書</string>
+    <string name="book_japan">中国語入力用の日本語表記</string>
     <string name="book_named">辞書</string>
     <string name="books_importing">読み込んでいます…</string>
     <string name="books_deleting">削除しています…</string>

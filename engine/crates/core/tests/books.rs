@@ -96,15 +96,15 @@ fn samples() -> Vec<(&'static str, &'static str, Vec<u8>, Vec<(Kind, &'static st
 
 #[test] fn the_shelf() {
     let Some(d) = dicts() else { return }; let t = Tmp::new("shelf"); let k = Known::open(&d); let a = import(&t.0, &k, "琪露诺\n中国\n".as_bytes(), "一.txt").unwrap(); let b = import(&t.0, &k, "れいむ\t麗夢\t名詞\n".as_bytes(), "二.txt").unwrap();
-    let v = book::shelf(&t.0); assert_eq!(v, [b, a]); book::prepare(&t.0, &k); let mut n: Vec<String> = std::fs::read_dir(book::books(&t.0)).unwrap().map(|e| e.unwrap().file_name().into_string().unwrap()).filter(|n| !n.ends_with(".book")).collect(); n.sort(); assert_eq!(n, ["abc.index", "ja.index", "zh.index"]);
+    let v = book::shelf(&t.0); assert_eq!(v, [b, a]); book::prepare(&t.0, &k); let mut n: Vec<String> = std::fs::read_dir(book::books(&t.0)).unwrap().map(|e| e.unwrap().file_name().into_string().unwrap()).filter(|n| !n.ends_with(".book")).collect(); n.sort(); assert_eq!(n, ["abc.index", "ja.index", "jp.index", "zh.index"]);
 }
 
 /// Files come from anywhere and a panic would take the keyboard down with it.
 #[test] fn damaged_files() {
     let t = Tmp::new("damaged"); let k = dicts().map(|d| Known::open(&d)).unwrap_or_default(); let mut x = 0x9E37_79B9_7F4A_7C15u64; let mut rnd = move |n: usize| { x ^= x << 13; x ^= x >> 7; x ^= x << 17; (x % n.max(1) as u64) as usize };
-    let mut all: Vec<Vec<u8>> = samples().into_iter().map(|s| s.2).collect(); let own = import(&t.0, &k, &all[0], "a").unwrap(); all.push(export(&t.0, &own.id, Format::Gboard).unwrap().0);
+    let mut all: Vec<Vec<u8>> = samples().into_iter().map(|s| s.2).collect(); let own = import(&t.0, &k, &all[0], "a").unwrap(); all.push(export(&t.0, &own.id, Format::Gboard).unwrap().0); all.push("# Typemore Japanese 1\n# title: x\nサカナクション|魚\t鱼韵(yu yun)|~名取\tsakanaction|~natori|!abc\nなとり\t名取凛\t\nOddRe:\t\t\n".into()); all.push("# Typemore words 1\njp\t鱼韵(yu yun)|~名取(ming qu)/~sakana\tサカナ|魚\t1\nzh\tni hao\t你好\t3\n".into());
     for b in &all { for i in 0..std::env::var("TYPEMORE_FUZZ").map_or(60, |n| n.parse().unwrap()) { let mut b = b.clone(); if i % 3 == 0 { b.truncate(rnd(b.len())); } for _ in 0..rnd(6) { if !b.is_empty() { let at = if rnd(2) == 0 { rnd(b.len()) } else { b.len() - 1 - rnd(b.len().min(200)) }; b[at] = [0, 0xFF, rnd(256) as u8][rnd(3)]; } } let _ = import(&t.0, &k, &b, "x"); } }
-    if let Some(z) = &k.zh { book::index::chinese(&t.0, z); } if let Some(j) = &k.ja { book::index::japanese(&t.0, j); } book::index::Letters::load(&t.0);
+    if let Some(z) = &k.zh { book::index::chinese(&t.0, z); } if let Some(j) = &k.ja { book::index::japanese(&t.0, j); } book::index::Letters::load(&t.0); if let Some(j) = book::index::japan(&t.0) { for k in ["natori", "sakanaction", "a"] { j.latin(k).chain(j.begins(k, 9).into_iter().map(|e| (e, true))).for_each(|e| assert!(j.forms(e.0).count() > 0)); } }
 }
 
 #[test] fn typing_imported_words() {
@@ -138,7 +138,7 @@ fn samples() -> Vec<(&'static str, &'static str, Vec<u8>, Vec<(Kind, &'static st
     let Some(d) = dicts() else { return }; let t = Tmp::new("trip"); let k = Known::open(&d); let mut s = session(&t.0, &d);
     for (l, w, i) in [(Lang::Zh, "nihao", 0), (Lang::Zh, "zhongguo", 0), (Lang::Ja, "toukyou", 0), (Lang::En, "hello", 0)] { s.set_lang(l); for c in w.chars() { s.key(c, &[]); } s.select(i); s.reset(); } s.save().unwrap();
     let b = import(&t.0, &k, "荷兰梅鹿\the lan mei lu\t5\n绿豆\tlv dou\nれいむ\t麗夢\nomw\tOn my way\n上野一丁目\tdz\n".as_bytes(), "a.txt").unwrap();
-    for f in Format::ALL {
+    for f in Format::ALL.into_iter().filter(|&f| f != Format::Japan) {
         let (out, n) = export(&t.0, "*", f).unwrap(); assert!(n > 0, "{f:?}"); let u = Tmp::new("back"); let r = import(&u.0, &k, &out, "x").unwrap_or_else(|e| panic!("{f:?} {e:?}")); assert_eq!(r.bad, 0, "{f:?}"); let v = words(&u.0, &r); let has = |k: Kind, key: &str, w: &str| v.iter().any(|e| e.kind == k && e.key == key && e.text == w);
         let zh = !matches!(f, Format::Mozc | Format::MsIme); let ja = matches!(f, Format::Mozc | Format::MsIme | Format::Gboard | Format::Own);
         assert_eq!(has(Kind::Zh, "ni hao", "你好") && has(Kind::Zh, "he lan mei lu", "荷兰梅鹿") && has(Kind::Zh, "lv dou", "绿豆"), zh, "{f:?} {v:?}"); assert_eq!(has(Kind::Ja, "とうきょう", "東京") && has(Kind::Ja, "れいむ", "麗夢"), ja, "{f:?} {v:?}"); if f == Format::Gboard { assert!(has(Kind::Raw, "dz", "上野一丁目") && has(Kind::Raw, "hello", "hello"), "{v:?}"); }
@@ -157,6 +157,16 @@ fn suggested() {
     let id = make(&t.0, &known, "调优", "一\t二", &es).unwrap(); let s = shelf(&t.0); assert_eq!((s[0].id.clone(), s[0].zh, s[0].format.as_str()), (id, 2, "调优")); teach(&t.0, &es).unwrap(); assert_eq!(take_queue(&t.0, Kind::Zh).len(), 2);
 }
 
+/// What is written in Japanese and typed in Chinese.
+#[test] fn suggested_names() {
+    let Some(d) = dicts() else { return }; let known = Known::open(&d); let k = |f: &str, zh: &str, l: &str| book::check_names(&known, &[[f, zh, l]]).pop().unwrap().map(|e| (e.kind, e.text, e.key));
+    let is = |t: &str, key: &str| Some((Kind::Jp, t.to_string(), key.to_string()));
+    assert_eq!(k("サカナクション", "鱼韵|~名取(ming qu)", "Sakanaction"), is("サカナクション", "鱼韵(yu yun)|~名取(ming qu)/sakanaction|さかなくしょん")); assert_eq!(k("OddRe:", "", ""), is("OddRe:", "/oddre")); assert_eq!(k("名取|なとり", "长谷川(changguchuan)|重庆", "~natori"), is("名取|なとり", "长谷川(chang gu chuan)|重庆(chong qing)/~natori"));
+    // What cannot be typed is left out, and nothing is left of what has only that.
+    assert_eq!(k("東京", "东京1|东|ab|东京(dong)", "to|1a"), None); assert_eq!(k("", "东京", "tokyo"), None); assert_eq!(k("東\n京", "东京", ""), None); assert_eq!(k("東京", "", ""), None); assert_eq!(k("10-FEET", "", ""), None); assert_eq!(k("中古", "", "chuko"), is("中古", "/~chuko")); assert_eq!(k("中古", "", "!chuko"), is("中古", "/!chuko"));
+    let es: Vec<Entry> = book::check_names(&known, &[["ドンキ", "唐吉诃德", "donki"], ["ドンキ", "唐吉诃德|鱼韵", ""], ["なとりん", "", ""]]).into_iter().flatten().collect(); assert_eq!(shipped(&known, &es), [true, false, false]); assert_eq!(misread(&known, &es), [false; 3]);
+    let t = Tmp::new("names"); make(&t.0, &known, book::TUNED, "方案", &es).unwrap(); assert_eq!((shelf(&t.0)[0].jp, shelf(&t.0)[0].known), (3, 1)); assert!(book::lifted(&t.0).is_empty()); assert!(book::index::japan(&t.0).unwrap().latin("natorin").next().is_some());
+}
 /// Nor is it in vain for somebody who has just begun, for whom three uses are a large part of everything.
 #[test] fn lifted_above_what_was_used() {
     let Some(d) = dicts() else { return }; let known = Known::open(&d);

@@ -117,6 +117,26 @@ class Tools(private val ctx: Context, /** What may be seen. */ private val words
             val f = l.split('\t'); take(Plan.Item(Plan.What.ADD, r.first, f[1], l, r.third))
         }
 
+        // Something Japanese that is found by typing Chinese
+        val names = ArrayList<Pair<List<String>, String>>(); val asked = ArrayList<List<String>>()
+        for ((g, why) in groups(a, "japanese")) for (w in g) {
+            val o = w as? JSONObject; val f = o?.let { list(it, "forms") }.orEmpty(); val said = o?.let { list(it, "chinese") }.orEmpty()
+            if (f.isEmpty()) no(w.toString(), "needs how it is written") else { names += listOf(f, said, o?.let { list(it, "romaji") }.orEmpty()).map { it.joinToString("|") } to why; asked += said }
+        }
+        val nameLines = if (names.isEmpty()) emptyList() else Native.checkNames(dicts, names.joinToString("\n") { it.first.joinToString("\t") }).split('\n')
+        val there = if (names.isEmpty()) "" else Native.shipped(dicts, nameLines.filter { it.isNotEmpty() }.joinToString("\n")); var k = 0
+        for ((i, r) in names.withIndex()) {
+            val form = r.first[0].substringBefore('|'); val l = nameLines.getOrElse(i) { "" }
+            if (l.isEmpty()) { no(form, "none of its Chinese names and romaji can be typed"); continue }
+            if (there.getOrNull(k++) == '1') { no(form, "comes with the app already"); continue }
+            if (never.any { it.second == form }) { no(form, "is of no use to this person"); continue }
+            if (room-- <= 0) { no(form, "more than ${Plans.WORDS} words in one plan"); continue }
+            val f = l.split('\t'); val got = f[1].substringBefore('/').split('|').filter { it.isNotEmpty() }.map { it.substringBefore('(') }
+            for (s in asked[i]) if (s.substringBefore('(').trim() !in got && s.trimStart('~').substringBefore('(').trim() !in got.map { it.trimStart('~') }) no("$form: $s", "this Chinese name cannot be typed and was left out")
+            val typed = got.map { it.trimStart('~') }.ifEmpty { f[1].substringAfter('/').split('|').map { it.trimStart('~', '!') }.sortedBy { if (it[0] < '\u0080') 0 else 1 }.take(1) }
+            take(Plan.Item(Plan.What.ADD, f[2].substringBefore('|'), typed.take(3).joinToString(" "), l, r.second))
+        }
+
         // 2. Boost priority of domain / preferred words (works even for words already in built-in dictionaries)
         val boostRows = ArrayList<Pair<Triple<String, String, String>, Float>>()
         for ((g, why, grp) in groups(a, "boost")) {
@@ -184,6 +204,8 @@ class Tools(private val ctx: Context, /** What may be seen. */ private val words
         private const val PAGE = 500; private val KINDS = listOf("all", "zh", "ja", "abc")
         private val SCHEMES = listOf("full pinyin", "Xiaohe double pinyin", "Ziranma double pinyin", "Microsoft double pinyin", "Sogou double pinyin", "nine keys")
         internal fun text(o: JSONObject, k: String) = if (o.isNull(k)) "" else o.optString(k)
+        /** Texts without what separates them later. */
+        private fun list(o: JSONObject, k: String): List<String> = (o.optJSONArray(k)?.let { a -> List(a.length()) { if (a.isNull(it)) "" else a.optString(it) } } ?: listOf(text(o, k))).flatMap { it.split('|') }.map { clean(it, 120) }.filter { it.isNotEmpty() }
         internal fun clean(s: String, max: Int) = s.map { if (it.isISOControl()) ' ' else it }.joinToString("").trim().let { if (it.length > max) it.take(max - 1) + "…" else it }
 
         private fun obj(vararg p: Pair<String, JSONObject>, must: List<String> = emptyList()) = JSONObject().put("type", "object").put("properties", JSONObject().also { for ((k, v) in p) it.put(k, v) }).put("required", JSONArray(must)).put("additionalProperties", false)
@@ -191,6 +213,9 @@ class Tools(private val ctx: Context, /** What may be seen. */ private val words
         private fun of(about: String?, item: JSONObject) = t("array", about).put("items", item); private fun one(about: String, vararg v: String) = t("string", about).put("enum", JSONArray(v.toList()))
         private val why = t("string", "One short sentence for the user, in the language of the interface")
         private val wordReading = obj("word" to t("string"), "reading" to t("string", "How it is typed. Chinese characters: full pinyin without tones, a space after each syllable, exactly one syllable for each character, ü as v. Japanese: kana. Anything else, such as abbreviations: lower-case letters only, no digits."), must = listOf("word", "reading"))
+        private val japaneseWord = obj("forms" to of("How it is written in Japan, the usual way first, such as サカナクション. Kanji, kana or Latin letters.", t("string")),
+            "chinese" to of("What it is called in Chinese, simplified characters only, 2 to 16 of them. Typing the pinyin offers the Japanese first; put ~ in front if this Chinese word also means something else, then the Japanese comes after it. For a character with several readings add the pinyin: 长谷川(chang gu chuan).", t("string")),
+            "romaji" to of("Romaji or an English name, a to z only, at least 3 letters. Needed for kanji; kana and Latin forms get theirs automatically.", t("string")), must = listOf("forms", "chinese", "romaji"))
         private val boostWord = obj("word" to t("string"), "reading" to t("string", "Full pinyin without tones (space between syllables, ü as v), kana for Japanese, or lower-case letters for abbreviations."), "weight" to t("number", "Optional weight 3 to 20 (default 8; higher puts the word closer to the first candidate)"), must = listOf("word", "reading"))
 
         val overview = Tool("get_overview", "How the keyboard is set up and how the typing goes: languages, usage maturity, settings that can be changed, backspace and first-candidate rates of the last 7 days, mistyped key pairs, per-key touch drift, word books, and how many learned words can be seen. Call this first.", obj())
@@ -200,6 +225,7 @@ class Tools(private val ctx: Context, /** What may be seen. */ private val words
             obj("title" to t("string", "What it is about in a few words, in the language of the interface"),
                 "replace" to t("boolean", "When true, replaces the current waiting proposal instead of appending to it"),
                 "add" to of("New words missing from the built-in dictionary, at most ${Plans.WORDS} total with boost", obj("why" to why, "words" to of(null, wordReading), must = listOf("why", "words"))),
+                "japanese" to of("Names and words as they are written in Japan, for someone who types Chinese: typing the Chinese name or the romaji offers the Japanese (tangjihede or donki → ドンキ). Counts towards the ${Plans.WORDS} words too. Use this instead of 'add' whenever Chinese input should lead to Japanese text.", obj("why" to why, "words" to of(null, japaneseWord), must = listOf("why", "words"))),
                 "boost" to of("Words whose candidate ranking weight should be raised (works for built-in dictionary words too, e.g. raising domain vocabulary priority)", obj("why" to why, "weight" to t("number", "Default priority weight 3 to 20 (default 8)"), "words" to of(null, boostWord), must = listOf("why", "words"))),
                 "remove" to of("Learned words to remove, exactly as they are in the list", obj("why" to why, "how" to one("forget: as if they had never been typed; never: also never suggest them again. Use forget unless a word is clearly wrong.", "forget", "never"), "words" to of(null, t("string")), must = listOf("why", "how", "words"))),
                 "settings" to of("Settings to change", obj("name" to t("string"), "value" to t("string"), "why" to why, must = listOf("name", "value", "why"))), must = listOf("title")))

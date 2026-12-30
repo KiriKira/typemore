@@ -137,6 +137,16 @@ class TuneTest {
         // Undone before a keyboard was there to notice.
         h.close(); t.run("propose", j("""{"title":"c","boost":[{"why":"","weight":20,"words":[{"word":"事件","reading":"shi jian"}]}]}""")); apply(); undo(); assertTrue(File(dir, "books").listFiles().orEmpty().none { it.name.endsWith(".used") || it.name.endsWith(".book") })
     }
+    /** Something Japanese that typing Chinese leads to, as good as what comes with the app, until it is undone. */
+    @Test fun japanese() {
+        val h = Harness(); val t = Tools(app, { emptyList() }, { "m" }, false); fun top(x: String): List<String> { h.start(); h.type(x); h.settle(60); val c = h.cands(); h.ctl.clearComposing(); h.settle(30); return c }
+        assertFalse("よるしかぜ" in top("yexinghun"))
+        val o = j(t.run("propose", j("""{"title":"新艺人","japanese":[{"why":"常听","words":[{"forms":["よるしかぜ","夜しかぜ"],"chinese":["夜行魂","~晚上好","abc"],"romaji":[]},{"forms":["なとりん"],"chinese":[],"romaji":[]},{"forms":["ドンキ"],"chinese":["唐吉诃德"],"romaji":["donki"]},{"forms":["雲"],"chinese":["云"],"romaji":[]},{"forms":[],"chinese":["东京"],"romaji":[]}]}]}""")).text)
+        assertEquals(o.toString(), 2, o.getInt("accepted")); val no = o.getJSONArray("refused"); assertEquals(setOf("よるしかぜ: abc", "ドンキ", "雲"), (0 until no.length()).map { no.getJSONObject(it).getString("item") }.filter { it[0] != '{' }.toSet())
+        val p = Plans.waiting.single(); assertEquals(listOf("よるしかぜ" to "夜行魂 晚上好", "なとりん" to "なとりん"), p.of(Plan.What.ADD).map { it.name to it.value }); var ok: Boolean? = null; Plans.apply(app, p) { ok = it }; wait("applied") { ok != null }; assertTrue(ok!!); assertEquals(2, Books.list(app).single().words)
+        assertEquals(listOf("よるしかぜ", "夜しかぜ", "夜行魂"), top("yexinghun").take(3)); assertEquals("晚上好", top("wanshanghao")[0]); assertEquals("なとりん", top("natorin")[0]); assertEquals("ドンキ", top("tangjihede")[0])
+        ok = null; Plans.undo(app, Plans.log.first()) { ok = it }; wait("undone") { ok != null }; assertTrue(ok!!); assertFalse("よるしかぜ" in top("yexinghun")); assertEquals("ドンキ", top("tangjihede")[0]); h.close()
+    }
     @Test fun tooMuch() { val t = Tools(app, { emptyList() }, { "m" }, false); val a = "abcdefghij"; val w = JSONArray(); for (i in 0 until 600) w.put(JSONObject().put("word", "Xq" + a[i / 100] + a[i / 10 % 10] + a[i % 10]).put("reading", "xq" + a[i / 100] + a[i / 10 % 10] + a[i % 10]))
         val o = j(t.run("propose", JSONObject().put("title", "x".repeat(99)).put("add", JSONArray().put(JSONObject().put("why", "a\nb").put("words", w)))).text); assertEquals(Plans.WORDS, o.getInt("accepted")); assertEquals(40, o.getJSONArray("refused").length()); assertEquals(60, o.getInt("more_refused")); assertEquals(40, Plans.waiting[0].title.length); assertEquals("a b", Plans.waiting[0].items[0].why)
         repeat(12) { t.run("propose", j("""{"title":"t$it","settings":[{"name":"fuzzy:zh=z","value":"on","why":""}]}""")) }; assertEquals(10, Plans.waiting.size) }

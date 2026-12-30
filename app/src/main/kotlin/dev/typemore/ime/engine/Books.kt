@@ -20,16 +20,16 @@ object Books {
     class Book(line: String) {
         private val f = line.split('\t'); private fun n(i: Int) = f.getOrNull(i)?.toIntOrNull() ?: 0
         val id = f[0]; val format = f.getOrElse(1) { "" }.let { n -> NAMES[n]?.let { str(it) } ?: n }; val title = f.getOrElse(2) { "" }
-        val words = n(3) + n(4) + n(5); val known = n(6); val learned = n(7); val bad = n(8); val cut = n(9) == 1
+        val words = n(3) + n(4) + n(5) + n(10); val known = n(6); val learned = n(7); val bad = n(8); val cut = n(9) == 1
     }
     /** What the engine calls the formats it reads. */
     private val NAMES = mapOf("苹果文本替换" to S.book_plist, "微软输入法扩展词典" to S.book_dctx, "Rime 用户词典" to S.book_rime_user, "Rime 词典" to S.book_rime, "Gboard 个人词典" to S.book_gboard, "微软日文输入法词典" to S.book_msime, "ATOK 单词列表" to S.book_atok, "搜狗拼音文本" to S.book_sogou_text,
-        "词表文本" to S.book_text, "SKK 辞書" to S.book_skk, "文乃个人词" to S.books_file_own, "搜狗细胞词库" to S.book_scel, "百度分类词库" to S.book_bdict, "QQ 拼音分类词库" to S.book_qcel, "微软自定义短语" to S.book_ms_phrases, "微软拼音自学习词库" to S.book_ms_learned, "AI 词本" to S.page_tune)
+        "词表文本" to S.book_text, "SKK 辞書" to S.book_skk, "文乃个人词" to S.books_file_own, "搜狗细胞词库" to S.book_scel, "百度分类词库" to S.book_bdict, "QQ 拼音分类词库" to S.book_qcel, "微软自定义短语" to S.book_ms_phrases, "微软拼音自学习词库" to S.book_ms_learned, "AI 词本" to S.page_tune, "日文写法词库" to S.book_japan)
     /** In the order of the engine's list. */
     class Format(private val label: Int, val ext: String, val mime: String, val zh: Boolean, val ja: Boolean) { val title get() = str(label) }
     val formats = listOf(
         Format(S.format_rime, "dict.yaml", "application/octet-stream", true, false), Format(S.format_sogou, "txt", "text/plain", true, false), Format(S.format_qq, "txt", "text/plain", true, false), Format(S.format_baidu, "txt", "text/plain", true, false),
-        Format(S.format_fcitx, "txt", "text/plain", true, false), Format(S.format_gboard, "zip", "application/zip", true, true), Format(S.format_mozc, "txt", "text/plain", false, true), Format(S.format_msime, "txt", "text/plain", false, true), Format(S.format_plain, "txt", "text/plain", true, true), Format(S.app_name, "txt", "text/plain", true, true))
+        Format(S.format_fcitx, "txt", "text/plain", true, false), Format(S.format_gboard, "zip", "application/zip", true, true), Format(S.format_mozc, "txt", "text/plain", false, true), Format(S.format_msime, "txt", "text/plain", false, true), Format(S.format_plain, "txt", "text/plain", true, true), Format(S.app_name, "txt", "text/plain", true, true), Format(S.book_japan, "txt", "text/plain", false, true))
     const val OWN = 9
 
     private val ui = Handler(Looper.getMainLooper()); private val work = Executors.newSingleThreadExecutor { Thread(it, "typemore-books") }
@@ -41,7 +41,7 @@ object Books {
     fun read() { news = null }
 
     fun list(c: Context): List<Book> = Native.books(c.filesDir.path).lines().filter { it.isNotEmpty() }.map { Book(it) }
-    internal fun dicts(c: Context) = listOf("zh", "moe", "ja", "en", "hant").joinToString("\n") { if (Dicts.wanted(it)) Dicts.await(c, it)?.path ?: "" else "" }
+    internal fun dicts(c: Context) = listOf("zh", "moe", "ja", "en", "hant", "jp").joinToString("\n") { if (Dicts.wanted(it)) Dicts.await(c, it)?.path ?: "" else "" }
     /** [f] says what to tell in the end, if anything. */
     internal fun job(what: String, f: () -> Pair<String, String>?) { busy = what; watcher?.invoke(); work.execute { val r = try { f() } catch (e: Exception) { str(S.books_failed) to (e.message ?: str(S.cannot_read)) }; ui.post { busy = null; if (r != null) news = r; watcher?.invoke() } } }
 

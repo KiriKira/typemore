@@ -49,6 +49,12 @@ fn pick(s: &mut Session, w: &str) { let i = at(&top(s), w); s.select(i); s.reset
     let mut s = load(&u.0, &d); let v = ty(&mut s, Lang::Hant, "helanmeilu"); assert!(v.contains(&"荷蘭梅鹿".into()) && !v.contains(&"荷兰梅鹿".into()), "{v:?}"); assert_eq!(ty(&mut s, Lang::Hant, "wutanqilu")[0], "霧灘琪露");
     let v = ty(&mut s, Lang::Hant, "shijian"); assert!(v[0] == "事件" && !v.contains(&"实践".into()), "{v:?}"); assert!(at(&ty(&mut s, Lang::Zh, "shijian"), "实践") < 2); assert!(ty(&mut s, Lang::Zh, "helanmeilu").contains(&"荷兰梅鹿".into()));
 }
+/// Something Japanese with a Chinese name is found by that name in traditional characters as well, however the file has it.
+#[test] fn imported_names() {
+    let (d, u) = need!("names"); let p = ["zh", "moe", "ja", "en", "hant", "jp"].map(|n| d.join(format!("{n}.bin"))); let k = Known::at(p.each_ref().map(|p| p.as_path())); assert_eq!(import(&u.0, &k, "# Typemore Japanese 1\nサカナクション\t鱼韵团\t\nよるしかぜ\t風鈴魂\t\n".as_bytes(), "a.txt").unwrap().jp, 2);
+    let mut s = load(&u.0, &d); for (t, ja, hant, zh) in [("yuyuntuan", "サカナクション", "魚韻團", "鱼韵团"), ("fenglinghun", "よるしかぜ", "風鈴魂", "风铃魂")] { let v = ty(&mut s, Lang::Hant, t); assert_eq!(v[..2], [ja, hant], "{v:?}"); assert!(!v.contains(&zh.into())); let v = ty(&mut s, Lang::Zh, t); assert_eq!(v[..2], [ja, zh], "{v:?}"); assert!(!v.contains(&hant.into())); }
+    let z = k.hant.as_ref().unwrap(); let f = z.unfolded(); for (a, b) in [("鱼韵", Some("魚韻")), ("东京", Some("東京")), ("名取", Some("名取")), ("理发", None), ("米津玄师", Some("米津玄師")), ("国王", Some("國王"))] { assert_eq!(f(a).as_deref(), b, "{a}"); } assert_eq!(k.zh.as_ref().unwrap().unfolded()("鱼韵").unwrap(), "鱼韵");
+}
 /// English that was chosen is remembered, each Chinese for itself, and candidates can be kept in part.
 #[test] fn english_and_halves() {
     let (d, u) = need!("halves"); let mut s = load(&u.0, &d); let first = at(&ty(&mut s, Lang::Hant, "change"), "change"); assert!(first > 1, "{:?}", top(&s)); pick(&mut s, "change"); assert_eq!(at(&ty(&mut s, Lang::Hant, "change"), "change"), 1); pick(&mut s, "change"); assert_eq!(ty(&mut s, Lang::Hant, "change")[0], "change");

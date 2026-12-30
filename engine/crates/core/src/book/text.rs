@@ -1,7 +1,7 @@
 //! Word lists as text. There are dozens of layouts, but a line always has the word, mostly how it is typed, and maybe a
 //! number, and which is which can be told from the characters. So the formats are recognised for their name and their few
 //! peculiarities, and otherwise read alike.
-use super::{Kind, Row, Source};
+use super::{names, Kind, Row, Source};
 use encoding_rs::{EUC_JP, GB18030, SHIFT_JIS, UTF_16BE, UTF_16LE, UTF_8};
 
 pub(super) fn is_kana(c: char) -> bool { matches!(c, 'ぁ'..='ゖ' | 'ァ'..='ヺ' | 'ー' | 'ヽ' | 'ヾ' | 'ゝ' | 'ゞ') }
@@ -24,6 +24,7 @@ pub(super) fn decode(b: &[u8]) -> String {
 pub(super) fn read(s: &str) -> Source {
     let head = &s[..s.char_indices().map(|x| x.0).take_while(|&i| i < 4000).last().unwrap_or(0)];
     if head.starts_with(super::OWN) { return own(s); }
+    if head.lines().take(5).any(|l| l.trim_start_matches('\u{feff}').starts_with(names::HEAD)) { return named(s); }
     if head.contains("<plist") { return tagged(s, "苹果文本替换", "<dict>", |d| { let get = |k: &str| within(&d[d.find(&format!("<key>{k}</key>"))? + k.len() + 11..], "<string>", "</string>"); Some((get("phrase")?, get("shortcut")?)) }, true); }
     if head.contains("microsoft.com/ime/dctx") { return tagged(s, "微软输入法扩展词典", "DictionaryEntry>", |d| Some((within(d, "OutputString>", "</")?, within(d, "InputString>", "</")?)), false); }
     // Some other XML, or a web page that was saved under the name of a list.
@@ -114,9 +115,19 @@ fn tagged(s: &str, format: &'static str, each: &str, get: impl Fn(&str) -> Optio
     for d in s.split(each).skip(1) { match get(d) { Some((text, code)) if !text.is_empty() => out.rows.push(Row { text, code, short, ..Row::default() }), _ if short => out.bad += 1, _ => {} } } out
 }
 
+/// What is written in Japan, its Chinese names and its Latin letters.
+fn named(s: &str) -> Source {
+    let mut out = Source { format: "日文写法词库", ..Source::default() };
+    for l in s.lines() {
+        let l = l.trim_matches(['\u{feff}', '\r', ' ']); if let Some(t) = l.strip_prefix(names::TITLE) { out.title = Some(t.trim().into()); } if l.trim().is_empty() || l.starts_with('#') { continue; }
+        if out.rows.len() >= super::MAX_ROWS { out.cut = true; break; } let mut f = l.split('\t'); let mut next = || f.next().unwrap_or("").to_string(); out.rows.push(Row { text: next(), code: next(), latin: next(), lang: Some(Kind::Jp), ..Row::default() });
+    }
+    out
+}
+
 /// This app's own list, with how often each word was used.
 fn own(s: &str) -> Source {
     let mut out = Source { format: "文乃个人词", ..Source::default() };
-    for l in s.lines().skip(1) { let f: Vec<&str> = l.split('\t').collect(); if f.len() < 4 { continue; } let Some(k) = Kind::of(f[0]) else { continue }; out.rows.push(Row { code: f[1].into(), text: f[2].into(), uses: number(f[3]).unwrap_or(1.0).max(0.1), lang: Some(k), ..Row::default() }); }
+    for l in s.lines().skip(1) { let f: Vec<&str> = l.split('\t').collect(); if f.len() < 4 { continue; } let Some(k) = Kind::of(f[0]) else { continue }; if k == Kind::Jp { let (zh, latin) = names::halves(f[1]); out.rows.push(Row { text: f[2].into(), code: zh.into(), latin: latin.into(), lang: Some(k), ..Row::default() }); continue; } out.rows.push(Row { code: f[1].into(), text: f[2].into(), uses: number(f[3]).unwrap_or(1.0).max(0.1), lang: Some(k), ..Row::default() }); }
     out
 }

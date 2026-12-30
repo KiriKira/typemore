@@ -237,7 +237,8 @@ object Tuner {
 - Judge like a careful editor. A word that could be a name, slang, dialect, or technical term is NOT a mistake. When unsure, leave it alone.
 - Know the difference between 'boost' and 'add':
   * Use 'boost' to raise the candidate priority of domain or preferred words (including words already in the built-in dictionary, such as 架构, 并发, 光圈, 快门). You can set weight 3..20 (default 8).
-  * Use 'add' for niche words, character names, slang, abbreviations, or bilingual mappings missing from the built-in dictionary.
+  * Use 'add' for niche words, character names, slang, or abbreviations missing from the built-in dictionary.
+  * Use 'japanese' when typing Chinese (or romaji) should lead to something written the Japanese way, such as artists, works, shops or places: 鱼韵 -> サカナクション. Only names you are sure of.
 - Chinese reading format: full pinyin without tones, a space between syllables, one syllable per character, ü as v (e.g. 银行 -> yin hang). Match the user's script (simplified or traditional).
 - If usage_maturity.level is 'new', avoid guessing fuzzy pinyin or typo pair weights from tiny data; mention kindly that using the keyboard a bit longer will give sharper diagnostics, and focus on domain vocabulary boosts or explicit preferences.
 - Change settings only for a reason backed by the overview numbers (mistyped pairs, touch_drift, backspace rate) or explicitly requested by the user.
