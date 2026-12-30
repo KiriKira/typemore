@@ -124,8 +124,20 @@ impl ZhDict {
     #[inline]
     pub fn step(&self, node: u32, lo: u16, hi: u16) -> std::ops::Range<u32> {
         let (t, node, bit) = self.at(node); let r = t.child.range(node); let l = &t.label[r.clone()];
+        if l.is_empty() { return r.start as u32 | bit..r.start as u32 | bit; }
+        if hi == lo + 1 {
+            let a = if l.len() <= 8 {
+                let mut i = 0; while i < l.len() && l[i] < lo { i += 1; } i
+            } else {
+                let mut size = l.len(); let mut base = 0;
+                while size > 1 { let half = size >> 1; let mid = base + half; base = if l[mid] < lo { mid } else { base }; size -= half; }
+                base + (l[base] < lo) as usize
+            };
+            let b = a + (l.get(a) == Some(&lo)) as usize;
+            return (r.start + a) as u32 | bit..(r.start + b) as u32 | bit;
+        }
         let a = l.partition_point(|&x| x < lo);
-        let b = if hi == lo + 1 { a + (l.get(a) == Some(&lo)) as usize } else { a + l[a..].partition_point(|&x| x < hi) };
+        let b = a + l[a..].partition_point(|&x| x < hi);
         (r.start + a) as u32 | bit..(r.start + b) as u32 | bit
     }
     pub fn children(&self, node: u32) -> std::ops::Range<u32> { let (t, node, bit) = self.at(node); let r = t.child.range(node); r.start as u32 | bit..r.end as u32 | bit }

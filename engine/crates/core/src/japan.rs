@@ -6,6 +6,26 @@ use std::{collections::HashMap, io, path::Path};
 /// In what a Chinese word leads to: it has another use in Chinese, so the Japanese comes second.
 const SECOND: u32 = 1 << 31;
 
+/// 16 KB L1-resident Bloom filter (2 probes, 131,072 bits) so ordinary Chinese words and pinyin substrings skip `jp.bin` binary searches.
+const BLOOM_WORDS: usize = 2048;
+const BLOOM_MASK: usize = BLOOM_WORDS * 64 - 1;
+#[inline(always)] fn hash_u16(s: &[u16]) -> u64 { s.iter().fold(0xcbf29ce484222325u64, |h, &c| (h ^ c as u64).wrapping_mul(0x100000001b3)) }
+#[inline(always)] fn hash_u8(s: &[u8]) -> u64 { s.iter().fold(0xcbf29ce484222325u64, |h, &c| (h ^ c as u64).wrapping_mul(0x100000001b3)) }
+#[inline(always)] fn bloom_set(b: &mut [u64], h: u64) {
+    let a = (h >> 47) as usize & BLOOM_MASK;
+    let c = (h.wrapping_mul(0x9E3779B97F4A7C15) >> 47) as usize & BLOOM_MASK;
+    b[a >> 6] |= 1 << (a & 63);
+    b[c >> 6] |= 1 << (c & 63);
+}
+#[inline(always)] fn bloom_has(b: &[u64], h: u64) -> bool {
+    let a = (h >> 47) as usize & BLOOM_MASK;
+    if b[a >> 6] >> (a & 63) & 1 == 0 { return false; }
+    let c = (h.wrapping_mul(0x9E3779B97F4A7C15) >> 47) as usize & BLOOM_MASK;
+    b[c >> 6] >> (c & 63) & 1 != 0
+}
+const ENDINGS_U16: &[&[u16]] = &[&[0x673a, 0x573a], &[0x8f66, 0x7ad9], &[0x4e1c, 0x53e3], &[0x897f, 0x53e3], &[0x5357, 0x53e3], &[0x5317, 0x53e3], &[0x5927, 0x5b66], &[0x795e, 0x793e], &[0x6e29, 0x6cc9], &[0x516c, 0x56ed], &[0x7ad9], &[0x53bf], &[0x7ebf], &[0x5e02], &[0x533a], &[0x753a], &[0x6751], &[0x5e97]];
+#[inline(always)] pub(crate) fn is_ending(w: &[u16]) -> bool { w.len() <= 2 && ENDINGS_U16.contains(&w) }
+
 struct Table<T: Pod> { at: Sec<u32>, data: Sec<T>, to: Sec<u32> }
 impl<T: Pod + Ord> Table<T> {
     fn load(c: &Container, at: &[u8; 4], data: &[u8; 4], to: &[u8; 4]) -> io::Result<Self> {
@@ -16,11 +36,17 @@ impl<T: Pod + Ord> Table<T> {
     fn first(&self, k: &[T]) -> usize { let (mut a, mut b) = (0, self.to.len()); while a < b { let m = (a + b) / 2; if self.key(m) < k { a = m + 1 } else { b = m } } a }
 }
 
-pub struct Japan { c: Container, zh: Table<u16>, latin: Table<u8>, form_at: Sec<u32>, forms: Sec<u16>, rank: Sec<u8> }
+pub struct Japan { c: Container, zh: Table<u16>, latin: Table<u8>, zh_bloom: Vec<u64>, zh_max: usize, latin_bloom: Vec<u64>, latin_max: usize, form_at: Sec<u32>, forms: Sec<u16>, rank: Sec<u8> }
 
 impl Japan {
     pub fn new(c: Container) -> io::Result<Self> {
-        let s = Self { zh: Table::load(&c, b"JZAT", b"JZTX", b"JZTO")?, latin: Table::load(&c, b"JLAT", b"JLTX", b"JLTO")?, form_at: c.sec(b"JFAT")?, forms: c.sec(b"JFTX")?, rank: c.sec(b"JRNK")?, c };
+        let zh = Table::load(&c, b"JZAT", b"JZTX", b"JZTO")?;
+        let latin = Table::load(&c, b"JLAT", b"JLTX", b"JLTO")?;
+        let (mut zh_bloom, mut zh_max) = (vec![0u64; BLOOM_WORDS], 0usize);
+        for i in 0..zh.to.len() { let k = zh.key(i); zh_max = zh_max.max(k.len()); bloom_set(&mut zh_bloom, hash_u16(k)); }
+        let (mut latin_bloom, mut latin_max) = (vec![0u64; BLOOM_WORDS], 0usize);
+        for i in 0..latin.to.len() { let k = latin.key(i); latin_max = latin_max.max(k.len()); bloom_set(&mut latin_bloom, hash_u8(k)); }
+        let s = Self { zh, latin, zh_bloom, zh_max, latin_bloom, latin_max, form_at: c.sec(b"JFAT")?, forms: c.sec(b"JFTX")?, rank: c.sec(b"JRNK")?, c };
         let n = s.rank.len() as u32; if s.form_at.len() != n as usize + 1 || s.form_at[n as usize] as usize > s.forms.len() || s.zh.to.iter().any(|x| x & !SECOND >= n) || s.latin.to.iter().any(|x| x & !SECOND >= n) { return Err(io::ErrorKind::InvalidData.into()); } Ok(s)
     }
     pub fn open(path: &Path) -> io::Result<Self> { Self::new(Container::open(path)?) }
@@ -32,9 +58,35 @@ impl Japan {
     /// 0: a place, shop or word everybody there knows, 2: one that few people type.
     pub fn rank(&self, e: u32) -> u8 { self.rank[e as usize] }
     /// Entries for a Chinese word, and whether they go in front of it.
-    pub fn chinese(&self, w: &[u16]) -> impl Iterator<Item = (u32, bool)> + '_ { let a = self.zh.first(w); let n = (a..self.zh.to.len()).take_while(|&i| self.zh.key(i) == w).count(); self.zh.to[a..a + n].iter().map(|&x| (x & !SECOND, x & SECOND == 0)) }
+    pub fn chinese(&self, w: &[u16]) -> impl Iterator<Item = (u32, bool)> + '_ {
+        let slice = if w.len() > self.zh_max || !bloom_has(&self.zh_bloom, hash_u16(w)) { &self.zh.to[0..0] } else {
+            let a = self.zh.first(w); let n = (a..self.zh.to.len()).take_while(|&i| self.zh.key(i) == w).count(); &self.zh.to[a..a + n]
+        };
+        slice.iter().map(|&x| (x & !SECOND, x & SECOND == 0))
+    }
+    #[inline] pub(crate) fn has_chinese(&self, w: &[u16]) -> bool {
+        if w.len() > self.zh_max || !bloom_has(&self.zh_bloom, hash_u16(w)) { return false; }
+        let a = self.zh.first(w); a < self.zh.to.len() && self.zh.key(a) == w
+    }
+    /// Fast exact pre-check for `abroad_for` on UTF-16 text without allocations.
+    #[inline] pub(crate) fn has_chinese_or_ending(&self, w: &[u16]) -> bool {
+        if w.len() < 2 { return false; }
+        if self.has_chinese(w) { return true; }
+        match w[w.len() - 1] {
+            0x533a | 0x53bf | 0x53e3 | 0x56ed | 0x573a | 0x5b66 | 0x5e02 | 0x5e97 | 0x6751 | 0x6cc9 | 0x753a | 0x793e | 0x7ad9 | 0x7ebf => {
+                ENDINGS_U16.iter().any(|e| w.len() >= e.len() + 2 && w.ends_with(e) && self.has_chinese(&w[..w.len() - e.len()]))
+            }
+            _ => false,
+        }
+    }
     /// Entries for romaji or an English name (in the spelling of `canon`), and whether they may go in front of what it is as pinyin.
-    pub fn latin(&self, k: &str) -> impl Iterator<Item = (u32, bool)> + '_ { let k = k.as_bytes(); let a = self.latin.first(k); let n = (a..self.latin.to.len()).take_while(|&i| self.latin.key(i) == k).count(); self.latin.to[a..a + n].iter().map(|&x| (x & !SECOND, x & SECOND == 0)) }
+    pub fn latin(&self, k: &str) -> impl Iterator<Item = (u32, bool)> + '_ { self.latin_bytes(k.as_bytes()) }
+    pub fn latin_bytes(&self, k: &[u8]) -> impl Iterator<Item = (u32, bool)> + '_ {
+        let slice = if k.len() > self.latin_max || !bloom_has(&self.latin_bloom, hash_u8(k)) { &self.latin.to[0..0] } else {
+            let a = self.latin.first(k); let n = (a..self.latin.to.len()).take_while(|&i| self.latin.key(i) == k).count(); &self.latin.to[a..a + n]
+        };
+        slice.iter().map(|&x| (x & !SECOND, x & SECOND == 0))
+    }
     /// The best known entries among those that begin like this.
     pub fn begins(&self, k: &str, max: usize) -> Vec<u32> {
         let k = k.as_bytes(); let a = self.latin.first(k); let mut v: Vec<(u8, usize, u32)> = (a..self.latin.to.len()).take_while(|&i| self.latin.key(i).starts_with(k)).take(3000).filter(|&i| self.latin.key(i).len() > k.len()).map(|i| { let e = self.latin.to[i] & !SECOND; (self.rank(e), self.latin.key(i).len(), e) }).collect();
@@ -42,26 +94,44 @@ impl Japan {
     }
 }
 
-/// People write long vowels, し, ち, ん in many ways; what they mean is the same. Applied to both sides.
-pub fn canon(s: &str) -> String {
-    let b: Vec<u8> = s.bytes().filter(u8::is_ascii_alphabetic).map(|c| c.to_ascii_lowercase()).collect(); let mut o: Vec<u8> = vec![]; let mut i = 0; let at = |i: usize| b.get(i).copied().unwrap_or(0); let vowel = |c: u8| b"aiueo".contains(&c);
+fn canon_core(b: &[u8], out: &mut [u8]) -> usize {
+    let mut n = 0usize; let mut i = 0; let at = |i: usize| b.get(i).copied().unwrap_or(0); let vowel = |c: u8| b"aiueo".contains(&c);
     while i < b.len() {
+        let last = if n > 0 { Some(out[n - 1]) } else { None };
         match (b[i], at(i + 1), at(i + 2)) {
             // matcha
-            (b't' | b'c', b'c', b'h') => { o.push(b't'); i += 1; }
-            (x @ (b's' | b'c'), b'h', v) if vowel(v) => { o.push(if x == b's' { b's' } else { b't' }); if v != b'i' { o.push(b'y'); } i += 2; }
-            (b't', b's', b'u') => { o.push(b't'); i += 2; }
-            (b'f', b'u', _) => { o.push(b'h'); i += 1; }
-            (b'j', b'i', _) => { o.push(b'z'); i += 1; } (b'j', b'y', _) => { o.push(b'z'); i += 1; } (b'j', v, _) if vowel(v) => { o.extend(b"zy"); i += 1; }
+            (b't' | b'c', b'c', b'h') => { out[n] = b't'; n += 1; i += 1; }
+            (x @ (b's' | b'c'), b'h', v) if vowel(v) => { out[n] = if x == b's' { b's' } else { b't' }; n += 1; if v != b'i' { out[n] = b'y'; n += 1; } i += 2; }
+            (b't', b's', b'u') => { out[n] = b't'; n += 1; i += 2; }
+            (b'f', b'u', _) => { out[n] = b'h'; n += 1; i += 1; }
+            (b'j', b'i', _) => { out[n] = b'z'; n += 1; i += 1; } (b'j', b'y', _) => { out[n] = b'z'; n += 1; i += 1; } (b'j', v, _) if vowel(v) => { out[n] = b'z'; out[n + 1] = b'y'; n += 2; i += 1; }
             // Shimbashi, Namba, and nn typed for ん
-            (b'm', b'b' | b'p' | b'm', _) => { o.push(b'n'); i += 1; } (b'n', b'n', _) => i += 1,
+            (b'm', b'b' | b'p' | b'm', _) => { out[n] = b'n'; n += 1; i += 1; } (b'n', b'n', _) => i += 1,
             // Ohtani
-            (b'h', n, _) if !vowel(n) && n != b'y' && o.last() == Some(&b'o') => i += 1,
-            (b'u', ..) if o.last() == Some(&b'o') => i += 1,
-            (v, ..) if vowel(v) && o.last() == Some(&v) => i += 1,
-            (c, ..) => { o.push(c); i += 1; }
+            (b'h', nx, _) if !vowel(nx) && nx != b'y' && last == Some(b'o') => i += 1,
+            (b'u', ..) if last == Some(b'o') => i += 1,
+            (v, ..) if vowel(v) && last == Some(v) => i += 1,
+            (c, ..) => { out[n] = c; n += 1; i += 1; }
         }
     }
+    n
+}
+
+/// Zero-allocation `canon` for short ASCII slices (`s.len() <= 24`).
+#[inline]
+pub(crate) fn canon_stack<'a>(s: &[u8], out: &'a mut [u8; 48]) -> &'a [u8] {
+    let mut b = [0u8; 24]; let mut bn = 0usize;
+    for &c in s { if c.is_ascii_alphabetic() && bn < 24 { b[bn] = c.to_ascii_lowercase(); bn += 1; } }
+    let n = canon_core(&b[..bn], out);
+    &out[..n]
+}
+
+/// People write long vowels, し, ち, ん in many ways; what they mean is the same. Applied to both sides.
+pub fn canon(s: &str) -> String {
+    let b: Vec<u8> = s.bytes().filter(u8::is_ascii_alphabetic).map(|c| c.to_ascii_lowercase()).collect();
+    let mut o = vec![0u8; b.len() * 2];
+    let n = canon_core(&b, &mut o);
+    o.truncate(n);
     String::from_utf8(o).unwrap()
 }
 

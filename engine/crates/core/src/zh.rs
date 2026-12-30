@@ -170,7 +170,7 @@ pub struct Zh {
     st: Vec<State>, hy: Vec<Hyp>, cols: Vec<Col>, tail: Col,
     /// English words within sentences. `lat`: per column, where words began that may still go on, and how far down the trie they are.
     english: Option<Arc<EnDict>>, lat: Vec<(u16, u32)>,
-    edges: Vec<Edge>, scratch: Vec<State>, order: Vec<u64>, cls_hy: Vec<(f32, u32, u32)>, lm_hy: Vec<LmHyp>,
+    edges: Vec<Edge>, scratch: Vec<State>, order: Vec<u64>, cls_hy: Vec<(f32, u32, u32)>, lm_hy: Vec<LmHyp>, group: Vec<Cand>,
     cands: Vec<Cand>, extra: Vec<String>, seen: FxMap<u64, ()>, rivals: Rivals,
     /// Words for the beginning of the input stay what they are while more is typed. By column, first for input that does not read cleanly, then for input that does.
     kept: [Vec<Kept>; 2],
@@ -186,7 +186,7 @@ pub struct Zh {
 
 impl Zh {
     pub fn new(d: Arc<ZhDict>, user: User) -> Self {
-        let mut z = Self { d, user, py: Pinyin::default(), input: vec![], near: vec![], lost_at: 0, over: 0, drawn: None, glide_open: false, alts: vec![], runs: vec![], now: Run::default(), before: Run::default(), strokes: vec![], sure: vec![], slid: vec![], glider: Glider::default(), told: vec![], was_lost: false, offers: vec![], fixed: vec![], edit: None, st: vec![], hy: vec![], cols: vec![], tail: Col::default(), english: None, lat: vec![], edges: vec![], scratch: vec![], order: vec![], cls_hy: vec![], lm_hy: vec![], cands: vec![], extra: vec![], seen: Default::default(), rivals: Rivals::default(), kept: Default::default(), plain: Default::default(), readings: Default::default(), ctx: (LM_BOS, NONE), led: LM_NONE, last_seg: None, manual: false, said: vec![], follow: Follow::default(), emoji: true, learn: true, predict: true, japan: None, japanese: 1, taste: Taste::default(), ja: vec![] };
+        let mut z = Self { d, user, py: Pinyin::default(), input: vec![], near: vec![], lost_at: 0, over: 0, drawn: None, glide_open: false, alts: vec![], runs: vec![], now: Run::default(), before: Run::default(), strokes: vec![], sure: vec![], slid: vec![], glider: Glider::default(), told: vec![], was_lost: false, offers: vec![], fixed: vec![], edit: None, st: vec![], hy: vec![], cols: vec![], tail: Col::default(), english: None, lat: vec![], edges: vec![], scratch: vec![], order: vec![], cls_hy: vec![], lm_hy: vec![], group: vec![], cands: vec![], extra: vec![], seen: Default::default(), rivals: Rivals::default(), kept: Default::default(), plain: Default::default(), readings: Default::default(), ctx: (LM_BOS, NONE), led: LM_NONE, last_seg: None, manual: false, said: vec![], follow: Follow::default(), emoji: true, learn: true, predict: true, japan: None, japanese: 1, taste: Taste::default(), ja: vec![] };
         z.reset_lattice(); z
     }
     pub fn configure(&mut self, scheme: Scheme, fuzzy: u32, typos: bool) { self.py = Pinyin::new(scheme, fuzzy); self.py.correct_typos = typos; self.clear(); }
@@ -284,13 +284,18 @@ impl Zh {
     fn names(&mut self, j: usize, c: &mut Col) {
         let latin = self.py.scheme().is_latin(); let double = self.py.scheme().is_double(); let min = if double { 5 } else { 3 };
         let Some(jp) = self.japan().filter(|_| latin && j >= min) else { return };
+        let mut key_buf = [0u8; 48];
         for i in j.saturating_sub(20)..=j - min {
             let p = self.cols[i]; if p.h0 >= p.h1 || i < self.told_to() || self.input[i..j].contains(&b'\'') { continue; }
-            let typed = std::str::from_utf8(&self.input[i..j]).unwrap(); let key = japan::canon(typed); let mut best = f32::MAX;
+            let key = japan::canon_stack(&self.input[i..j], &mut key_buf);
+            let mut hits = jp.latin_bytes(key).filter(|x| x.1 || i == 0).take(4).peekable();
+            if hits.peek().is_none() { continue; }
+            let key_str = std::str::from_utf8(key).unwrap();
+            let typed = std::str::from_utf8(&self.input[i..j]).unwrap(); let mut best = f32::MAX;
             // Few write tiba for chiba, and it is 提拔 as well.
             let odd = ["ti", "tu", "si", "zi"].iter().any(|x| typed.contains(x));
-            for (k, (e, leads)) in jp.latin(&key).filter(|x| x.1 || i == 0).take(4).enumerate() {
-                let form = self.form(&jp, e, &key); let liked = self.taste.get(&key).map_or(0, |t| t.1) as f32;
+            for (k, (e, leads)) in hits.enumerate() {
+                let form = self.form(&jp, e, key_str); let liked = self.taste.get(key_str).map_or(0, |t| t.1) as f32;
                 let cost = C_NAME[jp.rank(e).min(2) as usize] + if leads { 0.0 } else { C_NAME_SECOND } + match j - i { 0..=3 => 2.0, 4 => 1.0, _ => 0.0 } + if double { 3.0 } else { 0.0 } + if odd { 4.0 } else { 0.0 } + if i > 0 { 4.0 } else { 0.0 } - liked * 1.5 + k as f32 * 0.4;
                 let state = self.st.len() as u32; self.st.push(State { node: NONE, user: (e, e), parent: NONE, start: i as u16, end: j as u16, syl: 0, depth: 0, cost, best: 6.0 });
                 if cost < best { best = cost; self.hy.push(Hyp { word: ABROAD | e << 2 | form as u32, uidx: NONE, lm: LM_NONE, state, prev: p.arg, score: p.base + cost, row: RowAt::default(), tri: RowAt::default(), g: NO_CLASS }); if p.base + cost < c.base { c.base = p.base + cost; c.arg = self.hy.len() as u32 - 1; } }
@@ -792,9 +797,19 @@ impl Zh {
                 group.push(Cand::new(Ref::Word { word: if uw.sid != NONE { uw.sid } else { u | USER_BIT }, state: si }, j as u16, me.mixed(&d, &ctx, l, u) + s.cost + end(l.lm))); }
         };
         // When the input reads cleanly, corrected and abbreviated words are only noise further down.
-        let strain = self.strain(); let clean = strain < 3.4; let unsure = !clean && self.py.scheme().is_double(); let scost = |c: &Cand| match c.r { Ref::Word { state, .. } => self.st[state as usize].strain(), _ => 0.0 };
-        let first = self.best_final().map_or(0, |b| self.st[self.hy[self.chain(b)[0] as usize].state as usize].end as usize);
-        let mut group: Vec<Cand> = vec![]; let mut kept = std::mem::take(&mut self.kept[clean as usize]); if kept.len() < n { kept.resize_with(n, Kept::default); }
+        let best = self.best_final();
+        let best_ch = best.map(|b| self.chain(b));
+        let strain = match (best, &best_ch) {
+            (Some(b), Some(ch)) if !self.only_latin(b) => {
+                let (mut at, mut sum) = (0, 0.0); let skipped = |a: usize, b: usize| self.input[a.min(b)..b].iter().filter(|c| **c != b'\'').count() as f32 * C_SKIP;
+                for &h in ch { let s = self.st[self.hy[h as usize].state as usize]; sum += s.strain() + skipped(at, s.start as usize); at = s.end as usize; }
+                sum + skipped(at, self.input.len())
+            }
+            _ => 99.0,
+        };
+        let clean = strain < 3.4; let unsure = !clean && self.py.scheme().is_double(); let scost = |c: &Cand| match c.r { Ref::Word { state, .. } => self.st[state as usize].strain(), _ => 0.0 };
+        let first = if unsure { best_ch.as_ref().map_or(0, |ch| self.st[self.hy[ch[0] as usize].state as usize].end as usize) } else { 0 };
+        let mut group = std::mem::take(&mut self.group); let mut kept = std::mem::take(&mut self.kept[clean as usize]); if kept.len() < n { kept.resize_with(n, Kept::default); }
         for j in (1..=n).rev() {
             let of = (self.cols[j].s0, self.cols[j].s1); if j < n && !unsure && of.0 < of.1 && kept[j].of == of { cands.extend_from_slice(&kept[j].v); if cands.len() > MAX_CANDS { break; } continue; }
             group.clear(); let mut low = f32::MAX;
@@ -810,10 +825,9 @@ impl Zh {
             if j < n && !unsure { for c in &mut group { c.hash = self.ref_hash(&c.r); } let k = &mut kept[j]; k.of = of; k.v.clone_from(&group); }
             cands.extend_from_slice(&group); if cands.len() > MAX_CANDS { break; }
         }
-        self.kept[clean as usize] = kept;
+        self.group = group; self.kept[clean as usize] = kept;
         // Whole-sentence results first, then the runner-up when it is a close call.
-        if let Some(b) = self.best_final() {
-            let ch = self.chain(b);
+        if let (Some(b), Some(ch)) = (best, best_ch) {
             let bs = self.whole(b);
             // The English word in front can be had without the rest.
             if ch.len() > 1 && self.hy[ch[0] as usize].word & (USER_BIT | LATIN) == LATIN { let h = self.hy[ch[0] as usize]; let end = self.st[h.state as usize].end; let at = cands.partition_point(|c| c.consumed > end); cands.insert(at, Cand::new(Ref::Word { word: h.word, state: h.state }, end, h.score)); }
@@ -877,6 +891,39 @@ impl Zh {
     }
     /// `r` with everything in it that has a Japanese way of writing: the ways to write it, and whether that goes first.
     fn in_japanese(&self, jp: &Japan, r: &Ref, whole: bool) -> Option<(Vec<(String, Vec<Pick>)>, bool)> {
+        // Fast zero-allocation rejection for ordinary simplified Chinese candidates that have no match in `jp`.
+        if !self.d.is_hant() {
+            let after_ja = || match self.fixed.last() { Some(f) => f.segs.last().is_some_and(|s| s.ja), None => self.last_seg.as_ref().is_some_and(|s| s.ja) };
+            match *r {
+                Ref::Word { word, .. } | Ref::Predict(word) if word & (USER_BIT | LATIN) == 0 && abroad(word).is_none() => {
+                    let u16s = self.d.text(word);
+                    if !jp.has_chinese_or_ending(u16s) && !(japan::is_ending(u16s) && after_ja()) { return None; }
+                }
+                Ref::Sentence(h) => {
+                    let mut wbuf = [0u32; 32]; let mut wn = 0usize; let mut cur = h; let mut fast = true;
+                    while cur != NONE && self.hy[cur as usize].word != NONE {
+                        let w = self.hy[cur as usize].word;
+                        if wn == 32 || w & (USER_BIT | LATIN) != 0 || abroad(w).is_some() { fast = false; break; }
+                        wbuf[wn] = w; wn += 1; cur = self.hy[cur as usize].prev;
+                    }
+                    if fast && wn > 0 {
+                        wbuf[..wn].reverse();
+                        let mut ubuf = [0u16; 96]; let mut offs = [0usize; 33]; let mut pos = 0usize;
+                        for (idx, &w) in wbuf[..wn].iter().enumerate() {
+                            let t = self.d.text(w);
+                            if pos + t.len() > 96 { fast = false; break; }
+                            ubuf[pos..pos + t.len()].copy_from_slice(t);
+                            pos += t.len(); offs[idx + 1] = pos;
+                        }
+                        if fast && !jp.has_chinese_or_ending(&ubuf[..pos]) {
+                            if wn == 1 { if !(japan::is_ending(&ubuf[..pos]) && after_ja()) { return None; } }
+                            else if !(0..wn).any(|i| (i + 1..=wn.min(i + 4)).any(|k| jp.has_chinese_or_ending(&ubuf[offs[i]..offs[k]]))) { return None; }
+                        }
+                    }
+                }
+                _ => {}
+            }
+        }
         let words: Vec<u32> = match *r { Ref::Sentence(h) => self.chain(h).into_iter().map(|x| self.hy[x as usize].word).collect(), Ref::Word { word, .. } | Ref::Predict(word) => vec![word], _ => return None };
         let texts: Vec<String> = words.iter().map(|&w| { let mut t = String::new(); self.word_text(w, &mut t); t }).collect();
         let mut after = match self.fixed.last() { Some(f) => f.segs.last().is_some_and(|s| s.ja), None => self.last_seg.as_ref().is_some_and(|s| s.ja) };
