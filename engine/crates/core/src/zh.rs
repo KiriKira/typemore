@@ -392,7 +392,7 @@ impl Zh {
         let mut lm_hy = std::mem::take(&mut self.lm_hy); lm_hy.clear();
         // Where the views of a start column are; there can be more columns than `MAX_INPUT` once the front is open again.
         let mut spans = std::mem::take(&mut self.spans); spans.clear(); spans.resize(self.cols.len(), Span::default());
-        let (bi, tri, n_cls) = (d.bi_slice(), d.tri_slice(), d.class_count() as u32);
+        let (tri, n_cls) = (d.tri_slice(), d.class_count() as u32);
         for si in s0..s1 {
             let i = self.st[si as usize].start as usize;
             if spans[i].built { continue; }
@@ -462,7 +462,7 @@ impl Zh {
                                     }
                                 }
                                 if e.score + e.tri_bo < bar && e.r0 < e.r1 {
-                                    if let Some(p) = search_lm(&bi[e.r0 as usize..e.r1 as usize], l.lm) {
+                                    if let Some(p) = d.find2(e.r0, e.r1, l.lm) {
                                         let v = e.score + (p + e.tri_bo);
                                         if v < bar { bar = v; best = bar + l.share; arg = e.h; }
                                     }
@@ -515,7 +515,7 @@ impl Zh {
     #[inline] fn static_cost(&self, d: &ZhDict, h: &Hyp, l: Lw) -> f32 {
         if l.lm != LM_NONE {
             if h.tri.from < h.tri.to { if let Some(p) = search_lm(&d.tri_slice()[h.tri.from as usize..h.tri.to as usize], l.lm) { return p + l.share; } }
-            if h.row.from < h.row.to { if let Some(p) = search_lm(&d.bi_slice()[h.row.from as usize..h.row.to as usize], l.lm) { return h.tri.bo + (p + l.share); } }
+            if h.row.from < h.row.to { if let Some(p) = d.find2(h.row.from, h.row.to, l.lm) { return h.tri.bo + (p + l.share); } }
         }
         h.tri.bo + (h.row.bo + l.alone + d.classes(h.g, l.class))
     }

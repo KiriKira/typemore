@@ -15,6 +15,7 @@ const RARE: f32 = 20.0;
 pub const LM_NONE: u32 = u32::MAX;
 pub const LM_BOS: u32 = 0;
 pub const NO_CLASS: u32 = u32::MAX;
+const LONG: u32 = 4096; const BLOCK: u32 = 6;
 pub(crate) const CLASS_STEP: f32 = 0.06; pub(crate) const CLASS_LEAST: f32 = 6.0;
 /// What the language model knows of a word: its number, the cost of this reading among all of the same text, what it costs
 /// where nothing is known about the pair (the reading included), and its class as the second of a pair.
@@ -35,7 +36,7 @@ pub struct ZhDict {
     lm_has: Ranked, lm_id: Sec<u32>, /** 2 if every entry of `lm_id` is followed by what `Lw` has of it. */ lm_step: usize, lm_word: Sec<u32>,
     bi_row: Sec<u32>, bi_bo: Sec<u8>, bi: Sec<u32>,
     /** Per language-model word: its class as the first of a pair (from bit 8) and what it costs to end the text after it (u8). */ lm_more: Option<Sec<u32>>, /** Dense 1-byte EOS costs extracted from `lm_more` for cache-friendly candidate scoring. */ lm_stop: Vec<u8>, tri: Option<Tri>, /** Class pair table (row-major in mmap + transposed column-major with a neutral column for `NO_CLASS`) and per-class lower bounds. */ cls: Option<Cls>,
-    emo_key: Sec<u32>, emo_val: Sec<u16>, astral: Sec<u32>, /** First letters of all words, for `glide`. */ heads: OnceLock<Vec<Next<Spot>>>, /** See `simple()`. */ simple: OnceLock<Vec<(u16, bool)>>,
+    emo_key: Sec<u32>, emo_val: Sec<u16>, astral: Sec<u32>, /** See `find2()`. */ bos: OnceLock<Vec<u32>>, /** First letters of all words, for `glide`. */ heads: OnceLock<Vec<Next<Spot>>>, /** See `simple()`. */ simple: OnceLock<Vec<(u16, bool)>>,
     /// Where words begin in `text`, if they need not be as long as their readings.
     off: Option<Mono>,
     /// Traditional characters, each with the simplified one next to it. Only a traditional dictionary has them.
@@ -102,7 +103,7 @@ impl ZhDict {
             lm_has: Ranked::load(&c, b"LHAS", b"LRNK")?, lm_step: if c.sec::<u32>(b"LMI2").is_ok() { 2 } else { 1 }, lm_id: c.sec(b"LMI2").or_else(|_| c.sec(b"LMID"))?, lm_word: c.sec(b"LMWD")?,
             bi_row: c.sec(b"BROW")?, bi_bo: c.sec(b"BBOF")?, bi: c.sec(b"BIGR")?,
             lm_more, lm_stop, cls, tri: match (Ranked::load(&c, b"THAS", b"TRNK"), c.sec(b"TROW"), c.sec(b"TRIG")) { (Ok(has), Ok(row), Ok(e)) => Some(Tri { has, row, e }), _ => None },
-            emo_key: c.sec(b"EKEY")?, emo_val: c.sec(b"EVAL")?, astral: c.sec(b"ASTR")?, heads: OnceLock::new(), simple: OnceLock::new(), off: Mono::load(&c, b"WOFB", b"WOFD").ok(), fold: c.sec(b"FOLD").ok(), shown_last: match (c.sec(b"OLDW"), c.sec(b"OLDO"), c.sec(b"OLDT")) { (Ok(w), Ok(o), Ok(t)) if o.len() == w.len() + 1 && o.last().is_some_and(|&x| x as usize <= t.len()) && o.windows(2).all(|x| x[0] <= x[1]) => Some((w, o, t)), _ => None }, c, extra: [None, None],
+            emo_key: c.sec(b"EKEY")?, emo_val: c.sec(b"EVAL")?, astral: c.sec(b"ASTR")?, bos: OnceLock::new(), heads: OnceLock::new(), simple: OnceLock::new(), off: Mono::load(&c, b"WOFB", b"WOFD").ok(), fold: c.sec(b"FOLD").ok(), shown_last: match (c.sec(b"OLDW"), c.sec(b"OLDO"), c.sec(b"OLDT")) { (Ok(w), Ok(o), Ok(t)) if o.len() == w.len() + 1 && o.last().is_some_and(|&x| x as usize <= t.len()) && o.windows(2).all(|x| x[0] <= x[1]) => Some((w, o, t)), _ => None }, c, extra: [None, None],
         })
     }
     pub fn set_pack(&mut self, c: Container) -> io::Result<()> { self.extra[0] = Some(Box::new(Self::new(c)?)); Ok(()) }
@@ -217,7 +218,14 @@ impl ZhDict {
         RowAt { from: self.bi_row[lm as usize], to: self.bi_row[lm as usize + 1], bo: self.bi_bo[lm as usize] as f32 * 0.02 }
     }
     #[inline(always)] pub fn follow(&self, r: RowAt) -> Row<'_> { Row { e: &self.bi[r.from as usize..r.to as usize], bo: r.bo } }
-    #[inline(always)] pub(crate) fn bi_slice(&self) -> &[u32] { &self.bi }
+    /// The cost of a word in the pairs `from..to`. Most words may begin a text and all that are typed there are looked up in that one
+    /// row of 400,000, so for every 64 words in a row it is known where they are.
+    #[inline(always)] pub(crate) fn find2(&self, from: u32, to: u32, lm: u32) -> Option<f32> {
+        if to - from <= LONG || from != self.bi_row[LM_BOS as usize] { return search_lm(&self.bi[from as usize..to as usize], lm); }
+        let at = self.bos.get_or_init(|| { let e = &self.bi[from as usize..to as usize]; let mut i = 0usize;
+            (0..=(self.lm_word.len() >> BLOCK) + 1).map(|b| { let k = (b as u64) << (BLOCK + 12); let mut n = 1; while i + n < e.len() && (e[i + n] as u64) < k { n *= 2; } i += e[i..e.len().min(i + n + 1)].partition_point(|&x| (x as u64) < k); from + i as u32 }).collect() });
+        let b = (lm >> BLOCK) as usize; search_lm(&self.bi[at[b] as usize..at[b + 1] as usize], lm)
+    }
     #[inline(always)] pub(crate) fn tri_slice(&self) -> &[u32] { self.tri.as_ref().map_or(&[], |t| &t.e) }
     /// The class of a word as the first of a pair (`0..k`), or [`NO_CLASS`].
     #[inline(always)] pub fn first_class(&self, lm: u32) -> u32 { match (&self.lm_more, &self.cls) { (Some(m), Some(c)) if lm != LM_NONE && (lm as usize) < m.len() => { let g = m[lm as usize] >> 8; if (g as usize) < c.k { g } else { NO_CLASS } } _ => NO_CLASS } }
@@ -535,6 +543,11 @@ pub mod build {
 #[cfg(test)]
 mod tests {
     use super::{build::{emit, Lm, E}, ZhDict}; use crate::bin::Container;
+    /// Every word is found in the long row where it is without the table. Needs the dictionaries, see tests/session.rs.
+    #[test] fn beginnings_of_a_text() {
+        let Some(d) = std::env::var_os("TYPEMORE_DICT") else { return }; let d = ZhDict::open(&std::path::Path::new(&d).join("zh.bin")).unwrap();
+        let r = d.row_at(super::LM_BOS); assert!(r.to - r.from > super::LONG); for lm in 0..d.lm_word.len() as u32 { assert_eq!(d.find2(r.from, r.to, lm), d.follow(r).find(lm), "{lm}"); }
+    }
     /// Learned words find theirs by its place as long as the number is the same.
     #[test] fn another_dictionary_has_another_number() {
         let make = |w: &[(&str, f32)]| { let v = w.iter().map(|(t, c)| E { key: vec![5, 9], text: t.encode_utf16().collect(), cost: *c, lm: u32::MAX, share: 0.0 }).collect(); ZhDict::new(Container::from_bytes(&emit(v, vec![], Lm::none(), "", None).to_bytes()).unwrap()).unwrap() };
