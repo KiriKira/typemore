@@ -5,9 +5,11 @@ fn main() {
     // BOOK=file: with these words imported.
     if let Ok(f) = std::env::var("BOOK") { use typemore_core::book; let t0 = Instant::now(); let r = book::import(&t, &book::Known::open(d), &std::fs::read(&f).unwrap(), &f).unwrap(); let t1 = Instant::now(); book::prepare(&t, &book::Known::open(d)); println!("{r:?}, read in {:?}, indexed in {:?}", t1 - t0, t1.elapsed()); }
     let mut s = Session::new(&t); let c = |n: &str| Container::open(&d.join(n)).unwrap(); s.add_pack(c("moe.bin")); s.add_japan(c("jp.bin")).unwrap(); s.load(Lang::Zh, c("zh.bin")).unwrap(); s.load(Lang::En, c("en.bin")).unwrap(); s.load(Lang::Ja, c("ja.bin")).unwrap(); s.set_learning(false);
+    // T9=1: on nine keys.
+    let nine = std::env::var("T9").is_ok(); if nine { s.zh.as_mut().unwrap().configure(typemore_core::pinyin::Scheme::T9, 0, true); }
     for f in &a[2..] {
         let raw = std::fs::read_to_string(f).unwrap(); let (mut all, mut ok, mut moved, mut lost) = (0.0, [0.0; 2], 0.0, vec![]); let mut us = [vec![], vec![]];
-        for l in raw.lines() { let p: Vec<&str> = l.split('\t').collect(); let w: f64 = p.get(2).map_or(1.0, |x| x.parse().unwrap()); let typed: String = p[1].split(' ').collect(); all += w; let mut top = [String::new(), String::new()];
+        for l in raw.lines() { let p: Vec<&str> = l.split('\t').collect(); let w: f64 = p.get(2).map_or(1.0, |x| x.parse().unwrap()); let typed: String = p[1].split(' ').flat_map(str::chars).map(|c| if nine { b"22233344455566677778889999"[(c as u8 - b'a') as usize] as char } else { c }).collect(); all += w; let mut top = [String::new(), String::new()];
             for m in 0..2 { s.zh.as_mut().unwrap().japanese = m as u8; s.committed_other(); if std::env::var("AFTER").is_ok() { for c in "xiexie".chars() { s.key(c, &[]); } s.select(0); } for c in typed.chars() { let t = Instant::now(); s.key(c, &[]); us[m].push(t.elapsed().as_nanos() as u32); } top[m] = s.text(0).unwrap_or_default(); if top[m] == p[0] { ok[m] += w; } }
             if top[0] != top[1] { moved += w; if top[0] == p[0] { lost.push((w, p[0].to_string(), typed, top[1].clone())); } }
         }

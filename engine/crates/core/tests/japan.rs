@@ -91,6 +91,12 @@ fn pick(s: &mut Session, t: &str) -> String { let i = at(&top(s), t); s.select(i
     assert_eq!(ty(&mut s, "chukou")[0], "出口"); let v = ty(&mut s, "nihao"); assert!(v[0] == "你好" && at(&v, "出口屋") < 3, "{v:?}"); assert!(at(&ty(&mut s, "sakanag"), "魚雲") < 4);
     // In a sentence too, as soon as it was chosen.
     let v = ty(&mut s, "xianzaitingyexinghun"); assert!(v[1].contains("よるしかぜ"), "{v:?}"); ty(&mut s, "yexinghun"); pick(&mut s, "よるしかぜ"); assert_eq!(ty(&mut s, "xianzaitingyexinghun")[0], "现在听よるしかぜ");
+    // A name that looks like two common words, of which others that sound the same are likelier.
+    let id2 = import(&u, &k, "# Typemore Japanese 1\nあたらよ\t可惜夜\t\nmilet\t米蕾\t\n".as_bytes(), "y").unwrap().id; s.books_changed(); for (t, ja, zh) in [("kexiye", "あたらよ", "可惜夜"), ("milei", "milet", "米蕾"), ("yingban", "櫻坂46", "樱坂")] { let v = ty(&mut s, t); let _ = (at(&v, ja), at(&v, zh)); }
+    ty(&mut s, "kexiye"); assert_eq!(pick(&mut s, "あたらよ"), "あたらよ"); assert_eq!(ty(&mut s, "kexiye")[0], "あたらよ"); std::fs::remove_file(book::books(&u).join(format!("{id2}.book"))).unwrap(); s.books_changed();
+    // Longer than what is looked for within sentences; and long Chinese names are found on nine keys.
+    let id3 = import(&u, &k, "# Typemore Japanese 1\nFirst Love is Never Returned|ふぁすとらぶ\t\tfirstloveis\n石川紅奈\t石川红奈\t\n".as_bytes(), "y").unwrap().id; s.books_changed(); assert_eq!(ty(&mut s, "firstloveisneverreturned")[0], "First Love is Never Returned");
+    s.zh.as_mut().unwrap().configure(Scheme::T9, 0, true); let v = ty(&mut s, "744248264664624"); assert!(at(&v, "石川紅奈") < 6, "{v:?}"); s.zh.as_mut().unwrap().configure(Scheme::Full, 0, true); std::fs::remove_file(book::books(&u).join(format!("{id3}.book"))).unwrap(); s.books_changed();
     // The app's own are still there, and what is known already is counted as such.
     assert_eq!(ty(&mut s, "tangjihede")[0], "ドンキ"); assert_eq!(import(&u, &k, "# Typemore Japanese 1\nドンキ\t唐吉诃德\tdonki\nドンキ\t唐吉诃德(tang ji he de)|新的说法\t\n".as_bytes(), "y").unwrap().known, 1);
     let z = s.zh.as_mut().unwrap(); z.configure(Scheme::T9, 0, true); let v = ty(&mut s, "939464486"); assert!(at(&v, "よるしかぜ") < at(&v, "夜行魂"), "{v:?}"); s.zh.as_mut().unwrap().configure(Scheme::Flypy, 0, true); assert!(ty(&mut s, "yexkhy").contains(&"よるしかぜ".into())); s.zh.as_mut().unwrap().configure(Scheme::Full, 0, true);

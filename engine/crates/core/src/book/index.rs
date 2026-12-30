@@ -45,9 +45,10 @@ fn entries(dir: &Path, kind: Kind) -> Vec<(Entry, f32)> {
 }
 
 /// The Chinese names of everything Japanese, in the characters of `d`: whoever types one must be able to get there. Nothing here says how common they are.
+/// Long ones count as more common: hardly anything else sounds like them, and on nine keys they would be given up before they are typed.
 fn said(dir: &Path, d: &ZhDict) -> Vec<(Entry, f32)> {
     let mut seen = HashSet::new(); let unfolded = d.unfolded(); let mut out = vec![];
-    for e in list(dir).iter().filter(|p| super::names(p)).filter_map(|p| open(p).ok()).flatten().filter(|e| e.kind == Kind::Jp) { for (w, k, _) in names::chinese(&e.key) { let Some(text) = unfolded(w) else { continue }; if seen.insert((k.to_string(), text.clone())) { out.push((Entry { kind: Kind::Zh, key: k.into(), text, weight: 0.0 }, 15.6)); } } } out
+    for e in list(dir).iter().filter(|p| super::names(p)).filter_map(|p| open(p).ok()).flatten().filter(|e| e.kind == Kind::Jp) { for (w, k, _) in names::chinese(&e.key) { let Some(text) = unfolded(w) else { continue }; if seen.insert((k.to_string(), text.clone())) { out.push((Entry { kind: Kind::Zh, key: k.into(), text, weight: 0.0 }, 17.6 - k.split(' ').count().clamp(2, 4) as f32)); } } } out
 }
 /// Imported Chinese words that `d` does not have itself.
 pub fn chinese(dir: &Path, d: &ZhDict) -> Option<ZhDict> {

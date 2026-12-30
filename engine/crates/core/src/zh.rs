@@ -295,9 +295,11 @@ impl Zh {
         let latin = self.py.scheme().is_latin(); let double = self.py.scheme().is_double(); let min = if double { 5 } else { 3 };
         let Some(jp) = self.japan().filter(|_| latin && j >= min) else { return };
         let mut key_buf = [0u8; 48];
-        for i in j.saturating_sub(20)..=j - min {
+        // Names of bands can be longer than anything else that is typed in one go: they only count on their own.
+        let long = (21..=64).contains(&j).then(|| japan::canon(&String::from_utf8_lossy(&self.input[..j]))).filter(|k| jp.latin(k).next().is_some());
+        for i in long.iter().map(|_| 0).chain(j.saturating_sub(20)..=j - min) {
             let p = self.cols[i]; if p.h0 >= p.h1 || i < self.told_to() || self.input[i..j].contains(&b'\'') { continue; }
-            let key = japan::canon_stack(&self.input[i..j], &mut key_buf);
+            let key = match &long { Some(k) if i == 0 => k.as_bytes(), _ => japan::canon_stack(&self.input[i..j], &mut key_buf) };
             let mut hits = jp.latin_bytes(key).filter(|x| x.1 || i == 0).take(4).peekable();
             if hits.peek().is_none() { continue; }
             let key_str = std::str::from_utf8(key).unwrap();
@@ -922,6 +924,11 @@ impl Zh {
         if self.d.looks_simplified(v.first()?) { return None; } v.retain(|f| !self.d.looks_simplified(f)); if v.is_empty() { return None; }
         Some((v.into_iter().map(|form| Pick { key: t.into(), form, from }).collect(), level))
     }
+    /// Another reading of the whole input may be a name, put together from words: 可惜 and 夜. Nothing within it is looked for, there are too many of these.
+    fn rival_in_japanese(&self, jp: &Japan, r: &Ref) -> Option<(Vec<(String, Vec<Pick>)>, bool)> {
+        let mut t = String::new(); self.ref_text(r, &mut t); let mut buf = [0u16; 24]; let mut n = 0; for u in self.d.folded(&t).encode_utf16() { *buf.get_mut(n)? = u; n += 1; }
+        if n < 2 || !jp.has_chinese(&buf[..n]) { return None; } let (p, level) = self.abroad_for(jp, &t)?; Some((p.into_iter().map(|p| (p.form.clone(), vec![p])).collect(), level > 0))
+    }
     /// `r` with everything in it that has a Japanese way of writing: the ways to write it, and whether that goes first.
     fn in_japanese(&self, jp: &Japan, r: &Ref, whole: bool) -> Option<(Vec<(String, Vec<Pick>)>, bool)> {
         // Fast zero-allocation rejection for ordinary simplified Chinese candidates that have no match in `jp`.
@@ -992,7 +999,7 @@ impl Zh {
             if i >= LOOK { out.extend_from_slice(&cands[i..]); break; }
             let whole = c.consumed as usize >= n; let long = matches!(c.r, Ref::Sentence(h) if self.hy[self.hy[h as usize].prev as usize].word != NONE); if long { sentences += 1; }
             let word = matches!(c.r, Ref::Word { .. });
-            let found = if long && sentences > 1 || word && self.plain.contains_key(&(c.hash, whole)) { None } else { self.in_japanese(&jp, &c.r, whole).filter(|f| !self.d.looks_simplified(&f.0[0].0)) }; if word && found.is_none() { self.plain.insert((c.hash, whole), ()); }
+            let found = if long && sentences > 1 || matches!(c.r, Ref::Rival(_)) { self.rival_in_japanese(&jp, &c.r).filter(|f| !self.d.looks_simplified(&f.0[0].0)) } else if word && self.plain.contains_key(&(c.hash, whole)) { None } else { self.in_japanese(&jp, &c.r, whole).filter(|f| !self.d.looks_simplified(&f.0[0].0)) }; if word && found.is_none() { self.plain.insert((c.hash, whole), ()); }
             let gone = self.user.has_blocked() && { let mut t = String::new(); self.ref_text(&c.r, &mut t); self.user.is_blocked(&t) && t.chars().count() > 1 };
             let Some((forms, first)) = found else { if !gone { out.push(c); } continue };
             let at = out.len(); if !gone { out.push(c); }
