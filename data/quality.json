@@ -2,15 +2,15 @@
   "review": "3724debc0e4295ddaeec53c9801fc84bc79acdce924a4af064fa3eff8f1fd804",
   "accuracy": {
     "review/full": {
-      "first": 75.5,
+      "first": 76.4,
       "top5": 90.5
     },
     "review/t9": {
-      "first": 60.8,
-      "top5": 80.1
+      "first": 62.5,
+      "top5": 80.0
     },
     "review/flypy": {
-      "first": 75.5,
+      "first": 76.3,
       "top5": 90.3
     },
     "mixed/full": {
@@ -18,11 +18,11 @@
       "top5": 82.0
     },
     "learn/sentences": {
-      "first": 76.3,
+      "first": 77.3,
       "once": 99.3
     },
     "learn/pieces": {
-      "first": 73.3,
+      "first": 73.4,
       "once": 96.3
     }
   }
