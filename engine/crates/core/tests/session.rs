@@ -513,3 +513,9 @@ fn place(s: &Session) -> Option<(usize, bool)> { let z = s.zh.as_ref().unwrap();
     // Not for a longer word that was only begun.
     fresh(&mut s, "zenme"); let was = s.text(0).unwrap(); pick(&mut s, "怎么样"); committed(&mut s); fresh(&mut s, "zenme"); assert_eq!(s.text(0).unwrap(), was);
 }
+/// 结果 has the better score, but 春天结婚 is good however it is cut into words. What is shown of the letters and what is chosen go with it.
+#[test] fn the_sentence_that_goes_first() {
+    let (mut s, _u) = need!("lead"); s.configure(Scheme::T9, Scheme::T9, 0, true); let keys = "826363278266464642624868426543486"; let want = "他们打算明年春天结婚";
+    fresh(&mut s, keys); assert_eq!(s.text(0).unwrap(), want); let v = pieces(&s); assert_eq!((v.len(), &*v[8], &*v[9]), (10, "jie", "hun"), "{v:?}"); let all = top(&s, 6);
+    ty(&mut s, "2"); s.backspace(); assert_eq!((top(&s, 6), pieces(&s)), (all, v)); assert!(s.select(0)); assert_eq!(committed(&mut s), want);
+}
