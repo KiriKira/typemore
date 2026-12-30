@@ -3,7 +3,7 @@
 <resources>
     <string name="news">更新介绍</string>
     <string name="news_title">已更新到 %1$s</string>
-    <!-- 0.4.0 -->
+    <!-- 0.3.3 -->
     <string name="news_sentence">整句更准了</string>
     <string name="news_sentence_sub">全拼、九宫格、双拼和滑行都是，数字后面的字词也更容易打对</string>
     <string name="news_once">选一次就记住</string>

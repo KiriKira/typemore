@@ -3,7 +3,7 @@
 <resources>
     <string name="news">新機能</string>
     <string name="news_title">%1$s に更新しました</string>
-    <!-- 0.4.0 -->
+    <!-- 0.3.3 -->
     <string name="news_sentence">中国語の文がより正確に</string>
     <string name="news_sentence_sub">全拼、12 キー、双拼、グライド入力のほか、数字の後の言葉も正しく出やすくなりました</string>
     <string name="news_once">一度選べば記憶</string>

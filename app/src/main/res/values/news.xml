@@ -3,7 +3,7 @@
 <resources>
     <string name="news">What’s new</string>
     <string name="news_title">Updated to %1$s</string>
-    <!-- 0.4.0 -->
+    <!-- 0.3.3 -->
     <string name="news_sentence">Better whole sentences in Chinese</string>
     <string name="news_sentence_sub">With full pinyin, 9-key, double pinyin and gliding, and after numbers</string>
     <string name="news_once">Pick a word once to remember it</string>

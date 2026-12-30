@@ -1,9 +1,9 @@
 plugins { id("com.android.application"); id("org.jetbrains.kotlin.android") }
 
 // Given by the release workflow, which counts on from the last tag: scripts/version.sh. The number Android compares follows from it.
-// The middle one counts as one more than it is: a 0.3.0 was withdrawn after some had installed it, and the 0.2.9 that took its place has to go over it.
+// The middle one counts as two more than it is: 0.3.0 and later 0.4.0 were withdrawn after some had installed them, and the 0.2.9 and 0.3.3 that took their places have to go over them.
 val appVersion = findProperty("appVersion") as String? ?: "0.0.0-dev"
-val appCode = appVersion.substringBefore('-').split('.').map { it.toInt() }.let { (a, b, c) -> require(b < 999 && c < 1000); (a * 1_000_000 + (b + 1) * 1_000 + c) * 10 }
+val appCode = appVersion.substringBefore('-').split('.').map { it.toInt() }.let { (a, b, c) -> require(b < 999 && c < 1000); (a * 1_000_000 + (b + 2) * 1_000 + c) * 10 }
 // What a pull request is built into is signed with another key and could not go over a release. So it is an app of its own, to be installed next to it.
 val trial = "-dev." in appVersion
 
