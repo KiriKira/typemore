@@ -16,6 +16,14 @@
     "mixed/full": {
       "first": 72.0,
       "top5": 82.0
+    },
+    "learn/sentences": {
+      "first": 71.7,
+      "once": 98.0
+    },
+    "learn/pieces": {
+      "first": 72.9,
+      "once": 96.3
     }
   }
 }

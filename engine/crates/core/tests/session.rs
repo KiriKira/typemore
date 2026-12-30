@@ -471,3 +471,29 @@ fn place(s: &Session) -> Option<(usize, bool)> { let z = s.zh.as_ref().unwrap();
     chosen(&mut s); s.zh.as_mut().unwrap().user.forget("game"); fresh(&mut s, "game"); assert_eq!(at(&s, "game"), None, "{:?}", top(&s, 5)); s.zh.as_mut().unwrap().user.unblock("game"); fresh(&mut s, "game"); assert_eq!(at(&s, "game"), Some(0));
     chosen(&mut s); s.en.as_mut().unwrap().user.forget("game"); fresh(&mut s, "game"); assert!(at(&s, "game") != Some(0) && at(&s, "game") != Some(1), "{:?}", top(&s, 5));
 }
+/// The commonest beginnings have hundreds of words below them, and the likeliest of those come up whatever letter they go on with.
+#[test] fn the_likeliest_completions() {
+    let (mut s, _u) = need!("complete");
+    for (k, w) in [("zenme", "怎么样"), ("shenme", "什么时候"), ("yige", "一个月"), ("yizhi", "一直在"), ("buyao", "不要再"), ("ruhe", "如何评价"), ("gongzuo", "工作人员"), ("zhongguo", "中国大陆"), ("shenti", "身体健康")] { fresh(&mut s, k); assert!(top(&s, 16).iter().any(|t| t == w), "{k}: {:?}", top(&s, 16)); }
+}
+/// A sentence that goes on and on: nothing of it is lost, in letters or in characters.
+#[test] fn no_end_of_a_sentence() {
+    let (mut s, _u) = need!("long"); let one = "jintiantianqihenhaowomenyiqiquchifanba"; let han = "今天天气很好我们一起去吃饭吧"; let all = one.repeat(5);
+    ty(&mut s, &all); s.select(0); assert_eq!(committed(&mut s), han.repeat(5)); assert!(!s.is_composing());
+    // Whoever wanted the letters gets them all.
+    fresh(&mut s, &all); assert_eq!(s.unfinished(), all); s.commit_raw(); assert_eq!(committed(&mut s), all);
+    // What was settled is open again when it is pointed at.
+    fresh(&mut s, &all); s.point(0); ty(&mut s, "ming"); s.select(0); assert!(!s.is_composing()); assert!(committed(&mut s).starts_with("明天天气很好"));
+    // Strokes as well.
+    use typemore_core::glide::qwerty; let path = |w: &str| { let k = qwerty(); let c: Vec<(f32, f32)> = w.bytes().map(|b| k[(b - b'a') as usize]).collect(); let mut p = vec![]; for x in c.windows(2) { for t in 0..10 { let t = t as f32 / 10.0; p.push((x[0].0 + (x[1].0 - x[0].0) * t, x[0].1 + (x[1].1 - x[0].1) * t)); } } p.push(*c.last().unwrap()); p };
+    s.reset(); for _ in 0..6 { for w in ["mingtian", "women", "shanghai"] { assert!(s.glide(&path(w), false)); s.end_glide(); } } while s.is_composing() { s.select(0); } assert_eq!(committed(&mut s), "明天我们上海".repeat(6));
+}
+/// One choice is enough for somebody who has written thousands of words, and it does not reach further than the word.
+#[test] fn one_choice_after_a_lot() {
+    let (mut s, _u) = need!("lot"); for i in 0..1200 { fresh(&mut s, ["womenyiqiquchifan", "jintiantianqihenhao", "shijianbuzaole", "tashishenmeshihoulaide"][i % 4]); s.select(0); committed(&mut s); }
+    fresh(&mut s, "gongji"); let (was, other) = (s.text(0).unwrap(), "公鸡"); assert_ne!(was, other); pick(&mut s, other); committed(&mut s); fresh(&mut s, "gongji"); assert_eq!(s.text(0).unwrap(), other);
+    // And one is enough to go back.
+    pick(&mut s, &was); committed(&mut s); fresh(&mut s, "gongji"); assert_eq!(s.text(0).unwrap(), was);
+    // Not for a longer word that was only begun.
+    fresh(&mut s, "zenme"); let was = s.text(0).unwrap(); pick(&mut s, "怎么样"); committed(&mut s); fresh(&mut s, "zenme"); assert_eq!(s.text(0).unwrap(), was);
+}

@@ -114,6 +114,8 @@ impl Writer {
         let b = unsafe { std::slice::from_raw_parts(data.as_ptr() as *const u8, std::mem::size_of_val(data)) };
         self.secs.push((u32::from_le_bytes(*tag), b.to_vec()));
     }
+    /// A number for what is in it so far. Learned words keep the places of theirs as long as it is the same, so two dictionaries must not share one only because they have as many words.
+    pub fn id(&self) -> u32 { let h = self.secs.iter().flat_map(|(t, d)| t.to_le_bytes().into_iter().chain(d.iter().copied())).fold(0xcbf29ce484222325u64, |h, c| (h ^ c as u64).wrapping_mul(0x100000001b3)); (h ^ h >> 32) as u32 }
     pub fn to_bytes(&self) -> Vec<u8> {
         let mut head = vec![MAGIC, VERSION, self.secs.len() as u32];
         let mut off = (3 + self.secs.len() * 3).div_ceil(16) * 16;

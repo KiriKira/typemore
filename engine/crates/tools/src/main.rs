@@ -26,6 +26,7 @@ fn main() {
         ["draw", test, hand] => eval::draw(test, hand),
         ["letters", test] => real::letters(test),
         ["eval-zh", bin, test, scheme] => eval::zh(bin, test, scheme),
+        ["eval-learn", bin, test, scheme, max] => eval::learn(bin, test, scheme, max.parse().unwrap()),
         ["eval-tap", bin, test, sigma, tol] => eval::tap(bin, test, sigma.parse().unwrap(), tol.parse().unwrap()),
         ["eval-tap-en", dir, test, sigma, base] => eval::tap_en(dir, test, sigma.parse().unwrap(), base.parse().unwrap()),
         ["eval-pieces", bin, test, max] => eval::pieces(bin, test, max.parse().unwrap()),

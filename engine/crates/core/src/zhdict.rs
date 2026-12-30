@@ -325,13 +325,23 @@ pub mod build {
         let (mut ek, mut ev) = (vec![], vec![]); for (w, o) in emo { ek.extend([w, ev.len() as u32]); ev.extend(o); } ev.extend([0, 0]);
 
         let mut wr = Writer::default();
-        level[1] = (cost.len() as u32).wrapping_mul(0x9E37_79B1) ^ lm.bi.len() as u32; // build id
         let (a, b) = Mono::encode(&child); wr.add(b"NLAB", &label); wr.add(b"NCHB", &a); wr.add(b"NCHD", &b);
         let (a, b) = Mono::encode(&word); wr.add(b"NWOB", &a); wr.add(b"NWOD", &b); wr.add(b"NMAX", &maxc);
         wr.add(b"WCST", &cost); wr.add(b"WTXT", &text); wr.add(b"ASTR", &astral);
         wr.add(b"LHAS", &lhas); wr.add(b"LRNK", &lrnk); wr.add(b"LMID", &lmids); wr.add(b"LMWD", &lmwd);
         wr.add(b"BROW", &lm.row); wr.add(b"BBOF", &lm.bo); wr.add(b"BIGR", &lm.bi); wr.add(b"EKEY", &ek); wr.add(b"EVAL", &ev);
-        if let Some(id) = id { level[1] = id; let mut off = vec![0u32]; for &i in &order_w { off.push(off.last().unwrap() + es[i].text.len() as u32); } let (a, b) = Mono::encode(&off); wr.add(b"WOFB", &a); wr.add(b"WOFD", &b); }
-        wr.add(b"LEVL", &level); wr
+        if id.is_some() { let mut off = vec![0u32]; for &i in &order_w { off.push(off.last().unwrap() + es[i].text.len() as u32); } let (a, b) = Mono::encode(&off); wr.add(b"WOFB", &a); wr.add(b"WOFD", &b); }
+        level[1] = id.unwrap_or_else(|| wr.id()); wr.add(b"LEVL", &level); wr
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{build::{emit, Lm, E}, ZhDict}; use crate::bin::Container;
+    /// Learned words find theirs by its place as long as the number is the same.
+    #[test] fn another_dictionary_has_another_number() {
+        let make = |w: &[(&str, f32)]| { let v = w.iter().map(|(t, c)| E { key: vec![5, 9], text: t.encode_utf16().collect(), cost: *c, lm: u32::MAX, share: 0.0 }).collect(); ZhDict::new(Container::from_bytes(&emit(v, vec![], Lm::none(), "", None).to_bytes()).unwrap()).unwrap() };
+        let (a, b, c) = (make(&[("公鸡", 12.0), ("攻击", 9.0)]), make(&[("公鸡", 8.0), ("攻击", 9.0)]), make(&[("公鸡", 12.0), ("攻击", 9.0)])); assert_ne!(a.find(&[5, 9], "攻击"), b.find(&[5, 9], "攻击"));
+        assert_ne!(a.build_id(), b.build_id()); assert_eq!(a.build_id(), c.build_id());
     }
 }

@@ -35,17 +35,42 @@ pub fn zh(bin: &str, test: &str, scheme: &str) {
     if !unspelled.is_empty() { println!("  no keys for {unspelled:?}"); }
     #[cfg(feature = "prof")] prof();
 }
+/// The same sentences written one after the other by somebody whose choices are learned, each in pieces of 1 to `max` characters or, with 0, at once: how much comes out right on its own, next to what would without learning.
+/// Then what one more choice does to somebody who has written all that: of two words that sound the same the second is chosen once, and typed again it should come first.
+pub fn learn(bin: &str, test: &str, scheme: &str, max: usize) {
+    let d = Arc::new(ZhDict::open(Path::new(bin)).unwrap()); let sc = self::scheme(scheme); let pin = typemore_core::pinyin::Pinyin::new(sc, 0); let show = std::env::var("SHOW").is_ok();
+    let keys = |py: &[&str]| -> Vec<u8> { if sc.is_double() { py.iter().flat_map(|y| pin.double_keys(y).unwrap_or([b'a', b'a'])).collect() } else { py.concat().bytes().map(|c| if sc == Scheme::T9 { b"22233344455566677778889999"[(c - b'a') as usize] } else { c }).collect() } };
+    let new = || { let mut z = Zh::new(d.clone(), User::default()); z.predict = false; z.emoji = false; english(&mut z, bin); z.configure(sc, 0, true); z }; let (mut z, mut plain) = (new(), new()); plain.learn = false;
+    let mut r = 88172645463325252u64; let mut rnd = |n: usize| { r ^= r << 13; r ^= r >> 7; r ^= r << 17; (r >> 11) as usize % n }; let (mut n, mut ok, mut top5, mut without, mut effort) = (0, 0, 0, 0, 0.0);
+    for l in fs::read_to_string(test).unwrap().lines() {
+        let (text, py) = l.split_once('\t').unwrap(); let (t, py): (Vec<char>, Vec<&str>) = (text.chars().collect(), py.split(' ').collect()); if t.len() != py.len() { continue; } z.committed_other(); plain.committed_other(); let mut i = 0;
+        while i < t.len() {
+            let k = if max == 0 { t.len() } else { (1 + rnd(max)).min(t.len() - i) }; let want: String = t[i..i + k].iter().collect(); for c in keys(&py[i..i + k]) { z.push(c, &[]); plain.push(c, &[]); } i += k; let is = |z: &Zh, i: usize| z.text(i).as_ref() == Some(&want);
+            n += 1; ok += is(&z, 0) as usize; top5 += (0..5).any(|i| is(&z, i)) as usize; without += is(&plain, 0) as usize; if show && !is(&z, 0) && is(&plain, 0) { println!("{want}\t{}", z.text(0).unwrap_or_default()); } effort += choose(&mut z, &want); choose(&mut plain, &want);
+        }
+    }
+    let mut pairs: Vec<(f32, u32)> = d.children(0).flat_map(|a| d.children(a)).filter(|&b| d.node_words(b).len() > 1).map(|b| (d.cost(d.node_words(b).start), b)).collect(); pairs.sort_by(|a, b| a.0.total_cmp(&b.0));
+    let (mut all, mut once) = (0, 0);
+    for (_, b) in pairs.into_iter().take(1500).step_by(5) {
+        let syl = d.node_key(b); let k = keys(&syl.iter().map(|&s| typemore_core::zh::syllable(s)).collect::<Vec<_>>()); let ty = |z: &mut Zh| { z.forget_context(); for &c in &k { z.push(c, &[]); } }; ty(&mut z);
+        let Some((i, t)) = (1..6).filter_map(|i| Some((i, z.text(i)?))).find(|(i, t)| z.is_whole(*i) && t.chars().count() == 2 && d.find(&syl, t).is_some()) else { z.clear(); continue }; z.select(i); ty(&mut z); all += 1;
+        if z.text(0).as_ref() == Some(&t) { once += 1; } else if show { println!("{t} once\t{}", z.text(0).unwrap_or_default()); } z.clear(); z.erased(2);
+    }
+    let of = |a: usize, b: usize| 100.0 * a as f64 / b.max(1) as f64;
+    println!("{scheme:>6}  pieces {n}  learning {:.1}%  top5 {:.1}%  without {:.1}%  effort {:.3}  words {}   chosen once and first {:.1}% of {all}", of(ok, n), of(top5, n), of(without, n), effort / n as f64, z.user.len(), of(once, all));
+}
 /// English words and Japanese names may turn up within sentences, as they do on the phone.
 fn english(z: &mut Zh, bin: &str) { if let Ok(d) = Container::open(&Path::new(bin).with_file_name("en.bin")).and_then(typemore_core::en::EnDict::new) { z.set_english(Some(&Arc::new(d))); } if let Ok(j) = typemore_core::japan::Japan::open(&Path::new(bin).with_file_name("jp.bin")) { z.japan = Some(Arc::new(j)); } }
 /// What it takes to get `text` out of the candidates, always choosing the one that gets furthest: every choice counts 1, and
 /// every candidate in front of it, which has to be read first, a tenth.
-fn effort(z: &mut Zh, text: &str) -> f64 {
+fn effort(z: &mut Zh, text: &str) -> f64 { let sum = choose(z, text); z.committed_other(); sum }
+fn choose(z: &mut Zh, text: &str) -> f64 {
     let (mut left, mut sum) = (text, 0.0);
     while !left.is_empty() {
         let Some((i, l)) = (0..z.count().min(200)).filter_map(|i| z.text(i).filter(|t| left.starts_with(t.as_str())).map(|t| (i, t.len()))).max_by_key(|x| (x.1, std::cmp::Reverse(x.0))) else { sum += 5.0; break };
         sum += 1.0 + 0.1 * i as f64; left = &left[l..]; z.select(i); if !z.is_composing() { break; }
     }
-    z.committed_other(); sum
+    if z.is_composing() { z.committed_other(); } sum
 }
 fn slipped(mut k: Vec<u8>, how: &str, rnd: &mut impl FnMut(usize) -> usize) -> Vec<u8> {
     const ADJ: [&str; 26] = ["qwsz", "vghn", "xdfv", "serfcx", "wsdr", "drtgvc", "ftyhbv", "gyujnb", "ujko", "huikmn", "jiolm", "kop", "njk", "bhjm", "iklp", "ol", "wa", "edft", "awedxz", "rfgy", "yhji", "cfgb", "qase", "zsdc", "tghu", "asx"];

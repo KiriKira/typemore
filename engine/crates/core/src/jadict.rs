@@ -80,7 +80,7 @@ pub mod build {
         for &o in &order { let r = &rows[o]; pos.push(pairs[&(r.1, r.2)]); cost.push(r.3); let k: String = r.5.iter().collect(); if r.4 == k {} else if r.4 == to_katakana(&k) { text.push(KATA); } else { text.extend(r.4.encode_utf16()); } val.push(text.len() as u32); }
         let mut w = Writer::default(); let pv: Vec<u16> = pairs.keys().flat_map(|p| [p.0, p.1]).collect();
         w.add(b"CHRS", chars); w.add(b"NLAB", &label); let (a, b) = Mono::encode(&child); w.add(b"NCHB", &a); w.add(b"NCHD", &b); let (a, b) = Mono::encode(&ent); w.add(b"NENB", &a); w.add(b"NEND", &b); w.add(b"NMAX", &best);
-        w.add(b"EPOS", &pos); w.add(b"ECST", &cost); let (a, b) = Mono::encode(&val); w.add(b"EVLB", &a); w.add(b"EVLD", &b); w.add(b"ETXT", &text); w.add(b"PAIR", &pv); w.add(b"CROW", crow); w.add(b"CONN", conn); w.add(b"META", &[id.unwrap_or(text.len() as u32 ^ (order.len() as u32) << 8)]);
+        w.add(b"EPOS", &pos); w.add(b"ECST", &cost); let (a, b) = Mono::encode(&val); w.add(b"EVLB", &a); w.add(b"EVLD", &b); w.add(b"ETXT", &text); w.add(b"PAIR", &pv); w.add(b"CROW", crow); w.add(b"CONN", conn); let id = id.unwrap_or_else(|| w.id()); w.add(b"META", &[id]);
         w
     }
 }

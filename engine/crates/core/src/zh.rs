@@ -6,7 +6,14 @@ use std::{cmp::Reverse, collections::BinaryHeap, hash::Hasher, sync::Arc};
 const BEAM: usize = 10;
 const WORDS_PER_STATE: usize = 32;
 const MAX_STATES: usize = 320;
-const MAX_INPUT: usize = 96;
+/// Keys that are read together. Before there are more, the front is settled, but for the last `KEEP_OPEN` keys: what comes next hardly ever changes anything further back.
+const MAX_INPUT: usize = 96; const KEEP_OPEN: usize = 40;
+/// Room for one more stroke.
+const STROKE: usize = 32;
+/// Keys there can be in all, some 350 characters without a pause. Pointing at the front opens everything behind it again, and then they are all read anew with every key.
+const MAX_ALL: usize = 1024;
+/// How often a word counts as used at most when it is chosen once, and how much likelier than what stood in front of it that is to make it.
+const MOST_USES: f32 = 40.0; const AHEAD: f32 = 1.3;
 /// A pair seen in training may beat its unigram estimate by this much before we stop looking.
 const MARGIN: f32 = 7.0;
 /// Partial words whose optimistic score trails the best one by more than this are dropped at birth.
@@ -83,9 +90,9 @@ impl Cand { fn new(r: Ref, consumed: u16, cost: f32) -> Self { Self { r, consume
 #[derive(Default)]
 struct Kept { of: (u32, u32), v: Vec<Cand> }
 
-/// A piece of the composition the user already settled.
+/// A piece of the composition that is settled.
 #[derive(Clone, Debug)]
-struct Fixed { text: String, input: Vec<u8>, slid: Vec<u16>, segs: Vec<Seg> }
+struct Fixed { text: String, input: Vec<u8>, slid: Vec<u16>, segs: Vec<Seg>, /** Uses the word lacked to come first when it was chosen, see [`Zh::lacks`]. */ lacks: f32, /** To make room, and not by the user. */ auto: bool }
 #[derive(Clone, Debug)]
 struct Seg { text: String, key: Vec<u16>, sid: u32, lm: u32, ja: bool }
 
@@ -444,8 +451,8 @@ impl Zh {
     pub fn push(&mut self, c: u8, near: &[(u8, f32)]) -> bool {
         if let Some(e) = self.edit { return self.push_at(e, c, near); }
         // A key that is ignored must not disturb the candidates on screen.
-        if self.input.len() >= MAX_INPUT { return false; }
-        if c == b'\'' && (self.input.is_empty() || self.input.last() == Some(&b'\'')) { return false; }
+        if c == b'\'' && (self.input.is_empty() || self.input.last() == Some(&b'\'')) || self.keys() >= MAX_ALL { return false; }
+        if self.input.len() >= MAX_INPUT && !self.make_room() { return false; }
         self.drawn = None; self.alts.clear(); self.offers.clear();
         self.near.resize(self.input.len(), [(0, 0.0); NEAR]);
         self.near.push(nearest(near));
@@ -471,6 +478,28 @@ impl Zh {
     }
     /// The last thing in the input is a syllable of a stroke.
     fn ends_slid(&self) -> bool { self.slid.last().is_some_and(|&e| e as usize == self.input.len()) }
+    /// The front of the input is settled the way it reads best by now, a word at least, so that typing can go on. What was typed for it is kept: it is open again
+    /// once the user deletes back to it or points at it, and whoever wants the letters gets them. The columns are made anew with the next key.
+    fn make_room(&mut self) -> bool {
+        let most = self.input.len().saturating_sub(KEEP_OPEN); let (mut segs, mut end): (Vec<Seg>, usize) = (vec![], 0);
+        // Keys that were passed over stay what they are.
+        let plain = |segs: &mut Vec<Seg>, keys: &[u8]| { let text = letters(keys); if !text.is_empty() { segs.push(Seg { text, key: vec![], sid: NONE, lm: LM_NONE, ja: false }); } };
+        for h in self.best_final().map_or(vec![], |b| self.chain(b)) {
+            let h = self.hy[h as usize]; let s = self.st[h.state as usize]; let (from, to) = (s.start as usize, s.end as usize);
+            if from > end { let at = from.min(most.max(end)); plain(&mut segs, &self.input[end..at]); end = at; if at < from { break; } }
+            if to > most && end > 0 { break; } segs.push(self.seg(h.word, h.state)); end = to;
+        }
+        if end == 0 { plain(&mut segs, &self.input[..most]); end = most; } let gone = self.past(end); if gone == 0 || gone >= self.input.len() { return false; }
+        // What the last strokes were is still open, as far as it makes no difference to the front.
+        let front = self.input[..gone].to_vec(); let near = self.near.get(gone..).map_or(vec![], <[_]>::to_vec); let by = gone as u16;
+        for r in &mut self.runs {
+            r.v.retain(|x| x.input.len() > gone && x.input.starts_with(&front)); r.typed = if r.typed == usize::MAX { r.typed } else { r.typed.saturating_sub(gone) };
+            for x in &mut r.v { x.input.drain(..gone); x.slid.retain(|&e| e > by); for e in &mut x.slid { *e -= by; } x.strokes.retain(|s| s.from >= by); for s in &mut x.strokes { s.from -= by; s.to -= by; } }
+        }
+        self.runs.retain(|r| !r.v.is_empty());
+        self.drawn = None; self.alts.clear(); self.offers.clear(); let (input, slid) = self.use_up(end); self.near = near;
+        self.fixed.push(Fixed { text: segs.iter().map(|s| s.text.as_str()).collect(), input, slid, segs, lacks: 0.0, auto: true }); self.reset_lattice(); true
+    }
     fn unfix(&mut self) -> bool {
         let Some(f) = self.fixed.pop() else { return false }; self.edit = None; self.runs.clear(); self.strokes.clear(); self.sure.clear();
         let mut i = f.input; let n = i.len() as u16; i.append(&mut self.input); self.input = i; for e in &mut self.slid { *e += n; } self.slid.splice(0..0, f.slid); self.told.clear(); self.reset_lattice(); self.refresh(); true
@@ -495,7 +524,7 @@ impl Zh {
         self.edit = Some(e).filter(|e| e.at < self.input.len()); self.reset_lattice(); self.refresh();
     }
     fn push_at(&mut self, mut e: Edit, c: u8, near: &[(u8, f32)]) -> bool {
-        if self.input.len() + 3 > MAX_INPUT { return false; }
+        if self.keys() + 3 > MAX_ALL { return false; }
         if c == b'\'' {
             if self.before().is_none_or(|b| b == b'\'') { return false; }
             if e.at == self.input.len() { self.edit = None; return self.push(c, near); }
@@ -517,7 +546,7 @@ impl Zh {
         if !self.glide_open { self.glide_open = true; if !e.fresh && e.from < e.at { if e.at == self.input.len() || self.input[e.at] != b'\'' { self.rewrite(e.at, e.at, b"'", &[]); } e.at += 1; e.from = e.at; } }
         let d = self.d.clone(); let hits = d.glide(&mut self.glider, path, keys, 4); let mut best: Option<(f32, Vec<u8>)> = None;
         for h in hits {
-            let p = h.key.iter().map(|&s| SYL[s as usize]).collect::<Vec<_>>().join("'").into_bytes(); if self.input.len() - (e.at - e.from) + p.len() + 3 > MAX_INPUT { continue; }
+            let p = h.key.iter().map(|&s| SYL[s as usize]).collect::<Vec<_>>().join("'").into_bytes(); if self.keys() - (e.at - e.from) + p.len() + 3 > MAX_ALL { continue; }
             self.write_at(&mut e, &p); let cost = h.shape + crate::glide::W_LM * self.best_final().map_or(99.0, |b| self.hy[b as usize].score); if best.as_ref().is_none_or(|b| cost < b.0) { best = Some((cost, p)); }
         }
         let Some((_, p)) = best else { self.edit = Some(e); self.reset_lattice(); self.refresh(); return false }; self.write_at(&mut e, &p); self.edit = Some(e); true
@@ -540,7 +569,7 @@ impl Zh {
     pub fn glide(&mut self, path: &[(f32, f32)], keys: &crate::glide::Keys) -> bool {
         if self.py.scheme() != Scheme::Full { return false; } if let Some(e) = self.edit { return self.stroke_at(e, path, keys); } self.offers.clear();
         // The first time around, find out what the strokes before this one left open.
-        if !self.glide_open || self.drawn.is_none() { self.drawn = Some(self.reading()); self.before = self.open(); if !self.is_composing() { self.sure.clear(); } }
+        if !self.glide_open || self.drawn.is_none() { if self.keys() + STROKE > MAX_ALL { return false; } if self.input.len() + STROKE > MAX_INPUT { self.make_room(); } self.drawn = Some(self.reading()); self.before = self.open(); if !self.is_composing() { self.sure.clear(); } }
         self.glide_open = true; let d = self.d.clone(); let hits = d.glide(&mut self.glider, path, keys, GUESSES); self.alts.clear(); self.near.clear();
         let before = std::mem::take(&mut self.before); let mut tried: Vec<(Reading, String)> = vec![]; let mut best = f32::MAX; let mut plain = usize::MAX; let path = self.glider.drawn(path);
         for (i, r) in before.v.iter().enumerate() {
@@ -609,7 +638,10 @@ impl Zh {
     pub fn clear(&mut self) { self.input.clear(); self.edit = None; self.slid.clear(); self.told.clear(); self.offers.clear(); self.near.clear(); self.drawn = None; self.runs.clear(); self.strokes.clear(); self.alts.clear(); self.fixed.clear(); self.manual = false; self.cands.clear(); self.extra.clear(); self.ja.clear(); self.reset_lattice(); }
     /// The cursor moved or the field changed: what we committed last is no longer the context.
     pub fn forget_context(&mut self) { self.ctx = (LM_BOS, NONE); self.last_seg = None; self.said.clear(); if !self.is_composing() { self.clear(); } }
-    pub fn raw(&self) -> String { let mut s: String = self.fixed.iter().map(|f| f.text.as_str()).collect(); s.extend(self.input.iter().filter(|c| **c != b'\'').map(|&c| zhuyin::show(c))); s }
+    /// The letters, except where the user has chosen something for them.
+    pub fn raw(&self) -> String { let mut s: String = self.fixed.iter().map(|f| if f.auto { letters(&f.input) } else { f.text.clone() }).collect(); s.push_str(&letters(&self.input)); s }
+    /// How many keys there are, settled or not.
+    fn keys(&self) -> usize { self.fixed.iter().map(|f| f.input.len()).sum::<usize>() + self.input.len() }
 
     fn refresh(&mut self) {
         if self.input.is_empty() { self.cands.clear(); self.extra.clear(); self.ja.clear(); self.reset_lattice(); return; }
@@ -864,16 +896,13 @@ impl Zh {
                 own.push(Cand::new(Ref::Word { word: if w.sid != NONE { w.sid } else { u | USER_BIT }, state: si }, n as u16, s.cost - (W_S * (-st - 3.0 - more).exp() + used).ln()));
             }
             if s.node == NONE { continue; }
-            let mut stack = vec![(s.node, 0u8)]; let mut budget = 200;
-            while let Some((nd, extra)) = stack.pop() {
-                for ch in d.children(nd) {
-                    budget -= 1; if budget < 0 { break; }
-                    let pen = s.cost + 4.0 + extra as f32;
-                    let lim = if found.len() >= 3 { found[2].cost } else { 19.0 };
-                    if d.node_best(ch) + pen >= lim { continue; }
-                    if let Some(w) = d.node_words(ch).next() { let v = d.cost(w) + pen; if v < lim { found.push(Cand::new(Ref::Word { word: w, state: si }, n as u16, v)); found.sort_by(|a, b| a.cost.total_cmp(&b.cost)); found.truncate(3); } }
-                    if extra < 4 { stack.push((ch, extra + 1)); }
-                }
+            // The most promising branch first: nothing below a node costs less than `node_best`, so the first one that is too much ends it.
+            let most = |f: &[Cand]| f.get(2).map_or(19.0, |c| c.cost); let mut heap = BinaryHeap::new(); let mut budget = 200;
+            let open = |heap: &mut BinaryHeap<_>, node: u32, extra: u8, lim: f32| for ch in d.children(node) { let v = d.node_best(ch) + s.cost + 4.0 + extra as f32; if v < lim { heap.push((Reverse((v * 64.0) as u32), ch, extra)); } }; open(&mut heap, s.node, 0, most(&found));
+            while let Some((Reverse(v), ch, extra)) = heap.pop() {
+                if v as f32 / 64.0 >= most(&found) || budget == 0 { break; } budget -= 1;
+                if let Some(w) = d.node_words(ch).next() { let v = d.cost(w) + s.cost + 4.0 + extra as f32; if v < most(&found) { found.push(Cand::new(Ref::Word { word: w, state: si }, n as u16, v)); found.sort_by(|a, b| a.cost.total_cmp(&b.cost)); found.truncate(3); } }
+                if extra < 4 { open(&mut heap, ch, extra + 1, most(&found)); }
             }
         }
         own.sort_unstable_by(|a, b| a.cost.total_cmp(&b.cost)); own.truncate(3); group.extend(own); group.extend(found);
@@ -1043,7 +1072,7 @@ impl Zh {
         // The place among the Chinese ones is what says how good the guess was.
         let i = guess.unwrap_or_else(|| place(self, match c.r { Ref::Ja(k) => self.cands.iter().position(|x| Some(x.r) == self.ja[k as usize].of).unwrap_or(i), _ => i }));
         let written = match c.r { Ref::Ja(k) => { let j = &self.ja[k as usize]; let t = j.text.clone(); match j.of { Some(r) => c.r = r, None => { self.extra.push(t.clone()); c.r = Ref::Text(self.extra.len() as u32 - 1); } } Some(t) } _ => None };
-        if let Ref::Predict(w) = c.r { let mut s = self.predicted_seg(w); s.ja = written.is_some(); let t = written.unwrap_or_else(|| s.text.clone()); let n = t.chars().count(); self.finish(vec![s], vec![n], i); return Some(Commit { text: t }); }
+        if let Ref::Predict(w) = c.r { let mut s = self.predicted_seg(w); s.ja = written.is_some(); let t = written.unwrap_or_else(|| s.text.clone()); let n = t.chars().count(); self.finish(vec![s], vec![(n, 0.0)], i); return Some(Commit { text: t }); }
         let mut segs: Vec<Seg> = match c.r {
             Ref::Sentence(h) => self.chain(h).into_iter().map(|h| { let h = self.hy[h as usize]; self.seg(h.word, h.state) }).collect(),
             Ref::Rival(i) => self.rivals.get(i).iter().map(|&h| { let h = self.hy[h as usize]; self.seg(h.word, h.state) }).collect(),
@@ -1052,14 +1081,25 @@ impl Zh {
             Ref::Predict(_) | Ref::Alt(_) | Ref::Ja(_) => return None,
         };
         if written.is_some() { for s in &mut segs { s.ja = true; } }
-        if i > 0 { self.manual = true; }
+        if i > 0 { self.manual = true; } let lacks = if written.is_none() { self.lacks(&c) } else { 0.0 };
         let (used, slid) = self.use_up(c.consumed as usize);
-        self.fixed.push(Fixed { text: written.unwrap_or_else(|| segs.iter().map(|s| s.text.as_str()).collect()), input: used, slid, segs });
+        self.fixed.push(Fixed { text: written.unwrap_or_else(|| segs.iter().map(|s| s.text.as_str()).collect()), input: used, slid, segs, lacks, auto: false });
         if !self.input.is_empty() { self.reset_lattice(); self.refresh(); return None; }
         let text = self.fixed.iter().map(|f| f.text.as_str()).collect();
-        let sizes = self.fixed.iter().flat_map(sizes).collect(); let segs = std::mem::take(&mut self.fixed).into_iter().flat_map(|f| f.segs).collect();
+        let sizes = self.fixed.iter().flat_map(|f| sizes(f).into_iter().map(|n| (n, f.lacks))).collect(); let segs = std::mem::take(&mut self.fixed).into_iter().flat_map(|f| f.segs).collect();
         self.finish(segs, sizes, i);
         Some(Commit { text })
+    }
+
+    /// How many more uses the chosen word needs to come before the best of what stood in front of it. With thousands of words written, a use or two would not be seen.
+    /// Only a word that was all of the input was looked for as such: within a sentence it says more about that sentence. And a single character is no better than 的 or 在 everywhere for having been right once.
+    fn lacks(&self, c: &Cand) -> f32 {
+        let Ref::Word { word, state } = c.r else { return 0.0 }; if !self.fixed.is_empty() || (c.consumed as usize) < self.input.len() || abroad(word).is_some() || word & (USER_BIT | LATIN) == LATIN { return 0.0; }
+        let s = self.st[state as usize]; let (u, len) = if word & USER_BIT != 0 { let u = word & !USER_BIT; (u, self.user.word(u).key.len()) } else { (self.user.by_sid(word), self.d.depth_of(word)) };
+        // 怎么样 is not to come before 怎么 because it was chosen for zenme.
+        if len < 2 || s.depth as usize != len { return 0.0; }
+        let best = self.cands.iter().take_while(|x| x.r != c.r).filter(|x| x.consumed == c.consumed && matches!(x.r, Ref::Word { .. } | Ref::Sentence(_) | Ref::Rival(_))).map(|x| x.cost).fold(f32::MAX, f32::min);
+        if best > c.cost { return 0.0; } self.user.uses_for(u, ((s.cost - best).exp() * AHEAD - (s.cost - c.cost).exp()) / W_U)
     }
 
     /// Takes the first `n` keys away, with the separators behind them, and returns them with the ends of what was slid. What was picked by hand for the rest still holds.
@@ -1101,7 +1141,7 @@ impl Zh {
             let key = &s.key[..left.min(s.key.len())]; if key.len() < left || !part(text.clone(), key) { for (k, c) in text.chars().enumerate() { part(c.into(), key.get(k..k + 1).unwrap_or(&[])); } } left = 0;
         }
         self.edit = None; self.drawn = None; self.runs.clear(); self.alts.clear(); self.manual = true; self.offers.clear(); let (used, slid) = self.use_up(end);
-        self.fixed.push(Fixed { text: segs.iter().map(|s| s.text.as_str()).collect(), input: used, slid, segs }); self.reset_lattice(); self.refresh(); true
+        self.fixed.push(Fixed { text: segs.iter().map(|s| s.text.as_str()).collect(), input: used, slid, segs, lacks: 0.0, auto: false }); self.reset_lattice(); self.refresh(); true
     }
 
     /// The Japanese was wanted, or it stood in front of the Chinese and was not.
@@ -1152,16 +1192,17 @@ impl Zh {
     /// The English word in front was turned down for these letters: it lets something else go first.
     pub fn hold_english(&mut self) { if self.cands.len() > 1 && matches!(self.cands[0].r, Ref::Text(t) if english(&self.extra[t as usize])) { self.cands.swap(0, 1); } }
 
-    fn finish(&mut self, segs: Vec<Seg>, sizes: Vec<usize>, picked: usize) {
+    /// `sizes`: how many characters each of `segs` takes up in the text, and how many uses it lacked to come first.
+    fn finish(&mut self, segs: Vec<Seg>, sizes: Vec<(usize, f32)>, picked: usize) {
         let pieces = segs.len();
-        if !self.learn { for &n in &sizes { self.user.say(n); } }
+        if !self.learn { for &(n, _) in &sizes { self.user.say(n); } }
         if self.learn {
             let mut prev = self.ctx.1;
-            for (s, &n) in segs.iter().zip(&sizes) {
+            for (s, &(n, lacks)) in segs.iter().zip(&sizes) {
                 self.user.say(n);
                 if s.key.is_empty() { prev = NONE; continue; }
                 // Going past the first candidate is a correction: weigh it so it leads next time.
-                let w = if picked > 0 && pieces <= 2 { 4.0 } else { 1.0 };
+                let w = if picked > 0 && pieces <= 2 { 4.0 } else { 1.0f32 }.max(lacks.min(MOST_USES));
                 prev = self.user.observe(prev, &s.key, &s.text, s.sid, w);
             }
             let syl: usize = segs.iter().map(|s| s.key.len()).sum();
@@ -1225,6 +1266,9 @@ impl Zh {
 
 /// Cost of an event with another way to happen, of probability `p`.
 #[inline] fn more(cost: f32, p: f32) -> f32 { -((-cost).exp() + p).ln() }
+
+/// What was typed, without the marks between syllables.
+fn letters(keys: &[u8]) -> String { keys.iter().filter(|c| **c != b'\'').map(|&c| zhuyin::show(c)).collect() }
 
 /// How many characters every word of `f` takes up in its text. Where that says something else than the words, because it is written
 /// the Japanese way, everything between those that are still there counts for the last of them.

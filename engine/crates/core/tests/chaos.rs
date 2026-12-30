@@ -96,3 +96,21 @@ fn candidates_after_typing_in_the_middle() {
         assert!(same > 80, "{scheme:?} {same}");
     }); });
 }
+/// However much is typed at once, no key is lost and all of it can be taken back.
+#[test]
+fn far_too_much_at_once() {
+    use typemore_core::{japan::Japan, user::User, zh::Zh, zhdict::ZhDict};
+    let Ok(dict) = std::env::var("TYPEMORE_DICT") else { return }; let dict = Path::new(&dict); let d = std::sync::Arc::new(ZhDict::open(&dict.join("zh.bin")).unwrap()); let jp = Japan::open(&dict.join("jp.bin")).ok().map(std::sync::Arc::new);
+    std::thread::scope(|sc| for (n, scheme) in [Scheme::Full, Scheme::T9, Scheme::Flypy, Scheme::Zhuyin, Scheme::Full].into_iter().enumerate() { let (d, jp) = (&d, &jp); sc.spawn(move || {
+        let mut z = Zh::new(d.clone(), User::default()); z.japan = jp.clone(); z.configure(scheme, 0, true); let mut r = 0x9E3779B97F4A7C15u64; let mut rnd = |n: usize| { r ^= r << 13; r ^= r >> 7; r ^= r << 17; (r >> 11) as usize % n };
+        let words: &[&str] = match (n, scheme) { (4, _) => &["v", "https", "www", "uuu", "ni", "iiii", "example", "hao", "qwrt"], (_, Scheme::T9) => &["96", "636", "6464", "8426", "78", "74264"], (_, Scheme::Flypy) => &["wo", "mf", "mk", "tm", "qu", "uh"], (_, Scheme::Zhuyin) => &["ㄨㄛˇ", "ㄇㄣ˙", "ㄇㄧㄥˊ", "ㄊㄧㄢ", "ㄒㄧ"], _ => &["wo", "men", "ming", "tian", "qu", "shang", "hai", "xian", "zh", "zhuang"] };
+        for round in 0..6 {
+            z.committed_other(); let mut typed: Vec<char> = vec![]; let much = [90, 100, 140, 200, 500, 900][round];
+            while typed.len() < much { if rnd(6) == 0 && !typed.is_empty() { for _ in 0..rnd(9).min(typed.len()) { assert!(z.backspace()); typed.pop(); } } for c in words[rnd(words.len())].chars() { assert!(z.push(if scheme == Scheme::Zhuyin { typemore_core::zhuyin::byte(c).unwrap() } else { c as u8 }, &[])); typed.push(c); } assert!(z.input().len() <= 96); }
+            assert_eq!(z.raw(), typed.iter().collect::<String>(), "{scheme:?}"); assert_eq!(z.line().iter().map(|p| p.text.as_str()).collect::<String>().chars().filter(|c| c.is_ascii()).count() > 0, scheme != Scheme::Zhuyin || n == 4);
+            // The first word is open again, and everything behind it with it.
+            if round < 4 { z.point(0); assert_eq!(z.raw(), typed.iter().collect::<String>()); let n = z.line().len(); z.point(n); assert!(z.push(b'\'', &[])); assert_eq!(z.raw(), typed.iter().collect::<String>()); assert!(z.backspace()); }
+            let mut n = 0; while z.is_composing() { assert!(z.backspace()); n += 1; } assert_eq!(n, typed.len(), "{scheme:?} {much}");
+        }
+    }); });
+}

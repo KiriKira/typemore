@@ -14,6 +14,8 @@ pub type FxMap<K, V> = HashMap<K, V, BuildHasherDefault<Fx>>;
 
 pub const NONE: u32 = u32::MAX;
 const HALF_LIFE: f32 = 3000.0;
+/// About what the uses of somebody who writes every day add up to, old ones counting less.
+const A_LOT: f32 = 4000.0;
 const MAX_WORDS: usize = 24_000;
 const MAX_NEXT: usize = 24;
 /// How many pieces of text can be taken back.
@@ -65,7 +67,10 @@ impl User {
     /// How much it is used, with what it is given on top.
     #[inline] pub fn worth(&self, i: u32) -> f32 { self.eff(i) + self.words[i as usize].lift }
     fn total(&self) -> f32 { decay(self.total, self.tick - self.total_at) }
-    #[inline] pub fn p_uni(&self, i: u32) -> f32 { self.worth(i) / (self.total() + 60.0) }
+    /// Its share of everything written. What it is given on top counts as it does for somebody who has written a lot: as a share of next to nothing, a handful of uses would make it as likely as 的.
+    #[inline] pub fn p_uni(&self, i: u32) -> f32 { let n = self.total() + 60.0; self.eff(i) / n + self.words[i as usize].lift / n.max(A_LOT) }
+    /// How many more uses raise the share of a word, new or not, by `more`.
+    pub fn uses_for(&self, i: u32, more: f32) -> f32 { let n = self.total() + 60.0; let to = more + if i == NONE { 0.0 } else { self.eff(i) / n }; if to < 1.0 { more * n / (1.0 - to) } else { f32::MAX } }
     #[inline] pub fn p_bi(&self, prev: u32, i: u32) -> f32 {
         if prev == NONE { return 0.0; }
         let Some(v) = self.next.get(&prev) else { return 0.0 };
@@ -185,7 +190,7 @@ impl User {
         }
         self.total = sum; self.total_at = self.tick; self.reindex(); self.dirty = true; if self.needs_compaction() { self.compact(); }
     }
-    /// Exactly these words are to rank as if they had been used so many times more, until this is called again. It is not learning: what was really used counts
+    /// Exactly these words are to rank as if they had been used so many times more by somebody who writes a lot, until this is called again. It is not learning: what was really used counts
     /// as before, for these words and all others, and nothing is left of it once a word is no longer among them.
     pub fn lift(&mut self, es: Vec<(Vec<u16>, String, u32, f32)>) {
         let mut want: HashMap<(Vec<u16>, String), (u32, f32)> = HashMap::new();
@@ -293,11 +298,17 @@ mod tests {
         }
         for _ in 0..200 { u.say(1); u.observe(NONE, &[1], "z", NONE, 1.0); } u.unsay(500); assert!(u.find(&[1], "z") != NONE); u.unsay(1);
     }
+    /// One choice is enough, however much was written before.
+    #[test] fn enough_uses() {
+        let mut u = User::default(); for i in 0..5000u32 { u.observe(NONE, &[(i % 300) as u16], &format!("w{}", i % 300), NONE, 1.0); }
+        for (i, t) in [(NONE, "new"), (u.find(&[7], "w7"), "w7")] { let had = if i == NONE { 0.0 } else { u.p_uni(i) }; let n = u.uses_for(i, 0.004); u.say(1); let i = u.observe(NONE, &[if t == "new" { 1 } else { 7 }], t, NONE, n); assert!((u.p_uni(i) - had - 0.004).abs() < 1e-4, "{t} {n}"); u.unsay(1); }
+        assert_eq!(u.uses_for(NONE, 1.5), f32::MAX); assert!(u.uses_for(NONE, -0.1) < 0.0);
+    }
     /// A lift leaves no trace, neither on other words nor on what the same words were really used.
     #[test] fn lifts() {
         let all = |u: &User| { let mut v: Vec<_> = u.iter().map(|(k, t, n)| (k.to_vec(), t.to_string(), n.to_bits())).collect(); v.sort(); v }; let e = |k: &[u16], t: &str, n: f32| (k.to_vec(), t.to_string(), NONE, n);
         let mut u = User::default(); let a = u.observe(NONE, &[3, 5], "ab", 7, 1.0); let b = u.observe(a, &[3, 9], "ac", NONE, 2.0); let was = all(&u); let (pa, pb) = (u.p_uni(a), u.p_uni(b));
-        u.lift(vec![e(&[3, 5], "ab", 8.0), e(&[4], "new", 20.0), e(&[4], "new", 5.0), e(&[], "x", 5.0), e(&[1], "y", f32::NAN)]); let n = u.find(&[4], "new"); assert!(u.p_uni(u.find(&[3, 5], "ab")) > pa && u.p_uni(n) > u.p_uni(a)); assert_eq!(u.p_uni(u.find(&[3, 9], "ac")), pb); assert_eq!(all(&u), was); assert_eq!(u.len(), 3);
+        u.lift(vec![e(&[3, 5], "ab", 8.0), e(&[4], "new", 20.0), e(&[4], "new", 5.0), e(&[], "x", 5.0), e(&[1], "y", f32::NAN)]); let n = u.find(&[4], "new"); let given = u.p_uni(u.find(&[3, 5], "ab")) - pa; assert!(given > 0.0 && u.p_uni(n) > given); assert!(u.p_uni(n) < 0.01, "somebody who has written next to nothing is not taken to write little else"); assert_eq!(u.p_uni(u.find(&[3, 9], "ac")), pb); assert_eq!(all(&u), was); assert_eq!(u.len(), 3);
         // The same again changes nothing, not even what can still be taken back.
         u.say(3); u.observe(NONE, &[4], "new", NONE, 1.0); u.lift(vec![e(&[4], "new", 20.0), e(&[3, 5], "ab", 8.0)]); u.unsay(3); assert_eq!(all(&u), was); u.observe(NONE, &[4], "new", NONE, 1.0); u.observe(NONE, &[3, 5], "ab", 7, 1.0);
         // In the file there are only the uses; a word without any goes with its lift.
