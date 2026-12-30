@@ -117,11 +117,11 @@ class Controller(private val ctx: Context, private val out: Out) {
         engine.posture = on
         if (!again || place(field) != place(f)) { dropEdits(); own = false; hushed = false } else stopUndo()
         field = f; shown = ""; base = ""; start = -1; hl = -1; fix = null; autoSpace = false; stroke = false; roaming = false; askedAt = 0L; climb = null; columnAt = -1; synchronized(way) { way.fill(0); more = false }; cursor = f.info.initialSelEnd; selection = abs(f.info.initialSelEnd - f.info.initialSelStart)
-        use(lang); listen(); engine.configure(mayLearn()); engine.reset(); wordContext(); publish(); caps(); span = minOf(f.info.initialSelStart, f.info.initialSelEnd) to maxOf(f.info.initialSelStart, f.info.initialSelEnd); regard()
+        use(lang); listen(); engine.configure(mayLearn()); engine.reset(); wordContext(); publish(); caps(); span = minOf(f.info.initialSelStart, f.info.initialSelEnd) to maxOf(f.info.initialSelStart, f.info.initialSelEnd); regard(); if (typer?.begun(f) == true) hush()
     }
     /** Keys typed while a dictionary is being unpacked, right after installing, queue up behind this. */
     private fun use(l: Int) { val wait = engine.waits(l); if (wait) out.dictionary(true, false); engine.use(l); if (wait) out.dictionary(false, engine.has(l)) }
-    fun end() = handler.post { settle(); log?.run { add("end"); flush() }; log = null; tr?.close(); tr = null; engine.reset(); dropEdits(); field = null; lost = ""; span = 0 to 0; regard(); Habits.save(); engine.saveSoon(); engine.release() }
+    fun end() = handler.post { settle(); log?.run { add("end"); flush() }; log = null; tr?.close(); tr = null; engine.reset(); dropEdits(); field = null; typer?.ended(); lost = ""; span = 0 to 0; regard(); Habits.save(); engine.saveSoon(); engine.release() }
     private var hidden = false
     private fun mayLearn() = !hidden && field?.learn != false
     fun incognito(on: Boolean) = handler.post { hidden = on; listen(); if (engine.lang >= 0) engine.configure(mayLearn()) }
@@ -147,7 +147,7 @@ class Controller(private val ctx: Context, private val out: Out) {
 
     private fun before(n: Int): String = tr?.let { it.before.takeLast(n) } ?: ic?.getTextBeforeCursor(n, 0)?.toString() ?: ""
     private fun commit(s: String) {
-        if (s.isEmpty()) return; log?.add("commit") { put("s", s) }
+        if (s.isEmpty()) return; byHand(); log?.add("commit") { put("s", s) }
         val t = tr; if (t != null) { t.commit(s); shown = ""; return }
         val gone = if (shown.isNotEmpty()) base else selected()
         val at = if (start >= 0) start else if (cursor >= 0) cursor - selection else -1; ic?.commitText(s, 1); cursor = if (at >= 0) at + s.length else -1; selection = 0; shown = ""; start = -1; base = ""; note(gone, s, cursor)
@@ -280,13 +280,13 @@ class Controller(private val ctx: Context, private val out: Out) {
     }
     /** A new line where Enter does something else. */
     fun newline() = handler.post { if (field == null) return@post; log?.add("line"); if (engine.lang >= 0 && engine.composing) { if (engine.lang == Lang.EN) finishWord(false) else { engine.raw(); flush() } }; commit("\n"); engine.other(); publish(); caps() }
-    private fun key(code: Int, meta: Int = 0) { val c = ic ?: return; val t = SystemClock.uptimeMillis(); val fl = KeyEvent.FLAG_SOFT_KEYBOARD or KeyEvent.FLAG_KEEP_TOUCH_MODE
+    private fun key(code: Int, meta: Int = 0) { byHand(); val c = ic ?: return; val t = SystemClock.uptimeMillis(); val fl = KeyEvent.FLAG_SOFT_KEYBOARD or KeyEvent.FLAG_KEEP_TOUCH_MODE
         c.sendKeyEvent(KeyEvent(t, t, KeyEvent.ACTION_DOWN, code, 0, meta, KeyCharacterMap.VIRTUAL_KEYBOARD, 0, fl)); c.sendKeyEvent(KeyEvent(t, t, KeyEvent.ACTION_UP, code, 0, meta, KeyCharacterMap.VIRTUAL_KEYBOARD, 0, fl)) }
 
     // ---------------------------------------------------------------- deleting and moving
 
     fun delete(repeat: Int = 0) = handler.post {
-        val f = field ?: return@post; lastSpace = 0; log?.add("delete") { put("held", repeat) }; if (repeat == 0) { if (tr?.text != lostAt || tr?.before != lostTo) lost = ""; if (mayLearn()) Habits.back() }
+        val f = field ?: return@post; byHand(); lastSpace = 0; log?.add("delete") { put("held", repeat) }; if (repeat == 0) { if (tr?.text != lostAt || tr?.before != lostTo) lost = ""; if (mayLearn()) Habits.back() }
         if (hl >= 0) { hl = -1; engine.read(0, PAGE); compose(engine.preedit); publish(); return@post }
         if (engine.lang >= 0 && engine.composing) { engine.backspace(); flush(); if (base.isNotEmpty() && tracks()) out.undoable(); if (!engine.composing) caps(); return@post }
         val x = fix; fix = null
@@ -670,21 +670,33 @@ class Controller(private val ctx: Context, private val out: Out) {
     fun retranslate() = handler.post { tr?.redo() }
 
     private fun put(s: String) { val t = tr; if (t != null) t.commit(s, true) else commit(s) }
+    /** Codes are typed one character after another, see [CodeTyper]. */
+    private var typer: CodeTyper? = null; private var typing = false
+    /** Somebody else is at the keys. */
+    private fun byHand() { if (!typing) typer?.stop() }
+    /** Nothing in this field is written down any more. */
+    private fun hush() { hushed = true; log?.flush(); log = null }
     /**
-     * Puts a code into the field for it. [over]: the user asked for it, and it takes the place of whatever is there. Otherwise [f] has to be
-     * empty, and [done] hears a moment later whether the code is there now. Not every app takes what it did not get from its own keys.
+     * Types a code into the field, or into the boxes there are for it. [asked]: the user wants it here, and where a code belongs it takes the
+     * place of whatever is there. Otherwise [f] has to be empty, and [done] hears whether the code is there now. Not every app takes what it
+     * did not get from its own keys.
      */
-    fun fill(f: Field, code: String, over: Boolean, done: (Boolean) -> Unit = {}) = handler.post {
-        val c = field?.ic ?: return@post; if (over) settle() else if (field !== f || tr != null || shown.isNotEmpty() || !c.getSelectedText(0).isNullOrEmpty()) return@post
+    fun fill(f: Field, code: String, asked: Boolean, done: (Boolean) -> Unit = {}) = handler.post {
+        val at = field ?: return@post; val c = at.ic ?: return@post
+        if (asked) { if (tr != null) { pasted(code, true); return@post }; settle() } else if (at !== f || tr != null || shown.isNotEmpty() || !c.getSelectedText(0).isNullOrEmpty()) return@post
         val a = c.getTextBeforeCursor(LONG, 0); val b = c.getTextAfterCursor(LONG, 0)
-        if (!over && (a == null || b == null || a.isNotEmpty() || b.isNotEmpty())) return@post
-        if (over && tr == null && !(a.isNullOrEmpty() && b.isNullOrEmpty())) { c.deleteSurroundingText(a?.length ?: 0, b?.length ?: 0); dropEdits(); cursor = -1 }
-        pasted(code, true)
-        // Gone on to a field for something else, or to no field at all, the app has had what it wanted.
-        val at = place(f); if (!over) handler.postDelayed({ val n = field; done(if (place(n) == at) says(code) else n == null || !n.code && !n.digits) }, 300)
+        if (!asked && (a == null || b == null || a.isNotEmpty() || b.isNotEmpty())) return@post
+        typer?.stop(); hush()
+        if (asked && (at.code || at.digits) && !(a.isNullOrEmpty() && b.isNullOrEmpty())) { c.deleteSurroundingText(a?.length ?: 0, b?.length ?: 0); dropEdits(); cursor = -1 }
+        history.open()
+        typer = CodeTyper(code, at, asked, handler, object : CodeTyper.Editor {
+            override fun text(): String? { val e = ic ?: return null; return (e.getTextBeforeCursor(LONG, 0) ?: return null).toString() + (e.getTextAfterCursor(LONG, 0) ?: "") }
+            override fun type(c: Char) { typing = true; try { commit(c.toString()) } finally { typing = false }; engine.other() }
+            override fun select(n: Int) { ic?.setSelection(0, n); selection = n; cursor = n }
+            override val busy get() = tr != null || shown.isNotEmpty() || engine.composing
+            override fun done(there: Boolean) { typer = null; history.close(); if (field != null) { publish(); caps() }; done(there) }
+        }).also { it.start() }
     }
-    /** Some apps write a code with a gap in the middle. */
-    private fun says(code: String): Boolean { val c = ic ?: return false; return ("${c.getTextBeforeCursor(LONG, 0) ?: ""}${c.getTextAfterCursor(LONG, 0) ?: ""}").filter(Char::isLetterOrDigit).equals(code.filter(Char::isLetterOrDigit), true) }
     fun paste(text: String, secret: Boolean = false) = handler.post { if (field != null) pasted(text, secret) }
     private fun pasted(text: String, secret: Boolean) { settle(); if (tr != null) lost = ""; val l = log; log = null; put(text); if (secret) { hushed = true; l?.flush() } else { log = l; l?.add("paste") { put("n", text.length) } }; engine.other(); publish(); caps(); if (!secret && tracks()) out.undoable() }
     private val geckos = ConcurrentHashMap<String, Boolean>()

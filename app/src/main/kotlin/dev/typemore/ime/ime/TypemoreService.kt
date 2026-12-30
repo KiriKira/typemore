@@ -383,7 +383,7 @@ class TypemoreService : InputMethodService(), KeyboardView.Host, StripView.Host,
     private var offered: Code? = null
     /** Whatever came last is offered, a copy or a code. A code is a secret like a password: neither translated nor written down. */
     private fun offer(k: Code, s: StripView) {
-        val text = str(S.code_offer, k.text); val take: () -> Unit = { Codes.done(k); if (translating) translate(false); val f = field; if (f != null && (f.code || f.digits)) ctl.fill(f, k.text, true) else ctl.paste(k.text, true) }
+        val text = str(S.code_offer, k.text); val take: () -> Unit = { Codes.done(k); if (translating) translate(false); field?.let { ctl.fill(it, k.text, true) } }
         offered = k; stage?.fills?.lead(R.drawable.ic_key, text, theme, f = take) ?: s.prompt(StripView.Offer(R.drawable.ic_key, text, take, null) { Codes.done(k) }); ui.removeCallbacks(retract); ui.postDelayed(retract, 60_000)
     }
     /** Typed in by itself where a code is asked for. A field for digits that does not say so has to be waiting for it: what was on the screen when it came. The offer stays until the code is really there. */

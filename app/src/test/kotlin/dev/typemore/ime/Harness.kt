@@ -43,7 +43,7 @@ class Harness(type: Int = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_
     /** Every way an app was asked to send: by an action, by "ctrl" or by "enter"; and what it does then, with nothing at all as long as this is null. */
     val asked = java.util.concurrent.CopyOnWriteArrayList<String>(); var onSend: ((String) -> Unit)? = null
     private fun ask(how: String) { asked += how; android.os.Handler(Looper.getMainLooper()).post { onSend?.invoke(how) } }
-    private fun connect(e: EditText) = object : android.view.inputmethod.InputConnectionWrapper(e.onCreateInputConnection(info) ?: android.view.inputmethod.BaseInputConnection(e, true).also { info.inputType = e.inputType }, false) {
+    private fun connect(e: EditText) = object : android.view.inputmethod.InputConnectionWrapper(e.onCreateInputConnection(info) ?: android.view.inputmethod.BaseInputConnection(e, true).also { info.inputType = e.inputType }, true) {
         override fun performContextMenuAction(id: Int): Boolean { if (id != android.R.id.undo && id != android.R.id.redo) return super.performContextMenuAction(id); menus += id; return answers != Answers.ALL || super.performContextMenuAction(id) }
         override fun setSelection(start: Int, end: Int): Boolean { if (!puts) return true; val r = super.setSelection(start, end); if (moves) android.os.Handler(Looper.getMainLooper()).post { tell(e) }; return r }
         override fun performEditorAction(action: Int): Boolean { ask("action $action"); return true }
@@ -60,9 +60,11 @@ class Harness(type: Int = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_
     /** Gives the field a width, and with it lines to go up and down in. */
     fun page(text: String, at: Int, width: Int = 600) { moves = true; edit.layoutParams = android.view.ViewGroup.LayoutParams(width, -2); edit.setText(text); edit.setSelection(at); edit.measure(android.view.View.MeasureSpec.makeMeasureSpec(width, android.view.View.MeasureSpec.EXACTLY), 0); edit.layout(0, 0, width, edit.measuredHeight); start(); toldS = at; toldE = at }
     private fun tell(e: EditText) { val s = e.selectionStart; val n = e.selectionEnd; if (s == toldS && n == toldE) return; service.onUpdateSelection(toldS, toldE, s, n, -1, -1); toldS = s; toldE = n }
-    fun start() { info.initialSelStart = edit.selectionStart; info.initialSelEnd = edit.selectionEnd; val f = android.inputmethodservice.InputMethodService::class.java.getDeclaredField("mStartedInputConnection").apply { isAccessible = true }; f.set(service, ic); service.onStartInputView(info, false); settle() }
+    fun start(again: Boolean = false) { info.initialSelStart = edit.selectionStart; info.initialSelEnd = edit.selectionEnd; val f = android.inputmethodservice.InputMethodService::class.java.getDeclaredField("mStartedInputConnection").apply { isAccessible = true }; f.set(service, ic); service.onStartInputView(info, again); settle() }
     /** Moves on to another field. */
     fun focus(e: EditText) { service.onFinishInputView(false); settle(); edit = e; ic = connect(e); start() }
+    /** The same as a web page does it, which is one field for Android whatever has the focus on it. What still goes to the old one is lost. */
+    fun refocus(e: EditText) { (ic as android.view.inputmethod.InputConnectionWrapper).setTarget(object : android.view.inputmethod.BaseInputConnection(edit, true) { override fun getTextBeforeCursor(n: Int, f: Int) = null; override fun getTextAfterCursor(n: Int, f: Int) = null; override fun commitText(t: CharSequence?, n: Int) = false }); edit = e; ic = connect(e); start(true) }
     /** The candidate at [x], without choosing it. */
     fun stripText(x: Float): String {
         val s = stage.strip; val i = StripView::class.java.getDeclaredMethod("candAt", Float::class.javaPrimitiveType).apply { isAccessible = true }.invoke(s, x) as Int
