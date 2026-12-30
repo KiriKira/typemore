@@ -4,6 +4,8 @@
 
 手机上是一段和文乃的对话（`Tuner.kt`）：出方案后可以接着聊，她能修改还在等你决定的方案。停止、出错后重试、换模型都接着原来的对话，点“新对话”才重新开始。对话只在内存里，不写进文件。
 
+和模型说话的是 `llm/Agent.kt`，会三种接口：Anthropic、Chat Completions、Responses。OpenAI 会思考的模型在 Chat Completions 里不能边思考边用工具，GPT-6.1 Terra 等的工具调用官方只支持 Responses，所以 OpenAI 官方地址上的这些模型直接用 Responses（`store` 为 false，对话不留在那边）；中转站的报错里让改用 `/v1/responses` 时也会换过去。报错时，服务商的原话会一起显示。
+
 ## 工具
 
 | 名称 | 作用 | 谁能用 |

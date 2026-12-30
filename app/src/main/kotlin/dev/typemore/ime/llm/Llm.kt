@@ -75,7 +75,7 @@ object Llm {
     internal fun explain(e: Exception) = when (e) { is Failure -> e.message!!; is java.net.UnknownHostException -> str(S.llm_no_host); is java.net.SocketTimeoutException -> str(S.llm_timeout); is javax.net.ssl.SSLException -> str(S.llm_ssl, e.message ?: ""); is java.net.MalformedURLException -> str(S.llm_bad_url); else -> e.message ?: e.javaClass.simpleName }
 
     internal fun endpoint(p: Profile, tail: String): String { var u = p.url.trim().trimEnd('/')
-        for (x in listOf("/chat/completions", "/messages", "/models")) u = u.removeSuffix(x)
+        for (x in listOf("/chat/completions", "/responses", "/messages", "/models")) u = u.removeSuffix(x)
         return if (p.anthropic && !u.endsWith("/v1")) "$u/v1/$tail" else "$u/$tail" }
 
     internal fun body(p: Profile, system: String, user: String, way: JSONObject? = null): JSONObject {
@@ -101,11 +101,15 @@ object Llm {
     internal fun check(c: HttpURLConnection) {
         val code = c.responseCode; if (code in 200..299) return
         val t = runCatching { c.errorStream?.bufferedReader()?.use { it.readText().take(4000) } }.getOrNull() ?: ""
-        val m = runCatching { val o = JSONObject(t); (o.opt("error") as? JSONObject)?.optString("message") ?: o.optString("error").ifEmpty { o.optString("message") } }.getOrNull()?.takeIf { it.isNotBlank() }?.take(200)
+        val m = said(t)
         val gone = code == 404 || code == 410 || code in 400..422 && GONE.containsMatchIn(t)
         val why = str(when { gone -> S.llm_code_gone; code == 401 || code == 403 -> S.llm_code_denied; code == 402 -> S.llm_code_broke; code == 429 -> S.llm_code_busy; code in 300..399 -> S.llm_code_moved; else -> S.llm_code_down }, code)
-        throw Failure(if (m != null) str(S.llm_from, why, m) else why, code == 429 || code >= 500, code, gone, m ?: "")
+        throw Failure(if (m != null) str(S.llm_from, why, m.take(200)) else why, code == 429 || code >= 500, code, gone, m ?: "")
     }
+    /** The provider's own words in an answer that is an error, whichever way it wraps them. A web page says nothing. */
+    internal fun said(t: String): String? { val o = runCatching { if (t.trimStart().startsWith("[")) JSONArray(t).getJSONObject(0) else JSONObject(t) }.getOrNull(); fun JSONObject.word(k: String) = if (isNull(k)) "" else optString(k)
+        val s = if (o == null) t.takeIf { !it.trimStart().startsWith("<") }.orEmpty() else (o.opt("error") as? JSONObject)?.let { e -> listOf(e.word("message"), e.optJSONObject("metadata")?.word("raw").orEmpty()).filter { it.isNotBlank() }.joinToString(" ") }?.ifEmpty { null } ?: listOf("error", "message", "detail").map { o.word(it) }.firstOrNull { it.isNotBlank() }.orEmpty()
+        return s.replace(Regex("\\s+"), " ").trim().take(1000).ifEmpty { null } }
     private val GONE = Regex("(?i)model[^{}]{0,120}(not (exist|found|available)|deprecat|retired|decommission|no longer|discontinued)|not a valid model|model_not_found|模型[^{}]{0,60}(不存在|下线|下架|停用|弃用)")
 
     private fun stream(p: Profile, system: String, user: String, way: JSONObject?, last: Boolean, call: Call, onText: (String) -> Unit): String {

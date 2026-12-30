@@ -132,7 +132,7 @@
     <string name="tune_nothing">変更したほうがよい点は見つかりませんでした。</string>
     <string name="tune_long">やり取りが長くなりすぎ、提案に至りませんでした。</string>
     <string name="tune_cut">回答が長すぎて途中で切れました。要望を絞ってください。</string>
-    <string name="tune_no_tools">%1$s はツールに対応していないため使えません。別のモデルを選んでください。</string>
+    <string name="tune_no_tools">%1$s はツールに対応していないため使えません。別のモデルを選んでください。\nプロバイダーの応答：%2$s</string>
     <string name="tune_add">%1$sを追加</string>
     <string name="tune_boost">%1$sを上位に</string>
     <string name="tune_chat_plan_ready">提案をまとめました。下から 1 件ずつ確認してください。</string>
