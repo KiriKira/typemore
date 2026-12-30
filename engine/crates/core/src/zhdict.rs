@@ -3,7 +3,7 @@
 //! Words at trie depth d are exactly d UTF-16 units long, so their text needs no offsets at all:
 //! position = level_text[d] + (id - level_word[d]) * d.
 use crate::{bin::{Container, Mono, Ranked, Sec}, glide::{Glider, CHAIN, Hit, Lexicon, Next}, pinyin::SYL};
-use std::{borrow::Cow, cmp::Reverse, collections::{BinaryHeap, HashMap}, io, sync::OnceLock};
+use std::{borrow::Cow, collections::HashMap, io, sync::OnceLock};
 
 // Characters outside the BMP live in the table ASTR and are stored as private-use units, so that one
 // character is always one unit.
@@ -15,7 +15,7 @@ const RARE: f32 = 20.0;
 pub const LM_NONE: u32 = u32::MAX;
 pub const LM_BOS: u32 = 0;
 pub const NO_CLASS: u32 = u32::MAX;
-const CLASS_STEP: f32 = 0.06; const CLASS_LEAST: f32 = 6.0;
+pub(crate) const CLASS_STEP: f32 = 0.06; pub(crate) const CLASS_LEAST: f32 = 6.0;
 /// What the language model knows of a word: its number, the cost of this reading among all of the same text, what it costs
 /// where nothing is known about the pair (the reading included), and its class as the second of a pair.
 #[derive(Clone, Copy, Debug)]
@@ -34,7 +34,7 @@ pub struct ZhDict {
     cost: Sec<u8>, text: Sec<u16>, level: Sec<u32>,
     lm_has: Ranked, lm_id: Sec<u32>, /** 2 if every entry of `lm_id` is followed by what `Lw` has of it. */ lm_step: usize, lm_word: Sec<u32>,
     bi_row: Sec<u32>, bi_bo: Sec<u8>, bi: Sec<u32>,
-    /** Per language-model word: its class as the first of a pair (from bit 8) and what it costs to end the text after it (u8). */ lm_more: Option<Sec<u32>>, tri: Option<Tri>, /** How much likelier a class is after another, and the least of that for every class after any. */ cls: Option<(Sec<u8>, Vec<f32>, usize)>,
+    /** Per language-model word: its class as the first of a pair (from bit 8) and what it costs to end the text after it (u8). */ lm_more: Option<Sec<u32>>, /** Dense 1-byte EOS costs extracted from `lm_more` for cache-friendly candidate scoring. */ lm_stop: Vec<u8>, tri: Option<Tri>, /** Class pair table (row-major in mmap + transposed column-major with a neutral column for `NO_CLASS`) and per-class lower bounds. */ cls: Option<Cls>,
     emo_key: Sec<u32>, emo_val: Sec<u16>, astral: Sec<u32>, /** First letters of all words, for `glide`. */ heads: OnceLock<Vec<Next<Spot>>>, /** See `simple()`. */ simple: OnceLock<Vec<(u16, bool)>>,
     /// Where words begin in `text`, if they need not be as long as their readings.
     off: Option<Mono>,
@@ -47,28 +47,61 @@ pub struct ZhDict {
 
 /// Where a row is, for those who come back to it.
 #[derive(Clone, Copy, Default, Debug)]
-pub struct RowAt { from: u32, to: u32, pub bo: f32 }
+pub struct RowAt { pub(crate) from: u32, pub(crate) to: u32, pub bo: f32 }
 /// Triples: which pairs have some, where in `e` their row begins (24 bits) with what it leaves for the others (8 bits), the rows.
 struct Tri { has: Ranked, row: Sec<u32>, e: Sec<u32> }
+/// Class interaction matrix: mmap row-major `[g * k + c]` for fixed `g`, transposed `[c * (k + 1) + g]` with neutral column `k` (`100` -> `0.0`) for fixed `c`.
+struct Cls { row: Sec<u8>, col: Vec<u8>, least: Vec<f32>, k: usize }
+#[inline(always)]
+pub(crate) fn search_lm(e: &[u32], lm: u32) -> Option<f32> {
+    let mut size = e.len();
+    if size == 0 { return None; }
+    if size <= 8 {
+        for &x in e { let w = x >> 12; if w >= lm { return (w == lm).then_some((x & 0xfff) as f32 * BI_STEP); } }
+        return None;
+    }
+    let hi = lm << 12 | 0xfff;
+    let mut base = 0usize;
+    while size > 1 {
+        let half = size >> 1;
+        let mid = base + half;
+        base = if e[mid] <= hi { mid } else { base };
+        size -= half;
+    }
+    let x = e[base];
+    if x >> 12 == lm { Some((x & 0xfff) as f32 * BI_STEP) } else { None }
+}
 #[derive(Clone, Copy)]
 pub struct Row<'a> { pub e: &'a [u32], pub bo: f32 }
 impl Row<'_> {
     #[inline(always)]
-    pub fn find(&self, lm: u32) -> Option<f32> {
-        if lm == LM_NONE { return None; }
-        let k = lm << 12; let i = self.e.partition_point(|&x| x < k);
-        match self.e.get(i) { Some(&x) if x >> 12 == lm => Some((x & 0xfff) as f32 * BI_STEP), _ => None }
-    }
+    pub fn find(&self, lm: u32) -> Option<f32> { if lm == LM_NONE { None } else { search_lm(self.e, lm) } }
 }
 
 impl ZhDict {
     pub fn new(c: Container) -> io::Result<Self> {
+        let lm_more = c.sec::<u32>(b"LMBE").ok();
+        let lm_stop = lm_more.as_ref().map_or_else(Vec::new, |m| m.iter().map(|&x| (x & 0xff) as u8).collect());
+        let cls = c.sec::<u8>(b"CLSM").ok().and_then(|m| {
+            let k = (m.len() as f64).sqrt() as usize;
+            if k == 0 || k * k != m.len() { return None; }
+            let stride = k + 1;
+            let mut col = vec![100u8; k * stride];
+            let mut least = vec![0.0f32; k];
+            for j in 0..k {
+                let mut mn = 100u8;
+                let dst = &mut col[j * stride..j * stride + k];
+                for g in 0..k { let v = m[g * k + j]; dst[g] = v; if v < mn { mn = v; } }
+                least[j] = mn as f32 * CLASS_STEP - CLASS_LEAST;
+            }
+            Some(Cls { row: m, col, least, k })
+        });
         Ok(Self {
             label: c.sec(b"NLAB")?, child: Mono::load(&c, b"NCHB", b"NCHD")?, word: Mono::load(&c, b"NWOB", b"NWOD")?, maxc: c.sec(b"NMAX")?,
             cost: c.sec(b"WCST")?, text: c.sec(b"WTXT")?, level: c.sec(b"LEVL")?,
             lm_has: Ranked::load(&c, b"LHAS", b"LRNK")?, lm_step: if c.sec::<u32>(b"LMI2").is_ok() { 2 } else { 1 }, lm_id: c.sec(b"LMI2").or_else(|_| c.sec(b"LMID"))?, lm_word: c.sec(b"LMWD")?,
             bi_row: c.sec(b"BROW")?, bi_bo: c.sec(b"BBOF")?, bi: c.sec(b"BIGR")?,
-            lm_more: c.sec(b"LMBE").ok(), cls: c.sec::<u8>(b"CLSM").ok().map(|m| { let k = (m.len() as f64).sqrt() as usize; let least = (0..k).map(|j| (0..k).map(|g| m[g * k + j]).min().unwrap_or(0) as f32 * CLASS_STEP - CLASS_LEAST).collect(); (m, least, k) }), tri: match (Ranked::load(&c, b"THAS", b"TRNK"), c.sec(b"TROW"), c.sec(b"TRIG")) { (Ok(has), Ok(row), Ok(e)) => Some(Tri { has, row, e }), _ => None },
+            lm_more, lm_stop, cls, tri: match (Ranked::load(&c, b"THAS", b"TRNK"), c.sec(b"TROW"), c.sec(b"TRIG")) { (Ok(has), Ok(row), Ok(e)) => Some(Tri { has, row, e }), _ => None },
             emo_key: c.sec(b"EKEY")?, emo_val: c.sec(b"EVAL")?, astral: c.sec(b"ASTR")?, heads: OnceLock::new(), simple: OnceLock::new(), off: Mono::load(&c, b"WOFB", b"WOFD").ok(), fold: c.sec(b"FOLD").ok(), shown_last: match (c.sec(b"OLDW"), c.sec(b"OLDO"), c.sec(b"OLDT")) { (Ok(w), Ok(o), Ok(t)) if o.len() == w.len() + 1 && o.last().is_some_and(|&x| x as usize <= t.len()) && o.windows(2).all(|x| x[0] <= x[1]) => Some((w, o, t)), _ => None }, c, extra: [None, None],
         })
     }
@@ -83,7 +116,7 @@ impl ZhDict {
     #[inline(always)]
     fn at(&self, id: u32) -> (&Self, usize, u32) { if id & EXTRA == 0 { (self, id as usize, 0) } else { (self.extra[(id & BOOK != 0) as usize].as_deref().unwrap(), (id & !EXTRA) as usize, id & EXTRA) } }
     pub fn release(&self) { self.c.release(); for p in self.extra.iter().flatten() { p.release(); } }
-    pub fn prefetch(&self) { self.c.prefetch(&[b"NLAB", b"NCHB", b"NCHD", b"NWOB", b"NWOD", b"NMAX", b"WCST", b"LEVL", b"LHAS", b"LRNK", b"LMID", b"LMI2", b"LMBE", b"CLSM", b"BROW", b"BBOF", b"THAS", b"TRNK", b"TROW"]); for p in self.extra.iter().flatten() { p.prefetch(); } }
+    pub fn prefetch(&self) { self.c.prefetch(&[b"NLAB", b"NCHB", b"NCHD", b"NWOB", b"NWOD", b"NMAX", b"WCST", b"LEVL", b"LHAS", b"LRNK", b"LMID", b"LMI2", b"LMBE", b"BROW", b"BBOF", b"THAS", b"TRNK", b"TROW"]); for p in self.extra.iter().flatten() { p.prefetch(); } }
     pub fn build_id(&self) -> u32 { self.level[1] ^ self.extra[0].as_ref().map_or(0, |p| p.build_id().rotate_left(7) | 1) ^ self.extra[1].as_ref().map_or(0, |p| p.build_id().rotate_left(13)) }
     pub fn words(&self) -> usize { self.cost.len() }
 
@@ -105,9 +138,29 @@ impl ZhDict {
     #[inline(always)] pub fn lm_of(&self, w: u32) -> (u32, f32) { if w & EXTRA != 0 { return (LM_NONE, 0.0); } match self.lm_has.get(w as usize) { Some(i) => { let x = self.lm_id[i * self.lm_step]; (x & 0xf_ffff, (x >> 20) as f32 * 0.02) } None => (LM_NONE, 0.0) } }
     /// What the language model knows of a word.
     #[inline(always)] pub fn lw(&self, w: u32) -> Lw {
-        let plain = || Lw::only(self.cost(w)); if w & EXTRA != 0 { return plain(); } let Some(i) = self.lm_has.get(w as usize) else { return plain() };
-        let x = self.lm_id[i * self.lm_step]; let (lm, share) = (x & 0xf_ffff, (x >> 20) as f32 * 0.02);
-        if self.lm_step == 1 { return Lw { lm, share, alone: self.cost(w), class: NO_CLASS }; } let y = self.lm_id[i * 2 + 1]; Lw { lm, share, alone: (y >> 16) as f32 * BI_STEP, class: if y & 0xffff == 0xffff { NO_CLASS } else { y & 0xffff } }
+        if w & EXTRA != 0 { return Lw::only(self.cost(w)); }
+        let Some(i) = self.lm_has.get(w as usize) else { return Lw::only(self.cost(w)) };
+        if self.lm_step == 2 {
+            let at = i * 2; let x = self.lm_id[at]; let y = self.lm_id[at + 1];
+            let c = y & 0xffff;
+            Lw { lm: x & 0xf_ffff, share: (x >> 20) as f32 * 0.02, alone: (y >> 16) as f32 * BI_STEP, class: if (c as usize) < self.class_count() { c } else { NO_CLASS } }
+        } else {
+            let x = self.lm_id[i];
+            Lw { lm: x & 0xf_ffff, share: (x >> 20) as f32 * 0.02, alone: self.cost(w), class: NO_CLASS }
+        }
+    }
+    /// Like [`ZhDict::lw`], reusing a word cost the caller already read.
+    #[inline(always)] pub(crate) fn lw_with(&self, w: u32, uni: f32) -> Lw {
+        if w & EXTRA != 0 { return Lw::only(uni); }
+        let Some(i) = self.lm_has.get(w as usize) else { return Lw::only(uni) };
+        if self.lm_step == 2 {
+            let at = i * 2; let x = self.lm_id[at]; let y = self.lm_id[at + 1];
+            let c = y & 0xffff;
+            Lw { lm: x & 0xf_ffff, share: (x >> 20) as f32 * 0.02, alone: (y >> 16) as f32 * BI_STEP, class: if (c as usize) < self.class_count() { c } else { NO_CLASS } }
+        } else {
+            let x = self.lm_id[i];
+            Lw { lm: x & 0xf_ffff, share: (x >> 20) as f32 * 0.02, alone: uni, class: NO_CLASS }
+        }
     }
     pub fn word_of_lm(&self, lm: u32) -> u32 { self.lm_word[lm as usize] }
     /// What stands for a digit in the language model: its last number if that is no word, and the beginning of the text where digits were not counted.
@@ -152,20 +205,26 @@ impl ZhDict {
         RowAt { from: self.bi_row[lm as usize], to: self.bi_row[lm as usize + 1], bo: self.bi_bo[lm as usize] as f32 * 0.02 }
     }
     #[inline(always)] pub fn follow(&self, r: RowAt) -> Row<'_> { Row { e: &self.bi[r.from as usize..r.to as usize], bo: r.bo } }
-    /// The class of a word as the first of a pair, ready for [`ZhDict::classes`].
-    #[inline(always)] pub fn first_class(&self, lm: u32) -> u32 { match (&self.lm_more, &self.cls) { (Some(m), Some(c)) if lm != LM_NONE && m[lm as usize] >> 8 != 0xffff => (m[lm as usize] >> 8) * c.2 as u32, _ => NO_CLASS } }
-    /// What a word of class `c` costs more than on its own after one of the class that gave `g`.
-    #[inline(always)] pub fn classes(&self, g: u32, c: u32) -> f32 { if g == NO_CLASS || c == NO_CLASS { 0.0 } else { self.cls.as_ref().unwrap().0[(g + c) as usize] as f32 * CLASS_STEP - CLASS_LEAST } }
+    #[inline(always)] pub(crate) fn bi_slice(&self) -> &[u32] { &self.bi }
+    #[inline(always)] pub(crate) fn tri_slice(&self) -> &[u32] { self.tri.as_ref().map_or(&[], |t| &t.e) }
+    /// The class of a word as the first of a pair (`0..k`), or [`NO_CLASS`].
+    #[inline(always)] pub fn first_class(&self, lm: u32) -> u32 { match (&self.lm_more, &self.cls) { (Some(m), Some(c)) if lm != LM_NONE && (lm as usize) < m.len() => { let g = m[lm as usize] >> 8; if (g as usize) < c.k { g } else { NO_CLASS } } _ => NO_CLASS } }
+    /// Number of word classes in this dictionary, 0 if none.
+    #[inline(always)] pub(crate) fn class_count(&self) -> usize { self.cls.as_ref().map_or(0, |c| c.k) }
+    /// Contiguous column of `CLSM` for second-class `c`, indexed by first-class `g` (`0..k`, and `k` is neutral `0.0`).
+    #[inline(always)] pub(crate) fn class_row(&self, c: u32) -> &[u8] { let cls = self.cls.as_ref().unwrap(); let stride = cls.k + 1; let off = c as usize * stride; &cls.col[off..off + stride] }
+    /// What a word of class `c` costs more than on its own after one of class `g`.
+    #[inline(always)] pub fn classes(&self, g: u32, c: u32) -> f32 { if g == NO_CLASS || c == NO_CLASS { 0.0 } else { let cls = self.cls.as_ref().unwrap(); cls.row[g as usize * cls.k + c as usize] as f32 * CLASS_STEP - CLASS_LEAST } }
     /// The least that may be after any class.
-    #[inline(always)] pub fn class_floor(&self, c: u32) -> f32 { self.cls.as_ref().unwrap().1[c as usize] }
+    #[inline(always)] pub fn class_floor(&self, c: u32) -> f32 { self.cls.as_ref().unwrap().least[c as usize] }
     /// What it costs to end the text after a word.
-    pub fn stop(&self, lm: u32) -> f32 { match &self.lm_more { Some(m) if lm != LM_NONE => (m[lm as usize] & 0xff) as f32 * 0.01, _ => 0.0 } }
+    #[inline(always)] pub fn stop(&self, lm: u32) -> f32 { if lm == LM_NONE || (lm as usize) >= self.lm_stop.len() { 0.0 } else { self.lm_stop[lm as usize] as f32 * 0.01 } }
     /// Number of the pair, if there is one.
     #[inline] pub fn pair(&self, r: RowAt, lm: u32) -> Option<u32> { if lm == LM_NONE { return None; } let e = &self.bi[r.from as usize..r.to as usize]; let k = lm << 12; let i = e.partition_point(|&x| x < k); e.get(i).filter(|&&x| x >> 12 == lm).map(|_| r.from + i as u32) }
     /// The triples that begin with a pair.
     #[inline] pub fn after(&self, pair: Option<u32>) -> RowAt { match (&self.tri, pair) { (Some(t), Some(p)) => t.has.get(p as usize).map_or(RowAt::default(), |i| { let x = t.row[i]; RowAt { from: x & 0xff_ffff, to: t.row[i + 1] & 0xff_ffff, bo: (x >> 24) as f32 * 0.02 } }), _ => RowAt::default() } }
     /// The cost of a word after the pair of `r`, if the three are a triple that is known.
-    #[inline(always)] pub fn find3(&self, r: RowAt, lm: u32) -> Option<f32> { if r.from >= r.to { return None; } Row { e: &self.tri.as_ref().unwrap().e[r.from as usize..r.to as usize], bo: 0.0 }.find(lm) }
+    #[inline(always)] pub fn find3(&self, r: RowAt, lm: u32) -> Option<f32> { if r.from >= r.to || lm == LM_NONE { None } else { search_lm(&self.tri.as_ref().unwrap().e[r.from as usize..r.to as usize], lm) } }
     /// Exact lookup of (syllables, text).
     pub fn find(&self, syl: &[u16], text: &str) -> Option<u32> {
         let mut buf = String::new();
@@ -242,14 +301,108 @@ impl ZhDict {
     pub fn word_for(&self, text: &[u16]) -> Option<u32> { self.spellings(text.iter().map(|&c| self.readings(c)).collect::<Vec<_>>().iter()).into_iter().flat_map(|n| self.node_words(n)).filter(|&w| self.text(w) == text).min_by(|&a, &b| self.cost(a).total_cmp(&self.cost(b))) }
     /// Longer words that begin with `text`: (syllables of the rest, word, cost), and the cost of `text` itself. `readings`: of its characters.
     pub fn longer(&self, text: &[u16], readings: &[&Vec<u16>], reach: f32) -> (f32, Vec<(Vec<u16>, u32, f32)>) {
-        let from = self.spellings(readings.iter().copied()); let own = from.iter().flat_map(|&n| self.node_words(n)).filter(|&w| self.text(w) == text).map(|w| self.cost(w)).fold(f32::MAX, f32::min);
-        let limit = if own == f32::MAX { 17.0 } else { own + reach }; let mut out = vec![]; let mut budget = 12000;
-        // Where the likeliest words are comes first: thousands begin with 还 and 不. `way`: node, the one in front of it, how many syllables after `text`.
-        let mut way: Vec<(u32, u32, u32)> = from.into_iter().map(|n| (n, 0, 0)).collect(); let mut open: BinaryHeap<Reverse<(u32, u32)>> = (0..way.len() as u32).map(|i| Reverse((0, i))).collect();
-        while let Some(Reverse((_, i))) = open.pop() {
-            let (n, _, k) = way[i as usize];
-            if k > 0 { for w in self.node_words(n) { let v = self.cost(w); if v > limit { break; } let t = self.text(w); if t.len() == text.len() + k as usize && t.starts_with(text) { let mut key = vec![]; let mut at = i; while way[at as usize].2 > 0 { key.push(self.label(way[at as usize].0)); at = way[at as usize].1; } key.reverse(); out.push((key, w, v)); } } }
-            if k < 4 { for c in self.children(n) { budget -= 1; let best = self.node_best(c); if best <= limit { open.push(Reverse(((best * 64.0) as u32, way.len() as u32))); way.push((c, i, k + 1)); } } }
+        self.longer_scan(text, readings, reach, 0.0, false)
+    }
+    /// Like [`ZhDict::longer`], stopping early once remaining buckets cannot reach `min_ratio` of accumulated probability mass.
+    pub(crate) fn longer_for(&self, text: &[u16], readings: &[&Vec<u16>], reach: f32, min_ratio: f32) -> (f32, Vec<(Vec<u16>, u32, f32)>) {
+        self.longer_scan(text, readings, reach, min_ratio, false)
+    }
+    /// Whether any longer word begins with `text` within `reach`.
+    pub(crate) fn has_longer(&self, text: &[u16], readings: &[&Vec<u16>], reach: f32) -> bool {
+        !self.longer_scan(text, readings, reach, 0.0, true).1.is_empty()
+    }
+    fn longer_scan(&self, text: &[u16], readings: &[&Vec<u16>], reach: f32, min_ratio: f32, first_only: bool) -> (f32, Vec<(Vec<u16>, u32, f32)>) {
+        let from = self.spellings(readings.iter().copied());
+        let own = from.iter().flat_map(|&n| self.node_words(n)).filter(|&w| self.text(w) == text).map(|w| self.cost(w)).fold(f32::MAX, f32::min);
+        let mut limit = if own == f32::MAX { 17.0 } else { own + reach };
+        let mut limit_u8 = ((limit / COST_STEP) + 1e-4).clamp(0.0, 255.0) as u8;
+        let mut out = vec![];
+        if from.is_empty() { return (own, out); }
+        let mut sum = if own == f32::MAX { 0.0 } else { (-own).exp() };
+        let mut budget = 12000i32;
+        // Intrusive FIFO bucket queue indexed by `maxc` (`u8`): O(1) push/pop in exact best-first order, without a BinaryHeap.
+        // `way`: (node, parent index, next in bucket, syllables after `text`).
+        let mut head = [u32::MAX; 256];
+        let mut tail = [u32::MAX; 256];
+        let mut way: Vec<(u32, u32, u32, u8)> = Vec::with_capacity(256);
+        for n in from {
+            let idx = way.len() as u32;
+            way.push((n, 0, u32::MAX, 0));
+            if head[0] == u32::MAX { head[0] = idx; } else { way[tail[0] as usize].2 = idx; }
+            tail[0] = idx;
+        }
+        let build_key = |way: &[(u32, u32, u32, u8)], mut at: u32| -> Vec<u16> {
+            let mut key = Vec::with_capacity(way[at as usize].3 as usize);
+            while way[at as usize].3 > 0 { key.push(self.label(way[at as usize].0)); at = way[at as usize].1; }
+            key.reverse();
+            key
+        };
+        let mut cur = 0usize;
+        while cur <= limit_u8 as usize {
+            let i = head[cur];
+            if i == u32::MAX { cur += 1; continue; }
+            let next = way[i as usize].2;
+            head[cur] = next;
+            if next == u32::MAX { tail[cur] = u32::MAX; }
+            let (n, _, _, k) = way[i as usize];
+            let (t, ni, bit) = self.at(n);
+            if k > 0 {
+                let d = text.len() + k as usize;
+                let ws = t.word.range(ni);
+                if ws.start < ws.end {
+                    let mut key_cache: Option<Vec<u16>> = None;
+                    let fast_level = t.off.is_none() && d * 2 + 1 < t.level.len() && ws.start >= t.level[d * 2] as usize && (d * 2 + 2 >= t.level.len() || ws.end <= t.level[d * 2 + 2] as usize);
+                    if fast_level {
+                        let base_w = t.level[d * 2] as usize;
+                        let base_t = t.level[d * 2 + 1] as usize;
+                        for w in ws {
+                            let mc = t.cost[w];
+                            if mc > limit_u8 { break; }
+                            let v = mc as f32 * COST_STEP;
+                            if v > limit { break; }
+                            let off = base_t + (w - base_w) * d;
+                            if t.text[off..off + text.len()] == *text {
+                                let key = key_cache.get_or_insert_with(|| build_key(&way, i));
+                                out.push((key.clone(), w as u32 | bit, v));
+                                if first_only { return (own, out); }
+                                if min_ratio > 0.0 { sum += (-v).exp(); }
+                            }
+                        }
+                    } else {
+                        for w in ws {
+                            let mc = t.cost[w];
+                            if mc > limit_u8 { break; }
+                            let v = mc as f32 * COST_STEP;
+                            if v > limit { break; }
+                            let wt = if let Some(o) = &t.off { &t.text[o.range(w)] } else { let dd = t.depth(w as u32); let o = t.level[dd * 2 + 1] as usize + (w - t.level[dd * 2] as usize) * dd; &t.text[o..o + dd] };
+                            if wt.len() == d && wt.starts_with(text) {
+                                let key = key_cache.get_or_insert_with(|| build_key(&way, i));
+                                out.push((key.clone(), w as u32 | bit, v));
+                                if first_only { return (own, out); }
+                                if min_ratio > 0.0 { sum += (-v).exp(); }
+                            }
+                        }
+                    }
+                    if min_ratio > 0.0 && sum > 0.0 && key_cache.is_some() {
+                        let cap = -(sum * min_ratio).ln();
+                        if cap < limit { limit = cap; limit_u8 = ((limit / COST_STEP) + 1e-4).clamp(0.0, 255.0) as u8; }
+                    }
+                }
+            }
+            if k < 4 && cur <= limit_u8 as usize {
+                let cs = t.child.range(ni);
+                let maxc = &t.maxc[cs.clone()];
+                for (off, &mc) in maxc.iter().enumerate() {
+                    budget -= 1;
+                    if mc <= limit_u8 {
+                        let b = (mc as usize).max(cur);
+                        let idx = way.len() as u32;
+                        way.push(((cs.start + off) as u32 | bit, i, u32::MAX, k + 1));
+                        if head[b] == u32::MAX { head[b] = idx; } else { way[tail[b] as usize].2 = idx; }
+                        tail[b] = idx;
+                    }
+                }
+            }
             if budget < 0 { break; }
         }
         (own, out)
