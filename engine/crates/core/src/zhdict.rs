@@ -65,7 +65,7 @@ pub(crate) fn search_lm(e: &[u32], lm: u32) -> Option<f32> {
     while size > 1 {
         let half = size >> 1;
         let mid = base + half;
-        base = if e[mid] <= hi { mid } else { base };
+        base = std::hint::select_unpredictable(e[mid] <= hi, mid, base);
         size -= half;
     }
     let x = e[base];
@@ -130,7 +130,7 @@ impl ZhDict {
                 let mut i = 0; while i < l.len() && l[i] < lo { i += 1; } i
             } else {
                 let mut size = l.len(); let mut base = 0;
-                while size > 1 { let half = size >> 1; let mid = base + half; base = if l[mid] < lo { mid } else { base }; size -= half; }
+                while size > 1 { let half = size >> 1; let mid = base + half; base = std::hint::select_unpredictable(l[mid] < lo, mid, base); size -= half; }
                 base + (l[base] < lo) as usize
             };
             let b = a + (l.get(a) == Some(&lo)) as usize;

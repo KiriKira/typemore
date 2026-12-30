@@ -437,7 +437,7 @@ impl Zh {
                                 let mut cut = bar - l.alone; let mut arg = c.arg; let mut hit = false;
                                 for &(hb, g, h) in cls_list {
                                     if hb + floor >= cut { break; }
-                                    let x = hb + row[g as usize] as f32 * CLASS_STEP - CLASS_LEAST;
+                                    let x = hb + (row[g as usize] as f32 * CLASS_STEP - CLASS_LEAST);
                                     if x < cut { cut = x; arg = h; hit = true; }
                                 }
                                 if hit { (cut + l.alone, arg) } else { (f32::INFINITY, c.arg) }
@@ -455,7 +455,7 @@ impl Zh {
                                 }
                                 if e.score + e.tri_bo < bar && e.r0 < e.r1 {
                                     if let Some(p) = search_lm(&bi[e.r0 as usize..e.r1 as usize], l.lm) {
-                                        let v = e.score + e.tri_bo + p;
+                                        let v = e.score + (p + e.tri_bo);
                                         if v < bar { bar = v; best = bar + l.share; arg = e.h; }
                                     }
                                 }
@@ -507,9 +507,9 @@ impl Zh {
     #[inline] fn static_cost(&self, d: &ZhDict, h: &Hyp, l: Lw) -> f32 {
         if l.lm != LM_NONE {
             if h.tri.from < h.tri.to { if let Some(p) = search_lm(&d.tri_slice()[h.tri.from as usize..h.tri.to as usize], l.lm) { return p + l.share; } }
-            if h.row.from < h.row.to { if let Some(p) = search_lm(&d.bi_slice()[h.row.from as usize..h.row.to as usize], l.lm) { return h.tri.bo + p + l.share; } }
+            if h.row.from < h.row.to { if let Some(p) = search_lm(&d.bi_slice()[h.row.from as usize..h.row.to as usize], l.lm) { return h.tri.bo + (p + l.share); } }
         }
-        h.tri.bo + h.row.bo + l.alone + d.classes(h.g, l.class)
+        h.tri.bo + (h.row.bo + l.alone + d.classes(h.g, l.class))
     }
     #[inline] fn user_share(&self, h: &Hyp, u: u32) -> f32 { W_U * self.user.p_uni(u) + W_B * self.user.p_bi(h.uidx, u) }
 
