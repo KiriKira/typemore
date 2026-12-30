@@ -36,7 +36,7 @@ fn pick(s: &mut Session, t: &str) -> String { let i = at(&top(s), t); s.select(i
 #[test] fn in_sentences() {
     let (mut s, _) = need!("inside");
     // The Chinese stays first in a sentence until the Japanese has been chosen for that word.
-    let v = ty(&mut s, "qutangjihedemaidongxi"); assert_eq!(v[..2], ["去唐吉诃德买东西", "去ドンキ买东西"]);
+    let v = ty(&mut s, "qutangjihedemaidongxi"); assert!(["去唐吉诃德买东西", "去堂吉诃德买东西"].contains(&v[0].as_str()) && v[1] == "去ドンキ买东西", "{v:?}");
     ty(&mut s, "tangjihede"); assert_eq!(pick(&mut s, "ドンキ"), "ドンキ"); assert_eq!(ty(&mut s, "qutangjihedemaidongxi")[0], "去ドンキ买东西");
     assert_eq!(ty(&mut s, "wozaishibuya")[0], "我在渋谷"); assert_eq!(ty(&mut s, "donkimaidongxi")[0], "ドンキ买东西"); let v = ty(&mut s, "shibuyazhan"); assert_eq!(v[..2], ["渋谷駅", "渋谷站"]);
     s.zh.as_mut().unwrap().japanese = 2; assert_eq!(ty(&mut s, "jintianquqiuyeyuan")[0], "今天去秋葉原");

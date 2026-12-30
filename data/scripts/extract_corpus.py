@@ -21,14 +21,42 @@ def subs():
     except (EOFError, OSError):   # a ranged download ends mid-stream
         pass
 
+han = re.compile('[\u4e00-\u9fff]')
+def lines(v):
+    """A text as lines, leaving out those without a Han character."""
+    if v:
+        for l in v.replace('\r', '\n').split('\n'):
+            if han.search(l): out.write(l + '\n')
+
 def parquet():
+    """Zhihu-KOL, Wikipedia, OpenSubtitles (FradSer), baikeqa, webtextqa: every column with text, a title only where there is no text."""
     import pyarrow.parquet as pq
     pf = pq.ParquetFile(src)
-    cols = [c for c in ('INSTRUCTION', 'RESPONSE', 'text') if c in pf.schema_arrow.names]
-    for b in pf.iter_batches(batch_size=2000, columns=cols):
+    cols = [c for c in ('INSTRUCTION', 'RESPONSE', 'text', 'target', 'title', 'desc', 'answer', 'content') if c in pf.schema_arrow.names]
+    if 'text' in cols and 'title' in cols: cols.remove('title')
+    for b in pf.iter_batches(batch_size=4000, columns=cols):
         for c in cols:
-            for v in b.column(c).to_pylist():
-                if v: out.write(v.replace('\r', '') + '\n')
+            for v in b.column(c).to_pylist(): lines(v)
+
+def c4():
+    """chinese-c4: zstd-compressed JSON lines."""
+    import io, zstandard
+    with open(src, 'rb') as f:
+        for l in io.TextIOWrapper(zstandard.ZstdDecompressor().stream_reader(f, read_across_frames=True), encoding='utf-8'):
+            try: d = json.loads(l)
+            except ValueError: continue
+            lines(d.get('text') or d.get('content'))
+
+def douban():
+    """ChineseDialogue douban.jsonl: dialogues, words separated by spaces."""
+    def walk(x):
+        if isinstance(x, str): lines(x.replace(' ', ''))
+        elif isinstance(x, list):
+            for y in x: walk(y)
+        elif isinstance(x, dict):
+            for y in x.values(): walk(y)
+    with open(src, encoding='utf-8') as f:
+        for l in f: walk(json.loads(l))
 
 def moe():
     import tarfile
@@ -84,5 +112,5 @@ def law():
     for f in sorted(glob.glob(f'{src}/FalVMingLing/*.json')):
         with open(f, encoding='utf-8-sig') as g: walk(json.load(g))
 
-{'lccc': lccc, 'subs': subs, 'parquet': parquet, 'moe': moe, 'ptt': ptt, 'gossip': gossip, 'drcd': drcd, 'law': law}[kind]()
+{'lccc': lccc, 'subs': subs, 'parquet': parquet, 'c4': c4, 'douban': douban, 'moe': moe, 'ptt': ptt, 'gossip': gossip, 'drcd': drcd, 'law': law}[kind]()
 out.close()

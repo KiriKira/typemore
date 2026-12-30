@@ -24,24 +24,27 @@ pub fn load_lex(path: &str) -> Lex {
     Lex { words, prior }
 }
 
-struct Trie { code: Vec<u16>, slots: Vec<(u64, u32)>, mask: usize, word: Vec<u32> }
+/// Words by their characters. `code` numbers the characters that occur in words; 0 is none of them.
+pub struct Trie { pub code: Vec<u16>, slots: Vec<(u64, u32)>, mask: usize, pub word: Vec<u32> }
 impl Trie {
-    fn new(words: &[String]) -> Self {
+    fn new(words: &[String]) -> Self { Self::of(words.iter().enumerate().skip(1).map(|(i, w)| (i as u32, w.as_str()))) }
+    /// The words with their numbers, none of them 0.
+    pub fn of<'a>(words: impl Iterator<Item = (u32, &'a str)>) -> Self {
         let mut code = vec![0u16; 0x34000]; let mut n = 0u16;
         let mut t = Trie { code: vec![], slots: vec![(u64::MAX, 0); 1 << 23], mask: (1 << 23) - 1, word: vec![0] };
-        for (i, w) in words.iter().enumerate().skip(1) {
+        for (i, w) in words {
             let mut node = 0u32;
             for c in w.chars() {
                 let c = c as usize; if code[c] == 0 { n += 1; code[c] = n; }
                 let k = (node as u64) << 16 | code[c] as u64; let mut h = Self::h(k) & t.mask;
                 node = loop { let s = t.slots[h]; if s.0 == k { break s.1; } if s.0 == u64::MAX { let id = t.word.len() as u32; t.word.push(0); t.slots[h] = (k, id); break id; } h = (h + 1) & t.mask; };
             }
-            t.word[node as usize] = i as u32;
+            t.word[node as usize] = i;
         }
         t.code = code; t
     }
     #[inline(always)] fn h(k: u64) -> usize { (k.wrapping_mul(0x9E3779B97F4A7C15) >> 40) as usize }
-    #[inline(always)] fn step(&self, node: u32, c: u16) -> u32 {
+    #[inline(always)] pub fn step(&self, node: u32, c: u16) -> u32 {
         let k = (node as u64) << 16 | c as u64; let mut h = Self::h(k) & self.mask;
         loop { let s = self.slots[h]; if s.0 == k { return s.1; } if s.0 == u64::MAX { return 0; } h = (h + 1) & self.mask; }
     }
@@ -79,10 +82,11 @@ fn scan<A: Send>(files: &[(memmap2::Mmap, u32)], t2s: &[u32], trie: &Trie, held:
     })
 }
 
-struct Seg { cost: Vec<f32>, back: Vec<(u32, u32)>, out: Vec<u32> }
+/// The likeliest way to split a run of characters into words, by their costs alone.
+pub struct Seg { cost: Vec<f32>, back: Vec<(u32, u32)>, pub out: Vec<u32> }
 impl Seg {
-    fn new() -> Self { Seg { cost: vec![], back: vec![], out: vec![] } }
-    fn run(&mut self, t: &Trie, c: &[u16], uni: &[f32]) {
+    pub fn new() -> Self { Seg { cost: vec![], back: vec![], out: vec![] } }
+    pub fn run(&mut self, t: &Trie, c: &[u16], uni: &[f32]) {
         let n = c.len(); self.cost.clear(); self.cost.resize(n + 1, f32::MAX); self.back.clear(); self.back.resize(n + 1, (0, 0)); self.cost[0] = 0.0;
         for i in 0..n {
             let base = self.cost[i]; if base == f32::MAX { continue; }

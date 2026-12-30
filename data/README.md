@@ -22,29 +22,59 @@ scripts/dict.sh pack 目录     # 重新生成之后压回应用里，没变的�
 | `$W/raw/mozc/` | https://github.com/google/mozc 的 `src/data/dictionary_oss/` 等 | BSD-3-Clause 等 | 日语词典、连接代价 |
 | `$W/raw/en/aosp.txt` | AOSP LatinIME 的 `en_US_wordlist.combined.gz` | Apache-2.0 | 英语词表 |
 
-语料只用来统计词频和相邻词频，原文不进词典：LCCC（对话）、OpenSubtitles 2018（中、英）、Zhihu-KOL 前两份、中文维基百科 20231101 第 4 份、萌娘百科 2505 存档。
-地址都在 `data/corpus_urls.txt`。
+语料只用来统计词频和相邻词频，原文不进词典。地址都在 `data/corpus_urls.txt`。
+
+| 文件 | 来源 | 许可证 | 权重 |
+|---|---|---|---|
+| `lccc` | [LCCC](https://huggingface.co/datasets/silver/lccc) large，网上的对话 | MIT | 3 |
+| `subs` | [OpenSubtitles 中英对照](https://huggingface.co/datasets/FradSer/OpenSubtitles-en-zh-cn-20m)的中文一侧 | MIT | 4 |
+| `zhihu0` 到 `zhihu4` | [Zhihu-KOL](https://huggingface.co/datasets/wangrui6/Zhihu-KOL) 的五份 | 未注明 | 2 |
+| `wiki` | 中文维基百科 20231101 第 4 份 | CC BY-SA 3.0 / GFDL | 1 |
+| `moe` | 萌娘百科 2505 存档 | CC BY-NC-SA 3.0 | 1 |
+| `baike` | [baikeqa_zh](https://huggingface.co/datasets/shaowenchen/baikeqa_zh)，百科问答 | 未注明 | 2 |
+| `webtext` | [webtextqa_zh](https://huggingface.co/datasets/shaowenchen/webtextqa_zh)，社区问答 | 未注明 | 2 |
+| `douban` | [ChineseDialogue](https://huggingface.co/datasets/TingchenFu/ChineseDialogue) 的豆瓣对话 | Apache-2.0 | 3 |
+| `c4_0` 到 `c4_7` | [chinese-c4](https://huggingface.co/datasets/shjwudp/chinese-c4) 96 份里的前 8 份，网页 | CC BY 4.0 | 1 |
+
+前五种（`zhihu` 只用前两份）给 `lm` 统计词频，`build-zh` 用它们定每个词单独出现的代价；全部给 `count-zh` 和 `lm-zh`，整句打分用的就是这一步的结果。
 
 ## 2. 中文
 
 ```bash
-pip install OpenCC==1.4.2 pypinyin==0.56.0 pyarrow==27.0.0
-data/scripts/extract_corpus.py lccc   $W/raw/corpus/lccc_large.jsonl.gz $W/txt/lccc.txt
-data/scripts/extract_corpus.py subs   $W/raw/corpus/subs_zh.txt.gz      $W/txt/subs.txt
-data/scripts/extract_corpus.py parquet $W/raw/corpus/zhihu0.parquet     $W/txt/zhihu0.txt
-data/scripts/extract_corpus.py parquet $W/raw/corpus/zhihu1.parquet     $W/txt/zhihu1.txt
-data/scripts/extract_corpus.py parquet $W/raw/corpus/wiki_zh3.parquet   $W/txt/wiki.txt
-data/scripts/extract_corpus.py moe    $W/raw/corpus/moe.tar.gz          $W/txt/moe.txt
+pip install OpenCC==1.4.2 pypinyin==0.56.0 pyarrow==27.0.0 zstandard==0.26.0
+data/scripts/extract_corpus.py lccc    $W/raw/corpus/lccc_large.jsonl.gz $W/txt/lccc.txt
+data/scripts/extract_corpus.py moe     $W/raw/corpus/moe.tar.gz          $W/txt/moe.txt
+data/scripts/extract_corpus.py douban  $W/raw/corpus/douban.jsonl        $W/txt/douban.txt
+for f in subs zhihu0 zhihu1 zhihu2 zhihu3 zhihu4 wiki baike webtext; do data/scripts/extract_corpus.py parquet $W/raw/corpus/$f.parquet $W/txt/$f.txt; done
+for i in 0 1 2 3 4 5 6 7; do data/scripts/extract_corpus.py c4 $W/raw/corpus/c4_$i.jsonl.zst $W/txt/c4_$i.txt; done
 data/scripts/make_t2s.py $W/t2s.tsv
 data/scripts/prep_zh.py $W/raw data/curated $W/zh_lex.tsv
 (cd $W/txt && $T lm $W/zh_lex.tsv $W/t2s.tsv $W/lm/zh lccc.txt:3 subs.txt:4 zhihu0.txt:2 zhihu1.txt:2 wiki.txt:1 moe.txt:1)
-MIN_TENCENT=0 PRUNE=24 $T build-zh $W/zh_lex.tsv $W/lm/zh.uni.tsv $W/lm/zh.bi.bin $W/raw/rime-ice/opencc/emoji.txt zh.bin moe.bin
+MIN_TENCENT=0 PRUNE=24 $T build-zh $W/zh_lex.tsv $W/lm/zh.uni.tsv $W/lm/zh.bi.bin $W/raw/rime-ice/opencc/emoji.txt $W/base.bin moe.bin
+data/scripts/review_eval.py snownlp-0.12.3/snownlp/sentiment $W/eval/review.tsv     # 见第 6 节
+data/scripts/weibo_eval.py $W/raw/corpus/weibo_senti_100k.csv $W/eval/weibo.dev.tsv $W/eval/weibo.tsv
+(cd $W/txt && $T count-zh $W/base.bin $W/t2s.tsv $W/counts $W/eval/review.tsv,$W/eval/weibo.tsv,$W/eval/weibo.dev.tsv \
+  lccc.txt subs.txt douban.txt zhihu{0,1,2,3,4}.txt:d wiki.txt:d moe.txt:d baike.txt:d webtext.txt:d c4_{0,1,2,3,4,5,6,7}.txt:d)
+$T lm-zh $W/base.bin $W/counts zh.bin lccc:3 subs:4 zhihu0:2 zhihu1:2 zhihu2:2 zhihu3:2 zhihu4:2 wiki:1 moe:1 baike:2 webtext:2 douban:3 \
+  c4_0:1 c4_1:1 c4_2:1 c4_3:1 c4_4:1 c4_5:1 c4_6:1 c4_7:1
 ```
 
 `zh.bin` 和 `moe.bin` 必须分开：雾凇是 GPL-3.0，萌娘词条是 CC BY-NC-SA（非商用），两者不能合进同一个文件再分发。
 只有萌娘才有的词放进 `moe.bin`，运行时叠在 `zh.bin` 上一起查；文件不在也能用。
 
-`PRUNE` 越大词典越小：24 是 103 MB，80 是 52 MB，200 是 41 MB。打字时常驻的内存几乎不变，变的是整句的准确率。
+`count-zh` 按 `base.bin` 里的词切分全部语料（十七亿个词，4 核约 3 分钟；文本 14 GB，统计结果 19 GB），数出每个词、每两个词和每三个词连着出现的次数。
+带 `:d` 的语料里，十个字以上的同一行只算一次（网页和问答里转载很多）。评测句的前八个字出现过的行整行不算，免得评测时考的是背过的句子。
+约三千分之一的行留出来不参与统计（`$W/counts/NAME.held`），`data/scripts/held_eval.py $W/counts 目录` 用它们按文体生成调权重用的评测句。
+
+`lm-zh` 把 `base.bin` 里除语言模型之外的部分原样抄过来（4 核约 3 分钟，约 13 GB 内存），语言模型换成：
+
+- 两个词的组合：只留有用的（`PAIRS`，默认 100：出现次数乘以它比退回到单个词时多出的对数概率，要超过这个数），其余的退回到单个词。
+  退回时用的是单个词在没留下的组合里剩下的次数，不是它的总次数：总在固定搭配里出现的词，单独接在别的词后面时就不那么常见。
+- 三个词的组合：同样只留有用的（`TRIPLES`，默认 200，比的是退回到两个词时），它们说明了的次数不再算给两个词的组合。
+- 词类（`CLASSES`，默认 512）：按前后都是什么词把词分成类，作为前一个词和作为后一个词分开分。没见过的两个词的组合，按两个类连着出现比单独出现多多少调整。
+- 每个词后面句子结束的概率，整句候选排序时算进去。
+
+`PAIRS` 和 `TRIPLES` 越大词典越小。默认值下语言模型约 60 MB，和以前 `PRUNE=24` 的二元组差不多大，压进应用后反而小 2.5 MB。
 
 `lm` 会把约三千分之一的句子留出来不参与统计（`zh.held.txt`），`data/scripts/make_eval.py` 用它们生成评测集。
 
