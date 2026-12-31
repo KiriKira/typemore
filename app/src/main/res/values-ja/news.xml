@@ -7,7 +7,7 @@
     <string name="news_check">AI チューニングの定番コースを一新</string>
     <string name="news_check_sub">押し間違いとあいまい音はスマホ内で集計し、グループごとに確認できます</string>
     <string name="news_split">文全体の変換がさらに正確に</string>
-    <string name="news_split_sub">特に9キーで向上し、反応も速くなりました</string>
+    <string name="news_split_sub">特に 9 キーで向上し、反応も速くなりました</string>
     <string name="news_names">中国語から日本語を出す辞書を自作できます</string>
     <string name="news_names_sub">読み込むと、中国語での呼び名を打って日本語表記を出せます</string>
     <string name="news_boxes">1桁ずつ分かれた認証コード欄に対応</string>
