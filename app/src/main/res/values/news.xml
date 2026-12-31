@@ -3,6 +3,15 @@
 <resources>
     <string name="news">What’s new</string>
     <string name="news_title">Updated to %1$s</string>
+    <!-- 0.3.4 -->
+    <string name="news_check">A new check-up in AI tuning</string>
+    <string name="news_check_sub">Your phone finds slips and fuzzy pinyin itself, and you confirm by group</string>
+    <string name="news_split">Better whole sentences again</string>
+    <string name="news_split_sub">Above all on nine keys, which also respond faster</string>
+    <string name="news_names">Your own Japanese names for Chinese input</string>
+    <string name="news_names_sub">Import a list, then type the Chinese name to get the Japanese one</string>
+    <string name="news_boxes">Codes with one box per digit</string>
+    <string name="news_boxes_sub">Now filled in to the end, not just the first box</string>
     <!-- 0.3.3 -->
     <string name="news_sentence">Better whole sentences in Chinese</string>
     <string name="news_sentence_sub">With full pinyin, 9-key, double pinyin and gliding, and after numbers</string>

@@ -3,6 +3,15 @@
 <resources>
     <string name="news">更新介绍</string>
     <string name="news_title">已更新到 %1$s</string>
+    <!-- 0.3.4 -->
+    <string name="news_check">AI 调优的常规套餐重做了</string>
+    <string name="news_check_sub">误触和模糊音由手机自己统计，按组确认</string>
+    <string name="news_split">整句又准了一些</string>
+    <string name="news_split_sub">九宫格提高最多，反应也更快</string>
+    <string name="news_names">打中文出日文，可以用自己的词库</string>
+    <string name="news_names_sub">导入以后，打中文说法就出日文写法</string>
+    <string name="news_boxes">一格一个数字的验证码也能填</string>
+    <string name="news_boxes_sub">原来只能填进第一格</string>
     <!-- 0.3.3 -->
     <string name="news_sentence">整句更准了</string>
     <string name="news_sentence_sub">全拼、九宫格、双拼和滑行都是，数字后面的字词也更容易打对</string>
