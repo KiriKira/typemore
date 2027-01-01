@@ -845,8 +845,10 @@ impl Zh {
         for pos in (1..=end).rev() {
             if !at[pos].1 { continue; } let c = self.cols[at[pos].0 as usize]; let more = if pos == end { self.tail.h0..self.tail.h1 } else { 0..0 };
             for h in (c.h0..c.h1).chain(more) {
-                let x = &self.hy[h as usize]; if x.word == NONE { continue; } let s = &self.st[x.state as usize]; let mut k = s.depth as usize; if k == 0 { k = self.ends_with(&t[..pos], x.word); } if k == 0 || k > pos || at[pos - k].0 != s.start { continue; }
-                if s.depth > 0 && self.ends_with(&t[..pos], x.word) != k { continue; } at[pos - k].1 = true; v.cuts.push(Cut { pos: pos as u16, from: (pos - k) as u16, h, sum: f32::MAX }); words += 1;
+                let x = &self.hy[h as usize]; if x.word == NONE { continue; } let s = &self.st[x.state as usize];
+                // In the dictionary there is a character for every syllable, but not in what the user has taught us or in Latin letters: 𠮷 takes two units, and ヨルシカ may be typed as yelu.
+                let own = x.word & (USER_BIT | LATIN) != 0; let k = if own { self.ends_with(&t[..pos], x.word) } else { s.depth as usize }; if k == 0 || k > pos || at[pos - k].0 != s.start { continue; }
+                if !own && self.ends_with(&t[..pos], x.word) != k { continue; } at[pos - k].1 = true; v.cuts.push(Cut { pos: pos as u16, from: (pos - k) as u16, h, sum: f32::MAX }); words += 1;
             }
         }
         let c = self.cols[at[0].0 as usize]; for h in c.h0..c.h1 { if self.hy[h as usize].word == NONE { v.cuts.push(Cut { pos: 0, from: 0, h, sum: self.hy[h as usize].score }); } }
