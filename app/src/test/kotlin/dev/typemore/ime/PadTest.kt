@@ -63,6 +63,12 @@ class PadTest : Frames() {
         for (gap in listOf(30L, 90L, 150L, 250L)) for (n in 3..6) { val a = h.at; repeat(n) { h.poke(.05f, .5f, gap) }; h.run(700); assertEquals("$n with $gap ms between them", a - n, h.at); repeat(n) { h.poke(.95f, .5f, gap) }; h.run(700); assertEquals(a, h.at) }
         repeat(2) { h.poke(.8f, .5f, 60) }; h.run(700); assertEquals("two, but not at the very edge", was + 6, h.at); repeat(2) { h.poke(.2f, .5f, 60) }; h.run(700); repeat(2) { h.poke(.95f, .5f, 200) }; h.run(700); assertEquals("two, but not quick", was + 6, h.at); repeat(2) { h.poke(.05f, .5f, 200) }; h.run(700); val m = h.line; repeat(3) { h.poke(.5f, .08f, 60) }; h.run(200); assertEquals("up and down even the quickest", m - 3, h.line); repeat(3) { h.poke(.5f, .92f, 60) }; h.run(200); assertEquals(was + 4, h.at); assertEquals(h.at, h.edit.selectionStart); h.poke(.5f, .5f); assertEquals("one in the middle does nothing", was + 4, h.at); h.close() }
 
+    /** What counts is when the finger came and went, not when the keyboard got round to it. */
+    @Test fun busy() {
+        val h = open { pad = true }; h.page(long, 100); h.call(); val start = h.edit.layout.getLineStart(h.line)
+        fun taps(gap: Long, late: Long) { val p = h.pad!!; val t = android.os.SystemClock.uptimeMillis(); for (k in 0..1) { for ((what, at) in listOf(MotionEvent.ACTION_DOWN to 0L, MotionEvent.ACTION_UP to 16L)) { val e = MotionEvent.obtain(t + k * gap, t + k * gap + at, what, p.width * .05f, p.height / 2f, 0); p.dispatchTouchEvent(e); e.recycle() }; h.settle(late) }; h.run(700) }
+        taps(400, 0); assertEquals("slow ones that arrive together", 98, h.at); taps(70, 400); assertEquals("quick ones of which the second is late", start, h.at); h.close() }
+
     @Test fun slides() {
         val h = open { pad = true }; h.page(long, 150); h.call(); val l = h.line; val n = h.edit.layout.lineCount
         h.pull(0f, -50f, 250, lift = false); h.shot("pad_up", 0); val a = h.line; assertTrue("goes up: $l to $a", a < l); h.run(200); val b = h.line; assertTrue("and on while the finger rests: $b", b < a || b == 0); h.finger(MotionEvent.ACTION_UP, h.pad!!.width / 2f, 5f); h.run(100); val c = h.at; h.run(500); assertEquals("until it is lifted", c, h.at)

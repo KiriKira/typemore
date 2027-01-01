@@ -65,7 +65,7 @@ class Pad(ctx: Context, var theme: Theme, private val host: Host, /** How far it
 
     // ---- touch
     private enum class M { IDLE, TOUCH, SLIDE, HOLD }
-    private var mode = M.IDLE; private var id = -1; private var x0 = 0f; private var y0 = 0f; private var x = 0f; private var y = 0f; private var since = 0L; private var cross = false
+    private var mode = M.IDLE; private var id = -1; private var x0 = 0f; private var y0 = 0f; private var x = 0f; private var y = 0f; private var since = 0L; /** When the finger really came, which may be a while before a busy keyboard gets to know. */ private var downAt = 0L; private var cross = false
     /** The last tap that may become one of two, and where it was. */ private var tapAt = 0L; private var tapIn = Zone.MIDDLE; private var tapOn: Side? = null; /** How many there were on one side without a pause. */ private var row = 0; private var lastBuzz = 0L
     /** Where the finger pulls, how far, for how long already, and parts of steps not taken yet. */
     private var ux = 0f; private var uy = 0f; private var force = 0f; private var held = 0f; private var restX = 0f; private var restY = 0f
@@ -83,9 +83,9 @@ class Pad(ctx: Context, var theme: Theme, private val host: Host, /** How far it
     @SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(e: MotionEvent): Boolean {
         when (e.actionMasked) {
-            MotionEvent.ACTION_DOWN -> { if (closing) return false; val m = tapAt; cancel(); tapAt = m; id = e.getPointerId(0); x0 = e.x; y0 = e.y; x = x0; y = y0; since = SystemClock.uptimeMillis(); mode = M.TOUCH; cross = onCross(x, y); hinting = false; Ticker.start(this) }
+            MotionEvent.ACTION_DOWN -> { if (closing) return false; val m = tapAt; cancel(); tapAt = m; id = e.getPointerId(0); x0 = e.x; y0 = e.y; x = x0; y = y0; since = SystemClock.uptimeMillis(); downAt = e.eventTime; mode = M.TOUCH; cross = onCross(x, y); hinting = false; Ticker.start(this) }
             MotionEvent.ACTION_MOVE -> { val i = e.findPointerIndex(id); if (i >= 0 && mode != M.IDLE) { x = e.getX(i); y = e.getY(i); if (mode != M.SLIDE && hypot(x - x0, y - y0) > dp(SLOP)) slide(); if (mode == M.SLIDE) aim() } }
-            MotionEvent.ACTION_UP, MotionEvent.ACTION_POINTER_UP -> if (e.getPointerId(e.actionIndex) == id && mode != M.IDLE) lift()
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_POINTER_UP -> if (e.getPointerId(e.actionIndex) == id && mode != M.IDLE) lift(e.eventTime)
             MotionEvent.ACTION_CANCEL -> cancel()
         }
         return true
@@ -114,11 +114,11 @@ class Pad(ctx: Context, var theme: Theme, private val host: Host, /** How far it
         val a = f(dx); val b = f(dy); val n = hypot(a, b); val wx = ux; val wy = uy; ux = a / n; uy = b / n; if (ux * wx <= 0f) restX = 0f; if (uy * wy <= 0f) restY = 0f }
     private fun reach() = dp(REACH)
 
-    private fun lift() {
-        val m = mode; val now = SystemClock.uptimeMillis(); mode = M.IDLE; id = -1
+    private fun lift(now: Long) {
+        val m = mode; mode = M.IDLE; id = -1
         if (m != M.TOUCH) { halt(); return }
         if (cross) { if (onCross(x, y)) { buzz(HapticFeedbackConstants.KEYBOARD_TAP); close() }; return }
-        val s = side(x0, y0); val z = zone(x0, y0); val gap = if (tapAt == 0L) Long.MAX_VALUE else since - tapAt
+        val s = side(x0, y0); val z = zone(x0, y0); val gap = if (tapAt == 0L) Long.MAX_VALUE else downAt - tapAt
         // Many taps are many steps, however quick they are: only the second of a row can be more than that.
         row = if (s != null && (s == tapOn || z == tapIn && z != Zone.OTHER) && gap < ROW) row + 1 else 1; val twice = z == tapIn && gap < z.within && (s == null || row == 2); tapIn = z; tapOn = s; tapAt = now
         if (s == null) { ping(x, y, false); if (twice) { tapAt = 0L; host.onPadSentence() }; return }
