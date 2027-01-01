@@ -35,6 +35,8 @@ class Harness(type: Int = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_
         // Attach to a real window: View.post, layout passes and animations then behave as they do on a device.
         val a = Robolectric.buildActivity(android.app.Activity::class.java).setup().get(); a.setContentView(android.widget.FrameLayout(a).apply { addView(stage, android.widget.FrameLayout.LayoutParams(-1, -2, android.view.Gravity.BOTTOM)) }); settle(); start()
     }
+    /** How a finger went on, as an app is told that lets the cursor float. */
+    val drifts = java.util.concurrent.CopyOnWriteArrayList<Triple<Float, Float, Boolean>>()
     /** Key events the keyboard sent. The field is in no window, so the delete key is handed to it here, on the UI thread as in an app. */
     val sent = java.util.concurrent.CopyOnWriteArrayList<Int>()
     /** What the app does when asked to undo, and how it was asked: by its menu, or by Ctrl+Z, true with Shift. */
@@ -47,6 +49,7 @@ class Harness(type: Int = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_
         override fun performContextMenuAction(id: Int): Boolean { if (id != android.R.id.undo && id != android.R.id.redo) return super.performContextMenuAction(id); menus += id; return answers != Answers.ALL || super.performContextMenuAction(id) }
         override fun setSelection(start: Int, end: Int): Boolean { if (!puts) return true; val r = super.setSelection(start, end); if (moves) android.os.Handler(Looper.getMainLooper()).post { tell(e) }; return r }
         override fun performEditorAction(action: Int): Boolean { ask("action $action"); return true }
+        override fun performPrivateCommand(action: String?, data: android.os.Bundle?): Boolean { if (action == dev.typemore.ime.ime.Field.DRIFT && data != null) drifts += Triple(data.getFloat("x"), data.getFloat("y"), data.getBoolean("down")); return true }
         override fun sendKeyEvent(event: KeyEvent): Boolean { if (event.keyCode == KeyEvent.KEYCODE_ENTER && event.action == KeyEvent.ACTION_DOWN) ask(if (event.isCtrlPressed) "ctrl" else "enter")
             if (event.keyCode == KeyEvent.KEYCODE_Z && event.isCtrlPressed) { if (event.action == KeyEvent.ACTION_DOWN) { chords += event.isShiftPressed; if (answers != Answers.NOTHING) android.os.Handler(Looper.getMainLooper()).post { e.onKeyShortcut(event.keyCode, event) } }; return true }
             if (event.action == KeyEvent.ACTION_DOWN) sent += event.keyCode; if (event.keyCode == KeyEvent.KEYCODE_DEL || moves && event.keyCode in MOVES) android.os.Handler(Looper.getMainLooper()).post { if (event.keyCode in MOVES && deaf(event.keyCode)) return@post; if (!(page ?: e).dispatchKeyEvent(event) && event.action == KeyEvent.ACTION_DOWN) lost += event.keyCode; if (moves) tell(e) }; return true }

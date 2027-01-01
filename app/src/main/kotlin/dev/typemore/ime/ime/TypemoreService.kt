@@ -233,6 +233,9 @@ class TypemoreService : InputMethodService(), KeyboardView.Host, StripView.Host,
     // ---- the touchpad between the halves
     override fun onGap(x: Float, y: Float) { stage?.openPad(x, y, this) }
     override fun onPad(dx: Int, dy: Int, on: Boolean) = ctl.roam(dx, dy, on)
+    /** Whether the app lets the cursor float with the finger. What is being translated is not in the app. */
+    override val drifts get() = field?.drifts == true && !translating
+    override fun onDrift(dx: Float, dy: Float, on: Boolean) = ctl.drift(dx, dy, on)
     override fun onPadSentence() { ctl.sentence { ok -> if (ok) ui.post { pads()?.selected() } } }
     private fun pads() = stage?.let { it.pad ?: it.widget(K.PAD_TOUCH) as? Pad }
     /** The clipboard beside the keys. */ private fun beside() = if (visible) stage?.widget(K.PAD_CLIP) as? ClipPanel else null
@@ -240,7 +243,7 @@ class TypemoreService : InputMethodService(), KeyboardView.Host, StripView.Host,
     override fun unsent() { ui.post { Toast.makeText(this, str(S.unsent), Toast.LENGTH_SHORT).show() } }
     override fun onPadLeap(to: Leap) = ctl.leap(to)
     override fun slid(v: FloatArray) { ui.post { stage?.keyboard?.touches?.slid(v) } }
-    override fun roamed() { ui.post { pads()?.moved() } }
+    override fun roamed() { ui.post { pads()?.moved(); stage?.keyboard?.drifted() } }
     override fun onLetters(xy: FloatArray?) { val g = stage?.keyboard?.geometry ?: return; ctl.board(Board(g.layout.id, g.unit, g.rowH, g.w, g.split, xy, g.bent)) }
     override fun onKey(key: Key, text: String, near: Long) {
         if (key.code == K.SPACE && heard == CODE && Prefs.mode(posture) == Mode.SPLIT) { heard = ""; ctl.discard(CODE); stage?.summon(); return }

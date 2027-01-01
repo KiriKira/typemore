@@ -92,7 +92,16 @@ App 可以在 `onCreateInputConnection` 里声明菜单撤销（`performContextM
 info.extras = (info.extras ?: Bundle()).apply { putBoolean("dev.typemore.ime.UNDO", true) }
 ```
 
-声明之后，撤销、重做和删除后出现的恢复按钮都只用菜单，每次正好一步。现在用到它的有 [tsuzuru](https://github.com/KiriKira/tsuzuru)。
+声明之后，撤销、重做和删除后出现的恢复按钮都只用菜单，每次正好一步。
+
+触控板和空格键平时靠发方向键移动光标，只能一格一格走。App 声明 `dev.typemore.ime.DRIFT` 之后，手指滑动时不发方向键，改成每帧发一次 `performPrivateCommand("dev.typemore.ime.DRIFT", data)`，由 App 让光标跟着手指走：
+
+| `data` 里的 | |
+|---|---|
+| `x`、`y`（float） | 光标比上一次多走多远，单位 dp，向右、向下为正。已经按手指快慢放大过，照着移就行 |
+| `down`（boolean） | 手指还在上面。`false` 表示抬起，光标落到最近的字旁边 |
+
+点按、双击和在输入框之间移动还是用方向键。现在用到这两条的有 [tsuzuru](https://github.com/KiriKira/tsuzuru)。
 
 ## 结构
 

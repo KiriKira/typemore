@@ -5,6 +5,7 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.pm.PackageManager
 import android.icu.text.BreakIterator
+import android.os.Bundle
 import android.os.Handler
 import android.os.HandlerThread
 import android.os.Process
@@ -59,6 +60,8 @@ class Field(val ic: InputConnection?, val info: EditorInfo) {
     val code = !raw && !lines && info.hintText?.let { CODE.containsMatchIn(it) && !OTHER.containsMatchIn(it) } == true
     /** The app says that the entry of its menu undoes everything in here, also what changes only how the text looks, see [UNDO]. */
     val undoes = info.extras?.getBoolean(UNDO) == true
+    /** The app lets the cursor float with the finger, see [DRIFT]. */
+    val drifts = info.extras?.getBoolean(DRIFT) == true
     /** Takes digits and does not say what for, as on a web page. */
     val digits = info.inputType == InputType.TYPE_CLASS_NUMBER && info.hintText.isNullOrBlank()
     // What the arrow keys up and down turned out to do here.
@@ -69,6 +72,8 @@ class Field(val ic: InputConnection?, val info: EditorInfo) {
     companion object {
         /** What an app puts into [EditorInfo.extras] for that. Written down in docs/development.md, other apps rely on it. */
         const val UNDO = "dev.typemore.ime.UNDO"
+        /** The same for the movement of a finger, and the name of the private command that tells it. */
+        const val DRIFT = "dev.typemore.ime.DRIFT"
         /** Hints of fields for names, but not for user names, file names or nicknames. */
         private val NAME = Regex("""\b(first|last|middle|full|given|family|legal|real|maiden|your|contact|passenger|recipient|cardholder)('s)? name\b|\bsurname\b|\bname on (the )?card\b|^[\s*＊]*name[\s*＊:：]*$|姓名|姓氏|真名|(?<!文件|用户|群)名字|收[货貨]人|持卡人|氏名|苗字|^[\s*＊]*(お名前|名前|姓|名)[\s*＊:：]*$""", RegexOption.IGNORE_CASE)
         /** Hints of fields for a code from a message. A "security code" may be the one on a card, a "confirmation code" that of a booking. */
@@ -120,7 +125,7 @@ class Controller(private val ctx: Context, private val out: Out) {
     fun begin(f: Field, lang: Int, on: Posture, again: Boolean = false) = handler.post {
         engine.posture = on
         if (!again || place(field) != place(f)) { dropEdits(); own = false; hushed = false } else stopUndo()
-        field = f; shown = ""; base = ""; start = -1; hl = -1; fix = null; autoSpace = false; stroke = false; roaming = false; askedAt = 0L; climb = null; columnAt = -1; synchronized(way) { way.fill(0); more = false }; cursor = f.info.initialSelEnd; selection = abs(f.info.initialSelEnd - f.info.initialSelStart)
+        field = f; shown = ""; base = ""; start = -1; hl = -1; fix = null; autoSpace = false; stroke = false; roaming = false; sailing = false; askedAt = 0L; climb = null; columnAt = -1; synchronized(way) { way.fill(0); more = false }; cursor = f.info.initialSelEnd; selection = abs(f.info.initialSelEnd - f.info.initialSelStart)
         use(lang); listen(); engine.configure(mayLearn()); engine.reset(); wordContext(); publish(); caps(); span = minOf(f.info.initialSelStart, f.info.initialSelEnd) to maxOf(f.info.initialSelStart, f.info.initialSelEnd); regard(); if (typer?.begun(f) == true) hush()
     }
     /** Keys typed while a dictionary is being unpacked, right after installing, queue up behind this. */
@@ -470,6 +475,18 @@ class Controller(private val ctx: Context, private val out: Out) {
     private var roaming = false; /** When the last key was sent, 0 once the app has told where the cursor is now. */ private var askedAt = 0L
     /** [dx] characters and [dy] lines further, and [on] when that is not all yet. Nothing more to go and not on: stop at once. */
     fun roam(dx: Int, dy: Int, on: Boolean) { val go = synchronized(way) { if (dx == 0 && dy == 0 && !on) way.fill(0); way[0] = (way[0] + dx).coerceIn(-12, 12); way[1] = (way[1] + dy).coerceIn(-3, 3); more = on; !walking.also { walking = true } }; if (go) handler.post(walk) }
+    // An app that has asked for it gets the movement of the finger itself instead of steps. What it has not been told yet is one sum as well.
+    private val drift = FloatArray(2); private var down = false; private var drifting = false // guarded by drift
+    /** The finger went [dx], [dy] dp further, and [on] until it is lifted. */
+    fun drift(dx: Float, dy: Float, on: Boolean) { val go = synchronized(drift) { drift[0] += dx; drift[1] += dy; down = on; !drifting.also { drifting = true } }; if (go) handler.post(sail) }
+    private val sail = Runnable {
+        val x: Float; val y: Float; val on: Boolean; synchronized(drift) { x = drift[0]; y = drift[1]; on = down; drift.fill(0f); drifting = false }
+        val f = field; val c = f?.ic; if (c == null || !f.drifts || tr != null) return@Runnable
+        if (!sailing) { if (!on) return@Runnable; sailing = true; roaming = true; settle(); fix = null; autoSpace = false; if (engine.lang >= 0) { engine.other(); publish() } }
+        c.performPrivateCommand(Field.DRIFT, Bundle().apply { putFloat("x", x); putFloat("y", y); putBoolean("down", on) })
+        if (!on) { sailing = false; roaming = false; selection = 0; cursor = -1; wordContext(); publish(); caps() }
+    }
+    private var sailing = false
     /** Where to go once all steps are done, and how far the last ones led along the line, to the left if below 0. */
     private var goal: Leap? = null /* guarded by way */; private var stepped = 0; private var steppedAt = 0L; private var unsure: Leap? = null
     fun leap(to: Leap) { val go = synchronized(way) { goal = to; more = false; !walking.also { walking = true } }; if (go) handler.post(walk) }
@@ -586,7 +603,7 @@ class Controller(private val ctx: Context, private val out: Out) {
     fun selectionChanged(os: Int, oe: Int, ns: Int, ne: Int, cs: Int, ce: Int) = handler.post {
         if (field == null || dragFrom >= 0) return@post
         span = minOf(ns, ne) to maxOf(ns, ne); regard()
-        if (roaming) { cursor = ne; selection = abs(ne - ns); if (askedAt != 0L) { askedAt = 0L; handler.removeCallbacks(walk); walk.run() }; return@post }
+        if (roaming) { cursor = ne; selection = abs(ne - ns); if (sailing) out.roamed(); if (askedAt != 0L) { askedAt = 0L; handler.removeCallbacks(walk); walk.run() }; return@post }
         val was = cursor; val ours = ns == ne && (ne == was || shown.isNotEmpty() && ce >= 0 && ne == ce)
         // Reports about our own earlier edits arrive late; they lie between the old position and ours.
         val late = was >= 0 && ns == ne && os == oe && (ne - oe).toLong() * (was - ne) > 0

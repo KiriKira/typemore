@@ -13,6 +13,7 @@ import dev.typemore.ime.layout.Arranges
 import dev.typemore.ime.layout.K
 import dev.typemore.ime.layout.Key
 import dev.typemore.ime.ui.Pad
+import dev.typemore.ime.ui.density
 import dev.typemore.ime.ui.dp
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -76,6 +77,17 @@ class PadTest : Frames() {
         h.pull(-60f, 0f, 200, lift = false); for (d in listOf(3f, 0f)) { h.finger(MotionEvent.ACTION_MOVE, h.pad!!.width / 2f - dp(60f), h.pad!!.height / 2f); h.run(100); h.finger(MotionEvent.ACTION_MOVE, h.pad!!.width / 2f - dp(d), h.pad!!.height / 2f); h.run(100); val a = h.at; h.run(600); assertEquals("$d", a, h.at) }; h.finger(MotionEvent.ACTION_CANCEL, 0f, 0f); h.close() }
 
     /** Resting near an edge is the same as holding an arrow key. */
+    /** An app that lets the cursor float is told how the finger goes, and gets no arrow keys for it. */
+    @Test fun drifts() {
+        val h = open { pad = true }; h.info.extras = android.os.Bundle().apply { putBoolean(dev.typemore.ime.ime.Field.DRIFT, true) }; h.page(long, 150); h.call(); val keys = h.sent.size
+        fun went(f: () -> Unit): Pair<Float, Float> { h.drifts.clear(); f(); val d = h.drifts.toList(); assertTrue("lifted in the end", d.isNotEmpty() && !d.last().third && d.dropLast(1).all { it.third }); return d.map { it.first }.sum() to d.map { it.second }.sum() }
+        val (x, y) = went { h.pull(-40f, 0f, 300) }; assertTrue("$x", x < -40f && x > -140f); assertEquals("along the line", 0f, y, 0f)
+        val (u, v) = went { h.pull(2f, 40f, 300) }; assertEquals("nearly straight is straight", 0f, u, 0f); assertTrue("$v", v > 40f)
+        val (w, _) = went { h.pull(-40f, 0f, 1500) }; assertEquals("where the finger rests the cursor does", x, w, 12f)
+        val edge = h.pad!!.width / density / 2; val (far, _) = went { h.pull(edge + 40f, 0f, 1500) }; assertTrue("over the edge it goes on: $far", far > 400f)
+        assertEquals(keys, h.sent.size); h.poke(.07f, .5f); assertEquals("a tap is a step as ever", keys + 1, h.sent.size); h.close()
+    }
+
     @Test fun holds() { val h = open { pad = true }; h.page(long, 100); h.call(); val p = h.pad!!; h.finger(MotionEvent.ACTION_DOWN, p.width * .93f, p.height / 2f); h.run(300); assertEquals(100, h.at); h.run(700); assertTrue("${h.at}", h.at > 103); h.finger(MotionEvent.ACTION_UP, p.width * .93f, p.height / 2f); h.run(100); val a = h.at; h.run(400); assertEquals(a, h.at); h.close() }
 
     /** At either end of the text an arrow key would go on to whatever is beside the field. */

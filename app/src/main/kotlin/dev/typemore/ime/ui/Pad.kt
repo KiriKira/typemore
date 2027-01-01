@@ -21,7 +21,8 @@ import kotlin.math.pow
 
 /**
  * A touchpad for the cursor between the halves of a split keyboard. A tap near one of the four edges is one step to that side. A finger
- * that slides pulls the cursor along: it goes that way, in any direction, the faster the further the finger is from where it began, until it is lifted. Two taps in the
+ * that slides pulls the cursor along: it goes that way, in any direction, the faster the further the finger is from where it began, until it is lifted. In an app that
+ * lets it float the cursor goes exactly as the finger does, and on and on while that is pushed over the edge. Two taps in the
  * middle select the sentence, close to the left or right edge and with none before or after them they go to that end of the line, in the upper left corner to the beginning of the text and in the lower right one to its end. Grows out of the point where it was called, and shrinks into its × again.
  */
 @SuppressLint("ViewConstructor")
@@ -29,6 +30,9 @@ class Pad(ctx: Context, var theme: Theme, private val host: Host, /** How far it
     interface Host {
         /** Characters and lines to go, and whether more will follow. Zero and no more: stop at once. */
         fun onPad(dx: Int, dy: Int, on: Boolean)
+        /** Instead of that [onDrift] is told how the finger goes, in dp, and whether it is still down. */
+        val drifts: Boolean
+        fun onDrift(dx: Float, dy: Float, on: Boolean)
         fun onPadSentence()
         /** Follows the step that the first of two taps was. */
         fun onPadLeap(to: Leap)
@@ -86,7 +90,16 @@ class Pad(ctx: Context, var theme: Theme, private val host: Host, /** How far it
         }
         return true
     }
-    private fun slide() { val was = mode; mode = M.SLIDE; cross = false; tapAt = 0L; if (was != M.HOLD) { held = 0f; tipX = x0; tipY = y0 }; aim(); if (was != M.HOLD) begin() }
+    private fun slide() { val was = mode; mode = M.SLIDE; cross = false; tapAt = 0L; if (was != M.HOLD) { held = 0f; tipX = x0; tipY = y0 }; drift = if (was != M.HOLD && host.drifts) Drift() else null; startX = x0; startY = y0; atX = x; atY = y; aim(); if (was != M.HOLD) begin() }
+    /** Set while the finger carries the cursor itself. It began at [startX], [startY], and [atX], [atY] is how far that has been told. */
+    private var drift: Drift? = null; private var startX = 0f; private var startY = 0f; private var atX = 0f; private var atY = 0f
+    private fun carry(d: Drift, dt: Float) {
+        d.step((x - atX) / density, (y - atY) / density, dt); atX = x; atY = y; val ox = over(x, startX, width); val oy = over(y, startY, height); val p = maxOf(abs(ox), abs(oy))
+        val dx = d.dx + ox * PUSH * dt; val dy = d.dy + oy * PUSH * .7f * dt; if (dx != 0f || dy != 0f) host.onDrift(dx, dy, true)
+        force = maxOf(p, (d.speed / 500f).coerceAtMost(1f)); if (p > 0f) { val n = hypot(ox, oy); ux = ox / n; uy = oy / n } else if (d.speed > 20f) { ux = d.vx / d.speed; uy = d.vy / d.speed }
+    }
+    /** How far the finger is pushed over the edge, -1 to 1. Where it only began there it does not count. */
+    private fun over(v: Float, from: Float, size: Int): Float { val rim = dp(8f); val far = dp(56f); return if (v < rim && v < from - dp(SLOP)) -((rim - v) / far).coerceAtMost(1f) else if (v > size - rim && v > from + dp(SLOP)) ((v - size + rim) / far).coerceAtMost(1f) else 0f }
     /** The first step does not wait. */
     private fun begin() { restX = 0f; restY = 0f; if (abs(ux) >= abs(uy)) restX = if (ux < 0) -1f else 1f else restY = if (uy < 0) -1f else 1f }
     private fun aim() {
@@ -115,7 +128,7 @@ class Pad(ctx: Context, var theme: Theme, private val host: Host, /** How far it
     /** At the edges it takes a moment to be sure that no third tap follows. */
     private val later = Runnable { leap(tapIn) }
     private fun leap(z: Zone) { host.onPadLeap(z.leap ?: return); ping(x0, y0, true); guest?.tap(when (z) { Zone.FIRST -> Side.UP; Zone.LAST -> Side.DOWN; Zone.LEFT -> Side.LEFT; else -> Side.RIGHT }); buzz(HapticFeedbackConstants.CONTEXT_CLICK) }
-    private fun halt() { host.onPad(0, 0, false); told = -1f; force = 0f; guest?.rest() }
+    private fun halt() { val d = drift; if (d != null) { /* A flick may be over before the next frame. */ carry(d, .016f); drift = null; host.onDrift(0f, 0f, false) } else host.onPad(0, 0, false); told = -1f; force = 0f; guest?.rest() }
     /** As if the finger had been lifted, but not as a tap. */
     fun cancel() { val m = mode; mode = M.IDLE; id = -1; tapAt = 0L; removeCallbacks(later); if (m == M.SLIDE || m == M.HOLD) halt() }
 
@@ -135,13 +148,13 @@ class Pad(ctx: Context, var theme: Theme, private val host: Host, /** How far it
         val on = mode == M.SLIDE || mode == M.HOLD
         if (on) {
             // Only the distance decides: right beside the beginning a character at a time, at full reach half a page a second. It takes a moment to get there, so that a quick flick is a step and not a leap.
-            held += dt; val rate = if (force <= 0f) 0f else (SLOWEST + (FASTEST - SLOWEST) * force * force) * (.4f + .6f * (held / .25f).coerceIn(0f, 1f))
+            val d = drift; if (d != null) carry(d, maxOf(dt, .001f)) else { held += dt; val rate = if (force <= 0f) 0f else (SLOWEST + (FASTEST - SLOWEST) * force * force) * (.4f + .6f * (held / .25f).coerceIn(0f, 1f))
             // A line is about as high as one and a half characters are wide: this way the cursor goes where the finger points.
-            restX += ux * rate * dt; restY += uy * rate / 1.6f * dt; val sx = restX.toInt(); val sy = restY.toInt(); restX -= sx; restY -= sy; if (sx != 0 || sy != 0) host.onPad(sx, sy, true)
+            restX += ux * rate * dt; restY += uy * rate / 1.6f * dt; val sx = restX.toInt(); val sy = restY.toInt(); restX -= sx; restY -= sy; if (sx != 0 || sy != 0) host.onPad(sx, sy, true) }
             if (told < 0f || abs(told - force) > .02f || abs(toldX - ux) + abs(toldY - uy) > .02f) { told = force; toldX = ux; toldY = uy; guest?.swim(ux, uy, force) }
         }
         var live = mode != M.IDLE
-        val slid = mode == M.SLIDE; if (slid) { footX = x0; footY = y0; val k = 1f - exp(-dt * 34f); tipX += (x - tipX) * k; tipY += (y - tipY) * k }
+        val slid = mode == M.SLIDE; if (slid) { footX = if (drift != null) tipX else x0; footY = if (drift != null) tipY else y0; val k = 1f - exp(-dt * 34f); tipX += (x - tipX) * k; tipY += (y - tipY) * k }
         pull += ((if (slid) 1f else 0f) - pull) * (1f - exp(-dt * 14f)); if (!slid && pull < .01f) pull = 0f else live = true
         if (ping > 0f) { ping += dt / .32f; if (ping >= 1f) ping = 0f else live = true }; if (wave > 0f) { wave += dt / .45f; if (wave >= 1f) wave = 0f else live = true }
         if (!hinting && hint > 0f) { hint = maxOf(0f, hint - dt * 5f); live = true }
@@ -176,6 +189,6 @@ class Pad(ctx: Context, var theme: Theme, private val host: Host, /** How far it
         /** The smallest it can be used at, in dp, and the corner that closes it. */
         const val LEAST = 72f; private const val CROSS = 40f; /** How far the corners reach that two taps lead to either end of the text from. */ private const val CORNER = 56f
         /** How far a finger pulls for full speed, in dp, and characters a second there and right at the beginning. */ private const val REACH = 100f; private const val FASTEST = 56f; private const val SLOWEST = 2.5f
-        private const val SLOP = 10f; private const val STRAIGHT = .24f; /** ms until a finger that keeps still goes on. */ private const val HOLD = 380L; /** ms without a tap that end a row of steps, and after two quick ones until they are taken for more than steps. */ private const val ROW = 500L; private const val ALONE = 200L
+        private const val SLOP = 10f; private const val STRAIGHT = .24f; /** How many dp a second the cursor goes on with the finger over the edge. */ private const val PUSH = 640f; /** ms until a finger that keeps still goes on. */ private const val HOLD = 380L; /** ms without a tap that end a row of steps, and after two quick ones until they are taken for more than steps. */ private const val ROW = 500L; private const val ALONE = 200L
     }
 }
