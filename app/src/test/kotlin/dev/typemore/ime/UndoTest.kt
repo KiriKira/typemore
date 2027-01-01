@@ -1,9 +1,11 @@
 package dev.typemore.ime
 
+import android.os.Bundle
 import android.text.InputType
 import android.view.KeyEvent
 import android.view.inputmethod.EditorInfo
 import android.widget.EditText
+import dev.typemore.ime.ime.Field
 import dev.typemore.ime.layout.Arranges
 import dev.typemore.ime.layout.Extra
 import dev.typemore.ime.layout.K
@@ -40,6 +42,12 @@ class UndoTest {
         assertEquals("the app is not asked again and again", 1, h.menus.size); h.type("nihao "); assertEquals(short + "你好", h.text); h.undo(true); assertEquals(short + "你好", h.text); h.undo(); assertEquals(short, h.text); h.close() }
 
     @Test fun ownUndoOfSelection() { val h = Harness(); h.answers = Harness.Answers.NOTHING; h.type("nihao shijie "); val t = h.text; h.edit.setSelection(1, 3); h.service.onUpdateSelection(t.length, t.length, 1, 3, -1, -1); h.settle(); h.back(); assertEquals(t.removeRange(1, 3), h.text); h.undo(); assertEquals(t, h.text); h.close() }
+
+    /** Taking back bold letters changes nothing that can be seen from here. An app that says so is asked once, and what was typed before stays. */
+    @Test fun theAppKnowsBetter() { val h = Harness(); h.info.extras = Bundle().apply { putBoolean(Field.UNDO, true) }; h.start(); h.answers = Harness.Answers.NOTHING
+        h.type("nihao "); h.undo(); assertEquals("你好", h.text); assertEquals(listOf(android.R.id.undo), h.menus.toList()); h.undo(true); assertEquals(listOf(android.R.id.undo, android.R.id.redo), h.menus.toList())
+        h.back(); h.service.onTakeBack(); repeat(20) { h.settle(20) }; assertEquals("only the app puts it back", "你", h.text); assertEquals(3, h.menus.size); assertTrue(h.chords.isEmpty())
+        h.answers = Harness.Answers.ALL; h.undo(); assertEquals("你好", h.text); h.close() }
 
     /** Several quick presses are several steps, each waiting for the one before. */
     @Test fun quickPresses() { val h = Harness(); h.answers = Harness.Answers.NOTHING; h.type("nihao shijie nihao "); h.ctl.undo(false); h.ctl.undo(false); h.undo(); assertEquals("", h.text); h.close() }

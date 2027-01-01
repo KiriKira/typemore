@@ -46,6 +46,9 @@ class KeyboardView(ctx: Context, var theme: Theme, private val overlay: Overlay,
         fun onHold(key: Key)
         fun onRepeat(key: Key, count: Int)
         fun onCursor(dx: Int)
+        /** In an app that lets the cursor float it goes with the finger, in any direction, see [Pad.Host.onDrift]. */
+        val drifts: Boolean get() = false
+        fun onDrift(dx: Float, dy: Float, on: Boolean) {}
         fun onDeleteDrag(chars: Int, done: Boolean)
         fun onGlide(path: FloatArray, points: Int, done: Boolean)
         fun onLetters(xy: FloatArray?)
@@ -233,7 +236,7 @@ class KeyboardView(ctx: Context, var theme: Theme, private val overlay: Overlay,
     // ---------------------------------------------------------------- touch
 
     private val ui = Handler(Looper.getMainLooper())
-    private enum class M { IDLE, TAP, GLIDE, MENU, CURSOR, DELETE, REPEAT, SHIFT, SIDE, DEAD }
+    private enum class M { IDLE, TAP, GLIDE, MENU, CURSOR, DRIFT, DELETE, REPEAT, SHIFT, SIDE, DEAD }
     private inner class Touch : Runnable {
         var id = -1; var cell: Cell? = null; var x0 = 0f; var y0 = 0f; var x = 0f; var y = 0f; var mode = M.IDLE; var press: Press? = null; var bubble = 0; var reps = 0; var steps = 0; var flick = -1; var used = false; /** Lifted now, it cuts what is being spelled. */ var cut = false; var scroll0 = 0f; var t0 = 0L
         override fun run() {
@@ -271,7 +274,7 @@ class KeyboardView(ctx: Context, var theme: Theme, private val overlay: Overlay,
         }
         return true
     }
-    fun cancelTouches() { for (t in pool) if (t.mode != M.IDLE) { if (t.mode == M.DELETE) host.onDeleteDrag(0, true); if (t.mode == M.MENU) overlay.closeMenu(); if (t.mode == M.GLIDE) { overlay.trailEnd(); glider = null }; end(t) } }
+    fun cancelTouches() { for (t in pool) if (t.mode != M.IDLE) { if (t.mode == M.DELETE) host.onDeleteDrag(0, true); if (t.mode == M.DRIFT) host.onDrift(0f, 0f, false); if (t.mode == M.MENU) overlay.closeMenu(); if (t.mode == M.GLIDE) { overlay.trailEnd(); glider = null }; end(t) } }
     private fun end(t: Touch) { ui.removeCallbacks(t); overlay.hide(t.bubble); release(t.press); t.press = null; t.mode = M.IDLE; t.id = -1; t.cell = null }
 
     private fun down(id: Int, x: Float, y: Float) {
@@ -309,7 +312,7 @@ class KeyboardView(ctx: Context, var theme: Theme, private val overlay: Overlay,
         when (t.mode) {
             M.TAP -> {
                 val far = hypot(dx, dy); if (far > dp(12f) && k.flick.isEmpty()) ui.removeCallbacks(t)
-                if (k.code == K.SPACE && abs(dx) > dp(14f)) { ui.removeCallbacks(t); t.mode = M.CURSOR; t.x0 = x; t.steps = 0; return }
+                if (k.code == K.SPACE && abs(dx) > dp(14f)) { ui.removeCallbacks(t); t.mode = if (host.drifts) M.DRIFT.also { drift = Drift(); driftAt = SystemClock.uptimeMillis() } else M.CURSOR; t.x0 = x; t.y0 = y; t.steps = 0; return }
                 if (k.code == K.DEL && dx < -dp(18f)) { ui.removeCallbacks(t); t.mode = M.DELETE; t.steps = 0; return }
                 // Up is where the key has its upper edge. The nine keys are mostly tapped, and in a hurry, so there it takes a clearer movement.
                 val kx = c.across(dx, dy); val ky = c.down(dx, dy)
@@ -327,11 +330,15 @@ class KeyboardView(ctx: Context, var theme: Theme, private val overlay: Overlay,
             M.GLIDE -> { add(x, y); val now = SystemClock.uptimeMillis(); if (now - lastSent > 75 && points > 5) { lastSent = now; host.onGlide(path, points, false) } }
             M.MENU -> if (overlay.moveMenu(ox + x, oy + y)) tap(HapticFeedbackConstants.TEXT_HANDLE_MOVE)
             M.CURSOR -> { val s = (dx / dp(9f)).toInt(); if (s != t.steps) { host.onCursor(s - t.steps); t.steps = s; tap(HapticFeedbackConstants.TEXT_HANDLE_MOVE) } }
+            M.DRIFT -> { val now = SystemClock.uptimeMillis(); drift.step(dx / density, dy / density, (now - driftAt).coerceIn(4, 50) / 1000f); driftAt = now; t.x0 = x; t.y0 = y; if (drift.dx != 0f || drift.dy != 0f) host.onDrift(drift.dx, drift.dy, true) }
             M.DELETE -> { val s = maxOf(0, ((-dx - dp(18f)) / dp(11f)).toInt()); if (s != t.steps) { t.steps = s; host.onDeleteDrag(s, false); tap(HapticFeedbackConstants.TEXT_HANDLE_MOVE) } }
             M.SIDE -> { val max = maxOf(0f, sideItems.size * sideStep(c) - (c.dh - dp(9f))); if (abs(dy) > dp(6f)) t.used = true; val s = (t.scroll0 - dy).coerceIn(0f, max); if (s != sideScroll) { sideScroll = s; record(c); invalidate() } }
             else -> {}
         }
     }
+    private var drift = Drift(); private var driftAt = 0L; private var buzzed = 0L
+    /** The cursor took a step under the finger on the space bar. */
+    fun drifted() { val now = SystemClock.uptimeMillis(); if (now - buzzed >= 45 && pool.any { it.mode == M.DRIFT }) { buzzed = now; tap(HapticFeedbackConstants.TEXT_HANDLE_MOVE) } }
     var canGlide = true
 
     private fun up(t: Touch) {
@@ -343,6 +350,7 @@ class KeyboardView(ctx: Context, var theme: Theme, private val overlay: Overlay,
             M.SHIFT -> if (t.cut) host.onKey(Key(K.SEP), "", 0) else if (t.used && shift == 1) shift = 0
             M.MENU -> overlay.closeMenu()?.let { host.onPick(it); if (shift == 1) shift = 0 }
             M.GLIDE -> { add(t.x, t.y); overlay.trailEnd(); glider = null; host.onGlide(path, points, true) }
+            M.DRIFT -> host.onDrift(0f, 0f, false)
             M.DELETE -> host.onDeleteDrag(t.steps, true)
             M.SIDE -> if (!t.used) { val i = ((c.down(t.x - c.nx, t.y - c.ny) - dp(4.5f) + sideScroll) / sideStep(c)).toInt(); if (i in sideItems.indices) { if (side.isEmpty()) host.onKey(Key(text = sideItems[i]), sideItems[i], 0) else host.onSide(i) } }
             else -> {}

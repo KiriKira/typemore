@@ -82,6 +82,27 @@ CI 还会检查引擎有没有变差、变慢（`data/scripts/check_quality.py`�
 
 键盘上的文字多半是画出来的，`KeyboardWordsTest` 把每个面板画一遍，检查有没有漏翻或显示不全。地方小的用 `Paint.fit`，放不下时先缩小再截断。键帽上的字跟着输入的语言，不跟系统语言，例如九宫格的“分词”。
 
+## 给其他 App 的约定
+
+输入法看不见文字的样式，也没有办法知道 App 能不能撤销，所以撤销时会依次试菜单、Ctrl+Z 和自己的记录，直到看见文字有变化。如果只是去掉了加粗，文字没有变，就会多撤销一步。
+
+App 可以在 `onCreateInputConnection` 里声明菜单撤销（`performContextMenuAction(android.R.id.undo)` 和 `redo`）管得了这个输入框里的一切：
+
+```kotlin
+info.extras = (info.extras ?: Bundle()).apply { putBoolean("dev.typemore.ime.UNDO", true) }
+```
+
+声明之后，撤销、重做和删除后出现的恢复按钮都只用菜单，每次正好一步。
+
+触控板和空格键平时靠发方向键移动光标，只能一格一格走。App 声明 `dev.typemore.ime.DRIFT` 之后，手指滑动时不发方向键，改成每帧发一次 `performPrivateCommand("dev.typemore.ime.DRIFT", data)`，由 App 让光标跟着手指走：
+
+| `data` 里的 | |
+|---|---|
+| `x`、`y`（float） | 光标比上一次多走多远，单位 dp，向右、向下为正。已经按手指快慢放大过，照着移就行 |
+| `down`（boolean） | 手指还在上面。`false` 表示抬起，光标落到最近的字旁边 |
+
+点按、双击和在输入框之间移动还是用方向键。现在用到这两条的有 [tsuzuru](https://github.com/KiriKira/tsuzuru)。
+
 ## 结构
 
 | 目录 | 内容 |

@@ -31,6 +31,11 @@ class MailsTest {
     private fun Harness.field(type: Int, hint: String? = null) = focus(EditText(app).apply { inputType = type; this.hint = hint })
     private fun Harness.usual() = cands().filter { it.trimStart('@') in listOf("gmail.com", "outlook.com", "qq.com") }
 
+    /** While the cursor floats it is not known what is in front of it. */
+    @Test fun notWhileTheCursorFloats() { open(type = mail).run {
+        info.extras = android.os.Bundle().apply { putBoolean(Field.DRIFT, true) }; start(); put("a@g"); assertTrue("${cands()}", "gmail.com" in cands())
+        ctl.drift(-20f, 0f, true); settle(); assertTrue("${cands()}", usual().isEmpty()); ctl.drift(0f, 0f, false); settle(); pick("gmail.com"); assertEquals("a@gmail.com", text) } }
+
     @Test fun inFieldsForThem() { for (t in listOf(mail, web)) { open(Lang.ZH, t).run {
         assertTrue("nothing yet: ${cands()}", cands().isEmpty()); put("kiri"); assertEquals(listOf("@gmail.com", "@outlook.com", "@qq.com"), cands().take(3)); assertTrue("${cands()}", "kiri" in cands()); shot("mails_field")
         pick("@outlook.com"); assertEquals("kiri@outlook.com", text); assertTrue("complete: ${cands()}", cands().isEmpty())
