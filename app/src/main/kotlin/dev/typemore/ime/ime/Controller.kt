@@ -57,6 +57,8 @@ class Field(val ic: InputConnection?, val info: EditorInfo) {
     val lines = info.inputType and (InputType.TYPE_TEXT_FLAG_MULTI_LINE or InputType.TYPE_TEXT_FLAG_IME_MULTI_LINE) != 0
     /** Asks for a code that was sent to the user. Only apps pass on the hint that says so, browsers do not. */
     val code = !raw && !lines && info.hintText?.let { CODE.containsMatchIn(it) && !OTHER.containsMatchIn(it) } == true
+    /** The app says that the entry of its menu undoes everything in here, also what changes only how the text looks, see [UNDO]. */
+    val undoes = info.extras?.getBoolean(UNDO) == true
     /** Takes digits and does not say what for, as on a web page. */
     val digits = info.inputType == InputType.TYPE_CLASS_NUMBER && info.hintText.isNullOrBlank()
     // What the arrow keys up and down turned out to do here.
@@ -64,13 +66,15 @@ class Field(val ic: InputConnection?, val info: EditorInfo) {
     /** How often in a row they did nothing. */ var deaf = 0
     /** They do nothing at the end of a line. */ var shy = false
 
-    private companion object {
+    companion object {
+        /** What an app puts into [EditorInfo.extras] for that. Written down in docs/development.md, other apps rely on it. */
+        const val UNDO = "dev.typemore.ime.UNDO"
         /** Hints of fields for names, but not for user names, file names or nicknames. */
-        val NAME = Regex("""\b(first|last|middle|full|given|family|legal|real|maiden|your|contact|passenger|recipient|cardholder)('s)? name\b|\bsurname\b|\bname on (the )?card\b|^[\s*＊]*name[\s*＊:：]*$|姓名|姓氏|真名|(?<!文件|用户|群)名字|收[货貨]人|持卡人|氏名|苗字|^[\s*＊]*(お名前|名前|姓|名)[\s*＊:：]*$""", RegexOption.IGNORE_CASE)
+        private val NAME = Regex("""\b(first|last|middle|full|given|family|legal|real|maiden|your|contact|passenger|recipient|cardholder)('s)? name\b|\bsurname\b|\bname on (the )?card\b|^[\s*＊]*name[\s*＊:：]*$|姓名|姓氏|真名|(?<!文件|用户|群)名字|收[货貨]人|持卡人|氏名|苗字|^[\s*＊]*(お名前|名前|姓|名)[\s*＊:：]*$""", RegexOption.IGNORE_CASE)
         /** Hints of fields for a code from a message. A "security code" may be the one on a card, a "confirmation code" that of a booking. */
-        val CODE = Regex("""验证码|校验码|动态(密?码|口令)|驗證碼|校驗碼|動態(密?碼|口令)|認証(コード|番号)|確認コード|ワンタイム|(?<![a-z])(otp|(verification|authentication|login|sms|[4-8][ -]?digit) code|one[ -]?time (code|pin|password|passcode))(?![a-z])|^[^a-z]*(enter )?(the |your )?code[^a-z]*$""", RegexOption.IGNORE_CASE)
+        private val CODE = Regex("""验证码|校验码|动态(密?码|口令)|驗證碼|校驗碼|動態(密?碼|口令)|認証(コード|番号)|確認コード|ワンタイム|(?<![a-z])(otp|(verification|authentication|login|sms|[4-8][ -]?digit) code|one[ -]?time (code|pin|password|passcode))(?![a-z])|^[^a-z]*(enter )?(the |your )?code[^a-z]*$""", RegexOption.IGNORE_CASE)
         /** These speak of a code but want a phone number first, or what is written in a picture. */
-        val OTHER = Regex("""手机号|手機號|電話番号|邮箱地址|图[形片]|圖[形片]|画像|captcha|phone number|email address""", RegexOption.IGNORE_CASE)
+        private val OTHER = Regex("""手机号|手機號|電話番号|邮箱地址|图[形片]|圖[形片]|画像|captcha|phone number|email address""", RegexOption.IGNORE_CASE)
     }
 }
 
@@ -353,7 +357,7 @@ class Controller(private val ctx: Context, private val out: Out) {
 
     /**
      * No app says whether it can undo, and an answer to an input method is always yes. So each way is tried until the text
-     * is seen to change: the entry of the app's menu, which only the system's own text fields know; Ctrl+Z, which web pages,
+     * is seen to change (but see [Field.undoes]): the entry of the app's menu, which only the system's own text fields know; Ctrl+Z, which web pages,
      * Compose and Flutter answer as well; and last the keyboard puts back what it changed itself.
      */
     private enum class Way { MENU, KEYS, OWN }
@@ -370,17 +374,17 @@ class Controller(private val ctx: Context, private val out: Out) {
     private fun selected() = if (selection > 0 && tracks()) ic?.getSelectedText(0)?.toString() ?: "" else ""
 
     fun undo(again: Boolean) = handler.post { if (field == null) return@post; log?.add("undo") { put("again", again) }; stopSending(); settle(); publish(); asks.addLast(again); if (asks.size == 1) nextUndo() }
-    /** The same for the button that comes up after something was deleted or changed at once: what this keyboard did itself comes first. */
+    /** The same for the button that comes up after something was deleted or changed at once: what this keyboard did itself comes first, unless the app knows better. */
     fun takeBack() = handler.post {
         if (field == null) return@post; val t = tr; if (t != null) { if (lost.isNotEmpty()) { settle(); if (t.text == lostAt) t.place(lostTo.length); t.commit(lost, true); lost = ""; engine.other(); publish(); caps() }; return@post }
-        log?.add("undo") { put("back", true) }; stopUndo(); settle(); publish(); if (turn(false)) { own = true; undone() } else undo(false)
+        log?.add("undo") { put("back", true) }; stopUndo(); settle(); publish(); if (field?.undoes != true && turn(false)) { own = true; undone() } else undo(false)
     }
     private fun nextUndo() {
         val f = field ?: return; val again = asks.firstOrNull() ?: return; val web = f.web || gecko(f); val k = known[place(f)]; val mine = history.peek(again)
         val seen = look(); val empty = seen?.length == 1
         // Where the text cannot be seen something else may be listening, and to a terminal Ctrl+Z means to stop the program.
         val keys = !f.raw && !f.visible && (web || k == Way.KEYS || seen != null && (!empty || history.last?.added?.isEmpty() == true))
-        attempt(when { own -> listOf(Way.OWN); k == Way.OWN && mine != null -> listOf(Way.OWN); web || k == Way.KEYS -> listOf(Way.KEYS, Way.OWN); else -> Way.entries }.filter { it != Way.KEYS || keys }, 0, again, seen)
+        attempt(when { f.undoes -> listOf(Way.MENU); own -> listOf(Way.OWN); k == Way.OWN && mine != null -> listOf(Way.OWN); web || k == Way.KEYS -> listOf(Way.KEYS, Way.OWN); else -> Way.entries }.filter { it != Way.KEYS || keys }, 0, again, seen)
     }
     private fun look(): String? { val c = ic ?: return null; return (c.getTextBeforeCursor(LOOK, 0) ?: return null).toString() + '\u0000' + (c.getTextAfterCursor(LOOK, 0) ?: return null) }
     private fun attempt(ways: List<Way>, i: Int, again: Boolean, seen: String?) {
