@@ -92,7 +92,7 @@ object Prefs {
     /** Whether traditional Chinese is typed in zhuyin, whatever the scheme. */ var zhuyin by B("zhuyin", false); fun zhuyin(l: Int) = l == Lang.HANT && zhuyin
     fun scheme(p: Posture) = sp.getInt("scheme_${p.id}", scheme); fun setScheme(p: Posture, v: Int) = sp.edit().putInt("scheme_${p.id}", v).apply()
     /** What the engine takes the keys for: [scheme], or zhuyin. */ fun scheme(l: Int, p: Posture) = if (zhuyin(l)) 6 else scheme(p)
-    var mixEnglish by B("mix_en", true); var pangu by B("pangu", true); var emojiCands by B("emoji_cands", true); var predict by B("predict", true)
+    var mixEnglish by B("mix_en", true); var pangu by B("pangu", true); var emojiCands by B("emoji_cands", true); /** Domains for mail addresses among the candidates, and those that were used. See ime/Mails. */ var mails by B("mails", true); var mailDomains by S("mail_domains", ""); var predict by B("predict", true)
     var learn by B("learn", true); var autocorrect by B("autocorrect", true); var autocap by B("autocap", true); var doubleSpace by B("double_space", true)
     var jaRomaji by B("ja_romaji", true); var inlinePreedit by B("inline_preedit", true)
     /** The pinyin above the keyboard, see ui/Spelling. */ var pinyinLine by B("pinyin_line", false)
