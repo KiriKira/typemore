@@ -82,6 +82,6 @@ class MailsTest {
     @Test fun afterMoving() { open().run { moves = true; put("a@gmai"); edit.setText("b@q c"); edit.setSelection(4); service.onUpdateSelection(6, 6, 4, 4, -1, -1); settle(); key(K.DEL); assertEquals("b@qc", text); assertEquals("qq.com", cands().firstOrNull()) } }
 
     @Test fun thoseUsedMost() {
-        open(); repeat(60) { Mails.used("d$it.org") }; repeat(2) { Mails.used("best.org") }; assertEquals(50, Prefs.mailDomains.split(' ').size); assertEquals("@best.org", Mails.find("a", "", true, false)[0]); assertFalse("the oldest is gone", "d1.org:" in Prefs.mailDomains)
+        open(); repeat(60) { Mails.used("d$it.org") }; repeat(2) { Mails.used("best.org") }; assertEquals(50, Prefs.mailDomains.split(' ').size); assertEquals("@best.org", Mails.find("a", "", true, false)[0].text); assertFalse("the oldest is gone", "d1.org:" in Prefs.mailDomains)
         assertEquals("openkiri.zip", Mails.domain("me@OpenKiri.zip.")); for (x in listOf("me@openkiri", "@openkiri.zip", "me@-a.org", "me@a..org", "a@b@c.org")) assertEquals(x, null, Mails.domain(x)) }
 }

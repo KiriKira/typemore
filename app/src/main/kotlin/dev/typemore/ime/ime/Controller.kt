@@ -20,6 +20,7 @@ import dev.typemore.ime.Lang
 import dev.typemore.ime.Posture
 import dev.typemore.ime.Prefs
 import dev.typemore.ime.engine.Engine
+import dev.typemore.ime.layout.Digit
 import dev.typemore.ime.llm.Outgoing
 import dev.typemore.ime.ime.Diary.put
 import java.util.concurrent.ConcurrentHashMap
@@ -48,6 +49,9 @@ class Field(val ic: InputConnection?, val info: EditorInfo) {
     /** Where to start with a capital. Asked for both, Android looks at the sentences only. */
     val caps = if (words) info.inputType and InputType.TYPE_TEXT_FLAG_CAP_SENTENCES.inv() or InputType.TYPE_TEXT_FLAG_CAP_WORDS else if (cls == InputType.TYPE_CLASS_TEXT) info.inputType or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES else info.inputType
     val compose = !password && !numeric
+    /** What belongs to the digits here. */
+    val digit = when (cls) { InputType.TYPE_CLASS_PHONE -> Digit.PHONE; InputType.TYPE_CLASS_DATETIME -> Digit.TIME
+        InputType.TYPE_CLASS_NUMBER -> { val minus = info.inputType and InputType.TYPE_NUMBER_FLAG_SIGNED != 0; if (info.inputType and InputType.TYPE_NUMBER_FLAG_DECIMAL != 0) (if (minus) Digit.SIGNED_DECIMAL else Digit.DECIMAL) else if (minus) Digit.SIGNED else Digit.WHOLE }; else -> Digit.ANY }
     val learn = !password && info.imeOptions and EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING == 0
     val fixes get() = !terminal && !latin && !mail && !raw && info.inputType and InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS == 0
     val action = if (info.imeOptions and EditorInfo.IME_FLAG_NO_ENTER_ACTION != 0) EditorInfo.IME_ACTION_NONE else info.imeOptions and EditorInfo.IME_MASK_ACTION
@@ -59,6 +63,8 @@ class Field(val ic: InputConnection?, val info: EditorInfo) {
     val code = !raw && !lines && info.hintText?.let { CODE.containsMatchIn(it) && !OTHER.containsMatchIn(it) } == true
     /** Asks for a mail address. Many apps say so only in the hint. */
     val mail = cls == InputType.TYPE_CLASS_TEXT && (v == InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS || v == InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS || !password && !lines && info.hintText?.let { MAIL.containsMatchIn(it) && !LETTER.containsMatchIn(it) } == true)
+    /** Asks for the address of a web page, as browsers do, which also take what to search for. */
+    val uri = cls == InputType.TYPE_CLASS_TEXT && !mail && (v == InputType.TYPE_TEXT_VARIATION_URI || !password && !lines && info.hintText?.let { URL.containsMatchIn(it) } == true)
     /** Takes digits and does not say what for, as on a web page. */
     val digits = info.inputType == InputType.TYPE_CLASS_NUMBER && info.hintText.isNullOrBlank()
     // What the arrow keys up and down turned out to do here.
@@ -72,6 +78,7 @@ class Field(val ic: InputConnection?, val info: EditorInfo) {
         /** Hints of fields for a code from a message. A "security code" may be the one on a card, a "confirmation code" that of a booking. */
         val CODE = Regex("""验证码|校验码|动态(密?码|口令)|驗證碼|校驗碼|動態(密?碼|口令)|認証(コード|番号)|確認コード|ワンタイム|(?<![a-z])(otp|(verification|authentication|login|sms|[4-8][ -]?digit) code|one[ -]?time (code|pin|password|passcode))(?![a-z])|^[^a-z]*(enter )?(the |your )?code[^a-z]*$""", RegexOption.IGNORE_CASE)
         val MAIL = Regex("""邮箱|郵箱|(电子|電子)(邮件|郵件|メール)|信箱|メール|(?<![a-z])e-?mail(?![a-z])""", RegexOption.IGNORE_CASE)
+        val URL = Regex("""网址|網址|(?<![a-z])url(?![a-z])|https?://""", RegexOption.IGNORE_CASE)
         /** These are about mail, or want something else along with an address. */
         val LETTER = Regex("""搜|查找|检索|檢索|検索|主题|主題|主旨|件名|正文|内容|內容|本文|密码|密碼|パスワード|验证码|驗證碼|認証|作成|search|find|subject|body|message|password|code|write|compose""", RegexOption.IGNORE_CASE)
         /** These speak of a code but want a phone number first, or what is written in a picture. */
@@ -109,10 +116,10 @@ class Controller(private val ctx: Context, private val out: Out) {
     private var lift = false
     private val gliding = AtomicBoolean(false)
     private val history = History()
-    private var tail: String? = ""  // what may be a mail address in front of what is being composed, null when that has to be looked up
+    private var tail: String? = ""  // what may be a mail address, or that of a page, in front of what is being composed, null when that has to be looked up
     private var mine = false        // some of that was typed by hand and not there before
     private var told = ""           // the address whose domain was noted last
-    private var mails = emptyList<String>(); private var mailsAt = 0 // shown among the candidates of the engine, and where
+    private var tips = emptyList<Tip>(); private var tipsAt = 0 // shown among the candidates of the engine, and where
     private var base = ""           // text that was there before the composing text took its place
 
     init { engine.traced = { if (mayLearn()) out.slid(it) }; engine.heard = { if (mayLearn()) Habits.heard(it) }; handler.post { engine.open() } }
@@ -125,14 +132,14 @@ class Controller(private val ctx: Context, private val out: Out) {
     fun begin(f: Field, lang: Int, on: Posture, again: Boolean = false) = handler.post {
         engine.posture = on
         if (!again || place(field) != place(f)) { dropEdits(); own = false; hushed = false } else stopUndo()
-        val was = tail.orEmpty() + shown; tail = was; if (!again) { told = ""; mine = false }; val by = mine && mayLearn()
+        val was = tail.orEmpty() + shown; tail = was; if (!again) { told = ""; mine = false }; val by = mine && mayLearn() && field?.uri != true
         field = f; shown = ""; base = ""; start = -1; hl = -1; fix = null; autoSpace = false; stroke = false; roaming = false; askedAt = 0L; climb = null; columnAt = -1; synchronized(way) { way.fill(0); more = false }; cursor = f.info.initialSelEnd; selection = abs(f.info.initialSelEnd - f.info.initialSelStart)
-        use(lang); listen(); engine.configure(mayLearn()); engine.reset(); if (f.compose) wordContext() else know(""); val now = tail.orEmpty(); if (by && (now.isEmpty() || !now.startsWith(was) && !was.startsWith(now))) noteMail(was) // A page went on to its next field.
+        use(lang); listen(); engine.configure(mayLearn()); engine.reset(); if (f.compose) wordContext() else know(""); val now = tail.orEmpty(); if (by && (now.isEmpty() || !now.startsWith(was) && !was.startsWith(now))) noteAddress(was) // A page went on to its next field.
         publish(); caps(); span = minOf(f.info.initialSelStart, f.info.initialSelEnd) to maxOf(f.info.initialSelStart, f.info.initialSelEnd); regard(); if (typer?.begun(f) == true) hush()
     }
     /** Keys typed while a dictionary is being unpacked, right after installing, queue up behind this. */
     private fun use(l: Int) { val wait = engine.waits(l); if (wait) out.dictionary(true, false); engine.use(l); if (wait) out.dictionary(false, engine.has(l)) }
-    fun end() = handler.post { settle(); learnMail(); know(""); log?.run { add("end"); flush() }; log = null; tr?.close(); tr = null; engine.reset(); dropEdits(); field = null; typer?.ended(); lost = ""; span = 0 to 0; regard(); Habits.save(); engine.saveSoon(); engine.release() }
+    fun end() = handler.post { settle(); learnAddress(); know(""); log?.run { add("end"); flush() }; log = null; tr?.close(); tr = null; engine.reset(); dropEdits(); field = null; typer?.ended(); lost = ""; span = 0 to 0; regard(); Habits.save(); engine.saveSoon(); engine.release() }
     private var hidden = false
     private fun mayLearn() = !hidden && field?.learn != false
     fun incognito(on: Boolean) = handler.post { hidden = on; listen(); if (engine.lang >= 0) engine.configure(mayLearn()) }
@@ -177,32 +184,36 @@ class Controller(private val ctx: Context, private val out: Out) {
     private var east = -1
     /** Length of the last character of [s], along with the space that is only there because of it. */
     private fun last(s: String): Int { val n = lastCluster(s); if (s.length < n + 2 || s[s.length - n - 1] != ' ' || !spacing()) return n; val p = s.dropLast(n + 1); val c = s.codePointAt(s.length - n); return if (han(c) && word(p) || latin(c.toChar()) && c < 0x10000 && s.last() != '\u20E3' && ideograph(p)) n + 1 else n }
-    // ---- mail addresses, see [Mails]. What stands before the cursor is kept up to date here, so that no key has to ask the app for it.
+    // ---- addresses, see [Mails] and [Sites]. What stands before the cursor is kept up to date here, so that no key has to ask the app for it.
+    private fun part(c: Char) = if (field?.uri == true) Sites.part(c) else Mails.part(c)
+    /** The address that [s] ends with, or what may become one. */
+    private fun ending(s: String) = s.takeLast(100).takeLastWhile(::part)
     /** The app says that [s] is before the cursor. */
-    private fun know(s: String) { val t = Mails.tail(s); val was = tail; if (t != was) { if (was != null && !t.startsWith(was) && !was.startsWith(t)) learnMail(); mine = false }; tail = t }
+    private fun know(s: String) { val t = ending(s); val was = tail; if (t != was) { if (was != null && !t.startsWith(was) && !was.startsWith(t)) learnAddress(); mine = false }; tail = t }
     private fun extend(s: String) { if (field?.compose != true && tr == null) return; if (s.isEmpty()) return
-        if (!Mails.part(s[0])) learnMail(); val b = tail; if (b == null) { if (!s.all(Mails::part)) tail = Mails.tail(s) } else tail = Mails.tail(b + s); if (Mails.part(s.last())) mine = true }
-    /** Whether what is being typed is a mail address, or a name behind an @: nothing to be corrected, and without spaces. */
-    private val address get() = field?.mail == true || tail?.contains('@') == true
-    /** An address has come to its end. */
-    private fun learnMail() { if (mine && mayLearn()) noteMail(tail ?: return) }
-    private fun noteMail(s: String) { if (s == told || !Prefs.mails || !Prefs.learn) return; val d = Mails.domain(s) ?: return; told = s; Mails.used(d) }
-    private fun findMails() {
-        val f = field; mails = emptyList(); mailsAt = 0; if (!Prefs.mails || f == null || f.raw || hl >= 0) return
-        if (tail == null) { if (engine.composing || f.mail) know(before(64 + shown.length).removeSuffix(shown)) else return }
-        mails = Mails.find(tail!!, if (engine.composing) engine.preedit.filter { it != '\'' } else "", f.mail, Lang.han(engine.lang) && Prefs.scheme(engine.lang, engine.posture) == 5)
+        if (!part(s[0])) learnAddress(); val b = tail; if (b == null) { if (!s.all(::part)) tail = ending(s) } else tail = ending(b + s); if (part(s.last())) mine = true }
+    /** Whether what is being typed is an address, or a name behind an @: nothing to be corrected, and without spaces. Where pages are asked for it may still be words to search for. */
+    private val address get() = field.let { f -> if (f?.uri == true) tail?.any { it in "./:" } == true else f?.mail == true || tail?.contains('@') == true }
+    /** An address has come to its end. That of a page only counts once it was [sent] off: what is left behind in a browser may be half of one. */
+    private fun learnAddress(sent: Boolean = false) { if (mine && mayLearn() && (sent || field?.uri != true)) noteAddress(tail ?: return) }
+    private fun noteAddress(s: String) { if (s == told || !Prefs.mails || !Prefs.learn) return; if (field?.uri == true) Sites.used(s) else Mails.used(Mails.domain(s) ?: return); told = s }
+    private fun nine() = Lang.han(engine.lang) && Prefs.scheme(engine.lang, engine.posture) == 5
+    private fun findTips() {
+        val f = field; tips = emptyList(); tipsAt = 0; if (!Prefs.mails || f == null || f.raw || hl >= 0) return
+        if (tail == null) { if (engine.composing || f.mail || f.uri) know(before(64 + shown.length).removeSuffix(shown)) else return }
+        val typed = if (engine.composing) engine.preedit.filter { it != '\'' } else ""
+        tips = if (f.uri) Sites.find(tail!!, typed, typed.isEmpty() || engine.lang == Lang.EN, nine()) else Mails.find(tail!!, typed, f.mail, nine())
         // Space takes the first one of these languages, and goes on doing that.
-        if (engine.composing && engine.lang != Lang.EN) mailsAt = minOf(1, engine.cands.size)
+        if (engine.composing && engine.lang != Lang.EN) tipsAt = minOf(1, engine.cands.size)
     }
     /** What the engine expects to follow would begin with a space. */ private val idle get() = address && !engine.composing
-    private fun total() = (if (idle) 0 else engine.total) + mails.size
-    /** What the engine has just read from the beginning, with [mails]. */
-    private fun offered(): Array<String> { val c = if (idle) Engine.NONE else engine.cands; return if (mails.isEmpty()) c else (c.take(mailsAt) + mails + c.drop(mailsAt)).toTypedArray() }
-    private fun mail(i: Int) = mails.getOrNull(i - mailsAt)
-    /** What the engine calls candidate [i]. */ private fun own(i: Int) = if (i < mailsAt) i else i - mails.size
-    private fun take(m: String) {
-        batch { if (m[0] == '@') { if (engine.composing) { engine.raw(); engine.read(0, 1); commit(engine.commit + m) } else commit(m) }
-            else { val have = tail.orEmpty().substringAfterLast('@').length; if (engine.composing) engine.reset(); commit(m.substring(have)) } }
+    private fun total() = (if (idle) 0 else engine.total) + tips.size
+    /** What the engine has just read from the beginning, with [tips]. */
+    private fun offered(): Array<String> { val c = if (idle) Engine.NONE else engine.cands; return if (tips.isEmpty()) c else (c.take(tipsAt) + tips.map { it.text } + c.drop(tipsAt)).toTypedArray() }
+    private fun tip(i: Int) = tips.getOrNull(i - tipsAt)
+    /** What the engine calls candidate [i]. */ private fun own(i: Int) = if (i < tipsAt) i else i - tips.size
+    private fun take(t: Tip) {
+        batch { if (!t.behind) { if (engine.composing) engine.reset(); commit(t.text.substring(t.have)) } else if (engine.composing) { engine.raw(); engine.read(0, 1); commit(engine.commit + t.text) } else commit(t.text) }
         autoSpace = false; engine.other(); publish(); caps()
     }
     private val saver = Runnable { engine.saveSoon() }
@@ -220,12 +231,12 @@ class Controller(private val ctx: Context, private val out: Out) {
     /** Push engine output to the editor and the UI. */
     private fun flush() { engine.read(0, PAGE); val c = engine.commit; batch { if (c.isNotEmpty()) commit(spaced(inner(c))); compose(engine.preedit) }; if (c.isNotEmpty() && engine.lang != Lang.EN) east = engine.lang; publish() }
     private fun publish() { if (engine.lang < 0) return; if (field?.compose == false) { out.publish(Snap(engine.lang, false, false, "", 0, Engine.NONE, Engine.NONE, -1)); return }
-        engine.read(0, PAGE); findMails(); show(Snap(engine.lang, engine.composing, engine.willFix && field?.fixes == true && !address, engine.preedit, total(), offered(), engine.side, hl, engine.picked, engine.line, engine.chosen, engine.place, engine.anew)) }
+        engine.read(0, PAGE); findTips(); show(Snap(engine.lang, engine.composing, engine.willFix && field?.fixes == true && !address, engine.preedit, total(), offered(), engine.side, hl, engine.picked, engine.line, engine.chosen, engine.place, engine.anew)) }
     /** What the stroke that is still being drawn looks like so far is not worth a note. */
     private fun show(s: Snap) { out.publish(s); if (!stroke) log?.shown(s) }
     private fun caps() { val f = field ?: return; out.caps(engine.lang == Lang.EN && Prefs.autocap && !f.latin && !f.mail && !f.terminal && !engine.composing && (tr?.before?.let { it.isEmpty() || END.containsMatchIn(it) } ?: ((ic?.getCursorCapsMode(f.caps) ?: 0) != 0))) }
 
-    fun page(from: Int, max: Int, done: (Array<String>) -> Unit) = handler.post { if (engine.lang >= 0) { if (from < mailsAt + mails.size) { engine.read(0, max); done(offered().drop(from).take(max).toTypedArray()) } else { engine.read(from - mails.size, max); done(engine.cands) } } }
+    fun page(from: Int, max: Int, done: (Array<String>) -> Unit) = handler.post { if (engine.lang >= 0) { if (from < tipsAt + tips.size) { engine.read(0, max); done(offered().drop(from).take(max).toTypedArray()) } else { engine.read(from - tips.size, max); done(engine.cands) } } }
 
     // ---------------------------------------------------------------- typing
 
@@ -242,6 +253,9 @@ class Controller(private val ctx: Context, private val out: Out) {
 
     /** Punctuation, digits, emoji: finish the current word, then insert. */
     private fun other(text: String) {
+        // In the address of a page the full stop is a dot, and what stands before it is no pinyin.
+        val dot = text == "。" && field?.uri == true && if (engine.composing) Lang.han(engine.lang) && !nine() && engine.preedit.all { it in 'a'..'z' || it == '\'' } else tail?.lastOrNull().let { it != null && it.code < 0x80 && it.isLetterOrDigit() }
+        if (dot) { batch { if (engine.composing) { engine.raw(); flushCommitOnly() }; commit(".") }; autoSpace = false; engine.other(); publish(); caps(); return }
         batch {
             if (engine.composing) when (engine.lang) {
                 Lang.EN -> finishWord(text != "@")
@@ -268,7 +282,7 @@ class Controller(private val ctx: Context, private val out: Out) {
         if (!f.compose && tr == null) { commit(" "); return@post }
         when {
             engine.composing && Lang.han(engine.lang) -> { picked(0); engine.select(0); flush() }
-            engine.composing && engine.lang == Lang.JA -> { hl = (hl + 1) % maxOf(1, engine.total); val t = engineText(hl); batch { compose(t) }; mails = emptyList(); show(Snap(Lang.JA, true, false, t, engine.total, engine.cands, Engine.NONE, hl)) }
+            engine.composing && engine.lang == Lang.JA -> { hl = (hl + 1) % maxOf(1, engine.total); val t = engineText(hl); batch { compose(t) }; tips = emptyList(); show(Snap(Lang.JA, true, false, t, engine.total, engine.cands, Engine.NONE, hl)) }
             engine.composing -> { batch { val x = finishWord(); commit(" "); fix = x?.let { Fix(it.first, it.second, " ") } }; autoSpace = false; lastSpace = now; publish(); caps() }
             engine.lang == Lang.EN && Prefs.doubleSpace && field?.terminal != true && now - lastSpace < 700 && DOUBLE.containsMatchIn(before(2)) -> { batch { erase(" "); commit(". ") }; lastSpace = 0; engine.other(); publish(); caps() }
             autoSpace -> { autoSpace = false; lastSpace = now }
@@ -280,14 +294,14 @@ class Controller(private val ctx: Context, private val out: Out) {
     private fun engineText(i: Int): String { engine.read(i, 1); val t = engine.cands.firstOrNull() ?: ""; engine.read(maxOf(0, i - i % PAGE), PAGE); return t }
 
     fun select(i: Int) = handler.post {
-        if (field == null) return@post; log?.add("pick") { put("i", i) }; hl = -1; mail(i)?.let { take(it); return@post }; val own = own(i); val en = engine.lang == Lang.EN; val typing = engine.composing; if (typing) picked(own); engine.select(own)
+        if (field == null) return@post; log?.add("pick") { put("i", i) }; hl = -1; tip(i)?.let { take(it); return@post }; val own = own(i); val en = engine.lang == Lang.EN; val typing = engine.composing; if (typing) picked(own); engine.select(own)
         // There are no spaces in an address.
         if (en) { val close = address; batch { if (!close && !typing && before(1).let { it.isNotEmpty() && !it[0].isWhitespace() }) commit(" "); flushCommitOnly(); if (!close) commit(" ") }; autoSpace = !close; publish(); caps() } else flush()
     }
-    fun pieces(i: Int, done: (List<String>) -> Unit) = handler.post { done(if (Lang.han(engine.lang) && engine.composing && mail(i) == null) engine.pieces(own(i)) else emptyList()) }
+    fun pieces(i: Int, done: (List<String>) -> Unit) = handler.post { done(if (Lang.han(engine.lang) && engine.composing && tip(i) == null) engine.pieces(own(i)) else emptyList()) }
     /** Of candidate [i] only the first [n] pieces are right. */
     fun keep(i: Int, n: Int) = handler.post { if (field == null) return@post; log?.add("keep") { put("i", i); put("n", n) }; engine.keep(own(i), n); flush() }
-    fun forget(i: Int) = handler.post { log?.add("forget") { put("i", i) }; val m = mail(i); if (m != null) Mails.forget(m.removePrefix("@")) else engine.forget(own(i)); publish(); engine.saveSoon() }
+    fun forget(i: Int) = handler.post { log?.add("forget") { put("i", i) }; val t = tip(i); if (t != null) { if (field?.uri == true) Sites.forget(t.text) else Mails.forget(t.text.removePrefix("@")) } else engine.forget(own(i)); publish(); engine.saveSoon() }
     /** The user pointed at a piece of what is being composed. */
     fun point(i: Int) = handler.post { if (!engine.composing) return@post; log?.add("point") { put("i", i) }; engine.point(i); flush() }
     fun syllable(i: Int) = handler.post { log?.add("syllable") { put("i", i); put("s", engine.side.getOrElse(i) { "" }) }; engine.syllable(i); flush() }
@@ -311,7 +325,7 @@ class Controller(private val ctx: Context, private val out: Out) {
         return false
     }
     private fun enter(f: Field) {
-        learnMail()
+        learnAddress(true)
         when {
             f.raw -> key(KeyEvent.KEYCODE_ENTER)
             f.acts -> { ic?.performEditorAction(f.action); dropEdits() }
@@ -470,7 +484,7 @@ class Controller(private val ctx: Context, private val out: Out) {
     fun send() = handler.post {
         val f = field ?: return@post; if (delivery != null || finish()) return@post
         if (f.acts || !f.lines || f.password) { enter(f); return@post }
-        learnMail(); stopUndo(); if (selection > 0 && cursor >= 0) { ic?.setSelection(cursor, cursor); selection = 0 }
+        learnAddress(true); stopUndo(); if (selection > 0 && cursor >= 0) { ic?.setSelection(cursor, cursor); selection = 0 }
         deliver(f, if (f.web || gecko(f)) listOf(By.CTRL, By.ENTER) else sends[place(f)]?.let { listOf(it) } ?: listOf(By.ACTION, By.CTRL), look())
     }
     private fun deliver(f: Field, ways: List<By>, seen: String?) {

@@ -39,6 +39,7 @@ import dev.typemore.ime.code.Codes
 import dev.typemore.ime.layout.Arrange
 import dev.typemore.ime.layout.Arranges
 import dev.typemore.ime.layout.Bare
+import dev.typemore.ime.layout.Digit
 import dev.typemore.ime.layout.K
 import dev.typemore.ime.layout.Key
 import dev.typemore.ime.layout.Layout
@@ -85,7 +86,7 @@ class TypemoreService : InputMethodService(), KeyboardView.Host, StripView.Host,
     private lateinit var ctl: Controller; private lateinit var store: ClipStore; private lateinit var hands: HandDetector
     private lateinit var theme: Theme; private var stage: Stage? = null
     private var posture = Posture.OUTER_PORT; private var field: Field? = null
-    private enum class Page { MAIN, SYM1, SYM2, NUM }
+    private enum class Page { MAIN, SYM1, SYM2, NUM, /** The digits that suit the field, see [Field.digit]. */ DIGITS }
     private var page = Page.MAIN; private var lang = 0; /** The language it starts with. */ private var first = 0; private var incognito = false; private var lastKey = 0L; private var layoutVersion = 0; private var translating = false
     private var visible = false
 
@@ -114,10 +115,12 @@ class TypemoreService : InputMethodService(), KeyboardView.Host, StripView.Host,
     override fun onStartInputView(info: EditorInfo, restarting: Boolean) {
         super.onStartInputView(info, restarting); visible = true; val f = Field(currentInputConnection, info).also { field = it }
         if (Layouts.version != layoutVersion) layoutVersion = Layouts.version
-        if (!restarting) { page = if (f.numeric) Page.NUM else Page.MAIN; stage?.closePanel(); if (translating) translate(false) }
-        visit(f, info.packageName, restarting); val l = if (f.latin && lang != Lang.EN) Lang.EN else lang; debug(); posture = Posture.of(resources.configuration); ctl.begin(f, l, posture, restarting); attend(); shownLang = l; arrange(false); enterKey(f); if (adjustNext) { adjustNext = false; ui.post { adjust() } }; stage?.keyboard?.canGlide = f.compose; stage?.hushed = locked(); sense(); floatAsked(); beside()?.opened(); if (!restarting) { late = false; store.catchUp(); offer(); crashed(); again(f) }
+        if (!restarting) { page = if (f.numeric) Page.DIGITS else Page.MAIN; stage?.closePanel(); if (translating) translate(false) }
+        visit(f, info.packageName, restarting); val l = suited(f); debug(); posture = Posture.of(resources.configuration); ctl.begin(f, l, posture, restarting); attend(); shownLang = l; arrange(false); enterKey(f); if (adjustNext) { adjustNext = false; ui.post { adjust() } }; stage?.keyboard?.canGlide = f.compose; stage?.hushed = locked(); sense(); floatAsked(); beside()?.opened(); if (!restarting) { late = false; store.catchUp(); offer(); crashed(); again(f) }
     }
     private var shownLang = 0
+    /** Addresses are in English letters, whatever else is being written. Browsers ask for one where many people search in their own language, so there the one chosen last stays. */
+    private fun suited(f: Field?) = if (f?.latin != true) lang else if (f.uri && Prefs.enabled(Prefs.uriLang)) Prefs.uriLang else Lang.EN
     /** Says so once if the app crashed. It gives way as soon as something is typed; the settings ask again. */
     private fun crashed() { if (!Crash.due || locked()) return; val s = stage?.strip ?: return; if (s.prompting || stage?.adjust != null) return; Crash.told(); s.prompt(StripView.Prompt(R.drawable.ic_info, str(S.crash_strip), null, listOf(str(S.crash_look) to { openSettings("debug", "crash") }))) }
     // Some apps have keys of their own and keep their own language, see [Apps]. The one that all the others share waits meanwhile.
@@ -158,7 +161,7 @@ class TypemoreService : InputMethodService(), KeyboardView.Host, StripView.Host,
     // ---------------------------------------------------------------- arrangement
 
     private fun layout(): Layout = when (page) { Page.MAIN -> Layouts.main(this, shownLang, posture).let { if (field?.password == true && it.kind != Layout.Kind.QWERTY) Layouts.main(this, Lang.EN, posture) else it }.let { if (Prefs.numberRow || field?.password == true) numbered(it) else it }
-        Page.SYM1 -> Layouts.symbol(shownLang, 1); Page.SYM2 -> Layouts.symbol(shownLang, 2); Page.NUM -> Layouts.numbers() }
+        Page.SYM1 -> Layouts.symbol(shownLang, 1); Page.SYM2 -> Layouts.symbol(shownLang, 2); Page.NUM -> Layouts.numbers(); Page.DIGITS -> Layouts.digits(field?.digit ?: Digit.ANY) }
     private val numberedCache = HashMap<Layout, Layout>()
     private fun numbered(l: Layout) = numberedCache.getOrPut(l) { Layouts.withNumberRow(l) }
     /** What the system keeps free below the keyboard, in px. */
@@ -180,7 +183,7 @@ class TypemoreService : InputMethodService(), KeyboardView.Host, StripView.Host,
     override fun onEnterUp() { if (breaks) ctl.newline() else ctl.send() }
     /** Whether the touches may be learned from. */ private fun attend() { stage?.keyboard?.touches?.quiet = incognito || field?.learn == false }
     private fun setPage(p: Page) { page = p; arrange(true) }
-    private fun setLang(l: Int) { if (l != shownLang) { ctl.language(l); shownLang = l }; if (field?.latin != true) { lang = l; val a = home; if (rule == null || a == null) Prefs.lang = l else Apps.leave(a, l) }; page = Page.MAIN; stage?.keyboard?.shift = 0; arrange(true) }
+    private fun setLang(l: Int) { if (l != shownLang) { ctl.language(l); shownLang = l }; if (field?.latin != true) { lang = l; val a = home; if (rule == null || a == null) Prefs.lang = l else Apps.leave(a, l) } else if (field?.uri == true) Prefs.uriLang = l; page = Page.MAIN; stage?.keyboard?.shift = 0; arrange(true) }
     /** Between simplified and traditional. Whoever has only one of them switched on has the other one from then on. */
     private fun turnHan() { val to = when (shownLang) { Lang.HANT -> Lang.ZH; Lang.ZH -> Lang.HANT; else -> Prefs.languages.firstOrNull(Lang::han) ?: Lang.ZH }; setLang(to); Prefs.swapHan(to) }
     override fun language(l: Int) { ui.post { setLang(l) } }
@@ -223,7 +226,7 @@ class TypemoreService : InputMethodService(), KeyboardView.Host, StripView.Host,
             k in setOf("clip", "clip_images", "clip_shots", "clip_days", "clip_brief") -> store.watch()
             k == "debug" -> { debug(); ctl.debug() }
             k == "flick_hand" || k == "walk_assist" -> sense()
-            ENGINE.has(k) || KEYS.has(k) -> { if (ENGINE.has(k)) ctl.reconfigure(); val to = Prefs.languages[0]; if (!Prefs.enabled(lang) || to != first) { lang = to; common = to; Prefs.lang = to; val l = if (field?.latin == true) Lang.EN else to; if (l != shownLang) { shownLang = l; ctl.language(l) } }; first = to; arrange(false) } }
+            ENGINE.has(k) || KEYS.has(k) -> { if (ENGINE.has(k)) ctl.reconfigure(); val to = Prefs.languages[0]; if (!Prefs.enabled(lang) || to != first) { lang = to; common = to; Prefs.lang = to; val l = suited(field); if (l != shownLang) { shownLang = l; ctl.language(l) } }; first = to; arrange(false) } }
     }
 
     // ---------------------------------------------------------------- keys
@@ -491,7 +494,7 @@ class TypemoreService : InputMethodService(), KeyboardView.Host, StripView.Host,
         /** The keyboard opens ready to be rearranged the next time it appears. */
         @Volatile var adjustNext = false
         /** The engine owns the learned data while the keyboard runs; otherwise the files are simply removed. */
-        fun clearLearned(c: android.content.Context, done: () -> Unit) { dev.typemore.ime.tune.Plans.run { init(c); clear() }; val e = Prefs.sp.edit(); for (k in Prefs.sp.all.keys) if (k.startsWith("touch_")) e.remove(k); e.remove("mail_domains"); e.apply(); val s = live; if (s != null) { s.stage?.keyboard?.touches?.forget(); s.ctl.clearLearned(done) } else { for (n in listOf("zh.user", "en.user", "ja.user", "hant.user", "zh.jp", "hant.jp")) for (x in listOf("", ".bak", ".damaged", ".tmp")) java.io.File(c.filesDir, n + x).delete(); for (n in listOf("zh", "en", "ja")) for (x in listOf(".damaged", ".tmp")) java.io.File(c.filesDir, n + x).delete(); java.io.File(c.filesDir, "books").listFiles()?.forEach { if (it.extension == "used") it.delete() }; done() } }
+        fun clearLearned(c: android.content.Context, done: () -> Unit) { dev.typemore.ime.tune.Plans.run { init(c); clear() }; val e = Prefs.sp.edit(); for (k in Prefs.sp.all.keys) if (k.startsWith("touch_")) e.remove(k); e.remove("mail_domains"); e.remove("sites"); e.apply(); val s = live; if (s != null) { s.stage?.keyboard?.touches?.forget(); s.ctl.clearLearned(done) } else { for (n in listOf("zh.user", "en.user", "ja.user", "hant.user", "zh.jp", "hant.jp")) for (x in listOf("", ".bak", ".damaged", ".tmp")) java.io.File(c.filesDir, n + x).delete(); for (n in listOf("zh", "en", "ja")) for (x in listOf(".damaged", ".tmp")) java.io.File(c.filesDir, n + x).delete(); java.io.File(c.filesDir, "books").listFiles()?.forEach { if (it.extension == "used") it.delete() }; done() } }
         /** Only how the keys are hit, and how the typing goes. */
         fun clearTouch(done: () -> Unit) { val e = Prefs.sp.edit(); for (k in Prefs.sp.all.keys) if (k.startsWith("touch_")) e.remove(k); e.apply(); val s = live ?: return done(); s.stage?.keyboard?.touches?.forget(); s.ctl.run { Habits.drop(); done() } }
         /** Runs [done] once what the keyboard has learned is on disk; on whatever thread. */
