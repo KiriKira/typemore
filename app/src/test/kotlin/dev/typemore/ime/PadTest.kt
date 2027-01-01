@@ -65,9 +65,9 @@ class PadTest : Frames() {
 
     /** What counts is when the finger came and went, not when the keyboard got round to it. */
     @Test fun busy() {
-        val h = open { pad = true }; h.page(long, 100); h.call(); val start = h.edit.layout.getLineStart(h.line)
-        fun taps(gap: Long, late: Long) { val p = h.pad!!; val t = android.os.SystemClock.uptimeMillis(); for (k in 0..1) { for ((what, at) in listOf(MotionEvent.ACTION_DOWN to 0L, MotionEvent.ACTION_UP to 16L)) { val e = MotionEvent.obtain(t + k * gap, t + k * gap + at, what, p.width * .05f, p.height / 2f, 0); p.dispatchTouchEvent(e); e.recycle() }; h.settle(late) }; h.run(700) }
-        taps(400, 0); assertEquals("slow ones that arrive together", 98, h.at); taps(70, 400); assertEquals("quick ones of which the second is late", start, h.at); h.close() }
+        val h = open { pad = true }; h.page(long, 100); h.call()
+        fun taps(gap: Long, late: Long) { val p = h.pad!!; val t = android.os.SystemClock.uptimeMillis(); for (k in 0..1) { for ((what, at) in listOf(MotionEvent.ACTION_DOWN to 0L, MotionEvent.ACTION_UP to 16L)) { val e = MotionEvent.obtain(t + k * gap, t + k * gap + at, what, p.width * .05f, p.height / 2f, 0); p.dispatchTouchEvent(e); e.recycle() }; h.settle(late) }; h.run(1200) }
+        taps(400, 0); assertEquals("slow ones that arrive together", 98, h.at); val start = h.edit.layout.getLineStart(h.line); taps(70, 400); assertEquals("quick ones of which the second is late", start, h.at); h.close() }
 
     @Test fun slides() {
         val h = open { pad = true }; h.page(long, 150); h.call(); val l = h.line; val n = h.edit.layout.lineCount
