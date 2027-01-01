@@ -13,6 +13,7 @@ import dev.typemore.ime.layout.Arranges
 import dev.typemore.ime.layout.K
 import dev.typemore.ime.layout.Key
 import dev.typemore.ime.ui.Pad
+import dev.typemore.ime.ui.density
 import dev.typemore.ime.ui.dp
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -62,6 +63,12 @@ class PadTest : Frames() {
         for (gap in listOf(30L, 90L, 150L, 250L)) for (n in 3..6) { val a = h.at; repeat(n) { h.poke(.05f, .5f, gap) }; h.run(700); assertEquals("$n with $gap ms between them", a - n, h.at); repeat(n) { h.poke(.95f, .5f, gap) }; h.run(700); assertEquals(a, h.at) }
         repeat(2) { h.poke(.8f, .5f, 60) }; h.run(700); assertEquals("two, but not at the very edge", was + 6, h.at); repeat(2) { h.poke(.2f, .5f, 60) }; h.run(700); repeat(2) { h.poke(.95f, .5f, 200) }; h.run(700); assertEquals("two, but not quick", was + 6, h.at); repeat(2) { h.poke(.05f, .5f, 200) }; h.run(700); val m = h.line; repeat(3) { h.poke(.5f, .08f, 60) }; h.run(200); assertEquals("up and down even the quickest", m - 3, h.line); repeat(3) { h.poke(.5f, .92f, 60) }; h.run(200); assertEquals(was + 4, h.at); assertEquals(h.at, h.edit.selectionStart); h.poke(.5f, .5f); assertEquals("one in the middle does nothing", was + 4, h.at); h.close() }
 
+    /** What counts is when the finger came and went, not when the keyboard got round to it. */
+    @Test fun busy() {
+        val h = open { pad = true }; h.page(long, 100); h.call()
+        fun taps(gap: Long, late: Long) { val p = h.pad!!; val t = android.os.SystemClock.uptimeMillis(); for (k in 0..1) { for ((what, at) in listOf(MotionEvent.ACTION_DOWN to 0L, MotionEvent.ACTION_UP to 16L)) { val e = MotionEvent.obtain(t + k * gap, t + k * gap + at, what, p.width * .05f, p.height / 2f, 0); p.dispatchTouchEvent(e); e.recycle() }; h.settle(late) }; h.run(1200) }
+        taps(400, 0); assertEquals("slow ones that arrive together", 98, h.at); val start = h.edit.layout.getLineStart(h.line); taps(70, 400); assertEquals("quick ones of which the second is late", start, h.at); h.close() }
+
     @Test fun slides() {
         val h = open { pad = true }; h.page(long, 150); h.call(); val l = h.line; val n = h.edit.layout.lineCount
         h.pull(0f, -50f, 250, lift = false); h.shot("pad_up", 0); val a = h.line; assertTrue("goes up: $l to $a", a < l); h.run(200); val b = h.line; assertTrue("and on while the finger rests: $b", b < a || b == 0); h.finger(MotionEvent.ACTION_UP, h.pad!!.width / 2f, 5f); h.run(100); val c = h.at; h.run(500); assertEquals("until it is lifted", c, h.at)
@@ -76,6 +83,26 @@ class PadTest : Frames() {
         h.pull(-60f, 0f, 200, lift = false); for (d in listOf(3f, 0f)) { h.finger(MotionEvent.ACTION_MOVE, h.pad!!.width / 2f - dp(60f), h.pad!!.height / 2f); h.run(100); h.finger(MotionEvent.ACTION_MOVE, h.pad!!.width / 2f - dp(d), h.pad!!.height / 2f); h.run(100); val a = h.at; h.run(600); assertEquals("$d", a, h.at) }; h.finger(MotionEvent.ACTION_CANCEL, 0f, 0f); h.close() }
 
     /** Resting near an edge is the same as holding an arrow key. */
+    /** An app that lets the cursor float is told how the finger goes, and gets no arrow keys for it. */
+    @Test fun drifts() {
+        val h = open { pad = true }; h.info.extras = android.os.Bundle().apply { putBoolean(dev.typemore.ime.ime.Field.DRIFT, true) }; h.page(long, 150); h.call(); val keys = h.sent.size
+        fun went(f: () -> Unit): Pair<Float, Float> { h.drifts.clear(); f(); val d = h.drifts.toList(); assertTrue("lifted in the end", d.isNotEmpty() && !d.last().third && d.dropLast(1).all { it.third }); return d.map { it.first }.sum() to d.map { it.second }.sum() }
+        val (x, y) = went { h.pull(-40f, 0f, 300) }; assertTrue("$x", x < -40f && x > -140f); assertEquals("along the line", 0f, y, 0f)
+        val (u, v) = went { h.pull(2f, 40f, 300) }; assertEquals("nearly straight is straight", 0f, u, 0f); assertTrue("$v", v > 40f)
+        val (w, _) = went { h.pull(-40f, 0f, 1500) }; assertEquals("where the finger rests the cursor does", x, w, 12f)
+        val edge = h.pad!!.width / density / 2; val (far, _) = went { h.pull(edge + 40f, 0f, 1500) }; assertTrue("over the edge it goes on: $far", far > 400f)
+        assertEquals(keys, h.sent.size); h.poke(.07f, .5f); assertEquals("a tap is a step as ever", keys + 1, h.sent.size); h.close()
+    }
+
+    /** The whole of it may be over before the engine has time for its beginning. */
+    @Test fun driftsLate() {
+        val h = open { pad = true }; h.info.extras = android.os.Bundle().apply { putBoolean(dev.typemore.ime.ime.Field.DRIFT, true) }; h.page(long, 150); h.call(); h.drifts.clear(); val p = h.pad!!
+        val free = java.util.concurrent.CountDownLatch(1); h.ctl.handler.post { free.await(20, java.util.concurrent.TimeUnit.SECONDS) }
+        fun hand(what: Int, dx: Float) { val t = android.os.SystemClock.uptimeMillis(); val e = MotionEvent.obtain(t, t, what, p.width / 2f + dp(dx), p.height / 2f, 0); p.dispatchTouchEvent(e); e.recycle(); org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(16)) }
+        hand(MotionEvent.ACTION_DOWN, 0f); for (k in 1..4) hand(MotionEvent.ACTION_MOVE, -12f * k); hand(MotionEvent.ACTION_UP, -48f); assertTrue("still busy", h.drifts.isEmpty()); free.countDown(); h.settle()
+        assertEquals("told at once", 1, h.drifts.size); val (x, _, on) = h.drifts[0]; assertTrue("all of it: $x", x < -48f); assertTrue("and that it is over", !on); h.close()
+    }
+
     @Test fun holds() { val h = open { pad = true }; h.page(long, 100); h.call(); val p = h.pad!!; h.finger(MotionEvent.ACTION_DOWN, p.width * .93f, p.height / 2f); h.run(300); assertEquals(100, h.at); h.run(700); assertTrue("${h.at}", h.at > 103); h.finger(MotionEvent.ACTION_UP, p.width * .93f, p.height / 2f); h.run(100); val a = h.at; h.run(400); assertEquals(a, h.at); h.close() }
 
     /** At either end of the text an arrow key would go on to whatever is beside the field. */
