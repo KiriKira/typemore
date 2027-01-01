@@ -633,6 +633,8 @@
     <string name="key_abc">返回字母</string>
     <string name="key_lang">切換語言</string>
     <string name="key_emoji">表情符號</string>
+    <string name="emoji_search">搜尋表情符號</string>
+    <string name="emoji_no_match">沒有符合的表情符號</string>
     <string name="key_clip">剪貼簿</string>
     <string name="key_translate">翻譯</string>
     <string name="key_num">數字鍵盤</string>

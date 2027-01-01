@@ -51,7 +51,11 @@ class StripView(ctx: Context, var theme: Theme, private val host: Host) : View(c
     private var xs = FloatArray(64); private var ws = FloatArray(64); private var part = IntArray(64); private var n = 0; private var scroll = 0f; private val nodes = arrayOf(RenderNode("cands"), RenderNode("cands right")); private val scroller = OverScroller(ctx)
     private var hot = -1; private var hotA = 0f; private var down = false; private var appear = 1f
     /** Set by [Stage]: menus open there. */ var overlay: Overlay? = null
-    var tools = Tool.chosen; set(v) { if (field != v) { field = v; invalidate(); changed() } }
+    /** The app's editing shortcuts, selection and autofill do not belong to the search field. */
+    internal var searching = false; set(v) { field = v; front = 0; lay(); invalidate(); changed() }
+    var tools = Tool.chosen
+        get() = if (searching) Tool.DEFAULT else field
+        set(v) { if (field != v) { field = v; invalidate(); changed() } }
     /** The buttons are elsewhere, see [Rail]. */
     var railed = false; set(v) { if (field != v) { field = v; toolsForced = false; lay(); invalidate() } }
     /** There is a [KeyBar] for this app that belongs here: while there are neither candidates nor predictions, and for selected text. */
@@ -72,8 +76,8 @@ class StripView(ctx: Context, var theme: Theme, private val host: Host) : View(c
     /** There are entries of a password manager for this field. They come before predictions, but give way to what is being typed. */
     var filled = false; set(v) { if (field == v) return; field = v; if (v) toolsForced = false; appear = .35f; Ticker.start(this); invalidate(); changed() }
     /** [FillBar] has the room between the buttons to itself. */
-    val filling get() = filled && cut == null && !keying && !choosing && prompt == null && !toolsForced && snap?.composing != true
-    private val choosing get() = picks.isNotEmpty() && cut == null && !keying && prompt == null && !toolsForced && snap?.composing != true
+    val filling get() = !searching && filled && cut == null && !keying && !choosing && prompt == null && !toolsForced && snap?.composing != true
+    private val choosing get() = !searching && picks.isNotEmpty() && cut == null && !keying && prompt == null && !toolsForced && snap?.composing != true
     var onChanged: (() -> Unit)? = null
     private fun changed() { onChanged?.invoke() }
     /** Everything is above the halves right now, and nothing between them. */

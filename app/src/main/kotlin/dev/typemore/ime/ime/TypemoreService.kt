@@ -63,6 +63,8 @@ import dev.typemore.ime.ui.Adjust
 import dev.typemore.ime.ui.CandPanel
 import dev.typemore.ime.ui.ClipPanel
 import dev.typemore.ime.ui.EmojiPanel
+import dev.typemore.ime.ui.EmojiSearch
+import dev.typemore.ime.ui.rememberEmoji
 import dev.typemore.ime.ui.Flight
 import dev.typemore.ime.ui.Floats
 import dev.typemore.ime.ui.KeyBar
@@ -99,9 +101,10 @@ class TypemoreService : InputMethodService(), KeyboardView.Host, StripView.Host,
         dev.typemore.ime.engine.Dicts.prepare(this); ctl = Controller(this, this); store = ClipStore.get(this); store.onCopied = ::copied; store.onEdited = ::edited; store.onWritten = ::written; store.onChanged = { if (stage?.panel === clips) clips?.load(true); beside()?.load(true); fresh?.let { f -> store.has(f.id) { if (!it && fresh === f) { fresh = null; retract.run() } } } }; store.listen(); Codes.onFound = ::found
         hands = HandDetector(this, { Prefs.flickLevel / 100f }, { stage?.display?.rotation ?: 0 }, ::flicked) { w -> stage?.keyboard?.walking = w }; Prefs.sp.registerOnSharedPreferenceChangeListener(this)
     }
-    override fun onDestroy() { live = null; Prefs.sp.unregisterOnSharedPreferenceChangeListener(this); hands.set(false, false); store.unlisten(); store.onCopied = null; store.onEdited = null; store.onWritten = null; floats?.clear(); store.onChanged = null; Codes.onFound = null; ctl.shutdown(); super.onDestroy() }
+    override fun onDestroy() { endSearch(); live = null; Prefs.sp.unregisterOnSharedPreferenceChangeListener(this); hands.set(false, false); store.unlisten(); store.onCopied = null; store.onEdited = null; store.onWritten = null; floats?.clear(); store.onChanged = null; Codes.onFound = null; ctl.shutdown(); super.onDestroy() }
 
     override fun onCreateInputView(): View {
+        endSearch()
         window?.window?.let { w ->
             if (Build.VERSION.SDK_INT >= 30) w.setDecorFitsSystemWindows(false); w.navigationBarColor = if (Build.VERSION.SDK_INT >= 30) Color.TRANSPARENT else theme.bg; if (Build.VERSION.SDK_INT >= 29) w.isNavigationBarContrastEnforced = false }
         theme = Theme(this); val s = Stage(this, theme, this, this, this); stage = s; emoji = null; clips = null; cands = null; tiles = null; result = null; picker = null; trial = null
@@ -114,7 +117,7 @@ class TypemoreService : InputMethodService(), KeyboardView.Host, StripView.Host,
     override fun onEvaluateFullscreenMode() = false
 
     override fun onStartInputView(info: EditorInfo, restarting: Boolean) {
-        super.onStartInputView(info, restarting); visible = true; val f = Field(currentInputConnection, info).also { field = it }
+        endSearch(); super.onStartInputView(info, restarting); visible = true; val f = Field(currentInputConnection, info).also { field = it }
         if (Layouts.version != layoutVersion) layoutVersion = Layouts.version
         if (!restarting) { page = if (f.numeric) Page.DIGITS else Page.MAIN; stage?.closePanel(); if (translating) translate(false) }
         visit(f, info.packageName, restarting); val l = suited(f); debug(); posture = Posture.of(resources.configuration); ctl.begin(f, l, posture, restarting); attend(); shownLang = l; arrange(false); enterKey(f); if (adjustNext) { adjustNext = false; ui.post { adjust() } }; stage?.keyboard?.canGlide = f.compose; stage?.hushed = locked(); sense(); floatAsked(); beside()?.opened(); if (!restarting) { late = false; store.catchUp(); offer(); crashed(); again(f) }
@@ -146,10 +149,10 @@ class TypemoreService : InputMethodService(), KeyboardView.Host, StripView.Host,
     private fun coded(c: Char) = when (c) { in 'a'..'z' -> KeyEvent.KEYCODE_A + (c - 'a'); in 'A'..'Z' -> KeyEvent.KEYCODE_A + (c - 'A'); in '0'..'9' -> KeyEvent.KEYCODE_0 + (c - '0'); '/' -> KeyEvent.KEYCODE_SLASH; '-' -> KeyEvent.KEYCODE_MINUS; '\\' -> KeyEvent.KEYCODE_BACKSLASH; '[' -> KeyEvent.KEYCODE_LEFT_BRACKET; ']' -> KeyEvent.KEYCODE_RIGHT_BRACKET
         ',' -> KeyEvent.KEYCODE_COMMA; '.' -> KeyEvent.KEYCODE_PERIOD; ';' -> KeyEvent.KEYCODE_SEMICOLON; '\'' -> KeyEvent.KEYCODE_APOSTROPHE; '`' -> KeyEvent.KEYCODE_GRAVE; '=' -> KeyEvent.KEYCODE_EQUALS; else -> 0 }
     private fun debug() { if (Prefs.debug) Diary.init(this) }
-    override fun onStartInput(info: EditorInfo, restarting: Boolean) { super.onStartInput(info, restarting); if (!restarting) fill(emptyList(), emptyList()); if (info.packageName != asked?.packageName) away = true }
-    override fun onUnbindInput() { super.onUnbindInput(); away = true }
-    override fun onFinishInputView(finishing: Boolean) { super.onFinishInputView(finishing); visible = false; stage?.run { if (finishing) pad?.cancel() else dropPad() }; retract.run(); settled.run(); flight?.drop(); drop(); fill(emptyList(), emptyList()); adjusted(); stage?.dismiss(); heard = ""; if (translating) translate(false); ctl.end(); hands.set(false, false); stage?.run { keyboard.cancelTouches(); keyboard.touches.save(); overlay.reset(); (widget(K.PAD_CLIP) as? ClipPanel)?.closed(); (widget(K.PAD_TOUCH) as? Pad)?.cancel(); if (panel === clips) clips?.closed(); closePanel() } }
-    override fun onWindowHidden() { super.onWindowHidden(); stage?.dropPad(); floats?.keyboard(Int.MAX_VALUE) }
+    override fun onStartInput(info: EditorInfo, restarting: Boolean) { endSearch(); super.onStartInput(info, restarting); if (!restarting) fill(emptyList(), emptyList()); if (info.packageName != asked?.packageName) away = true }
+    override fun onUnbindInput() { endSearch(); super.onUnbindInput(); away = true }
+    override fun onFinishInputView(finishing: Boolean) { endSearch(); super.onFinishInputView(finishing); visible = false; stage?.run { if (finishing) pad?.cancel() else dropPad() }; retract.run(); settled.run(); flight?.drop(); drop(); fill(emptyList(), emptyList()); adjusted(); stage?.dismiss(); heard = ""; if (translating) translate(false); ctl.end(); hands.set(false, false); stage?.run { keyboard.cancelTouches(); keyboard.touches.save(); overlay.reset(); (widget(K.PAD_CLIP) as? ClipPanel)?.closed(); (widget(K.PAD_TOUCH) as? Pad)?.cancel(); if (panel === clips) clips?.closed(); closePanel() } }
+    override fun onWindowHidden() { endSearch(); super.onWindowHidden(); stage?.dropPad(); floats?.keyboard(Int.MAX_VALUE) }
     override fun onUpdateSelection(os: Int, oe: Int, ns: Int, ne: Int, cs: Int, ce: Int) { super.onUpdateSelection(os, oe, ns, ne, cs, ce); ctl.selectionChanged(os, oe, ns, ne, cs, ce) }
     override fun onConfigurationChanged(c: Configuration) { posture = Posture.of(c); Icons.clear(); super.onConfigurationChanged(c); floats?.let { ui.post(it::refit) } }
     override fun onTrimMemory(level: Int) { super.onTrimMemory(level); if (level >= TRIM_MEMORY_UI_HIDDEN) { val p = stage?.panel; if (p !== emoji) emoji = null; if (p !== clips) clips = null; if (p !== cands) cands = null; if (p !== tiles) tiles = null; if (p !== result) result = null; if (p !== picker) picker = null; if (!visible) stage?.dropWidgets() } }
@@ -161,19 +164,22 @@ class TypemoreService : InputMethodService(), KeyboardView.Host, StripView.Host,
 
     // ---------------------------------------------------------------- arrangement
 
-    private fun layout(): Layout = when (page) { Page.MAIN -> Layouts.main(this, shownLang, posture).let { if (field?.password == true && it.kind != Layout.Kind.QWERTY) Layouts.main(this, Lang.EN, posture) else it }.let { if (Prefs.numberRow || field?.password == true) numbered(it) else it }
+    private val password get() = search == null && field?.password == true
+    private fun layout(): Layout = when (page) { Page.MAIN -> Layouts.main(this, shownLang, posture).let { if (password && it.kind != Layout.Kind.QWERTY) Layouts.main(this, Lang.EN, posture) else it }.let { if (Prefs.numberRow || password) numbered(it) else it }
         Page.SYM1 -> Layouts.symbol(shownLang, 1); Page.SYM2 -> Layouts.symbol(shownLang, 2); Page.NUM -> Layouts.numbers(); Page.DIGITS -> Layouts.digits(field?.digit ?: Digit.ANY) }
     private val numberedCache = HashMap<Layout, Layout>()
     private fun numbered(l: Layout) = numberedCache.getOrPut(l) { Layouts.withNumberRow(l) }
     /** What the system keeps free below the keyboard, in px. */
     private var inset = 0; private fun insetDp() = inset / dp(1f)
     private fun screen(): Screen { val c = resources.configuration; val main = Layouts.main(this, shownLang, posture); val rows = if (page == Page.MAIN) layout().heightUnits else main.heightUnits + if (Prefs.numberRow && main.kind == Layout.Kind.QWERTY) .8f else 0f
-        return Screen(Prefs.mode(posture), c.screenWidthDp.toFloat(), maxOf(4f, rows), !Prefs.splitSpace, c.screenHeightDp * .62f) }
+        val mode = Prefs.mode(posture); val max = c.screenHeightDp * .62f
+        val height = if (search == null) max else minOf(max, c.screenHeightDp - Stage.STRIP - EmojiSearch.HEIGHT - if (mode == Mode.FLOAT) 18f else insetDp())
+        return Screen(mode, c.screenWidthDp.toFloat(), maxOf(4f, rows), !Prefs.splitSpace, height) }
     /** Puts mode, size and keys in line with the preferences. Animates when the user caused it. */
     private fun arrange(animate: Boolean) {
         val s = stage ?: return; val c = screen(); val m = c.mode
         // A terminal has no text to undo changes in. While the keys are being arranged all of them are there.
-        val a = trial ?: Arranges.get(posture, c, insetDp(), Form.of(shownLang, posture)); val l = layout(); val bare = field?.raw == true && s.adjust == null
+        val a = trial ?: Arranges.get(posture, c, insetDp(), Form.of(shownLang, posture)); val l = layout(); val bare = search == null && field?.raw == true && s.adjust == null
         // Thumbs miss the keys of bent rows in other ways than those of straight ones.
         s.keyboard.touches.use(posture.id + when (m) { Mode.LEFT -> "l"; Mode.RIGHT -> "r"; Mode.SPLIT -> if (a.arches(c) != null) "b" else "s"; else -> "" })
         s.configure(if (bare) Bare.of(l) else l, shownLang, if (bare) Bare.of(a) else a, c, animate); if (page != Page.MAIN || !Lang.han(shownLang)) s.keyboard.side = emptyArray()
@@ -181,12 +187,12 @@ class TypemoreService : InputMethodService(), KeyboardView.Host, StripView.Host,
     private fun enterKey(f: Field) { val i = when (f.action) { EditorInfo.IME_ACTION_SEARCH -> R.drawable.ic_search; EditorInfo.IME_ACTION_SEND -> R.drawable.ic_send; EditorInfo.IME_ACTION_GO, EditorInfo.IME_ACTION_NEXT -> R.drawable.ic_arrow_forward; EditorInfo.IME_ACTION_DONE -> R.drawable.ic_done; else -> R.drawable.ic_keyboard_return }
         breaks = f.acts; val up = !f.raw && !f.password && !f.numeric && f.lines; stage?.keyboard?.setEnter(i, "", if (!up) 0 else if (breaks) R.drawable.ic_keyboard_return else R.drawable.ic_send, up && !breaks) }
     /** Enter already does what the app asked for, so upwards it starts a new line. Otherwise that sends, and so does holding it. */ private var breaks = false
-    override fun onEnterUp() { if (breaks) ctl.newline() else ctl.send() }
-    /** Whether the touches may be learned from. */ private fun attend() { stage?.keyboard?.touches?.quiet = incognito || field?.learn == false }
+    override fun onEnterUp() { if (search != null) input.enter() else if (breaks) ctl.newline() else ctl.send() }
+    /** Whether the touches may be learned from. */ private fun attend() { stage?.keyboard?.touches?.quiet = search != null || incognito || field?.learn == false }
     private fun setPage(p: Page) { page = p; arrange(true) }
-    private fun setLang(l: Int) { if (l != shownLang) { ctl.language(l); shownLang = l }; if (field?.latin != true) { lang = l; val a = home; if (rule == null || a == null) Prefs.lang = l else Apps.leave(a, l) } else if (field?.uri == true) Prefs.uriLang = l; page = Page.MAIN; stage?.keyboard?.shift = 0; arrange(true) }
+    private fun setLang(l: Int) { if (l != shownLang) { input.language(l); shownLang = l }; if (search == null && field?.latin != true) { lang = l; val a = home; if (rule == null || a == null) Prefs.lang = l else Apps.leave(a, l) } else if (search == null && field?.uri == true) Prefs.uriLang = l; page = Page.MAIN; stage?.keyboard?.shift = 0; arrange(true) }
     /** Between simplified and traditional. Whoever has only one of them switched on has the other one from then on. */
-    private fun turnHan() { val to = when (shownLang) { Lang.HANT -> Lang.ZH; Lang.ZH -> Lang.HANT; else -> Prefs.languages.firstOrNull(Lang::han) ?: Lang.ZH }; setLang(to); Prefs.swapHan(to) }
+    private fun turnHan() { val to = when (shownLang) { Lang.HANT -> Lang.ZH; Lang.ZH -> Lang.HANT; else -> Prefs.languages.firstOrNull(Lang::han) ?: Lang.ZH }; setLang(to); if (search == null) Prefs.swapHan(to) }
     override fun language(l: Int) { ui.post { setLang(l) } }
     private fun setMode(m: Int) { Prefs.setMode(posture, m); arrange(true); sense(); if (stage?.panel === tiles && tiles?.menu == false) fillTiles() }
     private fun sense() { val m = Prefs.mode(posture); val one = m == Mode.LEFT || m == Mode.RIGHT; hands.set(one && Prefs.flickHand || Prefs.walkAssist && !posture.inner, one && Prefs.flickHand) }
@@ -235,10 +241,10 @@ class TypemoreService : InputMethodService(), KeyboardView.Host, StripView.Host,
     override fun onTouch(down: Boolean) { lastKey = SystemClock.uptimeMillis(); if (down) { retract.run(); if (!erasing) settled.run() }; erasing = false }
     /** Backspace was touched: the button to take it back stays where it is, instead of going and coming with every touch. */ private var erasing = false
     // ---- the touchpad between the halves
-    override fun onGap(x: Float, y: Float) { stage?.openPad(x, y, this) }
+    override fun onGap(x: Float, y: Float) { if (search == null) stage?.openPad(x, y, this) }
     override fun onPad(dx: Int, dy: Int, on: Boolean) = ctl.roam(dx, dy, on)
     /** Whether the app lets the cursor float with the finger. What is being translated is not in the app. */
-    override val drifts get() = field?.drifts == true && !translating
+    override val drifts get() = search == null && field?.drifts == true && !translating
     override fun onDrift(dx: Float, dy: Float, on: Boolean) = ctl.drift(dx, dy, on)
     override fun onPadSentence() { ctl.sentence { ok -> if (ok) ui.post { pads()?.selected() } } }
     private fun pads() = stage?.let { it.pad ?: it.widget(K.PAD_TOUCH) as? Pad }
@@ -248,42 +254,52 @@ class TypemoreService : InputMethodService(), KeyboardView.Host, StripView.Host,
     override fun onPadLeap(to: Leap) = ctl.leap(to)
     override fun slid(v: FloatArray) { ui.post { stage?.keyboard?.touches?.slid(v) } }
     override fun roamed() { ui.post { pads()?.moved(); stage?.keyboard?.drifted() } }
-    override fun onLetters(xy: FloatArray?) { val g = stage?.keyboard?.geometry ?: return; ctl.board(Board(g.layout.id, g.unit, g.rowH, g.w, g.split, xy, g.bent)) }
+    override fun onLetters(xy: FloatArray?) { val g = stage?.keyboard?.geometry ?: return; input.board(Board(g.layout.id, g.unit, g.rowH, g.w, g.split, xy, g.bent)) }
     override fun onKey(key: Key, text: String, near: Long) {
-        if (key.code == K.SPACE && heard == CODE && Prefs.mode(posture) == Mode.SPLIT) { heard = ""; ctl.discard(CODE); stage?.summon(); return }
-        if (key.code != K.TEXT) heard = "" else heard = (heard + text.lowercase()).takeLast(CODE.length)
-        if (chord(key, text)) return
+        if (search != null) {
+            when (key.code) {
+                K.EMOJI, K.ESC -> return openEmoji()
+                K.SEND -> { input.enter(); return }
+                K.CLIP, K.TRANSLATE, K.SETTINGS, K.HIDE -> endSearch()
+                K.CTRL, K.COPY, K.CUT, K.ALL, K.UNDO, K.REDO, K.TAB -> return
+            }
+        } else {
+            if (key.code == K.SPACE && heard == CODE && Prefs.mode(posture) == Mode.SPLIT) { heard = ""; ctl.discard(CODE); stage?.summon(); return }
+            if (key.code != K.TEXT) heard = "" else heard = (heard + text.lowercase()).takeLast(CODE.length)
+            if (chord(key, text)) return
+        }
         when (key.code) {
             K.CTRL -> ctrl = (ctrl + 1) % 3
-            K.TEXT -> if (text.isNotEmpty()) { if (text.length > 1) ctl.insert(text) else { val k = stage?.keyboard; if (k == null) ctl.type(text, near, nine = key.nine) else ctl.type(text, near, k.tapX, k.tapY, key.nine) } }
-            K.DEL -> { erasing = true; ctl.delete() }; K.SPACE -> { ctl.space(); stage?.mascot?.jump(); if (page == Page.SYM1 || page == Page.SYM2) setPage(Page.MAIN) }; K.ENTER -> ctl.enter(); K.SEND -> ctl.send()
+            K.TEXT -> if (text.isNotEmpty()) { if (text.length > 1) input.insert(text) else { val k = stage?.keyboard; if (k == null) input.type(text, near, nine = key.nine) else input.type(text, near, k.tapX, k.tapY, key.nine) } }
+            K.DEL -> { erasing = true; input.delete() }; K.SPACE -> { input.space(); stage?.mascot?.jump(); if (page == Page.SYM1 || page == Page.SYM2) setPage(Page.MAIN) }; K.ENTER -> input.enter(); K.SEND -> ctl.send()
             K.SYM -> setPage(Page.SYM1); K.SYM2 -> setPage(Page.SYM2); K.NUM -> setPage(Page.NUM); K.ABC -> setPage(Page.MAIN); K.LANG -> setLang(nextLang(shownLang)); K.HANT -> turnHan(); K.EMOJI -> openEmoji(); K.CLIP -> openClips(); K.TRANSLATE -> translate(!translating)
-            K.KANA -> ctl.modify(); K.CLEAR -> ctl.clearComposing(); K.SEP -> ctl.type("'", 0); K.HAND -> { val m = Prefs.mode(posture); setMode(if (m == Mode.RIGHT) Mode.LEFT else if (m == Mode.LEFT) Mode.RIGHT else Prefs.lastHand) }
-            K.LEFT -> ctl.press(KeyEvent.KEYCODE_DPAD_LEFT); K.RIGHT -> ctl.press(KeyEvent.KEYCODE_DPAD_RIGHT); K.UP -> ctl.climb(true); K.DOWN -> ctl.climb(false); K.HOME -> ctl.press(KeyEvent.KEYCODE_MOVE_HOME); K.END -> ctl.press(KeyEvent.KEYCODE_MOVE_END)
-            K.TAB -> ctl.press(KeyEvent.KEYCODE_TAB); K.ESC -> ctl.press(KeyEvent.KEYCODE_ESCAPE); K.ALL -> ctl.edit(android.R.id.selectAll); K.COPY -> ctl.edit(android.R.id.copy); K.CUT -> ctl.edit(android.R.id.cut); K.PASTE -> ctl.edit(android.R.id.paste); K.UNDO -> ctl.undo(false); K.REDO -> ctl.undo(true)
+            K.KANA -> input.modify(); K.CLEAR -> input.clearComposing(); K.SEP -> input.type("'", 0); K.HAND -> { val m = Prefs.mode(posture); setMode(if (m == Mode.RIGHT) Mode.LEFT else if (m == Mode.LEFT) Mode.RIGHT else Prefs.lastHand) }
+            K.LEFT -> input.press(KeyEvent.KEYCODE_DPAD_LEFT); K.RIGHT -> input.press(KeyEvent.KEYCODE_DPAD_RIGHT); K.UP -> input.climb(true); K.DOWN -> input.climb(false); K.HOME -> input.press(KeyEvent.KEYCODE_MOVE_HOME); K.END -> input.press(KeyEvent.KEYCODE_MOVE_END)
+            K.TAB -> ctl.press(KeyEvent.KEYCODE_TAB); K.ESC -> ctl.press(KeyEvent.KEYCODE_ESCAPE); K.ALL -> ctl.edit(android.R.id.selectAll); K.COPY -> ctl.edit(android.R.id.copy); K.CUT -> ctl.edit(android.R.id.cut); K.PASTE -> input.edit(android.R.id.paste); K.UNDO -> ctl.undo(false); K.REDO -> ctl.undo(true)
             K.SETTINGS -> openSettings(null); K.HIDE -> requestHideSelf(0); K.FULL -> setMode(Mode.FULL)
         }
     }
     /** Up, up, down, down, left, right, left, right, B, A, and the space bar for Start. */
     private var heard = ""
     /** Among the symbols it is meant as it stands: the engine must not make a full-width ； of ; or a ー of -. */
-    override fun onPick(text: String) { if (text.isNotEmpty() && (page == Page.SYM1 || page == Page.SYM2)) { heard = ""; ctl.insert(text) } else onKey(Key(text = text), text, 0) }
-    override fun onHold(key: Key) { when (key.code) { K.ENTER -> ctl.send(); K.LANG, K.SPACE -> getSystemService(InputMethodManager::class.java).showInputMethodPicker(); K.SYM -> setPage(Page.NUM); K.CLEAR -> ctl.clearComposing(); K.LEFT -> ctl.press(KeyEvent.KEYCODE_MOVE_HOME); K.RIGHT -> ctl.press(KeyEvent.KEYCODE_MOVE_END) } }
-    override fun onRepeat(key: Key, count: Int) { if (key.code == K.DEL) ctl.delete(count) }
-    override fun onCursor(dx: Int) = ctl.moveCursor(dx).let {}
-    override fun onDeleteDrag(chars: Int, done: Boolean) { ctl.deleteDrag(chars, done) }
-    override fun onSide(index: Int) { ctl.syllable(index) }
-    override fun onGlide(path: FloatArray, points: Int, done: Boolean) { val k = stage?.keyboard; ctl.glide(path.copyOf(points * 2), points, done, k != null && k.shift != 0, k?.times?.copyOf(points), k?.touches?.lean()); if (done && k?.shift == 1) k.shift = 0 }
+    override fun onPick(text: String) { if (text.isNotEmpty() && (page == Page.SYM1 || page == Page.SYM2)) { heard = ""; input.insert(text) } else onKey(Key(text = text), text, 0) }
+    override fun onHold(key: Key) { when (key.code) { K.ENTER -> if (search == null) ctl.send() else input.enter(); K.LANG, K.SPACE -> getSystemService(InputMethodManager::class.java).showInputMethodPicker(); K.SYM -> setPage(Page.NUM); K.CLEAR -> input.clearComposing(); K.LEFT -> input.press(KeyEvent.KEYCODE_MOVE_HOME); K.RIGHT -> input.press(KeyEvent.KEYCODE_MOVE_END) } }
+    override fun onRepeat(key: Key, count: Int) { if (key.code == K.DEL) input.delete(count) }
+    override fun onCursor(dx: Int) = input.moveCursor(dx).let {}
+    override fun onDeleteDrag(chars: Int, done: Boolean) { input.deleteDrag(chars, done) }
+    override fun onSide(index: Int) { input.syllable(index) }
+    override fun onGlide(path: FloatArray, points: Int, done: Boolean) { val k = stage?.keyboard; input.glide(path.copyOf(points * 2), points, done, k != null && k.shift != 0, k?.times?.copyOf(points), k?.touches?.lean()); if (done && k?.shift == 1) k.shift = 0 }
 
     // ---------------------------------------------------------------- results (called on the engine thread)
 
     @Volatile private var latest: Snap? = null
-    private val showLatest = Runnable { val s = latest ?: return@Runnable; val st = stage ?: return@Runnable; st.strip.show(s); st.keyboard.spelling = s.composing && page == Page.MAIN && Lang.han(s.lang); st.keyboard.side = if (page == Page.MAIN && st.keyboard.current?.kind == Layout.Kind.T9) s.side else emptyArray()
-        if (st.panel === cands && cands != null) { if (s.total == 0 || !s.composing && s.cands.isEmpty()) closePanel() else cands!!.run { firsts(s.side, s.picked); set(s.total) } } else if (listing) { listing = false; ctl.firsts(false) }; if (late && !s.composing) { late = false; offer() } }
+    private val showLatest = Runnable { if (search == null) latest?.let(::render) }
+    private fun render(s: Snap) { val st = stage ?: return; st.strip.show(s); st.keyboard.spelling = s.composing && page == Page.MAIN && Lang.han(s.lang); st.keyboard.side = if (page == Page.MAIN && st.keyboard.current?.kind == Layout.Kind.T9) s.side else emptyArray()
+        if (st.panel === cands && cands != null) { if (s.total == 0 || !s.composing && s.cands.isEmpty()) closePanel() else cands!!.run { firsts(s.side, s.picked); set(s.total) } } else if (listing) { listing = false; input.firsts(false) }; if (search == null && late && !s.composing) { late = false; offer() } }
     /** The engine was told to say what the characters may be read as. */
     private var listing = false
     override fun publish(s: Snap) { latest = s; ui.removeCallbacks(showLatest); ui.post(showLatest) }
-    override fun caps(on: Boolean) { ui.post { stage?.keyboard?.let { if (it.shift != 2) it.shift = if (on) 1 else 0 } } }
+    override fun caps(on: Boolean) { ui.post { if (search == null) stage?.keyboard?.let { if (it.shift != 2) it.shift = if (on) 1 else 0 } } }
     override fun dictionary(waiting: Boolean, ready: Boolean) { ui.post { val s = stage?.strip ?: return@post
         s.prompt(if (waiting) StripView.Prompt(R.drawable.ic_history, str(S.dicts_wait), null, emptyList()) else if (ready) null else StripView.Prompt(R.drawable.ic_info, str(S.dicts_full), null, listOf(str(S.retry) to { ctl.language(lang) }))); if (ready) offer() } }
     override fun marked(n: Int) { ui.post { stage?.translate?.marked = n } }
@@ -291,8 +307,8 @@ class TypemoreService : InputMethodService(), KeyboardView.Host, StripView.Host,
 
     // ---------------------------------------------------------------- strip and panels
 
-    override fun onPoint(i: Int) { settled.run(); ctl.point(i) }
-    override fun onPick(i: Int) { settled.run(); ctl.select(i); collapse() }
+    override fun onPoint(i: Int) { settled.run(); input.point(i) }
+    override fun onPick(i: Int) { settled.run(); input.select(i); collapse() }
     /** From all candidates back to the keys. */
     private fun collapse() { if (cands != null && stage?.panel === cands) closePanel() }
     // Three signs that somebody tapped the text: the cursor went elsewhere, the field says so, or the app asks for the keyboard that is already there. No kind of text field gives all of them.
@@ -300,12 +316,13 @@ class TypemoreService : InputMethodService(), KeyboardView.Host, StripView.Host,
     @Deprecated("Deprecated in Java") override fun onViewClicked(focusChanged: Boolean) { @Suppress("DEPRECATION") super.onViewClicked(focusChanged); collapse() }
     override fun onShowInputRequested(flags: Int, configChange: Boolean): Boolean { collapse(); return super.onShowInputRequested(flags, configChange) }
     /** A candidate can be divided, to keep what is right of it; or, like one that cannot, not be recommended any more. */
-    override fun onCandHold(i: Int, text: String) { val was = latest; ctl.pieces(i) { v -> ui.post { if (latest === was) { if (v.size > 1 && v.joinToString("") == text) stage?.strip?.divide(i, text, v) else onForget(i, text) } } } }
-    override fun onKeep(i: Int, n: Int) { ctl.keep(i, n); collapse() }
+    override fun onCandHold(i: Int, text: String) { if (search != null) return; val was = latest; ctl.pieces(i) { v -> ui.post { if (search == null && latest === was) { if (v.size > 1 && v.joinToString("") == text) stage?.strip?.divide(i, text, v) else onForget(i, text) } } } }
+    override fun onKeep(i: Int, n: Int) { input.keep(i, n); collapse() }
     override fun onForget(i: Int, text: String) { stage?.strip?.prompt(StripView.Prompt(R.drawable.ic_delete, str(S.forget_word, text), null, listOf(str(S.remove) to { ctl.forget(i) }))) }
-    override fun onExpand() { val s = stage ?: return; if (s.panel === cands && cands != null) { closePanel(); return }; val snap = latest ?: return
-        val p = cands ?: CandPanel(this, theme, { from -> ctl.page(from, 120) { a -> ui.post { cands?.add(from, a) } } }, ::onPick, ::onCandHold, ::onSide).also { cands = it }; p.restyle(theme); listing = true; ctl.firsts(true); p.firsts(snap.side, snap.picked, Lang.han(snap.lang) && snap.composing); show(p); arrange(false); p.set(snap.total, true); s.strip.expanded = true }
+    override fun onExpand() { val s = stage ?: return; if (s.panel === cands && cands != null) { closePanel(); return }; val snap = search?.snap ?: latest ?: return
+        val p = cands ?: CandPanel(this, theme, { from -> val target = input; target.page(from, 120) { a -> ui.post { if (input === target) cands?.add(from, a) } } }, ::onPick, ::onCandHold, ::onSide).also { cands = it }; p.restyle(theme); listing = true; input.firsts(true); p.firsts(snap.side, snap.picked, Lang.han(snap.lang) && snap.composing); show(p); arrange(false); p.set(snap.total, true); s.strip.expanded = true }
     override fun onTool(t: StripView.Tool) { val s = stage ?: return; settled.run()
+        if (search != null && t != StripView.Tool.HAND && t != StripView.Tool.HANT) endSearch()
         when (t) { StripView.Tool.EMOJI -> if (s.panel === emoji && emoji != null) closePanel() else openEmoji(); StripView.Tool.CLIP -> if (s.panel === clips && clips != null) closePanel() else openClips(); StripView.Tool.TRANSLATE -> translate(!translating)
             // Both hands, one hand, the whole width, and around again. A screen too narrow for halves goes without them.
             StripView.Tool.HAND -> setMode(when (Prefs.mode(posture)) { Mode.SPLIT -> Prefs.lastHand; Mode.LEFT, Mode.RIGHT -> Mode.FULL; else -> if (posture.inner || posture.land) Mode.SPLIT else Prefs.lastHand })
@@ -313,15 +330,71 @@ class TypemoreService : InputMethodService(), KeyboardView.Host, StripView.Host,
             StripView.Tool.HANT -> turnHan(); StripView.Tool.UNDO -> ctl.undo(false); StripView.Tool.REDO -> ctl.undo(true); StripView.Tool.ALL -> ctl.edit(android.R.id.selectAll); StripView.Tool.COPY -> ctl.edit(android.R.id.copy); StripView.Tool.CUT -> ctl.edit(android.R.id.cut); StripView.Tool.PASTE -> ctl.edit(android.R.id.paste) } }
     private fun show(v: View) { stage?.openPanel(v) }
     override fun closePanel() { val s = stage ?: return; if (s.panel === clips) clips?.closed(); if (s.panel === result) result?.closed(); if (picker != null && s.panel === picker) { s.pauseAdjust(false); s.strip.prompt(null) }; if (s.panel is ToolPanel) s.strip.prompt(null); s.strip.expanded = false; s.closePanel() }
-    private fun openEmoji() { val p = emoji ?: EmojiPanel(this, theme, stage!!.overlay, { settled.run(); ctl.insert(it) }, { ctl.delete() }, { closePanel() }).also { emoji = it }; p.restyle(theme); show(p); p.post { p.opened() } }
+    private fun openEmoji() { endSearch(); val p = emoji ?: EmojiPanel(this, theme, stage!!.overlay, { settled.run(); ctl.insert(it) }, { ctl.delete() }, { closePanel() }, ::startSearch).also { emoji = it }; p.restyle(theme); show(p); p.post { p.opened() } }
     private fun openClips() { if (locked()) { Toast.makeText(this, str(S.clip_locked), Toast.LENGTH_SHORT).show(); return }; retract.run(); val p = clips ?: ClipPanel(this, theme, store, this).also { clips = it }; p.restyle(theme); show(p); p.opened() }
     private fun openModes() { val p = tiles ?: TilePanel(this, theme).also { tiles = it }; p.theme = theme; show(p); fillTiles() }
     private fun fillTiles() { tiles?.set(modeTiles(posture, ::setMode, { k -> when (k) { "flick" -> { Prefs.flickHand = !Prefs.flickHand; sense() }; "glide" -> Prefs.glide = !Prefs.glide; "numrow" -> Prefs.numberRow = !Prefs.numberRow; "incognito" -> { incognito = !incognito; ctl.incognito(incognito); attend() } }; tiles?.post { fillTiles() } }, ::openSchemes, ::onTools, { adjust() }, { openSettings(null) }, incognito), true) }
-    override fun onTools() { val s = stage ?: return; val p = ToolPanel(this, theme, s.strip) { say(str(S.tools_full, StripView.Tool.MOST)) }; show(p); ask(p) }
+    override fun onTools() { endSearch(); val s = stage ?: return; val p = ToolPanel(this, theme, s.strip) { say(str(S.tools_full, StripView.Tool.MOST)) }; show(p); ask(p) }
     private fun ask(p: ToolPanel) { stage?.strip?.prompt(StripView.Prompt(R.drawable.ic_tune, str(S.tools_tip), null, listOf(str(S.arr_reset) to { p.reset(); ask(p) })) { closePanel() }) }
     /** For the screen as it is held now, like the modes. */
     private fun openSchemes() { val now = Prefs.scheme(posture); tiles?.set(Schemes.names.mapIndexed { i, s -> TilePanel.Tile(0, s, i == now) { closePanel(); Prefs.setScheme(posture, i) } }, roomy = true) }
     private fun openSettings(section: String?, ask: String? = null) { requestHideSelf(0); startActivity(Intent(this, SettingsScreen::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP).putExtra("section", section).putExtra("ask", ask)) }
+
+    // ---------------------------------------------------------------- emoji search
+
+    private var search: Search? = null
+    /** Key and candidate events use this target. App notifications and emoji picks always use ctl. */
+    private val input get() = search?.query?.input ?: ctl
+    private inner class Search(s: Stage, picker: EmojiPanel) {
+        val language = shownLang; val from = page; val shift = s.keyboard.shift; val control = ctrl
+        var snap = Snap(language, false, false, "", 0, emptyArray(), emptyArray(), -1)
+        val view = EmojiSearch(this@TypemoreService, theme, picker.rows, { if (search === this) { ctl.insert(it); rememberEmoji(it) } },
+            { if (search === this) { collapse(); reset() } }, { if (search === this) openEmoji() })
+        val query = EmojiQuery(view, picker, ctl, this@TypemoreService) { state, text, at, rows ->
+            ui.post { if (search === this) { snap = state; render(state); view.show(text, at, rows) } }
+        }
+        fun reset() { query.reset(shownLang, posture) }
+    }
+    private fun startSearch() {
+        val s = stage ?: return; val p = s.panel as? EmojiPanel ?: return
+        s.keyboard.cancelTouches(); closePanel(); retract.run(); settled.run(); s.strip.prompt(null)
+        if (listing) { listing = false; ctl.firsts(false) }
+        val q = Search(s, p); search = q; heard = ""; ctrl = 0; page = Page.MAIN
+        s.keyboard.shift = 0; s.keyboard.canGlide = true; s.keyboard.setEnter(R.drawable.ic_search, "", 0, false)
+        s.showSearch(q.view); attend(); arrange(false); render(q.snap); q.reset()
+    }
+    private fun endSearch() {
+        val q = search ?: return; val s = stage ?: return
+        s.keyboard.cancelTouches(); collapse(); listing = false; search = null; q.query.input.shutdown()
+        shownLang = q.language; page = q.from; ctrl = q.control; s.keyboard.shift = q.shift
+        s.showSearch(null); field?.let { enterKey(it); s.keyboard.canGlide = it.compose }
+        attend(); arrange(false); showLatest.run()
+    }
+    override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
+        if (search == null) return super.onKeyDown(keyCode, event)
+        when (keyCode) {
+            KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_ESCAPE -> return true
+            KeyEvent.KEYCODE_DEL -> input.delete(event.repeatCount)
+            KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER -> input.enter()
+            KeyEvent.KEYCODE_SPACE -> input.space()
+            KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN,
+            KeyEvent.KEYCODE_MOVE_HOME, KeyEvent.KEYCODE_MOVE_END -> input.press(keyCode)
+            else -> {
+                if (event.isSystem) return super.onKeyDown(keyCode, event)
+                val c = event.unicodeChar
+                if (c > 0 && event.isPrintingKey) input.type(String(Character.toChars(c)), 0)
+            }
+        }
+        return true
+    }
+    override fun onKeyUp(keyCode: Int, event: KeyEvent): Boolean {
+        if (search == null) return super.onKeyUp(keyCode, event)
+        if (keyCode == KeyEvent.KEYCODE_BACK || keyCode == KeyEvent.KEYCODE_ESCAPE) {
+            if (!event.isCanceled) openEmoji()
+            return true
+        }
+        return !event.isSystem || super.onKeyUp(keyCode, event)
+    }
 
     // ---------------------------------------------------------------- taking back, and what is selected
 
@@ -361,7 +434,7 @@ class TypemoreService : InputMethodService(), KeyboardView.Host, StripView.Host,
     private var latestCopy: String? = null
     private fun copied(c: Clip) {
         Codes.now()?.let { if (it.text == c.text.trim()) Codes.done(it) }
-        latestCopy = if (c.image || c.secret) null else c.text; fresh = c; if (!visible) return
+        latestCopy = if (c.image || c.secret) null else c.text; fresh = c; if (!visible || search != null) return
         // A secret never leaves for a translator.
         if (!c.image && !c.secret && Prefs.trAutoClip && stage != null && !locked()) { fresh = null; translateIncoming(c.text) } else offer()
     }
@@ -373,7 +446,7 @@ class TypemoreService : InputMethodService(), KeyboardView.Host, StripView.Host,
     private val retract = Runnable { offered = null; stage?.fills?.unlead(); stage?.strip?.let { if (it.offering) it.prompt(null) } }
     /** [news]: a code came this moment. */
     private fun offer(news: Boolean = false) {
-        val s = stage?.strip ?: return; if (!visible || s.asking || stage?.adjust != null || clips != null && stage?.panel === clips || locked()) return
+        val s = stage?.strip ?: return; if (!visible || search != null || s.asking || stage?.adjust != null || clips != null && stage?.panel === clips || locked()) return
         val k = Codes.now(); if (k != null && k.time >= (fresh?.time ?: 0L)) { offer(k, s); enter(k, news); return }
         offered = null; val c = fresh ?: return; if (!Prefs.clip || !Prefs.clipSuggest) return
         if (ClipStore.now() - c.time > ClipStore.FRESH) { fresh = null; return }
