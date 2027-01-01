@@ -928,6 +928,25 @@
     <string name="clip_edit_what">剪貼簿內容</string>
     <string name="drop_ask">放棄修改？</string>
     <string name="drop">放棄</string>
+    <string name="pic_crop">裁剪</string>
+    <string name="pic_left">向左旋轉</string>
+    <string name="pic_right">向右旋轉</string>
+    <string name="pic_mirror">左右翻轉</string>
+    <string name="pic_over">上下翻轉</string>
+    <string name="pic_pen">麥克筆</string>
+    <string name="pic_veil">馬賽克</string>
+    <string name="pic_brush">筆刷</string>
+    <string name="pic_area">框選</string>
+    <string name="pic_size">粗細</string>
+    <string name="pic_grain">強度</string>
+    <string name="pic_red">紅色</string>
+    <string name="pic_yellow">黃色</string>
+    <string name="pic_green">綠色</string>
+    <string name="pic_blue">藍色</string>
+    <string name="pic_black">黑色</string>
+    <string name="pic_white">白色</string>
+    <string name="pic_broken">無法開啟這張圖片</string>
+    <string name="pic_unsaved">圖片儲存失敗</string>
 
     <!-- On the keyboard: translation -->
     <string name="insert">插入</string>

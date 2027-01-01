@@ -55,6 +55,7 @@ import dev.typemore.ime.nextLang
 import dev.typemore.ime.sensor.HandDetector
 import dev.typemore.ime.sensor.HandLogic
 import dev.typemore.ime.settings.ClipEditActivity
+import dev.typemore.ime.settings.PictureEditActivity
 import dev.typemore.ime.settings.SettingsScreen
 import dev.typemore.ime.str
 import dev.typemore.ime.ui.Adjust
@@ -361,7 +362,7 @@ class TypemoreService : InputMethodService(), KeyboardView.Host, StripView.Host,
     /** The offer to paste it goes on with what it says now, unless it is gone already. */
     private fun edited(c: Clip) { if (fresh?.id != c.id) return; latestCopy = c.text; fresh = c; if (stage?.strip?.offering == true) offer() }
     /** Offered in the field that the user comes back to. */
-    private fun written(c: Clip) { latestCopy = c.text; fresh = Clip(c.id, c.text, null, null, null, ClipStore.now(), c.pinned, 0, 0) }
+    private fun written(c: Clip) { latestCopy = if (c.image) null else c.text; fresh = if (c.image) c else Clip(c.id, c.text, null, null, null, ClipStore.now(), c.pinned, 0, 0) }
     private fun locked() = getSystemService(android.app.KeyguardManager::class.java)?.isKeyguardLocked == true
     private val retract = Runnable { offered = null; stage?.fills?.unlead(); stage?.strip?.let { if (it.offering) it.prompt(null) } }
     /** [news]: a code came this moment. */
@@ -398,7 +399,7 @@ class TypemoreService : InputMethodService(), KeyboardView.Host, StripView.Host,
         else { val web = field?.web == true || ctl.gecko(field); if (!plain && (x.html != null || '\n' in x.text && web)) ctl.pasteSystem(store.toSystem(x, web)) else ctl.paste(x.text) } } }
     override fun translate(c: Clip) { if (!c.secret) store.full(c.id) { translateIncoming(it.text) } }
     override fun original(c: Clip) { store.full(c.id) { ctl.paste(it.raw ?: it.text) } }
-    override fun edit(c: Clip) { if (!c.secret && !c.image) startActivity(Intent(this, ClipEditActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_MULTIPLE_TASK).putExtra(ClipEditActivity.ID, c.id)) }
+    override fun edit(c: Clip) { if (!c.secret) startActivity(Intent(this, if (c.image) PictureEditActivity::class.java else ClipEditActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_MULTIPLE_TASK).putExtra(ClipEditActivity.ID, c.id)) }
 
     // ---- entries to look at while typing: in windows of their own, or between the halves
     private var floats: Floats? = null

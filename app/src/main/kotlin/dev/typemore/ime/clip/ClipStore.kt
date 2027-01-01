@@ -12,6 +12,7 @@ import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.ColorSpace
 import android.graphics.ImageDecoder
 import android.net.Uri
 import android.os.Handler
@@ -232,12 +233,22 @@ class ClipStore private constructor(private val ctx: Context) {
     /** To look at: up to about four million pixels of it, the right way up. */
     fun picture(c: Clip, done: (Bitmap?) -> Unit) { io.post { val b = runCatching { ImageDecoder.decodeBitmap(ImageDecoder.createSource(File(dir, c.file!!))) { d, i, _ -> d.allocator = ImageDecoder.ALLOCATOR_SOFTWARE; var s = 1; while (i.size.width.toLong() / s * (i.size.height / s) > 4_000_000) s++; d.setTargetSampleSize(s) } }.getOrNull(); ui.post { done(b) } } }
 
+    /** To edit: all of it, except that more than twelve million pixels, which is what most cameras take, are made fewer. */
+    fun open(c: Clip, done: (Retouch?) -> Unit) { io.post { val r = runCatching { Retouch(ImageDecoder.decodeBitmap(ImageDecoder.createSource(File(dir, c.file!!))) { d, i, _ -> d.allocator = ImageDecoder.ALLOCATOR_SOFTWARE; d.setTargetColorSpace(ColorSpace.get(ColorSpace.Named.SRGB))
+        val w = i.size.width; val h = i.size.height; val s = Math.sqrt(MOST / (w.toDouble() * h)); if (s < 1) d.setTargetSize((w * s).toInt().coerceAtLeast(1), (h * s).toInt().coerceAtLeast(1)) }) }.getOrNull(); ui.post { done(r) } } }
+    /** What [r] has become, as an entry of its own: [c] stays. The system's clipboard has it too, so that it is not the picture from before that gets pasted. */
+    fun keep(c: Clip, r: Retouch, done: (Boolean) -> Unit) { val s = r.now; io.post { val tmp = File.createTempFile("new", null, dir)
+        val new = runCatching { val b = r.result(s); val png = b.hasAlpha() || c.mime in EXACT; tmp.outputStream().use { check(b.compress(if (png) Bitmap.CompressFormat.PNG else Bitmap.CompressFormat.JPEG, 95, it)) }
+            val h = sha(tmp.readBytes()); val name = h.take(24) + if (png) ".png" else ".jpg"; check(tmp.renameTo(File(dir, name))); put(c.text, null, name, if (png) "image/png" else "image/jpeg", b.width, b.height, h) }.getOrNull(); tmp.delete()
+        if (new != null) { runCatching { toSystem(new) }; expire() }; ui.post { if (new != null) { onWritten?.invoke(new); onChanged?.invoke() }; done(new != null) } } }
+
     companion object {
         /** Tests move it. */
         internal var skew = 0L; fun now() = System.currentTimeMillis() + skew
         /** How long something counts as just copied. */
         const val FRESH = 5 * 60_000L; /** Marks screenshots, in whatever language they are shown. */ const val SHOT = "屏幕截图"; private const val GIVEN = 10 * 60_000L; private const val PICTURE = "pinned=0 AND file IS NOT NULL"
-        private const val OWN = "typemore-clip"; private const val MAX_TEXT = 500_000; private const val MAX_IMAGE = 40L shl 20
+        private const val OWN = "typemore-clip"; private const val MAX_TEXT = 500_000; private const val MAX_IMAGE = 40L shl 20; private const val MOST = 12_500_000.0
+        /** Kinds of pictures that lose nothing, and are not to when they are edited. */ private val EXACT = setOf("image/png", "image/gif", "image/bmp", "image/x-ms-bmp")
         private val COLS = arrayOf("id", "text", "html", "file", "mime", "time", "pinned", "w", "h", "raw")
         private fun sha(b: ByteArray) = MessageDigest.getInstance("SHA-256").digest(b).joinToString("") { "%02x".format(it) }
         @Volatile private var it: ClipStore? = null

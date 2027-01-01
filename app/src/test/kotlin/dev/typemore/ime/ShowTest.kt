@@ -113,7 +113,7 @@ class ShowTest {
 
     @Test fun buttons() {
         val h = Harness(); cm.setPrimaryClip(ClipData.newHtmlText("b", "富文本", "<b>富文本</b>")); h.sync(); copyPicture(320, 200); h.sync(); val secret = ClipData.newPlainText("p", "hunter2"); secret.description.extras = android.os.PersistableBundle().apply { putBoolean("android.content.extra.IS_SENSITIVE", true) }; cm.setPrimaryClip(secret); h.sync(); h.open()
-        val b = bar(h.stage.panel!!); assertEquals(listOf("键盘", "清空", "设置"), labels(b)); h.shot("show_bar"); h.hold(0); assertEquals("a password is only there to be pasted", listOf("删除", "完成"), labels(b)); h.press("完成"); h.hold(1); assertEquals(listOf("固定", "悬浮", "删除", "完成"), labels(b))
+        val b = bar(h.stage.panel!!); assertEquals(listOf("键盘", "清空", "设置"), labels(b)); h.shot("show_bar"); h.hold(0); assertEquals("a password is only there to be pasted", listOf("删除", "完成"), labels(b)); h.press("完成"); h.hold(1); assertEquals(listOf("固定", "编辑", "悬浮", "删除", "完成"), labels(b))
         h.press("固定"); h.sync(); assertTrue(list()[0].let { it.image && it.pinned }); h.hold(0); assertTrue("取消固定" in labels(b)); h.press("完成")
         h.press("清空"); assertEquals(listOf("清空未固定的内容？", "清空", "取消"), labels(b)); h.shot("show_clear"); h.press("取消"); h.sync(); assertEquals(3, list().size); h.press("清空"); h.press("清空"); h.sync(); assertEquals(1, list().size); assertEquals(listOf("键盘", "清空", "设置"), labels(b)); h.close()
     }

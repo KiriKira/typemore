@@ -928,6 +928,25 @@
     <string name="clip_edit_what">クリップボードの内容</string>
     <string name="drop_ask">変更を破棄しますか？</string>
     <string name="drop">破棄</string>
+    <string name="pic_crop">切り抜き</string>
+    <string name="pic_left">左に回転</string>
+    <string name="pic_right">右に回転</string>
+    <string name="pic_mirror">左右反転</string>
+    <string name="pic_over">上下反転</string>
+    <string name="pic_pen">マーカー</string>
+    <string name="pic_veil">モザイク</string>
+    <string name="pic_brush">ブラシ</string>
+    <string name="pic_area">範囲選択</string>
+    <string name="pic_size">太さ</string>
+    <string name="pic_grain">強さ</string>
+    <string name="pic_red">赤</string>
+    <string name="pic_yellow">黄</string>
+    <string name="pic_green">緑</string>
+    <string name="pic_blue">青</string>
+    <string name="pic_black">黒</string>
+    <string name="pic_white">白</string>
+    <string name="pic_broken">この画像を開けません</string>
+    <string name="pic_unsaved">画像を保存できませんでした</string>
 
     <!-- On the keyboard: translation -->
     <string name="insert">挿入</string>
