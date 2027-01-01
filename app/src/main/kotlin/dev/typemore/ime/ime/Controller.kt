@@ -153,7 +153,8 @@ class Controller(private val ctx: Context, private val out: Out) {
     private fun mayLearn() = !hidden && field?.learn != false
     fun incognito(on: Boolean) = handler.post { hidden = on; listen(); if (engine.lang >= 0) engine.configure(mayLearn()) }
     fun reconfigure() = handler.post { if (engine.lang >= 0) { settle(); engine.configure(mayLearn()); engine.reset(); listen(); publish() } }
-    fun language(l: Int) = handler.post { settle(); use(l); log?.add("lang") { put("to", l) }; tr?.turned(); wordContext(); publish(); caps() }
+    /** English that somebody has just changed to goes on without a capital, since that is often in the middle of something. Names keep theirs. */
+    fun language(l: Int) = handler.post { val changed = l == Lang.EN && engine.lang != l; settle(); use(l); log?.add("lang") { put("to", l) }; tr?.turned(); wordContext(); publish(); if (!changed || field?.words == true) caps() }
     fun board(b: Board) = handler.post { if (b.xy != null) engine.keys(b.xy, b.row / b.unit); board = b; log?.board(b) }
 
     // Turned on in the settings, all of this is written down. Never what may be a secret: a password that was pasted into some other field silences that one too.
