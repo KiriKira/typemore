@@ -3,6 +3,19 @@
 <resources>
     <string name="news">新機能</string>
     <string name="news_title">%1$s に更新しました</string>
+    <!-- 0.3.5 -->
+    <string name="news_retouch">クリップボードの画像を編集できます</string>
+    <string name="news_retouch_sub">画像を長押しして「編集」。モザイクは元に戻せません</string>
+    <string name="news_mail">候補にメールのドメインを表示</string>
+    <string name="news_mail_sub">入力したことのあるドメインも覚えます</string>
+    <string name="news_site">URL の入力が楽に</string>
+    <string name="news_site_sub">.com や入力したことのあるサイトを候補に表示します</string>
+    <string name="news_digits">電話番号・金額・日付に合ったキー</string>
+    <string name="news_digits_sub">数字キーボードには必要な記号だけが並びます</string>
+    <string name="news_back">貼り付けたらキーボードに戻ります</string>
+    <string name="news_back_sub">クリップボードの項目をタップするだけです</string>
+    <string name="news_small">英語に切り替えても自動で大文字にしません</string>
+    <string name="news_small_sub">改行や文の終わりの後は、これまでどおり大文字になります</string>
     <!-- 0.3.4 -->
     <string name="news_check">AI チューニングの定番コースを一新</string>
     <string name="news_check_sub">押し間違いとあいまい音はスマホ内で集計し、グループごとに確認できます</string>

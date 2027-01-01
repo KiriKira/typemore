@@ -519,3 +519,13 @@ fn place(s: &Session) -> Option<(usize, bool)> { let z = s.zh.as_ref().unwrap();
     fresh(&mut s, keys); assert_eq!(s.text(0).unwrap(), want); let v = pieces(&s); assert_eq!((v.len(), &*v[8], &*v[9]), (10, "jie", "hun"), "{v:?}"); let all = top(&s, 6);
     ty(&mut s, "2"); s.backspace(); assert_eq!((top(&s, 6), pieces(&s)), (all, v)); assert!(s.select(0)); assert_eq!(committed(&mut s), want);
 }
+/// Words with more or fewer characters than syllables are weighed within a sentence like any other word the user has taught us.
+#[test] fn odd_words_in_sentences() {
+    let Some(dir) = dict() else { eprintln!("TYPEMORE_DICT not set, skipped"); return }; let d = std::sync::Arc::new(typemore_core::zhdict::ZhDict::open(&dir.join("zh.bin")).unwrap());
+    let mut u = typemore_core::user::User::default(); u.lift([("ji xiang si", "𠮷祥寺"), ("ye lu", "ヨルシカ")].map(|(k, t)| (k.split(' ').map(|y| typemore_core::pinyin::id(y).unwrap()).collect(), t.to_string(), u32::MAX, 20.0)).to_vec());
+    let mut z = typemore_core::zh::Zh::new(d, u); z.learn = false; z.configure(Scheme::T9, 0, true);
+    for (keys, want) in [("tazhuzaijixiangsifujin", "他住在𠮷祥寺附近"), ("tazhuzaiyelufujin", "他住在ヨルシカ附近")] {
+        z.committed_other(); for c in keys.bytes() { z.push(b"22233344455566677778889999"[(c - b'a') as usize], &[]); }
+        assert_eq!(z.text(0).as_deref(), Some(want));
+    }
+}

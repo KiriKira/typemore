@@ -248,6 +248,7 @@
     <string name="general">General</string>
     <string name="predict">Predict the next word</string>
     <string name="emoji_cands">Emoji among suggestions</string>
+    <string name="mails">Email domains and web addresses among suggestions</string>
     <string name="double_space">Double space for a period</string>
     <string name="inline_preedit">Show spelling in the text field</string>
     <string name="autofill">Autofill</string>
@@ -929,6 +930,25 @@
     <string name="clip_edit_what">Clipboard text</string>
     <string name="drop_ask">Discard changes?</string>
     <string name="drop">Discard</string>
+    <string name="pic_crop">Crop</string>
+    <string name="pic_left">Rotate left</string>
+    <string name="pic_right">Rotate right</string>
+    <string name="pic_mirror">Flip horizontally</string>
+    <string name="pic_over">Flip vertically</string>
+    <string name="pic_pen">Marker</string>
+    <string name="pic_veil">Censor</string>
+    <string name="pic_brush">Brush</string>
+    <string name="pic_area">Rectangle</string>
+    <string name="pic_size">Size</string>
+    <string name="pic_grain">Strength</string>
+    <string name="pic_red">Red</string>
+    <string name="pic_yellow">Yellow</string>
+    <string name="pic_green">Green</string>
+    <string name="pic_blue">Blue</string>
+    <string name="pic_black">Black</string>
+    <string name="pic_white">White</string>
+    <string name="pic_broken">Can’t open this picture</string>
+    <string name="pic_unsaved">Couldn’t save the picture</string>
 
     <!-- On the keyboard: translation -->
     <string name="insert">Insert</string>

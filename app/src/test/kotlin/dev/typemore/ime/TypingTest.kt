@@ -34,6 +34,12 @@ class TypingTest {
     @Test fun enterKeepsLetters() { open(Lang.ZH).run { type("nihao"); key(K.ENTER); assertEquals("nihao", text); key(K.ENTER); assertEquals("nihao\n", text) } }
     @Test fun english() { open(Lang.EN) { autocap = true }.run {
         type("helo"); type(" "); assertEquals("hello", text.trim().lowercase()); assertTrue(text, text.startsWith("H")); key(K.DEL); assertEquals("Helo", text.trim()) } }
+    /** Changing to English is no beginning of a sentence. The next one still gets its capital, and so does a name. */
+    @Test fun noCapitalAfterChangingToEnglish() {
+        for (from in listOf(Lang.ZH, Lang.JA)) { open(from) { order = listOf(from, Lang.EN); langs = 1 shl from or 2; autocap = true; autocorrect = false }.run {
+            key(K.LANG); assertEquals(Lang.EN, Prefs.lang); assertEquals(0, keys.shift); type("hi"); assertEquals("hi", text); key(K.SHIFT); type("x"); assertEquals("hiX", text)
+            ctl.newline(); settle(); assertEquals(1, keys.shift); type("hello"); assertEquals("hiX\nHello", text) }; h.close() }
+        open(Lang.ZH, InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PERSON_NAME) { langs = 3; autocap = true; autocorrect = false }.run { key(K.LANG); assertEquals(1, keys.shift); type("mary ann "); assertEquals("Mary Ann ", text) } }
     /** Where a name is asked for, every word starts with a capital, whether the app says so by the type, the hint or a flag. Web pages have only the flag. */
     @Test fun names() {
         val plain = InputType.TYPE_CLASS_TEXT; val web = plain or InputType.TYPE_TEXT_VARIATION_WEB_EDIT_TEXT

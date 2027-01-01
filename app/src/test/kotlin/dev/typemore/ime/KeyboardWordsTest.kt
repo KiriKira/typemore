@@ -22,6 +22,7 @@ import dev.typemore.ime.layout.Layouts
 import dev.typemore.ime.llm.Profile
 import dev.typemore.ime.llm.Profiles
 import dev.typemore.ime.settings.ClipEditActivity
+import dev.typemore.ime.settings.PictureEditActivity
 import dev.typemore.ime.settings.TranslateActivity
 import dev.typemore.ime.ui.Act
 import dev.typemore.ime.ui.Bar
@@ -94,7 +95,7 @@ class KeyboardWordsTest {
         press(p, R.drawable.ic_delete); note("clip_clear", labels(bar(p))); press(p, R.drawable.ic_close); Prefs.shotsHint = false; h.service.closePanel(); h.service.onTool(StripView.Tool.CLIP); h.sync(); h.settle(300)
         val g = field(p, "grid") as View; val cols = maxOf(2, g.width / dp(190)); val at = (0 until 4).first { i -> (field(p, "clips") as List<dev.typemore.ime.clip.Clip>)[i].html != null }
         val gx = g.width / cols * (at % cols + .5f); val gy = dp(40f) + at / cols * dp(92f); val t = android.os.SystemClock.uptimeMillis(); g.dispatchTouchEvent(MotionEvent.obtain(t, t, MotionEvent.ACTION_DOWN, gx, gy, 0)); h.settle(500); g.dispatchTouchEvent(MotionEvent.obtain(t, t + 500, MotionEvent.ACTION_UP, gx, gy, 0)); h.settle(50); note("clip_menu", labels(bar(p)))
-        val chosen = field(p, "chosen") as dev.typemore.ime.clip.Clip; press(p, R.drawable.ic_picture_in_picture_alt); note("float"); h.stage.strip.prompt(null); h.service.closePanel()
+        val chosen = field(p, "chosen") as dev.typemore.ime.clip.Clip; val picture = (field(p, "clips") as List<dev.typemore.ime.clip.Clip>).first { it.image }; press(p, R.drawable.ic_picture_in_picture_alt); note("float"); h.stage.strip.prompt(null); h.service.closePanel()
 
         // Translating: what was copied, and what is typed.
         for (status in listOf(200, 401)) FakeLlm(status).use { s -> Profiles.store(listOf(Profile(1, "t", true, s.url, "m-1", "k", ""))); h.service.translate(chosen); p = wait("the panel") { h.stage.panel as? ResultPanel }; if (status == 200) note("translating", labels(bar(p)))
@@ -117,6 +118,8 @@ class KeyboardWordsTest {
 
         for ((c, i) in listOf(ClipEditActivity::class.java to Intent().putExtra(ClipEditActivity.ID, chosen.id), TranslateActivity::class.java to Intent(Intent.ACTION_PROCESS_TEXT).putExtra(Intent.EXTRA_PROCESS_TEXT, "Meet at ten"))) FakeLlm().use { s -> Profiles.store(listOf(Profile(1, "t", true, s.url, "m-1", "k", ""))); val x = Robolectric.buildActivity(c, i).setup().get(); h.sync(); val v = x.window.decorView; wait("its size") { if (v.width > 0) true else null }; fun all(v: View): List<View> = listOf(v) + if (v is ViewGroup) (0 until v.childCount).flatMap { all(v.getChildAt(it)) } else emptyList()
             out += Page(c.simpleName, read(v) + all(v).mapNotNull { it.contentDescription?.toString() }); shot(x, "kb_${tag}_${c.simpleName}"); x.finish() }
+        val x = Robolectric.buildActivity(PictureEditActivity::class.java, Intent().putExtra(PictureEditActivity.ID, picture.id)).setup().get(); wait("the picture") { field(x, "board") }; val v = x.window.decorView; fun all(v: View): List<View> = listOf(v) + if (v is ViewGroup) (0 until v.childCount).flatMap { all(v.getChildAt(it)) } else emptyList()
+        for (s in listOf(S.pic_crop, S.pic_pen, S.pic_veil)) { ((all(v).first { it is android.widget.TextView && it.text.toString() == str(s) }).parent as View).performClick(); h.sync(); out += Page("picture", read(v) + all(v).mapNotNull { it.contentDescription?.toString() }); shot(x, "kb_${tag}_picture_${app.resources.getResourceEntryName(s)}") }; x.finish()
         h.close(); return out
     }
 

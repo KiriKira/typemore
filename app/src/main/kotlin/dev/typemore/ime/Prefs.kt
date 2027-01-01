@@ -70,7 +70,7 @@ object Prefs {
 
     // languages
     /** Japanese names and words while typing Chinese: 0 never, 1 in front when typed on their own, 2 in sentences too. */ var japanese by I("zh_japanese", 1)
-    var langs by I("langs", 7); /** The one in use. */ var lang by I("lang", 0); private var langOrder by S("lang_order", "")
+    var langs by I("langs", 7); /** The one in use. */ var lang by I("lang", 0); /** The same where the address of a page is typed. */ var uriLang by I("uri_lang", Lang.EN); private var langOrder by S("lang_order", "")
     /** All of them, in the order chosen; what a later version adds comes last. */
     var order: List<Int> get() = langOrder.mapNotNull { it.digitToIntOrNull() }.filter { it in Lang.names.indices }.let { (it + Lang.names.indices).distinct() }; set(v) { langOrder = v.joinToString("") }
     fun enabled(l: Int) = langs shr l and 1 == 1
@@ -92,7 +92,7 @@ object Prefs {
     /** Whether traditional Chinese is typed in zhuyin, whatever the scheme. */ var zhuyin by B("zhuyin", false); fun zhuyin(l: Int) = l == Lang.HANT && zhuyin
     fun scheme(p: Posture) = sp.getInt("scheme_${p.id}", scheme); fun setScheme(p: Posture, v: Int) = sp.edit().putInt("scheme_${p.id}", v).apply()
     /** What the engine takes the keys for: [scheme], or zhuyin. */ fun scheme(l: Int, p: Posture) = if (zhuyin(l)) 6 else scheme(p)
-    var mixEnglish by B("mix_en", true); var pangu by B("pangu", true); var emojiCands by B("emoji_cands", true); var predict by B("predict", true)
+    var mixEnglish by B("mix_en", true); var pangu by B("pangu", true); var emojiCands by B("emoji_cands", true); /** Domains for mail addresses and parts of those of pages among the candidates, and the domains and sites that were used. See ime/Mails and ime/Sites. */ var mails by B("mails", true); var mailDomains by S("mail_domains", ""); var sites by S("sites", ""); var predict by B("predict", true)
     var learn by B("learn", true); var autocorrect by B("autocorrect", true); var autocap by B("autocap", true); var doubleSpace by B("double_space", true)
     var jaRomaji by B("ja_romaji", true); var inlinePreedit by B("inline_preedit", true)
     /** The pinyin above the keyboard, see ui/Spelling. */ var pinyinLine by B("pinyin_line", false)

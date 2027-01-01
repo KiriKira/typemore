@@ -3,6 +3,19 @@
 <resources>
     <string name="news">What’s new</string>
     <string name="news_title">Updated to %1$s</string>
+    <!-- 0.3.5 -->
+    <string name="news_retouch">Edit and censor pictures in the clipboard</string>
+    <string name="news_retouch_sub">Long-press a picture and choose Edit. What you censor can’t be restored</string>
+    <string name="news_mail">Email domains among suggestions</string>
+    <string name="news_mail_sub">The ones you have typed are remembered too</string>
+    <string name="news_site">Web addresses take fewer keys</string>
+    <string name="news_site_sub">Suggests .com and sites you have typed</string>
+    <string name="news_digits">The right keys for phone numbers, amounts and dates</string>
+    <string name="news_digits_sub">The number pad has only the symbols you need</string>
+    <string name="news_back">Back to the keyboard after pasting</string>
+    <string name="news_back_sub">Just tap an entry in the clipboard</string>
+    <string name="news_small">No automatic capital after switching to English</string>
+    <string name="news_small_sub">New lines and sentences still start with one</string>
     <!-- 0.3.4 -->
     <string name="news_check">A new check-up in AI tuning</string>
     <string name="news_check_sub">Your phone finds slips and fuzzy pinyin itself, and you confirm by group</string>

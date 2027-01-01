@@ -247,6 +247,7 @@
     <string name="general">通用</string>
     <string name="predict">联想下一个词</string>
     <string name="emoji_cands">候选栏显示表情</string>
+    <string name="mails">候选栏显示邮箱后缀和网址</string>
     <string name="double_space">双击空格输入句号</string>
     <string name="inline_preedit">在输入框中显示拼写</string>
     <string name="autofill">自动填充</string>
@@ -928,6 +929,25 @@
     <string name="clip_edit_what">剪贴板内容</string>
     <string name="drop_ask">放弃修改？</string>
     <string name="drop">放弃</string>
+    <string name="pic_crop">剪裁</string>
+    <string name="pic_left">向左旋转</string>
+    <string name="pic_right">向右旋转</string>
+    <string name="pic_mirror">左右镜像</string>
+    <string name="pic_over">上下镜像</string>
+    <string name="pic_pen">记号笔</string>
+    <string name="pic_veil">打码</string>
+    <string name="pic_brush">画笔</string>
+    <string name="pic_area">选区</string>
+    <string name="pic_size">粗细</string>
+    <string name="pic_grain">强度</string>
+    <string name="pic_red">红色</string>
+    <string name="pic_yellow">黄色</string>
+    <string name="pic_green">绿色</string>
+    <string name="pic_blue">蓝色</string>
+    <string name="pic_black">黑色</string>
+    <string name="pic_white">白色</string>
+    <string name="pic_broken">打不开这张图片</string>
+    <string name="pic_unsaved">图片没有保存成功</string>
 
     <!-- On the keyboard: translation -->
     <string name="insert">插入</string>
