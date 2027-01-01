@@ -3,6 +3,19 @@
 <resources>
     <string name="news">更新介紹</string>
     <string name="news_title">已更新到 %1$s</string>
+    <!-- 0.3.5 -->
+    <string name="news_retouch">剪貼簿裡的圖片可以編輯和打馬賽克</string>
+    <string name="news_retouch_sub">長按圖片，選「編輯」；馬賽克無法還原</string>
+    <string name="news_mail">候選列會提供信箱網域</string>
+    <string name="news_mail_sub">自己輸入過的網域也會記住</string>
+    <string name="news_site">輸入網址更省事</string>
+    <string name="news_site_sub">提供 .com 和輸入過的網站，中文鍵盤也能直接打</string>
+    <string name="news_digits">電話、金額、日期各有專用按鍵</string>
+    <string name="news_digits_sub">數字鍵盤只放用得到的符號</string>
+    <string name="news_back">貼上後自動回到鍵盤</string>
+    <string name="news_back_sub">在剪貼簿裡點一則就行</string>
+    <string name="news_small">切換到英文時不再自動大寫</string>
+    <string name="news_small_sub">換行和句號之後照常大寫</string>
     <!-- 0.3.4 -->
     <string name="news_check">AI 調校的常規套餐重做了</string>
     <string name="news_check_sub">誤觸和模糊音由手機自己統計，按組確認</string>

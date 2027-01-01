@@ -3,6 +3,19 @@
 <resources>
     <string name="news">更新介绍</string>
     <string name="news_title">已更新到 %1$s</string>
+    <!-- 0.3.5 -->
+    <string name="news_retouch">剪贴板里的图片可以编辑和打码</string>
+    <string name="news_retouch_sub">长按图片，选“编辑”；打过的码还原不出来</string>
+    <string name="news_mail">候选栏给出邮箱后缀</string>
+    <string name="news_mail_sub">自己打过的域名也会记住</string>
+    <string name="news_site">打网址更省事</string>
+    <string name="news_site_sub">给出 .com 和打过的网站，中文键盘也能直接打</string>
+    <string name="news_digits">电话、金额、日期各有各的键</string>
+    <string name="news_digits_sub">数字键盘只放用得上的符号</string>
+    <string name="news_back">粘贴后自动回到键盘</string>
+    <string name="news_back_sub">在剪贴板里点一条就行</string>
+    <string name="news_small">切到英文时不再自动大写</string>
+    <string name="news_small_sub">换行和句号之后照常大写</string>
     <!-- 0.3.4 -->
     <string name="news_check">AI 调优的常规套餐重做了</string>
     <string name="news_check_sub">误触和模糊音由手机自己统计，按组确认</string>
