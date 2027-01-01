@@ -247,6 +247,7 @@
     <string name="general">一般</string>
     <string name="predict">預測下一個詞</string>
     <string name="emoji_cands">候選列顯示表情符號</string>
+    <string name="mails">候選列顯示信箱網域</string>
     <string name="double_space">按兩下空白鍵輸入句號</string>
     <string name="inline_preedit">在輸入框中顯示拼音</string>
     <string name="autofill">自動填入</string>

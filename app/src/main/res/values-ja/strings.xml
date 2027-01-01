@@ -247,6 +247,7 @@
     <string name="general">全般</string>
     <string name="predict">次の単語を予測</string>
     <string name="emoji_cands">候補に絵文字を表示</string>
+    <string name="mails">候補にメールのドメインを表示</string>
     <string name="double_space">スペース 2 回で句点</string>
     <string name="inline_preedit">入力欄に読みを表示</string>
     <string name="autofill">自動入力</string>

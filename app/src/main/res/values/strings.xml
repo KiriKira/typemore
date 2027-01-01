@@ -248,6 +248,7 @@
     <string name="general">General</string>
     <string name="predict">Predict the next word</string>
     <string name="emoji_cands">Emoji among suggestions</string>
+    <string name="mails">Email domains among suggestions</string>
     <string name="double_space">Double space for a period</string>
     <string name="inline_preedit">Show spelling in the text field</string>
     <string name="autofill">Autofill</string>
