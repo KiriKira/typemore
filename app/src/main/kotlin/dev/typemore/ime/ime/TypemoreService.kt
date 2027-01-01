@@ -117,10 +117,10 @@ class TypemoreService : InputMethodService(), KeyboardView.Host, StripView.Host,
     override fun onEvaluateFullscreenMode() = false
 
     override fun onStartInputView(info: EditorInfo, restarting: Boolean) {
-        endSearch(); super.onStartInputView(info, restarting); visible = true; val f = Field(currentInputConnection, info).also { field = it }
+        if (!goesOn(info, restarting)) endSearch(); super.onStartInputView(info, restarting); visible = true; val f = Field(currentInputConnection, info).also { field = it }
         if (Layouts.version != layoutVersion) layoutVersion = Layouts.version
         if (!restarting) { page = if (f.numeric) Page.DIGITS else Page.MAIN; stage?.closePanel(); if (translating) translate(false) }
-        visit(f, info.packageName, restarting); val l = suited(f); debug(); posture = Posture.of(resources.configuration); ctl.begin(f, l, posture, restarting); attend(); shownLang = l; arrange(false); enterKey(f); if (adjustNext) { adjustNext = false; ui.post { adjust() } }; stage?.keyboard?.canGlide = f.compose; stage?.hushed = locked(); sense(); floatAsked(); beside()?.opened(); if (!restarting) { late = false; store.catchUp(); offer(); crashed(); again(f) }
+        visit(f, info.packageName, restarting); val l = suited(f); debug(); posture = Posture.of(resources.configuration); ctl.begin(f, l, posture, restarting); attend(); if (search == null) { shownLang = l; arrange(false); enterKey(f); stage?.keyboard?.canGlide = f.compose }; if (adjustNext) { adjustNext = false; ui.post { adjust() } }; stage?.hushed = locked(); sense(); floatAsked(); beside()?.opened(); if (!restarting) { late = false; store.catchUp(); offer(); crashed(); again(f) }
     }
     private var shownLang = 0
     /** Addresses are in English letters, whatever else is being written. Browsers ask for one where many people search in their own language, so there the one chosen last stays. */
@@ -149,7 +149,7 @@ class TypemoreService : InputMethodService(), KeyboardView.Host, StripView.Host,
     private fun coded(c: Char) = when (c) { in 'a'..'z' -> KeyEvent.KEYCODE_A + (c - 'a'); in 'A'..'Z' -> KeyEvent.KEYCODE_A + (c - 'A'); in '0'..'9' -> KeyEvent.KEYCODE_0 + (c - '0'); '/' -> KeyEvent.KEYCODE_SLASH; '-' -> KeyEvent.KEYCODE_MINUS; '\\' -> KeyEvent.KEYCODE_BACKSLASH; '[' -> KeyEvent.KEYCODE_LEFT_BRACKET; ']' -> KeyEvent.KEYCODE_RIGHT_BRACKET
         ',' -> KeyEvent.KEYCODE_COMMA; '.' -> KeyEvent.KEYCODE_PERIOD; ';' -> KeyEvent.KEYCODE_SEMICOLON; '\'' -> KeyEvent.KEYCODE_APOSTROPHE; '`' -> KeyEvent.KEYCODE_GRAVE; '=' -> KeyEvent.KEYCODE_EQUALS; else -> 0 }
     private fun debug() { if (Prefs.debug) Diary.init(this) }
-    override fun onStartInput(info: EditorInfo, restarting: Boolean) { endSearch(); super.onStartInput(info, restarting); if (!restarting) fill(emptyList(), emptyList()); if (info.packageName != asked?.packageName) away = true }
+    override fun onStartInput(info: EditorInfo, restarting: Boolean) { if (!goesOn(info, restarting)) endSearch(); super.onStartInput(info, restarting); if (!restarting) fill(emptyList(), emptyList()); if (info.packageName != asked?.packageName) away = true }
     override fun onUnbindInput() { endSearch(); super.onUnbindInput(); away = true }
     override fun onFinishInputView(finishing: Boolean) { endSearch(); super.onFinishInputView(finishing); visible = false; stage?.run { if (finishing) pad?.cancel() else dropPad() }; retract.run(); settled.run(); flight?.drop(); drop(); fill(emptyList(), emptyList()); adjusted(); stage?.dismiss(); heard = ""; if (translating) translate(false); ctl.end(); hands.set(false, false); stage?.run { keyboard.cancelTouches(); keyboard.touches.save(); overlay.reset(); (widget(K.PAD_CLIP) as? ClipPanel)?.closed(); (widget(K.PAD_TOUCH) as? Pad)?.cancel(); if (panel === clips) clips?.closed(); closePanel() } }
     override fun onWindowHidden() { endSearch(); super.onWindowHidden(); stage?.dropPad(); floats?.keyboard(Int.MAX_VALUE) }
@@ -346,15 +346,18 @@ class TypemoreService : InputMethodService(), KeyboardView.Host, StripView.Host,
     /** Key and candidate events use this target. App notifications and emoji picks always use ctl. */
     private val input get() = search?.query?.input ?: ctl
     private inner class Search(s: Stage, picker: EmojiPanel) {
-        val language = shownLang; val from = page; val shift = s.keyboard.shift; val control = ctrl
+        val language = shownLang; val from = page; val shift = s.keyboard.shift; val control = ctrl; var picked = -PICKED
         var snap = Snap(language, false, false, "", 0, emptyArray(), emptyArray(), -1)
-        val view = EmojiSearch(this@TypemoreService, theme, picker.rows, { if (search === this) { ctl.insert(it); rememberEmoji(it) } },
+        val view = EmojiSearch(this@TypemoreService, theme, picker.rows, { if (search === this) { picked = SystemClock.uptimeMillis(); ctl.insert(it); rememberEmoji(it) } },
             { if (search === this) { collapse(); reset() } }, { if (search === this) openEmoji() })
         val query = EmojiQuery(view, picker, ctl, this@TypemoreService) { state, text, at, rows ->
             ui.post { if (search === this) { snap = state; render(state); view.show(text, at, rows) } }
         }
         fun reset() { query.reset(shownLang, posture) }
     }
+    /** Some apps start the same field over after every text they get. A web page does it too when another of its fields has the focus, and is that field for Android, so only what follows a pick at once counts. */
+    private fun goesOn(info: EditorInfo, restarting: Boolean): Boolean { val q = search ?: return false; val was = field?.info ?: return false
+        return restarting && SystemClock.uptimeMillis() - q.picked < PICKED && same(was, info) }
     private fun startSearch() {
         val s = stage ?: return; val p = s.panel as? EmojiPanel ?: return
         s.keyboard.cancelTouches(); closePanel(); retract.run(); settled.run(); s.strip.prompt(null)
@@ -569,6 +572,7 @@ class TypemoreService : InputMethodService(), KeyboardView.Host, StripView.Host,
 
     companion object {
         private const val CODE = "wwssadadba"
+        /** How soon after a pick an app that starts its field over does it, in ms. */ private const val PICKED = 1000L
         @Volatile private var live: TypemoreService? = null
         /** The keyboard opens ready to be rearranged the next time it appears. */
         @Volatile var adjustNext = false

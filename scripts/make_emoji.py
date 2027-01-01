@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run python3 data/scripts/make_emoji.py to refresh the offline search table.
+"""Run python3 scripts/make_emoji.py to refresh the offline search table.
 An optional argument points at a local checkout of the same CLDR revision.
 """
 import re
@@ -11,7 +11,8 @@ from urllib.request import urlopen
 
 # Unicode CLDR 48, Unicode-3.0 (see assets/LICENSES.txt).
 REV = 'acd6d88ae493633240e19a87a721076a8a75c310'
-ASSETS = Path(__file__).resolve().parents[2] / 'app/src/main/assets'
+HERE = Path(__file__).resolve().parent
+ASSETS = HERE.parent / 'app/src/main/assets'
 LOCALES = ('en', 'zh', 'zh_Hant', 'ja')
 
 
@@ -50,7 +51,13 @@ def terms(s):
     return re.findall(r'[+<-][0-9]+|[^\W_]+|[#*]', s) or [s]
 
 
-def record(glyph, sources):
+def own():
+    """What people call them and CLDR does not."""
+    lines = (HERE / 'emoji-words.tsv').read_text(encoding='utf-8').splitlines()
+    return {glyph: words.split(' ') for glyph, words in (line.split('\t') for line in lines)}
+
+
+def record(glyph, sources, more):
     cp = glyph.replace('\ufe0f', '')  # CLDR omits the emoji presentation selector.
     names, words = {}, {}
     for locale, (labels, keys) in sources.items():
@@ -61,6 +68,8 @@ def record(glyph, sources):
         words.update(dict.fromkeys(name))
         for keyword in keys[cp]:
             words.update(dict.fromkeys(terms(keyword)))
+    for word in more:
+        words.update(dict.fromkeys(terms(word)))
     # Only the Latin words need individual comparisons for spelling errors.
     # For mixed terms like OK手勢, keep both the original and its Latin part.
     latin, cjk = {}, []
@@ -75,6 +84,9 @@ def record(glyph, sources):
 
 if __name__ == '__main__':
     sources = {loc: annotations(loc) for loc in LOCALES}
-    records = [record(glyph, sources) for glyph in catalog()]
+    more, glyphs = own(), list(catalog())
+    if unknown := more.keys() - set(glyphs):
+        raise ValueError(f'Not in the picker: {unknown}')
+    records = [record(glyph, sources, more.get(glyph, ())) for glyph in glyphs]
     (ASSETS / 'emoji-search.tsv').write_bytes(('\n'.join(records) + '\n').encode('utf-8'))
     print(f'{len(records)} picker rows with names and keywords in {", ".join(LOCALES)}')

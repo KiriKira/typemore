@@ -32,6 +32,17 @@ class EmojiIndexTest {
         assertTrue(i.find("obo").isEmpty())
     }
 
+    @Test fun wholeKeywordsBeforePartsOfOthers() {
+        // The first of each in picker order has the word only inside another: 开心 and 花痴.
+        assertEquals(listOf("❤️", "😄"), index("😄", "❤️").find("心"))
+        assertEquals(listOf("🌸", "😍"), index("😍", "🌸").find("花"))
+        assertEquals(listOf("🌸", "😍"), index("😍", "🌸").find("hua", "花"))
+    }
+
+    @Test fun wordsOfOurOwn() {
+        for ((q, e) in listOf("点赞" to "👍", "點讚" to "👍", "狗头" to "🐶", "吃瓜" to "🍉", "爱心" to "❤️")) assertEquals(q, e, index("👍", "❤️", "🐶", "🍉").find(q).single())
+    }
+
     @Test fun oneEnglishEditBelowLiteralMatches() {
         val i = index("🥵", "❤️", "🐈")
         // The first face in picker order has 'heat' but not 'heart'.

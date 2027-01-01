@@ -5,6 +5,7 @@ import java.text.Normalizer
 
 /** The annotations are in picker order. Keep only rows this device can draw, variants and all. */
 class EmojiIndex(ctx: Context, rows: List<String>) {
+    /** [cjk]: its words with a space before and after each. */
     private class Entry(val row: String, val names: List<String>, val words: List<String>, val cjk: String)
     private val entries: List<Entry>
     init {
@@ -13,18 +14,18 @@ class EmojiIndex(ctx: Context, rows: List<String>) {
             lines.mapNotNull { line ->
                 val (glyph, names, words, cjk) = line.split('\t')
                 val row = supported[glyph] ?: return@mapNotNull null
-                Entry(row, names.split('|'), words.split(' '), cjk)
+                Entry(row, names.split('|'), words.split(' '), " $cjk ")
             }.toList()
         }
     }
 
     private enum class Match { NAME, WORD, PART, TYPO, NONE }
     private class Term(val text: String) {
-        val cjk = text.any { it >= '\u3000' }
+        val cjk = text.any { it >= '\u3000' }; private val whole = " $text "
         val fuzzy = text.length >= 4 && text.all { it in 'a'..'z' }
 
         fun match(e: Entry): Match {
-            if (cjk) return if (text in e.cjk) Match.PART else Match.NONE
+            if (cjk) return if (text !in e.cjk) Match.NONE else if (whole in e.cjk) Match.WORD else Match.PART
             var best = Match.NONE
             for (i in e.words.indices) {
                 val word = e.words[i]

@@ -51,10 +51,11 @@ class StripView(ctx: Context, var theme: Theme, private val host: Host) : View(c
     private var xs = FloatArray(64); private var ws = FloatArray(64); private var part = IntArray(64); private var n = 0; private var scroll = 0f; private val nodes = arrayOf(RenderNode("cands"), RenderNode("cands right")); private val scroller = OverScroller(ctx)
     private var hot = -1; private var hotA = 0f; private var down = false; private var appear = 1f
     /** Set by [Stage]: menus open there. */ var overlay: Overlay? = null
+    private var calm = Tool.DEFAULT
     /** The app's editing shortcuts, selection and autofill do not belong to the search field. */
-    internal var searching = false; set(v) { field = v; front = 0; lay(); invalidate(); changed() }
+    internal var searching = false; set(v) { calm = tools.filter { it < Tool.UNDO }; field = v; front = 0; lay(); invalidate(); changed() }
     var tools = Tool.chosen
-        get() = if (searching) Tool.DEFAULT else field
+        get() = if (searching) calm else field
         set(v) { if (field != v) { field = v; invalidate(); changed() } }
     /** The buttons are elsewhere, see [Rail]. */
     var railed = false; set(v) { if (field != v) { field = v; toolsForced = false; lay(); invalidate() } }

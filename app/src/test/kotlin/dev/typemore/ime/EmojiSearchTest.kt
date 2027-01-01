@@ -1,6 +1,7 @@
 package dev.typemore.ime
 
 import android.os.SystemClock
+import android.text.InputType
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
@@ -77,10 +78,30 @@ class EmojiSearchTest {
         val h = Harness { lang = Lang.JA; jaRomaji = true }
         try { with(h) {
             search(); type("sushi"); shot("emoji_split"); pick(); assertEquals("🍣", text)
-            key(K.ENTER); pick(); assertEquals("🍣🍣", text); type("neko")
+            key(K.ENTER); pick(); assertEquals("🍣🍣", text); type("neko"); settle(1200)
             refocus(EditText(app)); assertNull(stage.search); assertEquals("", text)
             search(); pick(); assertEquals("🍣", text); type("sushi"); service.onWindowHidden(); settle(); assertNull(stage.search)
         } } finally { h.close() }
+    }
+
+    /** Some apps start the field over with every text they get; a web page does it for another of its fields too. */
+    @Test fun goesOnWhenTheAppStartsTheSameFieldOverAfterAPick() {
+        val h = Harness { lang = Lang.EN; autocap = false }
+        try { with(h) {
+            start(); search(); type("cat")
+            repeat(2) { press(stage.search!!, dp(24f), dp(66f)); start(again = true) }
+            assertEquals("🐈🐈", text); pick(); assertEquals("🐈🐈🐈", text); settle(1200); start(again = true); assertNull(stage.search); type("ok"); assertEquals("🐈🐈🐈ok", text)
+        } } finally { h.close() }
+    }
+
+    @Test fun languageInSearchIsNotThatOfTheAddressField() {
+        val h = Harness(type = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI) { lang = Lang.ZH; uriLang = Lang.EN }
+        try { with(h) { start(); search(); key(K.LANG); assertEquals(Lang.EN, Prefs.uriLang); assertEquals(Lang.ZH, Prefs.lang) } } finally { h.close() }
+    }
+
+    @Test fun ownToolbarWithoutWhatEditsTheApp() {
+        val h = Harness { lang = Lang.EN; tools = "SETTINGS UNDO EMOJI MODES PASTE" }
+        try { with(h) { start(); search(); assertEquals(listOf(Tool.SETTINGS, Tool.EMOJI, Tool.MODES), stage.strip.tools); service.onTool(Tool.EMOJI); settle(300); assertEquals(5, stage.strip.tools.size) } } finally { h.close() }
     }
 
     @Test fun scrollingRecentsDoesNotPickAndHoldsOfferOtherTones() {
