@@ -97,7 +97,7 @@ object Crash {
         val l = app.getSystemService(ActivityManager::class.java).getHistoricalProcessExitReasons(null, 0, 16).filter { it.reason == ApplicationExitInfo.REASON_CRASH_NATIVE && it.timestamp > since }; if (l.isEmpty()) return
         for (i in l.take(MOST)) { val s = runCatching { i.traceInputStream?.use { Tombstone(it.readBytes()) } }.getOrNull(); write(i.timestamp, top(i.timestamp, s?.up, s?.thread) + native(i.timestamp, s)) }; mark(LOOKED, l.maxOf { it.timestamp })
     }
-    /** The engine leaves behind where in its source it broke, see engine/crates/jni. */
+    /** The engine leaves behind where in its source it broke, see `host` in Ayano. */
     private fun native(time: Long, s: Tombstone?): String { val f = File(app.filesDir, "engine-errors.txt"); val at = if (f.exists() && f.lastModified() in time - 10_000..time + 10_000) runCatching { f.readLines().lastOrNull() }.getOrNull() else null
         return "Native crash" + (s?.signal?.let { ": $it" } ?: "") + (if (at != null) " in the engine at $at" else "") + "\n" + (s?.trace ?: "") }
 

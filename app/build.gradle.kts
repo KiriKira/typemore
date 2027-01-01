@@ -42,13 +42,17 @@ android {
         it.maxHeapSize = "2g"; it.systemProperty("robolectric.graphicsMode", "NATIVE")
         // Tests drive the real engine: a host build of it, and the real dictionaries, unpacked by the app on the first run.
         // Without the engine among the inputs, results from before it changed are taken out of the cache.
-        it.inputs.files(fileTree("$rootDir/engine/target/release") { include("libtypemore.*"); exclude("*.d") }).withPropertyName("engine").withPathSensitivity(PathSensitivity.NONE)
-        it.jvmArgs("-Djava.library.path=$rootDir/engine/target/release"); it.systemProperty("typemore.dict", "$projectDir/build/dict"); it.systemProperty("typemore.shots", (project.findProperty("shots") ?: "") as String)
+        it.inputs.files(fileTree("$rootDir/native/target/release") { include("libtypemore.*"); exclude("*.d") }).withPropertyName("engine").withPathSensitivity(PathSensitivity.NONE)
+        it.jvmArgs("-Djava.library.path=$rootDir/native/target/release"); it.systemProperty("typemore.dict", "$projectDir/build/dict"); it.systemProperty("typemore.shots", (project.findProperty("shots") ?: "") as String)
         (project.findProperty("robolectricDir") as String?)?.let { d -> it.systemProperty("robolectric.offline", "true"); it.systemProperty("robolectric.dependency.dir", d) }
         it.maxParallelForks = maxOf(2, Runtime.getRuntime().availableProcessors() - 1); it.testLogging { exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL; showStandardStreams = true }
     } } }
     lint { checkReleaseBuilds = false }
 }
+// The dictionaries are too big for the repository. They come from a release of the engine.
+val dict = tasks.register<Exec>("dict") { inputs.file("dict.lock"); outputs.dir("src/main/assets/dict"); commandLine("$rootDir/scripts/dict.sh") }
+tasks.named("preBuild") { dependsOn(dict) }
+
 kotlin { compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17); freeCompilerArgs.addAll("-Xno-param-assertions", "-Xno-call-assertions", "-Xno-receiver-assertions") } }
 dependencies {
     // Lets ART compile the keyboard ahead of time even when the APK was not installed by a store.
