@@ -56,17 +56,29 @@ impl Lexicon for EnDict {
 
 #[derive(Clone, Copy)] struct St { node: u32, cost: f32, last: u8, swap: u8 }
 #[derive(Clone)] pub struct Cand { pub text: String, cost: f32, pub literal: bool }
-pub struct En { d: Arc<EnDict>, pub user: User, typed: String, cols: Vec<Vec<St>>, cands: Vec<Cand>, prev: (u32, u32), pub autocorrect: bool, fix: bool, glided: bool, glider: Glider, path: Option<Arc<Drawn>>, /** A stroke and what the user took it to be. */ pub sure: Option<(Vec<u8>, Arc<Drawn>)>, pub learn: bool, pub predict: bool, pub book: Option<Arc<Letters>> }
+pub struct En { d: Arc<EnDict>, pub user: User, typed: String, cols: Vec<Vec<St>>, cands: Vec<Cand>, prev: (u32, u32), pub autocorrect: bool, address: bool, fix: bool, glided: bool, glider: Glider, path: Option<Arc<Drawn>>, /** A stroke and what the user took it to be. */ pub sure: Option<(Vec<u8>, Arc<Drawn>)>, pub learn: bool, pub predict: bool, pub book: Option<Arc<Letters>> }
 
 fn key(s: &str) -> Vec<u16> { s.to_lowercase().encode_utf16().collect() }
 
 impl En {
-    pub fn new(d: Arc<EnDict>, user: User) -> Self { Self { d, user, typed: String::new(), cols: vec![vec![St { node: 0, cost: 0.0, last: 0, swap: 0 }]], cands: vec![], prev: (NONE, NONE), autocorrect: true, fix: false, glided: false, glider: Glider::default(), path: None, sure: None, learn: true, predict: true, book: None } }
+    pub fn new(d: Arc<EnDict>, user: User) -> Self { Self { d, user, typed: String::new(), cols: vec![vec![St { node: 0, cost: 0.0, last: 0, swap: 0 }]], cands: vec![], prev: (NONE, NONE), autocorrect: true, address: false, fix: false, glided: false, glider: Glider::default(), path: None, sure: None, learn: true, predict: true, book: None } }
     pub fn dict(&self) -> &Arc<EnDict> { &self.d }
     pub fn typed(&self) -> &str { &self.typed }
+    pub fn address(&self) -> bool { self.address }
+    pub fn set_address(&mut self, on: bool) { if self.address != on { self.committed_other(); self.address = on; } }
+    /// Type an address as one literal candidate, without a dictionary or touch correction.
+    fn address_key(&mut self, c: char) -> bool {
+        if self.typed.len() >= 254 || !(c.is_ascii_alphanumeric() || "!#$%&'*+-./=?^_`{|}~@".contains(c)) { return false; }
+        self.typed.push(c); self.literal_address(); true
+    }
+    fn literal_address(&mut self) {
+        self.cands.clear();
+        if !self.typed.is_empty() { self.cands.push(Cand { text: self.typed.clone(), cost: 0.0, literal: true }); }
+    }
     pub fn is_composing(&self) -> bool { !self.typed.is_empty() }
     /// `near`: keys around the touch point with their cost in nats (the typed key itself is implied).
     pub fn push(&mut self, c: char, near: &[(u8, f32)]) -> bool {
+        if self.address { return self.address_key(c); }
         if self.typed.len() >= 48 { return false; }
         // Letters after a stroke extend its word, so from here on it has to look as if it had been typed.
         if self.glided { let w = std::mem::take(&mut self.typed); self.clear(); for x in w.chars() { self.push(x, &[]); } }
@@ -97,13 +109,14 @@ impl En {
         if out.len() > BEAM { out.select_nth_unstable_by(BEAM, |a, b| k(a).total_cmp(&k(b))); out.truncate(BEAM); }
         self.cols.push(out); self.refresh(); true
     }
-    pub fn backspace(&mut self) -> bool { if self.glided { self.clear(); return true; } if self.typed.pop().is_none() { return false; } self.cols.pop(); if self.typed.is_empty() { self.cands.clear(); self.fix = false; } else { self.refresh(); } true }
+    pub fn backspace(&mut self) -> bool { if self.glided { self.clear(); return true; } if self.typed.pop().is_none() { return false; } if self.address { self.literal_address(); return true; } self.cols.pop(); if self.typed.is_empty() { self.cands.clear(); self.fix = false; } else { self.refresh(); } true }
     /// Give back memory that is only needed while strokes are drawn.
     pub fn rest(&mut self) { self.glider = Glider::default(); }
     pub fn set_hand(&mut self, high: f32, manner: crate::glide::Manner, ms: &[f32]) { let g = &mut self.glider; g.high = high; g.manner = manner; g.ms.clear(); g.ms.extend(ms); }
     pub fn is_glided(&self) -> bool { self.glided }
     /// The whole word in one stroke; may be called repeatedly while the finger is still moving.
     pub fn glide(&mut self, path: &[(f32, f32)], keys: &Keys, caps: bool) -> bool {
+        if self.address { return false; }
         let d = self.d.clone(); let mut v: Vec<Cand> = self.glider.decode(&*d, path, keys, 12).into_iter().map(|h| { let t = d.text(h.ids[0]); Cand { text: t.into(), cost: h.shape + W_LM * self.score(h.ids[0], t), literal: false } }).filter(|c| !self.user.is_blocked(&c.text)).collect();
         v.sort_by(|a, b| a.cost.total_cmp(&b.cost)); let mut seen = std::collections::HashSet::new(); v.retain(|c| seen.insert(c.text.clone())); self.clear(); if v.is_empty() { return false; }
         if caps { for c in &mut v { let mut x = c.text.chars(); if let Some(f) = x.next() { c.text = f.to_uppercase().chain(x).collect(); } } }
@@ -160,6 +173,7 @@ impl En {
     pub fn cands(&self) -> &[Cand] { &self.cands }
     pub fn select(&mut self, i: usize) -> Option<String> { let c = self.cands.get(i)?.clone(); self.commit_word(&c.text, if i > 0 && !self.typed.is_empty() { 3.0 } else { 1.0 }); Some(c.text) }
     pub fn commit_word(&mut self, t: &str, weight: f32) {
+        if self.address { self.committed_other(); return; }
         if self.glided { self.sure = self.path.clone().map(|p| (t.to_ascii_lowercase().into_bytes(), p)); }
         let sid = self.d.find(t).unwrap_or(NONE);
         // Sentence-initial capitals should not become a new word.
@@ -175,5 +189,5 @@ impl En {
         v.truncate(8); self.cands = v;
     }
     pub fn committed_other(&mut self) { self.clear(); self.prev = (NONE, NONE); }
-    pub fn forget(&mut self, i: usize) { if let Some(c) = self.cands.get(i) { let t = c.text.clone(); self.user.forget(&t); self.prev.1 = NONE; if self.typed.is_empty() { self.cands.remove(i); } else { self.refresh(); } } }
+    pub fn forget(&mut self, i: usize) { if let Some(c) = self.cands.get(i) { if self.address { return; } let t = c.text.clone(); self.user.forget(&t); self.prev.1 = NONE; if self.typed.is_empty() { self.cands.remove(i); } else { self.refresh(); } } }
 }

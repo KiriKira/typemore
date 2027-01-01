@@ -34,7 +34,8 @@ class Field(val ic: InputConnection?, val info: EditorInfo) {
     private val cls = info.inputType and InputType.TYPE_MASK_CLASS; private val v = info.inputType and InputType.TYPE_MASK_VARIATION
     val password = cls == InputType.TYPE_CLASS_TEXT && (v == InputType.TYPE_TEXT_VARIATION_PASSWORD || v == InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD || v == InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD) || cls == InputType.TYPE_CLASS_NUMBER && v == InputType.TYPE_NUMBER_VARIATION_PASSWORD
     val numeric = cls == InputType.TYPE_CLASS_NUMBER || cls == InputType.TYPE_CLASS_PHONE || cls == InputType.TYPE_CLASS_DATETIME
-    val latin = password || cls == InputType.TYPE_CLASS_TEXT && (v == InputType.TYPE_TEXT_VARIATION_URI || v == InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS || v == InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS)
+    val email = cls == InputType.TYPE_CLASS_TEXT && (v == InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS || v == InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS)
+    val latin = password || email || cls == InputType.TYPE_CLASS_TEXT && v == InputType.TYPE_TEXT_VARIATION_URI
     /** Not a text field at all but something that takes keys, like a terminal. */
     val raw = info.inputType == InputType.TYPE_NULL
     /** Terminals use this too. */
@@ -48,7 +49,7 @@ class Field(val ic: InputConnection?, val info: EditorInfo) {
     /** Where to start with a capital. Asked for both, Android looks at the sentences only. */
     val caps = if (words) info.inputType and InputType.TYPE_TEXT_FLAG_CAP_SENTENCES.inv() or InputType.TYPE_TEXT_FLAG_CAP_WORDS else if (cls == InputType.TYPE_CLASS_TEXT) info.inputType or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES else info.inputType
     val compose = !password && !numeric
-    val learn = !password && info.imeOptions and EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING == 0
+    val learn = !password && !email && info.imeOptions and EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING == 0
     val fixes get() = !terminal && !latin && !raw && info.inputType and InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS == 0
     val action = if (info.imeOptions and EditorInfo.IME_FLAG_NO_ENTER_ACTION != 0) EditorInfo.IME_ACTION_NONE else info.imeOptions and EditorInfo.IME_MASK_ACTION
     /** Enter does what the app has asked for, instead of starting a new line. */
@@ -117,7 +118,7 @@ class Controller(private val ctx: Context, private val out: Out) {
         engine.posture = on
         if (!again || place(field) != place(f)) { dropEdits(); own = false; hushed = false } else stopUndo()
         field = f; shown = ""; base = ""; start = -1; hl = -1; fix = null; autoSpace = false; stroke = false; roaming = false; askedAt = 0L; climb = null; columnAt = -1; synchronized(way) { way.fill(0); more = false }; cursor = f.info.initialSelEnd; selection = abs(f.info.initialSelEnd - f.info.initialSelStart)
-        use(lang); listen(); engine.configure(mayLearn()); engine.reset(); wordContext(); publish(); caps(); span = minOf(f.info.initialSelStart, f.info.initialSelEnd) to maxOf(f.info.initialSelStart, f.info.initialSelEnd); regard(); if (typer?.begun(f) == true) hush()
+        use(lang); listen(); engine.configure(mayLearn(), f.email); engine.reset(); wordContext(); publish(); caps(); span = minOf(f.info.initialSelStart, f.info.initialSelEnd) to maxOf(f.info.initialSelStart, f.info.initialSelEnd); regard(); if (typer?.begun(f) == true) hush()
     }
     /** Keys typed while a dictionary is being unpacked, right after installing, queue up behind this. */
     private fun use(l: Int) { val wait = engine.waits(l); if (wait) out.dictionary(true, false); engine.use(l); if (wait) out.dictionary(false, engine.has(l)) }
@@ -126,7 +127,12 @@ class Controller(private val ctx: Context, private val out: Out) {
     private fun mayLearn() = !hidden && field?.learn != false
     fun incognito(on: Boolean) = handler.post { hidden = on; listen(); if (engine.lang >= 0) engine.configure(mayLearn()) }
     fun reconfigure() = handler.post { if (engine.lang >= 0) { settle(); engine.configure(mayLearn()); engine.reset(); listen(); publish() } }
-    fun language(l: Int) = handler.post { settle(); use(l); log?.add("lang") { put("to", l) }; tr?.turned(); wordContext(); publish(); caps() }
+    fun language(l: Int) = handler.post {
+        val toEnglish = Lang.han(engine.lang) && l == Lang.EN
+        settle(); use(l); log?.add("lang") { put("to", l) }; tr?.turned(); wordContext(); publish()
+        // The language key already clears Shift. Switching from Chinese is not a sentence boundary.
+        if (!toEnglish) caps()
+    }
     fun board(b: Board) = handler.post { if (b.xy != null) engine.keys(b.xy, b.row / b.unit); board = b; log?.board(b) }
 
     // Turned on in the settings, all of this is written down. Never what may be a secret: a password that was pasted into some other field silences that one too.
@@ -215,7 +221,10 @@ class Controller(private val ctx: Context, private val out: Out) {
         autoSpace = false; engine.other(); publish(); caps()
     }
     private fun takeAll() { var n = 0; while (engine.composing && n++ < 24) { engine.select(0); flushCommitOnly() } }
-    fun insert(text: String) = handler.post { if (field == null) return@post; if (hl >= 0) takeHighlighted(); other(text) }
+    fun insert(text: String) = handler.post {
+        val f = field ?: return@post; if (hl >= 0) takeHighlighted()
+        if (f.email && engine.lang == Lang.EN && text.length == 1 && engine.key(text[0].code, 0)) { lastSpace = 0; flush() } else other(text)
+    }
 
     /** Commit the English word being typed, corrected when the engine is sure. Returns the correction made. */
     private fun finishWord(allowFix: Boolean = true): Pair<String, String>? {
@@ -230,7 +239,7 @@ class Controller(private val ctx: Context, private val out: Out) {
             engine.composing && Lang.han(engine.lang) -> { picked(0); engine.select(0); flush() }
             engine.composing && engine.lang == Lang.JA -> { hl = (hl + 1) % maxOf(1, engine.total); val t = engineText(hl); batch { compose(t) }; show(Snap(Lang.JA, true, false, t, engine.total, engine.cands, Engine.NONE, hl)) }
             engine.composing -> { batch { val x = finishWord(); commit(" "); fix = x?.let { Fix(it.first, it.second, " ") } }; autoSpace = false; lastSpace = now; publish(); caps() }
-            engine.lang == Lang.EN && Prefs.doubleSpace && field?.terminal != true && now - lastSpace < 700 && DOUBLE.containsMatchIn(before(2)) -> { batch { erase(" "); commit(". ") }; lastSpace = 0; engine.other(); publish(); caps() }
+            engine.lang == Lang.EN && Prefs.doubleSpace && !f.email && !f.terminal && now - lastSpace < 700 && DOUBLE.containsMatchIn(before(2)) -> { batch { erase(" "); commit(". ") }; lastSpace = 0; engine.other(); publish(); caps() }
             autoSpace -> { autoSpace = false; lastSpace = now }
             else -> { commit(if (engine.lang == Lang.JA) "　" else " "); lastSpace = now; if (engine.lang != Lang.EN) { engine.other(); publish() } else { wordContext(); publish(); caps() } }
         }
@@ -240,8 +249,8 @@ class Controller(private val ctx: Context, private val out: Out) {
     private fun engineText(i: Int): String { engine.read(i, 1); val t = engine.cands.firstOrNull() ?: ""; engine.read(maxOf(0, i - i % PAGE), PAGE); return t }
 
     fun select(i: Int) = handler.post {
-        if (field == null) return@post; log?.add("pick") { put("i", i) }; hl = -1; val en = engine.lang == Lang.EN; val typing = engine.composing; if (typing) picked(i); engine.select(i)
-        if (en) { batch { if (!typing && before(1).let { it.isNotEmpty() && !it[0].isWhitespace() }) commit(" "); flushCommitOnly(); commit(" ") }; autoSpace = true; publish(); caps() } else flush()
+        val f = field ?: return@post; log?.add("pick") { put("i", i) }; hl = -1; val en = engine.lang == Lang.EN; val typing = engine.composing; if (typing) picked(i); engine.select(i)
+        if (en && !f.email) { batch { if (!typing && before(1).let { it.isNotEmpty() && !it[0].isWhitespace() }) commit(" "); flushCommitOnly(); commit(" ") }; autoSpace = true; publish(); caps() } else flush()
     }
     fun pieces(i: Int, done: (List<String>) -> Unit) = handler.post { done(if (Lang.han(engine.lang) && engine.composing) engine.pieces(i) else emptyList()) }
     /** Of candidate [i] only the first [n] pieces are right. */
@@ -645,7 +654,7 @@ class Controller(private val ctx: Context, private val out: Out) {
         if (!done && !gliding.compareAndSet(false, true)) return
         handler.post {
             if (!done) gliding.set(false)
-            val f = field ?: return@post; if (!f.compose && tr == null) return@post
+            val f = field ?: return@post; if (f.email || !f.compose && tr == null) return@post
             if (!stroke) { stroke = true; lift = false; fix = null; if (hl >= 0) takeHighlighted()
                 if (engine.lang == Lang.EN) batch { val next = engine.composing || !autoSpace && before(1).let { it.isNotEmpty() && (it[0].isLetterOrDigit() || it[0] in ",.!?;:)") }; if (engine.composing) finishWord(); if (next) commit(" "); autoSpace = false
                     lift = next && tr == null && f.words && Prefs.autocap } }

@@ -139,6 +139,15 @@ macro_rules! need { ($n:expr) => { match open($n) { Some(x) => x, None => { epri
     let (mut s, _u) = need!("en"); s.set_lang(Lang::En); ty(&mut s, "teh"); assert!(s.will_fix()); assert_eq!(s.text(0).unwrap(), "the");
     fresh(&mut s, "hello"); assert!(!s.will_fix()); assert_eq!(s.text(0).unwrap(), "hello"); s.select(0); assert_eq!(committed(&mut s), "hello"); assert!(s.count() > 0, "next-word predictions");
 }
+#[test] fn email_address_stays_literal() {
+    let (mut s, _u) = need!("email"); s.set_lang(Lang::En); s.en.as_mut().unwrap().set_address(true);
+    let address = "Teh.Name+2@example-domain.test";
+    ty(&mut s, address); assert_eq!(s.preedit(), address); assert_eq!(s.count(), 1); assert_eq!(s.text(0).as_deref(), Some(address)); assert!(!s.will_fix());
+    assert!(s.backspace()); assert_eq!(s.text(0).as_deref(), Some("Teh.Name+2@example-domain.tes")); assert!(s.key('t', &[])); assert!(!s.key(' ', &[]));
+    s.select(0); assert_eq!(committed(&mut s), address); assert_eq!(s.count(), 0);
+    ty(&mut s, "teh"); s.select(0); assert_eq!(committed(&mut s), "teh"); assert!(s.en.as_ref().unwrap().user.is_empty());
+    s.en.as_mut().unwrap().set_address(false); ty(&mut s, "teh"); assert!(s.will_fix()); assert_eq!(s.text(0).as_deref(), Some("the"));
+}
 /// Random keys, deletes and selections must never panic.
 #[test] fn fuzz() {
     let (mut s, _u) = need!("fuzz"); let mut r = 0x1234_5678_9abc_def1u64; let mut rnd = |n: u64| { r ^= r << 13; r ^= r >> 7; r ^= r << 17; r % n };

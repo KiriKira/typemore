@@ -34,6 +34,25 @@ class TypingTest {
     @Test fun enterKeepsLetters() { open(Lang.ZH).run { type("nihao"); key(K.ENTER); assertEquals("nihao", text); key(K.ENTER); assertEquals("nihao\n", text) } }
     @Test fun english() { open(Lang.EN) { autocap = true }.run {
         type("helo"); type(" "); assertEquals("hello", text.trim().lowercase()); assertTrue(text, text.startsWith("H")); key(K.DEL); assertEquals("Helo", text.trim()) } }
+    @Test fun switchingFromChineseDoesNotShiftEnglish() { open(Lang.ZH) { langs = 3; autocap = true; autocorrect = false }.run {
+        key(K.LANG); assertEquals(0, keys.shift); type("hi"); assertEquals("hi", text)
+        key(K.SHIFT); type("x"); assertEquals("hiX", text)
+        ctl.newline(); settle(); assertEquals(1, keys.shift); type("hello"); assertEquals("hiX\nHello", text)
+    } }
+    @Test fun emailAddressCandidateKeepsSymbolsAndAddsNoSpace() {
+        for (v in listOf(InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS, InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS)) {
+            Harness(InputType.TYPE_CLASS_TEXT or v) { lang = Lang.ZH }.run {
+                assertEquals(0, keys.shift); type("teh.name")
+                key(K.SYM); service.onPick("+"); settle(); type("2@"); key(K.ABC)
+                type("example.test")
+                val address = "teh.name+2@example.test"
+                assertEquals(address, text); assertEquals(listOf(address), cands())
+                key(K.DEL); assertEquals(listOf(address.dropLast(1)), cands()); type("t")
+                stripTap(stripAt(address)); assertEquals(address, text); assertTrue(cands().isEmpty()); assertEquals(Lang.ZH, Prefs.lang)
+                close()
+            }
+        }
+    }
     /** Where a name is asked for, every word starts with a capital, whether the app says so by the type, the hint or a flag. Web pages have only the flag. */
     @Test fun names() {
         val plain = InputType.TYPE_CLASS_TEXT; val web = plain or InputType.TYPE_TEXT_VARIATION_WEB_EDIT_TEXT

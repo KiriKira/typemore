@@ -14,7 +14,7 @@ pub fn load(s: &mut Session, lang: i32, p: &Path) -> bool { Container::open(p).a
 fn configure(s: &mut Session, c: Config) {
     let on = |b: i32| c.flags & b != 0;
     s.configure(Scheme::from_u8(c.scheme as u8), Scheme::from_u8(c.hant as u8), c.fuzzy as u32, on(1)); for z in s.chinese() { z.emoji = on(2); z.japanese = (c.flags >> 6 & 3) as u8; }
-    s.mix_english = on(4); s.set_learning(on(8)); s.set_predict(on(16)); if let Some(e) = &mut s.en { e.autocorrect = on(32); } s.tz_minutes = c.tz;
+    s.mix_english = on(4); s.set_learning(on(8)); s.set_predict(on(16)); if let Some(e) = &mut s.en { e.autocorrect = on(32); e.set_address(on(1 << 8)); } s.tz_minutes = c.tz;
 }
 /// Runs `f`; None if it broke.
 pub fn guarded<T>(f: impl FnOnce() -> T) -> Option<T> { catch_unwind(AssertUnwindSafe(f)).ok() }
