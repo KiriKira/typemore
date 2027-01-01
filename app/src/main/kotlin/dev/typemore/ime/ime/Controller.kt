@@ -481,7 +481,7 @@ class Controller(private val ctx: Context, private val out: Out) {
     fun drift(dx: Float, dy: Float, on: Boolean) { val go = synchronized(drift) { drift[0] += dx; drift[1] += dy; down = on; !drifting.also { drifting = true } }; if (go) handler.post(sail) }
     private val sail = Runnable {
         val x: Float; val y: Float; val on: Boolean; synchronized(drift) { x = drift[0]; y = drift[1]; on = down; drift.fill(0f); drifting = false }
-        val f = field; val c = f?.ic; if (c == null || !f.drifts || tr != null) return@Runnable
+        val f = field; val c = f?.ic; if (c == null || !f.drifts || tr != null && !sailing) return@Runnable
         if (!sailing) { if (!on) return@Runnable; sailing = true; roaming = true; settle(); fix = null; autoSpace = false; if (engine.lang >= 0) { engine.other(); publish() } }
         c.performPrivateCommand(Field.DRIFT, Bundle().apply { putFloat("x", x); putFloat("y", y); putBoolean("down", on) })
         if (!on) { sailing = false; roaming = false; selection = 0; cursor = -1; wordContext(); publish(); caps() }
