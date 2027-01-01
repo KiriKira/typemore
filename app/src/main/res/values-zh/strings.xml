@@ -247,7 +247,7 @@
     <string name="general">通用</string>
     <string name="predict">联想下一个词</string>
     <string name="emoji_cands">候选栏显示表情</string>
-    <string name="mails">候选栏显示邮箱后缀</string>
+    <string name="mails">候选栏显示邮箱后缀和网址</string>
     <string name="double_space">双击空格输入句号</string>
     <string name="inline_preedit">在输入框中显示拼写</string>
     <string name="autofill">自动填充</string>

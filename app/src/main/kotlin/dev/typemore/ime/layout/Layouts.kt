@@ -9,6 +9,9 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 
+/** What is typed with digits, and with it what else there has to be on their keyboard. */
+enum class Digit { ANY, WHOLE, SIGNED, DECIMAL, SIGNED_DECIMAL, PHONE, TIME }
+
 object Layouts {
     private val accents = mapOf('a' to "à á â ä æ ã å ā", 'c' to "ç ć č", 'e' to "è é ê ë ē", 'i' to "î ï í ī", 'l' to "ł", 'n' to "ñ ń", 'o' to "ô ö ò ó œ ø ō õ", 's' to "ß ś š", 'u' to "û ü ù ú ū", 'y' to "ÿ", 'z' to "ž ź ż")
 
@@ -100,6 +103,24 @@ object Layouts {
         return Layout("number", "数字键盘", Layout.Kind.NUMBER, listOf(
             Row(listOf(Key(text = "+"), n("1"), n("2"), n("3"), Key(K.DEL)), 3), Row(listOf(Key(text = "-"), n("4"), n("5"), n("6"), Key(text = " ", label = "␣")), 3),
             Row(listOf(Key(text = "*"), n("7"), n("8"), n("9"), Key(text = ",", more = listOf(";", ":"))), 3), Row(listOf(Key(K.ABC, label = "ABC"), n("/", "/", listOf("(", ")", "%")), n("0"), n(".", ".", listOf(":", "#")), Key(K.ENTER)), 3)), 6.5f) }
+
+    /** The digits for a kind of field, with only what it takes. Everything else is behind ABC, and the whole keyboard of digits behind that. */
+    private fun made(d: Digit): Layout {
+        fun n(s: String, m: List<String> = emptyList(), w: Float = 1.5f) = Key(text = s, w = w, more = m)
+        fun three(i: Int) = (i..i + 2).map { n("$it") }
+        val id = "number_" + d.name.lowercase(); val space = Key(text = " ", label = "␣"); val abc = Key(K.ABC, label = "ABC"); val del = Key(K.DEL); val enter = Key(K.ENTER)
+        fun wide(a: String, b: String, c: String, right: Key, last: Row) = Layout(id, "数字键盘", Layout.Kind.NUMBER, listOf(Row(listOf(Key(text = a)) + three(1) + del, 3), Row(listOf(Key(text = b)) + three(4) + space, 3), Row(listOf(Key(text = c)) + three(7) + right, 3), last), 6.5f)
+        return when (d) {
+            Digit.ANY -> num
+            Digit.PHONE -> wide("+", "(", ")", Key(text = "-", more = listOf(",", ";")), Row(listOf(abc, n("*"), n("0", listOf("+")), n("#"), enter), 3))
+            Digit.TIME -> wide("/", "-", ":", Key(text = "."), Row(listOf(abc, n("0", w = 4.5f), enter), 2))
+            else -> { val minus = d == Digit.SIGNED || d == Digit.SIGNED_DECIMAL; val point = d == Digit.DECIMAL || d == Digit.SIGNED_DECIMAL
+                // Some apps take more than they say.
+                val zero = n("0", listOf(".", "-", ",").filter { (it != "." || !point) && (it != "-" || !minus) }, 4.5f - (if (minus) 1.5f else 0f) - if (point) 1.5f else 0f)
+                Layout(id, "数字键盘", Layout.Kind.NUMBER, listOf(Row(three(1) + del, 2), Row(three(4) + space, 2), Row(three(7) + abc, 2), Row(listOfNotNull(if (minus) n("-") else null, zero, if (point) n(".", listOf(",")) else null, enter), if (minus && point) 2 else 1)), 5.5f) }
+        } }
+    private val perDigit by lazy { Digit.entries.map(::made) }
+    fun digits(d: Digit): Layout = perDigit[d.ordinal]
 
     val builtin: List<Layout> by lazy { listOf(qwerty(Lang.ZH), t9(), qwerty(Lang.EN), qwerty(Lang.JA), kana()) }
     private val sym by lazy { Array(4) { l -> arrayOf(symbols(l, 1), symbols(l, 2)) } }
