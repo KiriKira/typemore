@@ -482,7 +482,7 @@ class Controller(private val ctx: Context, private val out: Out) {
     private val sail = Runnable {
         val x: Float; val y: Float; val on: Boolean; synchronized(drift) { x = drift[0]; y = drift[1]; on = down; drift.fill(0f); drifting = false }
         val f = field; val c = f?.ic; if (c == null || !f.drifts || tr != null && !sailing) return@Runnable
-        if (!sailing) { if (!on) return@Runnable; sailing = true; roaming = true; settle(); fix = null; autoSpace = false; if (engine.lang >= 0) { engine.other(); publish() } }
+        if (!sailing) { /* A flick may be over before this gets to run, and counts all the same. */ if (!on && x == 0f && y == 0f) return@Runnable; sailing = true; roaming = true; settle(); fix = null; autoSpace = false; if (engine.lang >= 0) { engine.other(); publish() } }
         c.performPrivateCommand(Field.DRIFT, Bundle().apply { putFloat("x", x); putFloat("y", y); putBoolean("down", on) })
         if (!on) { sailing = false; roaming = false; selection = 0; cursor = -1; wordContext(); publish(); caps() }
     }

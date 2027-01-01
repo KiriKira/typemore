@@ -94,6 +94,15 @@ class PadTest : Frames() {
         assertEquals(keys, h.sent.size); h.poke(.07f, .5f); assertEquals("a tap is a step as ever", keys + 1, h.sent.size); h.close()
     }
 
+    /** The whole of it may be over before the engine has time for its beginning. */
+    @Test fun driftsLate() {
+        val h = open { pad = true }; h.info.extras = android.os.Bundle().apply { putBoolean(dev.typemore.ime.ime.Field.DRIFT, true) }; h.page(long, 150); h.call(); h.drifts.clear(); val p = h.pad!!
+        val free = java.util.concurrent.CountDownLatch(1); h.ctl.handler.post { free.await(20, java.util.concurrent.TimeUnit.SECONDS) }
+        fun hand(what: Int, dx: Float) { val t = android.os.SystemClock.uptimeMillis(); val e = MotionEvent.obtain(t, t, what, p.width / 2f + dp(dx), p.height / 2f, 0); p.dispatchTouchEvent(e); e.recycle(); org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(16)) }
+        hand(MotionEvent.ACTION_DOWN, 0f); for (k in 1..4) hand(MotionEvent.ACTION_MOVE, -12f * k); hand(MotionEvent.ACTION_UP, -48f); assertTrue("still busy", h.drifts.isEmpty()); free.countDown(); h.settle()
+        assertEquals("told at once", 1, h.drifts.size); val (x, _, on) = h.drifts[0]; assertTrue("all of it: $x", x < -48f); assertTrue("and that it is over", !on); h.close()
+    }
+
     @Test fun holds() { val h = open { pad = true }; h.page(long, 100); h.call(); val p = h.pad!!; h.finger(MotionEvent.ACTION_DOWN, p.width * .93f, p.height / 2f); h.run(300); assertEquals(100, h.at); h.run(700); assertTrue("${h.at}", h.at > 103); h.finger(MotionEvent.ACTION_UP, p.width * .93f, p.height / 2f); h.run(100); val a = h.at; h.run(400); assertEquals(a, h.at); h.close() }
 
     /** At either end of the text an arrow key would go on to whatever is beside the field. */
