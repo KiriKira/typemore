@@ -394,9 +394,11 @@ class TypemoreService : InputMethodService(), KeyboardView.Host, StripView.Host,
         val f = field ?: return; if (k.tried || translating || !f.code && !(news && f.digits)) return
         k.tried = true; ctl.fill(f, k.text, false) { there -> if (there) ui.post { Codes.done(k); if (offered === k) retract.run() } }
     }
-    override fun paste(c: Clip, plain: Boolean) { if (fresh?.id == c.id) { fresh = null; retract.run() }; store.full(c.id) { all -> val x = if (plain) all else all.piece()
+    /** From the list back to the keys, once an entry was pasted. The list beside the keys is no panel and stays. */
+    private fun backToKeys() { if (clips != null && stage?.panel === clips) closePanel() }
+    override fun paste(c: Clip, plain: Boolean) { if (!c.image) backToKeys(); if (fresh?.id == c.id) { fresh = null; retract.run() }; store.full(c.id) { all -> val x = if (plain) all else all.piece()
         if (x.secret) { if (translating) translate(false); ctl.paste(x.text, true) }
-        else if (x.image) { store.given(x); store.toSystem(x); ctl.pasteImage(x.uri(), x.mime ?: "image/*") { ok -> if (!ok) ui.post { Toast.makeText(this, str(S.no_images), Toast.LENGTH_SHORT).show() } } }
+        else if (x.image) { store.given(x); store.toSystem(x); ctl.pasteImage(x.uri(), x.mime ?: "image/*") { ok -> ui.post { if (ok) backToKeys() else Toast.makeText(this, str(S.no_images), Toast.LENGTH_SHORT).show() } } }
         // The app's own paste keeps formatting. Web pages also do more with several lines that are pasted than with typed ones: they make a code block of them, or keep them in one item of a list.
         else { val web = field?.web == true || ctl.gecko(field); if (!plain && (x.html != null || '\n' in x.text && web)) ctl.pasteSystem(store.toSystem(x, web)) else ctl.paste(x.text) } } }
     override fun translate(c: Clip) { if (!c.secret) store.full(c.id) { translateIncoming(it.text) } }

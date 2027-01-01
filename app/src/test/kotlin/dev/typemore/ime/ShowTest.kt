@@ -8,11 +8,16 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.net.Uri
+import android.os.Bundle
 import android.os.Looper
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
+import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputConnection
+import android.view.inputmethod.InputConnectionWrapper
+import android.view.inputmethod.InputContentInfo
 import android.widget.EditText
 import android.widget.TextView
 import dev.typemore.ime.clip.Clip
@@ -35,6 +40,7 @@ import dev.typemore.ime.ui.dp
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -65,6 +71,7 @@ class ShowTest {
     @Suppress("UNCHECKED_CAST") private fun labels(b: Bar) = (field(b, "list") as List<Act>).map { it.label }
     private fun Harness.press(label: String) { val b = bar(stage.panel!!); val i = labels(b).indexOf(label); assertTrue("$label in ${labels(b)}", i >= 0); tap(b, ((field(b, "ls") as FloatArray)[i] + (field(b, "rs") as FloatArray)[i]) / 2, b.height / 2f); settle(50) }
     private fun Harness.open() { Prefs.shotsHint = false; service.onTool(StripView.Tool.CLIP); sync(); settle(300) }
+    private fun Harness.pick(i: Int) { val g = field(stage.panel as ClipPanel, "grid") as View; val cols = maxOf(2, g.width / dp(190)); tap(g, g.width / cols * (i + .5f), dp(40f)); repeat(3) { sync() } }
     /** Holds the finger on the entry number [i] of the first row. */
     private fun Harness.hold(i: Int) { val g = field(stage.panel as ClipPanel, "grid") as View; val cols = maxOf(2, g.width / dp(190)); val x = g.width / cols * (i + .5f); touch(g, MotionEvent.ACTION_DOWN, x, dp(40f)); settle(500); touch(g, MotionEvent.ACTION_UP, x, dp(40f)); settle(50) }
     private fun copy(t: String) = cm.setPrimaryClip(ClipData.newPlainText("a", t))
@@ -185,6 +192,20 @@ class ShowTest {
         fun gaps(): List<Float> { val b = bar(h.stage.panel!!); val l = field(b, "ls") as FloatArray; val r = field(b, "rs") as FloatArray; assertTrue(l.size > 2); return (1 until l.size).map { l[it] - r[it - 1] } }
         fun look(apart: Int, name: String) { h.open(); h.hold(0); h.shot("show_menu_$name"); assertEquals("the menu, $name", apart, gaps().count { it > dp(40f) }); h.press("翻译"); wait("done") { h.settle(20); (h.stage.panel as? ResultPanel)?.takeIf { (field(it, "result") as String).isNotEmpty() } }; h.shot("show_translation_$name"); assertEquals("the translation, $name", apart, gaps().count { it > dp(40f) }); h.press("关闭") }
         look(1, "apart"); Prefs.splitBar = false; h.start(); h.settle(50); look(0, "whole"); h.close() } }
+    /** Once something is pasted, the keys are back, whichever way it was pasted. */
+    @Test fun backToTheKeys() {
+        val h = Harness(); cm.setPrimaryClip(ClipData.newHtmlText("b", "富文本", "<b>富文本</b>")); h.sync(); copy("第一条"); h.sync(); h.open(); h.pick(0); assertEquals("第一条", h.text); assertNull(h.stage.panel)
+        h.open(); assertTrue("it opens again, with its entries", h.stage.panel is ClipPanel); h.pick(1); assertEquals("第一条富文本", h.text); assertNull(h.stage.panel)
+        h.open(); h.hold(1); h.press("纯文本"); repeat(3) { h.sync() }; assertEquals("第一条富文本富文本", h.text); assertNull(h.stage.panel)
+        copy("https://www.reddit.com/r/a/comments/1/b/?utm_source=x"); h.sync(); h.focus(EditText(app)); h.open(); h.hold(0); h.press("原文"); repeat(3) { h.sync() }; assertEquals("https://www.reddit.com/r/a/comments/1/b/?utm_source=x", h.text); assertNull(h.stage.panel)
+        h.open(); h.hold(0); h.pick(0); assertTrue("a tap that only lets go of the chosen one pastes nothing", h.stage.panel is ClipPanel); h.close()
+    }
+    /** A field that takes no pictures leaves the list open for another choice. */
+    @Test fun backToTheKeysWithPictures() {
+        val h = Harness(); copyPicture(320, 200); h.sync(); h.open(); h.pick(0); assertTrue("nothing was pasted", h.stage.panel is ClipPanel); var got = 0
+        h.focus(object : EditText(app) { override fun onCreateInputConnection(i: EditorInfo): InputConnection { val c = super.onCreateInputConnection(i)!!; i.contentMimeTypes = arrayOf("image/*"); return object : InputConnectionWrapper(c, true) { override fun commitContent(x: InputContentInfo, f: Int, o: Bundle?): Boolean { got++; return true } } } })
+        h.open(); h.pick(0); assertEquals(1, got); assertNull(h.stage.panel); h.close()
+    }
     @Test fun noRoom() { val h = Harness(); copy("x"); h.sync(); h.open(); h.hold(0); assertFalse("放中间" in labels(bar(h.stage.panel!!))); h.close() }
 
     private fun picture(name: String, v: View) { val dir = System.getProperty("typemore.shots").orEmpty(); if (dir.isEmpty() || v.width == 0) return; val b = Bitmap.createBitmap(v.width, v.height, Bitmap.Config.ARGB_8888); val c = Canvas(b); c.drawColor(0xFF8899AA.toInt()); v.draw(c); java.io.File(dir).mkdirs(); java.io.File(dir, "$name.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) } }
