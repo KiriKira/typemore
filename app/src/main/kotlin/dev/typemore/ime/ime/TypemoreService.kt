@@ -101,7 +101,7 @@ class TypemoreService : InputMethodService(), KeyboardView.Host, StripView.Host,
         dev.typemore.ime.engine.Dicts.prepare(this); ctl = Controller(this, this); store = ClipStore.get(this); store.onCopied = ::copied; store.onEdited = ::edited; store.onWritten = ::written; store.onChanged = { if (stage?.panel === clips) clips?.load(true); beside()?.load(true); fresh?.let { f -> store.has(f.id) { if (!it && fresh === f) { fresh = null; retract.run() } } } }; store.listen(); Codes.onFound = ::found
         hands = HandDetector(this, { Prefs.flickLevel / 100f }, { stage?.display?.rotation ?: 0 }, ::flicked) { w -> stage?.keyboard?.walking = w }; Prefs.sp.registerOnSharedPreferenceChangeListener(this)
     }
-    override fun onDestroy() { endSearch(); live = null; Prefs.sp.unregisterOnSharedPreferenceChangeListener(this); hands.set(false, false); store.unlisten(); store.onCopied = null; store.onEdited = null; store.onWritten = null; floats?.clear(); store.onChanged = null; Codes.onFound = null; ctl.shutdown(); super.onDestroy() }
+    override fun onDestroy() { endSearch(); live = null; Prefs.sp.unregisterOnSharedPreferenceChangeListener(this); hands.set(false, false); store.unlisten(); store.onCopied = null; store.onEdited = null; store.onWritten = null; floats?.clear(); store.onChanged = null; Codes.onFound = null; super.onDestroy(); /* ends the input first, if the keyboard is still open */ ctl.shutdown() }
 
     override fun onCreateInputView(): View {
         endSearch()

@@ -104,6 +104,12 @@ class EmojiSearchTest {
         try { with(h) { start(); search(); assertEquals(listOf(Tool.SETTINGS, Tool.EMOJI, Tool.MODES), stage.strip.tools); service.onTool(Tool.EMOJI); settle(300); assertEquals(5, stage.strip.tools.size) } } finally { h.close() }
     }
 
+    @Test fun theServiceGoesWhileSearching() {
+        val h = Harness { lang = Lang.ZH }
+        with(h) { start(); search(); type("mao"); val engine = ctl.handler.looper.thread; service.onExpand(); service.onDestroy(); engine.join(5000); assertTrue(!engine.isAlive); assertNull(stage.search)
+            org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(2)) } // Let the animations end: what moves them outlives a test.
+    }
+
     @Test fun scrollingRecentsDoesNotPickAndHoldsOfferOtherTones() {
         val h = Harness { lang = Lang.EN; emojiRecent = "🐶\n🐈\n❤️\n🚀\n🍎\n🍣\n🍕\n🥵\n👋\n🤖\n🧋\n👍🏽" }
         try { with(h) {

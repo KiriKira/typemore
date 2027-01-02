@@ -143,7 +143,8 @@ class Controller(private val ctx: Context, private val out: Out, parent: Control
         }
     }
     inline fun run(crossinline f: Controller.() -> Unit) { handler.post { f() } }
-    fun shutdown() { if (local) handler.removeCallbacksAndMessages(null); handler.post { tr?.close(); engine.close(); thread?.quitSafely() } }
+    /** What is still waiting behind this is dropped: there is no engine left to ask. */
+    fun shutdown() { if (local) handler.removeCallbacksAndMessages(null); handler.post { tr?.close(); engine.close(); if (thread != null) thread.quit() else handler.removeCallbacksAndMessages(null) } }
 
     // ---------------------------------------------------------------- session
 
