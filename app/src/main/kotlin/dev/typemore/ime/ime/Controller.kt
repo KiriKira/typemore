@@ -59,6 +59,8 @@ class Field(val ic: InputConnection?, val info: EditorInfo) {
     /** Enter does what the app has asked for, instead of starting a new line. */
     val acts = action != EditorInfo.IME_ACTION_NONE && action != EditorInfo.IME_ACTION_UNSPECIFIED
     /** The app is a terminal, see [Apps]: what is typed is not prose. */ var terminal = false
+    /** May be one of several boxes that a number is split over. Nothing says so, only some things speak against it. */
+    val box get() = !raw && !lines && !latin && !mail && !uri && !terminal && action != EditorInfo.IME_ACTION_SEARCH && action != EditorInfo.IME_ACTION_SEND && (code || info.hintText?.any(Char::isLetter) != true)
     val lines = info.inputType and (InputType.TYPE_TEXT_FLAG_MULTI_LINE or InputType.TYPE_TEXT_FLAG_IME_MULTI_LINE) != 0
     /** Asks for a code that was sent to the user. Only apps pass on the hint that says so, browsers do not. */
     val code = !raw && !lines && info.hintText?.let { CODE.containsMatchIn(it) && !OTHER.containsMatchIn(it) } == true
@@ -155,7 +157,7 @@ class Controller(private val ctx: Context, private val out: Out, parent: Control
         val was = tail.orEmpty() + shown; tail = was; if (!again) { told = ""; mine = false }; val by = mine && mayLearn() && field?.uri != true
         field = f; shown = ""; base = ""; start = -1; hl = -1; fix = null; autoSpace = false; stroke = false; roaming = false; sailing = false; askedAt = 0L; climb = null; columnAt = -1; synchronized(way) { way.fill(0); more = false }; cursor = f.info.initialSelEnd; selection = abs(f.info.initialSelEnd - f.info.initialSelStart)
         use(lang); listen(); engine.configure(mayLearn()); engine.reset(); if (f.compose) wordContext() else know(""); val now = tail.orEmpty(); if (by && (now.isEmpty() || !now.startsWith(was) && !was.startsWith(now))) noteAddress(was) // A page went on to its next field.
-        publish(); caps(); span = minOf(f.info.initialSelStart, f.info.initialSelEnd) to maxOf(f.info.initialSelStart, f.info.initialSelEnd); regard(); if (typer?.begun(f) == true) hush()
+        publish(); caps(); span = minOf(f.info.initialSelStart, f.info.initialSelEnd) to maxOf(f.info.initialSelStart, f.info.initialSelEnd); regard(); if (typer?.begun(f) == true && !open) hush()
     }
     /** Keys typed while a dictionary is being unpacked, right after installing, queue up behind this. */
     private fun use(l: Int) { val wait = engine.waits(l); if (wait) out.dictionary(true, false); engine.use(l); if (wait) out.dictionary(false, engine.has(l)) }
@@ -263,7 +265,7 @@ class Controller(private val ctx: Context, private val out: Out, parent: Control
 
     /** [x], [y]: where it was touched, if it was, in the units of [Board]. [nine]: a digit stands for the letters of one of the nine keys, which only the key can tell. */
     fun type(text: String, near: Long, x: Float = Float.NaN, y: Float = Float.NaN, nine: Boolean = false) = handler.post {
-        val f = field ?: return@post; log?.key(text, near, x, y); if (mayLearn()) Habits.key(); val f0 = fix; fix = null; lastSpace = 0
+        val f = field ?: return@post; byHand(); log?.key(text, near, x, y); if (mayLearn()) Habits.key(); val f0 = fix; fix = null; lastSpace = 0
         if (!f.compose && tr == null) { commit(text); caps(); return@post }
         if (hl >= 0) takeHighlighted()
         if (text.length == 1 && (nine || text[0] !in '0'..'9' || !Lang.han(engine.lang)) && engine.key(text[0].code, near)) { if (autoSpace) autoSpace = false; flush() } else { fix = null; other(if (text == ";" && Lang.han(engine.lang)) "；" else text) }
@@ -354,7 +356,7 @@ class Controller(private val ctx: Context, private val out: Out, parent: Control
         return false
     }
     private fun enter(f: Field) {
-        learnAddress(true)
+        byHand(); learnAddress(true)
         when {
             f.raw -> key(KeyEvent.KEYCODE_ENTER)
             f.acts -> { ic?.performEditorAction(f.action); dropEdits() }
@@ -742,7 +744,7 @@ class Controller(private val ctx: Context, private val out: Out, parent: Control
         if (!done && !gliding.compareAndSet(false, true)) return
         handler.post {
             if (!done) gliding.set(false)
-            val f = field ?: return@post; if (!f.compose && tr == null) return@post
+            val f = field ?: return@post; if (!f.compose && tr == null) return@post; byHand()
             if (!stroke) { stroke = true; lift = false; fix = null; if (hl >= 0) takeHighlighted()
                 if (engine.lang == Lang.EN) batch { val next = !address && (engine.composing || !autoSpace && before(1).let { it.isNotEmpty() && (it[0].isLetterOrDigit() || it[0] in ",.!?;:)") }); if (engine.composing) finishWord(); if (next) commit(" "); autoSpace = false
                     lift = next && tr == null && f.words && Prefs.autocap } }
@@ -754,7 +756,7 @@ class Controller(private val ctx: Context, private val out: Out, parent: Control
     // ---------------------------------------------------------------- translation and clips
 
     fun translate(on: Boolean) = handler.post {
-        if (on == (tr != null)) return@post; settle()
+        if (on == (tr != null)) return@post; byHand(); settle()
         if (on) tr = Outgoing(ctx, handler, { engine.lang }, object : Outgoing.Sink {
             override fun live(s: String) { if (s != liveShown) compose0(s) }
             override fun final(s: String) { dropEdits(); ic?.commitText(s, 1); if (cursor >= 0) cursor = (if (liveShown.isNotEmpty() && liveStart >= 0) liveStart else cursor) + s.length; liveShown = ""; liveStart = -1 }
@@ -768,9 +770,9 @@ class Controller(private val ctx: Context, private val out: Out, parent: Control
 
     private fun put(s: String) { val t = tr; if (t != null) t.commit(s, true) else commit(s) }
     /** Codes are typed one character after another, see [CodeTyper]. */
-    private var typer: CodeTyper? = null; private var typing = false
+    private var typer: CodeTyper? = null; private var typing = false; /** What it types is no secret. */ private var open = false
     /** Somebody else is at the keys. */
-    private fun byHand() { if (!typing) typer?.stop() }
+    private fun byHand() { if (!typing) typer?.hurry() }
     /** Nothing in this field is written down any more. */
     private fun hush() { hushed = true; log?.flush(); log = null }
     /**
@@ -783,18 +785,29 @@ class Controller(private val ctx: Context, private val out: Out, parent: Control
         if (asked) { if (tr != null) { pasted(code, true); return@post }; settle() } else if (at !== f || tr != null || shown.isNotEmpty() || !c.getSelectedText(0).isNullOrEmpty()) return@post
         val a = c.getTextBeforeCursor(LONG, 0); val b = c.getTextAfterCursor(LONG, 0)
         if (!asked && (a == null || b == null || a.isNotEmpty() || b.isNotEmpty())) return@post
-        typer?.stop(); hush()
+        byHand(); hush()
         if (asked && (at.code || at.digits) && !(a.isNullOrEmpty() && b.isNullOrEmpty())) { c.deleteSurroundingText(a?.length ?: 0, b?.length ?: 0); dropEdits(); cursor = -1 }
+        open = false; typer(code, at, asked, false) { there, _ -> done(there) }
+    }
+    private fun typer(s: String, at: Field, asked: Boolean, clip: Boolean, done: (there: Boolean, boxes: Boolean) -> Unit) {
         history.open()
-        typer = CodeTyper(code, at, asked, handler, object : CodeTyper.Editor {
+        typer = CodeTyper(s, at, asked, clip, handler, object : CodeTyper.Editor {
             override fun text(): String? { val e = ic ?: return null; return (e.getTextBeforeCursor(LONG, 0) ?: return null).toString() + (e.getTextAfterCursor(LONG, 0) ?: "") }
-            override fun type(c: Char) { typing = true; try { commit(c.toString()) } finally { typing = false }; engine.other() }
+            override fun type(s: String) { val l = log; log = null; typing = true; try { commit(s) } finally { typing = false; log = l }; engine.other() }
             override fun select(n: Int) { ic?.setSelection(0, n); selection = n; cursor = n }
             override val busy get() = tr != null || shown.isNotEmpty() || engine.composing
-            override fun done(there: Boolean) { typer = null; history.close(); if (field != null) { publish(); caps() }; done(there) }
+            override fun done(there: Boolean, boxes: Boolean) { typer = null; history.close(); if (field != null) { publish(); caps() }; done(there, boxes) }
         }).also { it.start() }
     }
-    fun paste(text: String, secret: Boolean = false) = handler.post { if (field != null) pasted(text, secret) }
+    fun paste(text: String, secret: Boolean = false) = handler.post { val f = field ?: return@post; byHand(); if (!boxed(f, text, secret)) pasted(text, secret) }
+    /** A number for an empty field that may be the first of several boxes is typed like a code. */
+    private fun boxed(f: Field, text: String, secret: Boolean): Boolean {
+        if (local || tr != null || !f.box || !CodeTyper.copied(text)) return false; settle(); val c = f.ic ?: return false
+        if (c.getTextBeforeCursor(1, 0)?.length != 0 || c.getTextAfterCursor(1, 0)?.length != 0 || !c.getSelectedText(0).isNullOrEmpty()) return false
+        mine = false; if (secret) hush() else log?.add("paste") { put("n", text.length) }; open = !secret
+        // What went to other boxes cannot be taken back from the last one.
+        typer(text, f, false, true) { _, boxes -> if (boxes) dropEdits() else if (!secret && tracks()) out.undoable() }; return true
+    }
     private fun pasted(text: String, secret: Boolean) { settle(); if (tr != null) lost = ""; val l = log; log = null; put(text); mine = false; if (secret) { hushed = true; l?.flush() } else { log = l; l?.add("paste") { put("n", text.length) } }; engine.other(); publish(); caps(); if (!secret && tracks()) out.undoable() }
     private val geckos = ConcurrentHashMap<String, Boolean>()
     /** Whether a field belongs to Firefox or another browser with its engine, which brings services of its own along. */
@@ -805,7 +818,7 @@ class Controller(private val ctx: Context, private val out: Out, parent: Control
     fun pasteSystem(text: String) = handler.post { pasteHere(text) }
     /** What is on the clipboard of the system, if it is text and no secret, which would have no business with a translator or in the list of changes. */
     private fun clipped() = runCatching { ctx.getSystemService(ClipboardManager::class.java).primaryClip?.takeIf { it.itemCount == 1 && it.description.extras?.getBoolean("android.content.extra.IS_SENSITIVE") != true }?.getItemAt(0)?.text?.toString() }.getOrNull()?.takeIf { it.isNotEmpty() }
-    private fun pasteHere(text: String) { settle(); val l = log; log = null; val gone = selected(); if (tr != null || !systemPaste()) put(text) else note(gone, text, if (cursor >= 0) cursor - selection + text.length else -1); tail = null; cursor = -1; selection = 0; log = l; l?.add("paste") { put("n", text.length) }; engine.other(); publish(); if (tracks()) out.undoable() }
+    private fun pasteHere(text: String) { byHand(); if (field?.let { boxed(it, text, false) } == true) return; settle(); val l = log; log = null; val gone = selected(); if (tr != null || !systemPaste()) put(text) else note(gone, text, if (cursor >= 0) cursor - selection + text.length else -1); tail = null; cursor = -1; selection = 0; log = l; l?.add("paste") { put("n", text.length) }; engine.other(); publish(); if (tracks()) out.undoable() }
     fun pasteImage(uri: android.net.Uri, mime: String, done: (Boolean) -> Unit) = handler.post {
         settle(); val f = field; val ok = f != null && (f.info.contentMimeTypes?.any { ClipDescription.compareMimeTypes(mime, it) } == true) && f.ic?.commitContent(InputContentInfo(uri, ClipDescription("image", arrayOf(mime)), null), InputConnection.INPUT_CONTENT_GRANT_READ_URI_PERMISSION, null) == true
         done(ok || f != null && f.ic?.performContextMenuAction(android.R.id.paste) == true && f.info.contentMimeTypes?.isNotEmpty() == true); publish()

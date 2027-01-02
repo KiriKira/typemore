@@ -26,7 +26,7 @@ class Harness(type: Int = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_
     var edit: EditText; val service: TypemoreService; val stage: Stage; val info = EditorInfo()
     val keys: KeyboardView get() = stage.keyboard
     val text get() = edit.text.toString()
-    private var ic: android.view.inputmethod.InputConnection
+    var ic: android.view.inputmethod.InputConnection
 
     init {
         Prefs.init(app); Prefs.sp.edit().clear().commit(); Prefs.prefs()
