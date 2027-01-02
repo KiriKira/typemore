@@ -1,0 +1,22 @@
+# What the app talks to: the Ayano engine, https://github.com/KiriKira/ayano, with a layer for Java around it.
+[package]
+name = "typemore-native"
+version = "0.0.0"
+edition = "2021"
+license = "GPL-3.0-or-later"
+publish = false
+
+[lib]
+name = "typemore"
+crate-type = ["cdylib"]
+
+[dependencies]
+ayano = { git = "https://github.com/KiriKira/ayano", tag = "v0.1.0" }
+jni = { version = "0.21", default-features = false }
+lzma-rust2 = { version = "0.27", default-features = false, features = ["std", "optimization", "xz"] }
+
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+strip = true

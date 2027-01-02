@@ -8,9 +8,9 @@
 rustup target add aarch64-linux-android
 ```
 
-词典压缩后放在 `app/src/main/assets/dict/`，克隆下来就能编。
+引擎和词典在另一个仓库 [Ayano](https://github.com/KiriKira/ayano)，版本写在 `native/Cargo.toml` 和 `app/dict.lock` 里。Cargo 会去取引擎，Gradle 会下载词典（约 78 MB，只下载一次），放在 `app/src/main/assets/dict/`。
 
-想从原始数据重新生成，看 [data/README.md](../data/README.md)。然后：
+先编原生库：
 
 ```bash
 scripts/build-native.sh arm64-v8a
@@ -57,22 +57,30 @@ gradle :app:assembleRelease -Pkeystore=你的.jks -PkeystorePass=密码
 ## 测试
 
 ```bash
-scripts/dict.sh unpack /tmp/dict && cd engine && TYPEMORE_DICT=/tmp/dict cargo test --release -p typemore-core -p typemore-jni
+cd native && cargo build --release && cd .. && scripts/ut.sh 'dev.typemore.ime.*Test'
 ```
 
-```bash
-cd engine && cargo build --release -p typemore-jni && cd .. && scripts/ut.sh 'dev.typemore.ime.*Test'
-```
+这条在电脑上跑真的输入法服务和真的引擎（Robolectric），往真的输入框里打字。加一个目录参数会把各种布局的截图存进去。
 
 手机上认错的字，可以打开调试记录再导出来查，格式见 [debug-log.md](debug-log.md)。崩溃报告怎么读，见 [crash-reports.md](crash-reports.md)。
 
-`tests/chaos.rs` 用随机操作压引擎，`ROUNDS=2000000` 可以跑久一点。
+引擎出错时键盘不会退出：打到一半的字母原样上屏，引擎重新启动（Ayano 的 `host.rs`）。出错的位置记在“关于与许可”里，不记输入的内容。
 
-CI 还会检查引擎有没有变差、变慢（`data/scripts/check_quality.py`）：首选和前五的准确率、边打边学时的首选准确率、选一次就排第一的比例都不能低于 `data/quality.json` 里的底线，每次按键的耗时和上一版在同一台机器上轮流跑，中位数不能慢 20% 以上。准确率提高之后，用 `--write` 把底线提上去。
+## 引擎
 
-引擎出错时键盘不会退出：打到一半的字母原样上屏，引擎重新启动（`engine/crates/jni/src/host.rs`）。出错的位置记在“关于与许可”里，不记输入的内容。
+引擎自己的测试、评测和词典怎么生成，都在 Ayano 里。它发了新版，用这条换过来，再提交改动：
 
-第二条在电脑上跑真的输入法服务和真的引擎（Robolectric），往真的输入框里打字。加一个目录参数会把各种布局的截图存进去。
+```bash
+scripts/engine.sh v0.2.0
+```
+
+引擎和应用一起改时，先用本地的 Ayano 编译，不用等它发布：
+
+```bash
+cd native && cargo build --release --config 'patch."https://github.com/KiriKira/ayano".ayano.path="/路径/ayano/crates/ayano"'
+```
+
+它会改 `Cargo.lock`，提交前还原。
 
 ## 界面文字
 
@@ -107,9 +115,7 @@ info.extras = (info.extras ?: Bundle()).apply { putBoolean("dev.typemore.ime.UND
 
 | 目录 | 内容 |
 |---|---|
-| `engine/crates/core` | 引擎：拼音和注音切分、整句解码、日语变换、英语更正、滑动解码、用户学习 |
-| `engine/crates/jni` | 给 Android 用的接口 |
-| `engine/crates/tools` | 生成词典、评测 |
+| `native` | 引擎给 Kotlin 用的接口（JNI） |
 | `app/src/main/kotlin/…/ime` | 输入法服务。引擎和输入框操作都在一条单独的线程上 |
 | `app/src/main/kotlin/…/ui` | 键盘、候选栏、面板、弹簧动画 |
 | `app/src/main/kotlin/…/code` | 从选中的应用的通知里找验证码 |

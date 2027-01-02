@@ -8,7 +8,7 @@
 
 - 版本、系统、手机型号、时间（UTC）、启动后过了多久、哪个线程。
 - 界面和服务的崩溃：异常的类名和调用位置。
-- 引擎和其他原生代码的崩溃：信号、出错线程的调用位置，以及引擎源码里的位置（`engine-errors.txt`，由 `engine/crates/jni/src/host.rs` 写下）。这些在应用下次启动时向系统查询，Android 10 查不到，Android 11 上没有调用位置。
+- 引擎和其他原生代码的崩溃：信号、出错线程的调用位置，以及引擎源码里的位置（`engine-errors.txt`，由 [Ayano](https://github.com/KiriKira/ayano) 的 `host.rs` 写下）。这些在应用下次启动时向系统查询，Android 10 查不到，Android 11 上没有调用位置。
 
 ## 不记什么
 

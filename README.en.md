@@ -76,10 +76,10 @@ Ayano (文乃) comes in blonde and silver. Choose one in the settings and the ap
 
 ## Development
 
-- **Engine:** Ayano, inspired by Rime and Fcitx5 and built in Rust. It handles pinyin, whole sentences, Japanese conversion, English autocorrect and glide typing.
+- **Engine:** [Ayano](https://github.com/KiriKira/ayano), inspired by Rime and Fcitx5, built in Rust and open to other platforms. It handles pinyin, whole sentences, Japanese conversion, English autocorrect and glide typing.
 - **Interface:** drawn from scratch in Kotlin, with no third-party UI library, to save memory.
 
-See the [development guide](docs/development.md) (in Chinese) for building, testing, releasing and the code layout, and [data/README.md](data/README.md) (in Chinese) for where the dictionaries come from.
+See the [development guide](docs/development.md) (in Chinese) for building, testing, releasing and the code layout, and [data/README.md](https://github.com/KiriKira/ayano/blob/main/data/README.md) in Ayano (in Chinese) for where the dictionaries come from.
 
 Found a bug or have an idea? Open an [issue](https://github.com/KiriKira/typemore/issues).
 
