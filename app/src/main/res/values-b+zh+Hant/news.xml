@@ -3,6 +3,13 @@
 <resources>
     <string name="news">更新介紹</string>
     <string name="news_title">已更新到 %1$s</string>
+    <!-- 0.4.0 -->
+    <string name="news_find">表情符號可以離線搜尋</string>
+    <string name="news_find_sub">點表情符號面板上方的搜尋列，中文、日文、英文都能搜</string>
+    <string name="news_leave">切換輸入法時不再當機</string>
+    <string name="news_leave_sub">鍵盤還開著時切換，以前偶爾會當掉</string>
+    <string name="news_ayano">引擎 Ayano 有了自己的儲存庫</string>
+    <string name="news_ayano_sub">其他平台也能拿去用，打字和原來一樣</string>
     <!-- 0.3.5 -->
     <string name="news_retouch">剪貼簿裡的圖片可以編輯和打馬賽克</string>
     <string name="news_retouch_sub">長按圖片，選「編輯」；馬賽克無法還原</string>

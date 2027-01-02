@@ -94,6 +94,15 @@ class EmojiSearchTest {
         } } finally { h.close() }
     }
 
+    /** As TypingTest.destroyedWhileTyping, with the editor of the search still on the same thread. */
+    @Test fun destroyedWhileSearching() {
+        Harness { lang = Lang.ZH }.run {
+            type("nihao"); search(); type("huojian"); val was = text; val t = ctl.handler.looper.thread
+            android.inputmethodservice.InputMethodService::class.java.getDeclaredField("mInputViewStarted").apply { isAccessible = true }.set(service, true)
+            service.onDestroy(); t.join(20_000); assertTrue("the thread ended", !t.isAlive); assertEquals(was, text); assertNull(stage.search)
+        }
+    }
+
     @Test fun languageInSearchIsNotThatOfTheAddressField() {
         val h = Harness(type = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI) { lang = Lang.ZH; uriLang = Lang.EN }
         try { with(h) { start(); search(); key(K.LANG); assertEquals(Lang.EN, Prefs.uriLang); assertEquals(Lang.ZH, Prefs.lang) } } finally { h.close() }

@@ -3,6 +3,13 @@
 <resources>
     <string name="news">新機能</string>
     <string name="news_title">%1$s に更新しました</string>
+    <!-- 0.4.0 -->
+    <string name="news_find">絵文字をオフラインで検索</string>
+    <string name="news_find_sub">絵文字パネルの上の検索欄から。日本語・中国語・英語で探せます</string>
+    <string name="news_leave">キーボードの切り替えで落ちなくなりました</string>
+    <string name="news_leave_sub">開いたまま切り替えると、まれに落ちることがありました</string>
+    <string name="news_ayano">エンジン Ayano が独立しました</string>
+    <string name="news_ayano_sub">ほかのプラットフォームでも使えます。入力はこれまでどおりです</string>
     <!-- 0.3.5 -->
     <string name="news_retouch">クリップボードの画像を編集できます</string>
     <string name="news_retouch_sub">画像を長押しして「編集」。モザイクは元に戻せません</string>

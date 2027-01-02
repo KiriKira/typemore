@@ -65,7 +65,7 @@ class EmojiIndex(ctx: Context, rows: List<String>) {
         }
     }
 
-    // Same folding and word boundaries as data/scripts/make_emoji.py.
+    // Same folding and word boundaries as scripts/make_emoji.py.
     private val token = Regex("[+<-][0-9]+|[\\p{L}\\p{N}]+|[#*]")
     private fun parse(s: String): Query? {
         if (s.isBlank()) return null
