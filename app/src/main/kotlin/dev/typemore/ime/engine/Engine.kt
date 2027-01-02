@@ -27,7 +27,7 @@ class Engine(private val ctx: Context) {
     var cands: Array<String> = NONE; private set
 
     private var centres: FloatArray? = null; private var high = 0f; private var lists = false
-    fun open() { h = Native.create(ctx.filesDir.path, buf); centres?.let { Native.keys(h, it, high) }; lean?.let { Native.habit(h, it) }; if (lists) firsts(true) }
+    fun open(dir: java.io.File = ctx.filesDir) { h = Native.create(dir.path, buf); centres?.let { Native.keys(h, it, high) }; lean?.let { Native.habit(h, it) }; if (lists) firsts(true) }
     fun has(l: Int) = loaded shr l and 1 == 1
     /** True when using [l] has to wait for its dictionary to be unpacked. */
     fun waits(l: Int) = !has(l) && Dicts.find(ctx, NAMES[l]) == null

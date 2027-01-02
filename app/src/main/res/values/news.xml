@@ -3,6 +3,13 @@
 <resources>
     <string name="news">What’s new</string>
     <string name="news_title">Updated to %1$s</string>
+    <!-- 0.4.0 -->
+    <string name="news_find">Search emoji offline</string>
+    <string name="news_find_sub">Tap the search bar above the emoji. English, Chinese and Japanese all work</string>
+    <string name="news_leave">No more crash when changing keyboards</string>
+    <string name="news_leave_sub">It could happen while the keyboard was still open</string>
+    <string name="news_ayano">The engine, Ayano, has its own home</string>
+    <string name="news_ayano_sub">Others can build on it. Typing stays the same</string>
     <!-- 0.3.5 -->
     <string name="news_retouch">Edit and censor pictures in the clipboard</string>
     <string name="news_retouch_sub">Long-press a picture and choose Edit. What you censor can’t be restored</string>

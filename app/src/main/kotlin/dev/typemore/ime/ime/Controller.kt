@@ -102,11 +102,13 @@ enum class Leap { LINE_START, LINE_END, START, END }
  * All text logic. Runs on its own thread together with the engine and every InputConnection call, so a
  * slow app can never make the keyboard drop a frame. Requests are handled strictly in order.
  */
-class Controller(private val ctx: Context, private val out: Out) {
+class Controller(private val ctx: Context, private val out: Out, parent: Controller? = null) {
     interface Out { fun publish(s: Snap); fun caps(on: Boolean); fun cursorMoved(); /** The touchpad moved the cursor. */ fun roamed(); /** Where the letters of strokes were drawn, see [Engine.traced]. */ fun slid(v: FloatArray); /** The app did not react to any way of sending. */ fun unsent(); /** [at]: where the cursor is in [text]. */ fun outgoing(text: String, at: Int, state: Outgoing.State, message: String, from: String); fun language(l: Int); /** What is selected now, if it is something to work with. */ fun chosen(c: Chosen?); /** Much is gone or changed at once, which the user may want to take back. */ fun undoable(); /** So many characters in front of the cursor in what is being translated are about to be deleted. */ fun marked(n: Int); fun dictionary(waiting: Boolean, ready: Boolean) }
 
-    private val thread = HandlerThread("typemore-engine", Process.THREAD_PRIORITY_URGENT_DISPLAY).apply { start() }
-    val handler: Handler = Handler.createAsync(thread.looper)
+    // A local editor shares the queue, not the app's composition, translation, personal dictionaries or history.
+    private val local = parent != null
+    private val thread = if (local) null else HandlerThread("typemore-engine", Process.THREAD_PRIORITY_URGENT_DISPLAY).apply { start() }
+    val handler: Handler = Handler.createAsync(parent?.handler?.looper ?: thread!!.looper)
     private val engine = Engine(ctx)
     private var field: Field? = null; private val ic get() = field?.ic
     var tr: Outgoing? = null; private set
@@ -131,10 +133,18 @@ class Controller(private val ctx: Context, private val out: Out) {
     private var tips = emptyList<Tip>(); private var tipsAt = 0 // shown among the candidates of the engine, and where
     private var base = ""           // text that was there before the composing text took its place
 
-    init { engine.traced = { if (mayLearn()) out.slid(it) }; engine.heard = { if (mayLearn()) Habits.heard(it) }; handler.post { engine.open() } }
+    init {
+        engine.traced = { if (mayLearn()) out.slid(it) }; engine.heard = { if (mayLearn()) Habits.heard(it) }
+        handler.post {
+            if (parent == null) engine.open() else {
+                engine.open(ctx.cacheDir.resolve("emoji"))
+                parent.board?.let { b -> b.xy?.let { engine.keys(it, b.row / b.unit) } }
+            }
+        }
+    }
     inline fun run(crossinline f: Controller.() -> Unit) { handler.post { f() } }
     /** What is still waiting behind this is dropped: there is no engine left to ask. */
-    fun shutdown() { handler.post { tr?.close(); engine.close(); thread.quit() } }
+    fun shutdown() { if (local) handler.removeCallbacksAndMessages(null); handler.post { tr?.close(); engine.close(); thread?.quit() } }
 
     // ---------------------------------------------------------------- session
 
@@ -151,7 +161,7 @@ class Controller(private val ctx: Context, private val out: Out) {
     private fun use(l: Int) { val wait = engine.waits(l); if (wait) out.dictionary(true, false); engine.use(l); if (wait) out.dictionary(false, engine.has(l)) }
     fun end() = handler.post { settle(); learnAddress(); know(""); log?.run { add("end"); flush() }; log = null; tr?.close(); tr = null; engine.reset(); dropEdits(); field = null; typer?.ended(); lost = ""; span = 0 to 0; regard(); Habits.save(); engine.saveSoon(); engine.release() }
     private var hidden = false
-    private fun mayLearn() = !hidden && field?.learn != false
+    private fun mayLearn() = !local && !hidden && field?.learn != false
     fun incognito(on: Boolean) = handler.post { hidden = on; listen(); if (engine.lang >= 0) engine.configure(mayLearn()) }
     fun reconfigure() = handler.post { if (engine.lang >= 0) { settle(); engine.configure(mayLearn()); engine.reset(); listen(); publish() } }
     /** English that somebody has just changed to goes on without a capital, since that is often in the middle of something. Names keep theirs. */
@@ -181,7 +191,7 @@ class Controller(private val ctx: Context, private val out: Out) {
         val t = tr; if (t != null) { t.commit(s); shown = ""; return }
         val gone = if (shown.isNotEmpty()) base else selected()
         val at = if (start >= 0) start else if (cursor >= 0) cursor - selection else -1; ic?.commitText(s, 1); cursor = if (at >= 0) at + s.length else -1; selection = 0; shown = ""; start = -1; base = ""; note(gone, s, cursor)
-        handler.removeCallbacks(saver); handler.postDelayed(saver, 5000)
+        if (!local) { handler.removeCallbacks(saver); handler.postDelayed(saver, 5000) }
     }
     /** Chinese typography: a space between Chinese characters and the Latin words or numbers beside them. Returns [s] itself when none is due. */
     private fun spaced(s: String): String {
@@ -231,7 +241,7 @@ class Controller(private val ctx: Context, private val out: Out) {
     private fun compose(s: String) {
         val t = tr; if (t != null) { t.compose(s, engine.lang == Lang.EN); shown = s; return }
         if (s == shown) return
-        if (field?.raw == true || !Prefs.inlinePreedit && Lang.han(engine.lang)) { shown = ""; return }
+        if (field?.raw == true || !local && !Prefs.inlinePreedit && Lang.han(engine.lang)) { shown = ""; return }
         if (shown.isEmpty() && s.isNotEmpty()) { start = if (cursor >= 0) cursor - selection else -1; base = selected() }
         ic?.setComposingText(s, 1); selection = 0; if (start >= 0) cursor = start + s.length; shown = s; if (s.isEmpty()) { if (base.isNotEmpty()) note(base, "", cursor, before(History.CTX)); start = -1; base = "" }
     }
@@ -245,7 +255,7 @@ class Controller(private val ctx: Context, private val out: Out) {
         engine.read(0, PAGE); findTips(); show(Snap(engine.lang, engine.composing, engine.willFix && field?.fixes == true && !address, engine.preedit, total(), offered(), engine.side, hl, engine.picked, engine.line, engine.chosen, engine.place, engine.anew)) }
     /** What the stroke that is still being drawn looks like so far is not worth a note. */
     private fun show(s: Snap) { out.publish(s); if (!stroke) log?.shown(s) }
-    private fun caps() { val f = field ?: return; out.caps(engine.lang == Lang.EN && Prefs.autocap && !f.latin && !f.mail && !f.terminal && !engine.composing && (tr?.before?.let { it.isEmpty() || END.containsMatchIn(it) } ?: ((ic?.getCursorCapsMode(f.caps) ?: 0) != 0))) }
+    private fun caps() { if (local) return; val f = field ?: return; out.caps(engine.lang == Lang.EN && Prefs.autocap && !f.latin && !f.mail && !f.terminal && !engine.composing && (tr?.before?.let { it.isEmpty() || END.containsMatchIn(it) } ?: ((ic?.getCursorCapsMode(f.caps) ?: 0) != 0))) }
 
     fun page(from: Int, max: Int, done: (Array<String>) -> Unit) = handler.post { if (engine.lang >= 0) { if (from < tipsAt + tips.size) { engine.read(0, max); done(offered().drop(from).take(max).toTypedArray()) } else { engine.read(from - tips.size, max); done(engine.cands) } } }
 
@@ -325,7 +335,15 @@ class Controller(private val ctx: Context, private val out: Out) {
     fun discard(letters: String) = handler.post { if (engine.composing && shown.filter { it.isLetter() }.equals(letters, true)) { engine.reset(); hl = -1; flush() } }
     fun clearComposing() = handler.post { if (engine.composing) { engine.reset(); hl = -1; flush() } }
 
-    fun enter() = handler.post { val f = field ?: return@post; log?.add("enter"); if (!finish()) enter(f) }
+    fun enter() = handler.post {
+        val f = field ?: return@post; log?.add("enter")
+        if (local) {
+            if (engine.composing) {
+                if (hl >= 0) takeHighlighted() else if (engine.lang == Lang.EN || engine.total == 0) engine.raw() else takeAll()
+                flush()
+            }
+        } else if (!finish()) enter(f)
+    }
     /** Ends what is being composed, or sends the translation. True when that was all the key is for this time. */
     private fun finish(): Boolean {
         if (engine.lang >= 0 && engine.composing) {
@@ -432,7 +450,7 @@ class Controller(private val ctx: Context, private val out: Out) {
     private fun place(f: Field?) = f?.info?.run { "$packageName/$fieldId/$inputType" }
     private fun dropEdits() { history.clear(); stopUndo() }
     private fun stopUndo() { asks.clear(); check?.let(handler::removeCallbacks); check = null; stopSending() }
-    private fun tracks() = tr == null && field.let { it != null && !it.password && !it.raw }
+    private fun tracks() = !local && tr == null && field.let { it != null && !it.password && !it.raw }
     private fun note(removed: String, added: String, at: Int, ctx: String? = null) { if (asks.isNotEmpty() || delivery != null) stopUndo(); if (tracks()) history.add(Edit(removed, added, at, ctx)) }
     private fun selected() = if (selection > 0 && tracks()) ic?.getSelectedText(0)?.toString() ?: "" else ""
 

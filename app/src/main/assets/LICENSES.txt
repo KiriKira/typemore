@@ -991,7 +991,8 @@ limitations under the License.
 
 
 ============================================================
-Unicode emoji data
+Unicode emoji data; Unicode CLDR 48 annotations and derived annotations
+https://github.com/unicode-org/cldr/tree/release-48/common
 Unicode License v3
 ============================================================
 
@@ -1000,6 +1001,8 @@ UNICODE LICENSE V3
 COPYRIGHT AND PERMISSION NOTICE
 
 Copyright © 1991-2024 Unicode, Inc.
+Copyright © 1991-2025 Unicode, Inc. (CLDR data)
+Copyright © 2004-2025 Unicode, Inc.
 
 NOTICE TO USER: Carefully read the following legal agreement. BY
 DOWNLOADING, INSTALLING, COPYING OR OTHERWISE USING DATA FILES, AND/OR

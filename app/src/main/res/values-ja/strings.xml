@@ -633,6 +633,8 @@
     <string name="key_abc">文字に戻る</string>
     <string name="key_lang">言語切替</string>
     <string name="key_emoji">絵文字</string>
+    <string name="emoji_search">絵文字を検索</string>
+    <string name="emoji_no_match">該当する絵文字がありません</string>
     <string name="key_clip">クリップボード</string>
     <string name="key_translate">翻訳</string>
     <string name="key_num">数字キー</string>
