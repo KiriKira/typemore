@@ -67,10 +67,10 @@ class FirstList(ctx: Context, t: Theme, private val pick: (Int) -> Unit) : RowLi
     override fun onTap(i: Int, x: Float, y: Float) = pick(i)
 }
 
-/** Candidates, flowing over as many rows as needed. */
+/** Candidates, flowing over as many rows as needed. The first [skip] are above it already, on the [StripView]. */
 @SuppressLint("ViewConstructor")
 class CandFlow(ctx: Context, t: Theme, private val more: (Int) -> Unit, private val pick: (Int) -> Unit, private val hold: (Int, String) -> Unit) : RowList(ctx, t) {
-    private var items = ArrayList<String>(); private var starts = IntArray(1); private var xs = FloatArray(0); private var size = 0; private var asked = 0
+    private var items = ArrayList<String>(); private var starts = IntArray(1); /** The [skip] that goes with [items]. */ private var first = 0; private var xs = FloatArray(0); private var size = 0; private var asked = 0
     private val p = textPaint(dp(20f)); private val line = Paint()
     /** Empty space at the sides; on a split keyboard only the columns above the two halves are used. */
     private var margin = 0f; private var hole = 0f
@@ -81,15 +81,16 @@ class CandFlow(ctx: Context, t: Theme, private val more: (Int) -> Unit, private 
     /** The candidates come in segments: as much as fits in a row, or above one half of the keyboard. */
     private fun span(seg: Int) = (if (hole > 0f) (width - hole) / 2 - margin else width - margin * 2) - if (seg % parts == 0) lead else 0f
     private fun from(seg: Int) = if (seg % parts == 1) (width + hole) / 2 else margin + lead
+    var skip = 0; set(v) { if (field != v) { field = v; if (!stale) reload(true) } }
     /** What is shown belongs to the past; it only stays until its successors are here. */
     private var stale = false
     fun set(all: Int, anew: Boolean) { size = all; asked = 0; if (anew || all == 0) { items = ArrayList(); stale = false; reload(); ask() } else { stale = true; more(0) } }
     private fun ask() { if (!stale && items.size >= asked && items.size < size) { asked = items.size + 1; more(items.size) } }
     fun add(from: Int, a: Array<String>) { if (stale && from == 0) { stale = false; items = ArrayList(a.asList()); reload(); return }; if (stale || from != items.size) return; items.addAll(a); if (a.isEmpty()) size = items.size; reload(true) }
     override fun arrange(w: Int) {
-        xs = FloatArray(items.size + 1); val st = ArrayList<Int>(); var x = 0f; st += 0
-        for (i in items.indices) { val cw = wide(i); if (x + cw > span(st.size - 1) && x > 0) { st += i; x = 0f }; xs[i] = x; x += cw }
-        st += items.size; starts = st.toIntArray(); if (items.isEmpty()) starts = IntArray(1)
+        xs = FloatArray(items.size + 1); val st = ArrayList<Int>(); var x = 0f; if (!stale) first = skip; st += first
+        for (i in first until items.size) { val cw = wide(i); if (x + cw > span(st.size - 1) && x > 0) { st += i; x = 0f }; xs[i] = x; x += cw }
+        st += items.size; starts = st.toIntArray(); if (items.size <= first) starts = IntArray(1)
     }
     override fun rows() = (starts.size - 1 + parts - 1) / parts
     override fun rowHeight(i: Int) = dp(46)
@@ -99,7 +100,8 @@ class CandFlow(ctx: Context, t: Theme, private val more: (Int) -> Unit, private 
     private fun segments(i: Int) = i * parts until minOf((i + 1) * parts, starts.size - 1)
     override fun drawRow(c: Canvas, i: Int, w: Int) { p.color = theme.text; line.color = theme.divider
         for (g in segments(i)) { for (k in starts[g] until starts[g + 1]) { val l = x(g, k); val r = x(g, k + 1); val s = p.ellipsize(items[k], span(0) - dp(20f)); c.drawText(s, (l + r) / 2, p.baseline(dp(23f)), p); if (k > starts[g]) c.drawRect(l, dp(14f), l + dp(.7f), dp(32f), line) }; c.drawRect(from(g) + dp(8f), dp(46f) - dp(.7f), from(g) + span(g) - dp(8f), dp(46f), line) } }
-    private fun at(i: Int, px: Float): Int { if (!stale) for (g in segments(i)) for (k in starts[g] until starts[g + 1]) if (px >= x(g, k) && px < x(g, k + 1)) return k; return -1 }
+    internal fun row(i: Int) = starts[i * parts] until starts[minOf((i + 1) * parts, starts.size - 1)]
+    internal fun at(i: Int, px: Float): Int { if (!stale) for (g in segments(i)) for (k in starts[g] until starts[g + 1]) if (px >= x(g, k) && px < x(g, k + 1)) return k; return -1 }
     override fun hot(i: Int, x: Float, y: Float): RectF? { val k = at(i, x); if (k < 0) return null; val g = segments(i).first { k < starts[it + 1] }; return RectF(x(g, k) + dp(2f), dp(3f), x(g, k + 1) - dp(2f), dp(43f)) }
     override fun onTap(i: Int, x: Float, y: Float) { val k = at(i, x); if (k >= 0) pick(k) }
     override fun onHold(i: Int, x: Float, y: Float): Boolean { val k = at(i, x); if (k >= 0) hold(k, items[k]); return k >= 0 }

@@ -45,7 +45,13 @@ class StripView(ctx: Context, var theme: Theme, private val host: Host) : View(c
 
     private var snap: Snap? = null; private var prompt: Prompt? = null
     /** What the user asked for in place of what would be shown: 0 nothing, 1 the buttons, 2 [KeyBar], 3 anything but that. */ private var front = 0; private var toolsForced get() = front == 1; set(v) { front = if (v) 1 else 0 }
-    var expanded = false; set(v) { if (field != v) { field = v; turn.to(if (v) 1f else 0f) } }
+    /** All candidates are open below, in [CandFlow]. Here only the first [above] stay and nothing scrolls; the others go on there, so that none is on show twice. */
+    var expanded = false; set(v) { if (field != v) { field = v; turn.to(if (v) 1f else 0f); scroller.abortAnimation(); home(); invalidate() } }
+    /** How many candidates fit here whole before anything scrolls, and at least one. */
+    var above = 0; private set(v) { if (field != v) { field = v; onAbove?.invoke(v) } }
+    var onAbove: ((Int) -> Unit)? = null
+    private val locked get() = expanded && cut == null
+    private val shown get() = if (locked) minOf(above, n) else n
     private val turn = Spring(600f, .85f) { invalidate() }
     private val text = textPaint(dp(20f), align = Paint.Align.LEFT); private val label = textPaint(dp(14.5f), medium); private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
     private var xs = FloatArray(64); private var ws = FloatArray(64); private var part = IntArray(64); private var n = 0; private var scroll = 0f; private val nodes = arrayOf(RenderNode("cands"), RenderNode("cands right")); private val scroller = OverScroller(ctx)
@@ -110,7 +116,7 @@ class StripView(ctx: Context, var theme: Theme, private val host: Host) : View(c
     private fun to(p: Int) = if (split && p == 0) (width - hole) / 2 else right
     private fun span(p: Int) = to(p) - from(p)
     private val parts get() = if (split) 2 else 1
-    private val max get() = if (split) (pages - 1) * span(0) else maxOf(0f, xs[n] - (right - left))
+    private val max get() = if (split) (if (locked) 0f else (pages - 1) * span(0)) else maxOf(0f, xs[shown] - (right - left))
     /** How far the candidates of one half have moved. The halves may differ in width but turn together. */
     private fun moved(p: Int) = if (split) scroll / span(0) * span(p) else scroll
     /** Where things other than candidates go: one stretch, or one above each half. */
@@ -143,12 +149,14 @@ class StripView(ctx: Context, var theme: Theme, private val host: Host) : View(c
 
     fun show(s: Snap) {
         val was = showingCands; val past = snap; val from = scroll; cut = null; snap = s; kept = false; if (s.composing) toolsForced = false; if (prompt?.onClose == null && (s.composing || s.cands.isNotEmpty() && prompt !is Offer)) prompt = null
-        scroller.abortAnimation(); scroll = 0f; lay(); if (s.hl >= 0 && s.hl < n) scroll = if (split) (xs[s.hl] / span(part[s.hl])).toInt() * span(0) else (xs[s.hl] - dp(40f)).coerceIn(0f, max)
+        scroller.abortAnimation(); scroll = 0f; lay(); home()
         // Another one of the same candidates: the mark goes there. While somebody types everything is where it belongs at once.
         markAt = if (past != null && was && past.hl >= 0 && s.hl >= 0 && past.hl < n && s.hl < n && past.hl != s.hl && part[past.hl] == part[s.hl] && past.cands.contentEquals(s.cands) && !Ticker.still) past.hl else -1
         if (markAt >= 0) { mark = 0f; if (from != scroll) { val to = scroll; scroll = from; scroller.startScroll(from.toInt(), 0, to.toInt() - from.toInt(), 0, 150) }; Ticker.start(this) }
         if (was != showingCands) { appear = .35f; Ticker.start(this) }; invalidate(); changed()
     }
+    /** Scrolls to the highlighted candidate, or else to the first. */
+    private fun home() { val i = snap?.hl ?: -1; scroll = if (locked || i !in 0 until n) 0f else if (split) (xs[i] / span(part[i])).toInt() * span(0) else (xs[i] - dp(40f)).coerceIn(0f, max) }
     fun prompt(p: Prompt?) { if (p != null) { whole(); undoable = false }; prompt = p; if (p is Offer && p.shy) { shyAt = android.os.SystemClock.uptimeMillis(); Shy.play(this) { invalidate() } }; appear = .35f; Ticker.start(this); invalidate(); changed() }
     val prompting get() = prompt != null; val offering get() = prompt is Offer; val asking get() = prompt?.onClose != null
     /** Where the parts of an offer are: the pill, and the round button next to it. */
@@ -177,11 +185,11 @@ class StripView(ctx: Context, var theme: Theme, private val host: Host) : View(c
     private fun lay() {
         val s = snap ?: return; n = s.cands.size; if (xs.size < n + 1) { xs = FloatArray(n * 2 + 2); ws = FloatArray(n * 2 + 2); part = IntArray(n * 2 + 2) }; text.textSize = dp(20f)
         if (n == 0 || height == 0) { nodes.forEach { it.discardDisplayList() }; return }
-        if (split) { var g = 0; var x = 0f; var first = 0
+        if (split) { var g = 0; var x = 0f; var first = 0; var fit = n
             fun close(end: Int, fill: Boolean) { val p = g % 2; val more = if (fill) (span(p) - x) / (end - first) else 0f; var at = g / 2 * span(p); for (i in first until end) { xs[i] = at; ws[i] += more; part[i] = p; at += ws[i] } }
-            for (i in 0 until n) { val w = maxOf(text.measureText(s.cands[i]) + dp(34f), dp(54f)); val m = span(g % 2); if (x > 0f && x + w > m) { close(i, true); g++; first = i; x = 0f }; ws[i] = minOf(w, span(g % 2)); x += ws[i] }
-            close(n, false); pages = g / 2 + 1
-        } else { var x = 0f; for (i in 0 until n) { xs[i] = x; ws[i] = maxOf(text.measureText(s.cands[i]) + dp(25f), dp(44f)); part[i] = 0; x += ws[i] }; xs[n] = x; pages = 1 }
+            for (i in 0 until n) { val w = maxOf(text.measureText(s.cands[i]) + dp(34f), dp(54f)); val m = span(g % 2); if (x > 0f && x + w > m) { close(i, true); g++; first = i; x = 0f; if (g == 2) fit = i }; ws[i] = minOf(w, span(g % 2)); x += ws[i] }
+            close(n, false); pages = g / 2 + 1; if (cut == null) above = fit
+        } else { var x = 0f; for (i in 0 until n) { xs[i] = x; ws[i] = maxOf(text.measureText(s.cands[i]) + dp(25f), dp(44f)); part[i] = 0; x += ws[i] }; xs[n] = x; pages = 1; if (cut == null) { var k = 1; while (k < n && xs[k + 1] <= right - left) k++; above = k } }
         record(s)
     }
     private fun record(s: Snap) { for (p in 0 until parts) { val w = (if (split) pages * span(p) else xs[n]).toInt() + 1; val k = nodes[p]; k.setPosition(0, 0, w, height); val c = k.beginRecording(w, height); try { drawCands(c, s, p) } finally { k.endRecording() } } }
@@ -213,7 +221,7 @@ class StripView(ctx: Context, var theme: Theme, private val host: Host) : View(c
         if (showingCands) {
             if (snap?.composing == false) { if (cut != null) Icons.draw(c, context, R.drawable.ic_delete, theme.textDim, head + side / 2, cy, dp(20f)) else drawMenu(c) }
             if (c.isHardwareAccelerated && !nodes[parts - 1].hasDisplayList()) snap?.let { record(it) }
-            for (p in 0 until parts) { c.save(); c.clipRect(from(p), 0f, to(p), height.toFloat()); c.translate(from(p) - moved(p), 0f)
+            for (p in 0 until parts) { c.save(); c.clipRect(from(p), 0f, if (locked && !split) minOf(to(p), from(p) + xs[shown] - moved(p) - 1f) else to(p), height.toFloat()); c.translate(from(p) - moved(p), 0f)
                 snap?.let { drawMark(c, it, p) }
                 // Everything that would stay lights up, not just the piece under the finger.
                 if (cut != null && hot in 0 until n && hotA > 0f) { fill.color = theme.press; fill.alpha = (fill.alpha * hotA).toInt(); for (k in 0..hot) if (part[k] == p) c.drawRect(xs[k], dp(6f), xs[k] + ws[k], height - dp(6f), fill) }
@@ -258,9 +266,9 @@ class StripView(ctx: Context, var theme: Theme, private val host: Host) : View(c
         if (down && prompt == null && !filling && !showingCands && hot in tools.indices) { held = true; performHapticFeedback(HapticFeedbackConstants.LONG_PRESS); host.onTools(); return@Runnable }
         if (cut == null && down && !drag && showingCands && s != null && hot in s.cands.indices) { held = true; performHapticFeedback(HapticFeedbackConstants.LONG_PRESS); host.onCandHold(hot, s.cands[hot]) } }
     /** Where the view begins on the overlay, which does not move with the hand. */ private val left0 get() = left + translationX
-    private fun candAt(x: Float): Int { for (p in 0 until parts) if (x >= from(p) && x < to(p)) { val q = x - from(p) + moved(p); for (i in 0 until n) if (part[i] == p && q >= xs[i] && q < xs[i] + ws[i]) return i }; return -1 }
+    private fun candAt(x: Float): Int { for (p in 0 until parts) if (x >= from(p) && x < to(p)) { val q = x - from(p) + moved(p); for (i in 0 until shown) if (part[i] == p && q >= xs[i] && q < xs[i] + ws[i]) return i }; return -1 }
     /** Comes to rest on a whole page. */
-    private fun turnPage(v: Float) { val w = span(0); val at = scroll / w; val to = (if (abs(v) < dp(200f)) (at + .5f).toInt() else if (v > 0) at.toInt() + 1 else kotlin.math.ceil(at).toInt() - 1).coerceIn(0, pages - 1); scroller.startScroll(scroll.toInt(), 0, (to * w).toInt() - scroll.toInt(), 0, if (Ticker.still) 0 else 180); Ticker.start(this) }
+    private fun turnPage(v: Float) { val w = span(0); val at = scroll / w; val to = (if (abs(v) < dp(200f)) (at + .5f).toInt() else if (v > 0) at.toInt() + 1 else kotlin.math.ceil(at).toInt() - 1).coerceIn(0, if (locked) 0 else pages - 1); scroller.startScroll(scroll.toInt(), 0, (to * w).toInt() - scroll.toInt(), 0, if (Ticker.still) 0 else 180); Ticker.start(this) }
     @SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(e: MotionEvent): Boolean {
         val v = vt ?: VelocityTracker.obtain().also { vt = it }; v.addMovement(e)
