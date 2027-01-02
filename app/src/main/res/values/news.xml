@@ -3,6 +3,11 @@
 <resources>
     <string name="news">What’s new</string>
     <string name="news_title">Updated to %1$s</string>
+    <!-- 0.4.1 -->
+    <string name="news_expand">No more repeats in the expanded candidates</string>
+    <string name="news_expand_sub">The list goes on where the bar above ends</string>
+    <string name="news_number">Paste numbers into fields split into boxes</string>
+    <string name="news_number_sub">Now filled in to the end, not just the first box</string>
     <!-- 0.4.0 -->
     <string name="news_find">Search emoji offline</string>
     <string name="news_find_sub">Tap the search bar above the emoji. English, Chinese and Japanese all work</string>
