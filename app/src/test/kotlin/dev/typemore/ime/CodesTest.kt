@@ -145,8 +145,8 @@ class CodesTest {
         val h = Harness(); val took = mutableListOf<Int>()
         fun watched(type: Int = android.text.InputType.TYPE_CLASS_TEXT, hint: String? = null) = field(hint, type).apply { addTextChangedListener(object : android.text.TextWatcher { override fun beforeTextChanged(s: CharSequence?, a: Int, c: Int, n: Int) {}; override fun afterTextChanged(s: android.text.Editable) {}; override fun onTextChanged(s: CharSequence?, a: Int, c: Int, n: Int) { took += n - c } }) }
         fun steps(s: String, e: android.widget.EditText = watched()): Int { took.clear(); h.paste(e, s); assertEquals(s, e.text.toString()); return took.size }
-        assertEquals(9, steps("12A345607890123")); assertEquals(8, steps("27-01-02")); steps("4111 1111 1111 1111 ")
-        for (s in listOf("你好", "See you at 5", "https://example.com/a1", "hello world", "x".repeat(40) + "1".repeat(40), "12 34\n56 78", "hunter2!", "123")) assertEquals(s, 1, steps(s))
+        assertEquals(9, steps("12A345607890123")); assertEquals(8, steps("27-01-02")); steps("4111 1111 1111 1111 "); assertEquals(9, steps("1".repeat(25))); assertEquals(9, steps("A1B2C-D3E4F-G5H6J-K7L8M-N9P2Q"))
+        for (s in listOf("你好", "See you at 5", "https://example.com/a1", "hello world", "x".repeat(40) + "1".repeat(40), "12 34\n56 78", "hunter2!", "123", "1".repeat(26), "A1B2C-".repeat(5) + "D")) assertEquals(s, 1, steps(s))
         for (e in listOf(watched(hint = "Company name"), watched(android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE), watched(android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD))) assertEquals(1, steps("12A345607890123", e))
         // Something is there already.
         val f = watched(); f.setText("JE"); f.setSelection(2); took.clear(); h.paste(f, "12A345607890123"); assertEquals("JE12A345607890123", f.text.toString()); assertEquals(1, took.size)

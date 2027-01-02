@@ -102,8 +102,9 @@ internal class CodeTyper(private val code: String, first: Field, /** The user as
         /** The same once it is known that there are boxes, or when a character is not there. */ const val PATIENCE = 600L
         /** As many characters are tried on a field that may be a box: bank cards, product keys and the like are split into shorter parts. */ private const val PROBE = 8
         /** As much of a field is looked at. More than any code is long. */ const val FULL = 64
+        /** No number that is split over boxes is longer: a product key has 25 characters, a bank card up to 19. */ private const val MOST = 25
         /** Letters and digits, maybe in groups, like the number of a card, a key or a date. Words are not, unless they have a digit in them, and nothing that is longer. */
-        fun copied(s: String): Boolean = s.length <= 48 && s.count(Char::isLetterOrDigit) >= 4 && s.any { it in '0'..'9' } && GROUPS.matches(s) && s.split(' ', '-').all { p -> p.any { it in '0'..'9' } || p.none { it in 'a'..'z' } }
+        fun copied(s: String): Boolean = s.length <= MOST * 2 && s.count(Char::isLetterOrDigit) in 4..MOST && s.any { it in '0'..'9' } && GROUPS.matches(s) && s.split(' ', '-').all { p -> p.any { it in '0'..'9' } || p.none { it in 'a'..'z' } }
         private val GROUPS = Regex("[A-Za-z0-9]+([ -][A-Za-z0-9]+)* ?")
     }
 }
