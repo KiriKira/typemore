@@ -294,8 +294,10 @@ class TypemoreService : InputMethodService(), KeyboardView.Host, StripView.Host,
 
     @Volatile private var latest: Snap? = null
     private val showLatest = Runnable { if (search == null) latest?.let(::render) }
-    private fun render(s: Snap) { val st = stage ?: return; st.strip.show(s); st.keyboard.spelling = s.composing && page == Page.MAIN && Lang.han(s.lang); st.keyboard.side = if (page == Page.MAIN && st.keyboard.current?.kind == Layout.Kind.T9) s.side else emptyArray()
-        if (st.panel === cands && cands != null) { if (s.total == 0 || !s.composing && s.cands.isEmpty()) closePanel() else cands!!.run { firsts(s.side, s.picked); set(s.total) } } else if (listing) { listing = false; input.firsts(false) }; if (search == null && late && !s.composing) { late = false; offer() } }
+    private fun render(s: Snap) { val st = stage ?: return; val p = cands?.takeIf { it === st.panel }; val some = s.total > 0 && (s.composing || s.cands.isNotEmpty())
+        // Before the strip: how many it has room for belongs to the new ones.
+        if (p != null && some) { p.firsts(s.side, s.picked); p.set(s.total) }; st.strip.show(s); st.keyboard.spelling = s.composing && page == Page.MAIN && Lang.han(s.lang); st.keyboard.side = if (page == Page.MAIN && st.keyboard.current?.kind == Layout.Kind.T9) s.side else emptyArray()
+        if (p != null) { if (!some) closePanel() } else if (listing) { listing = false; input.firsts(false) }; if (search == null && late && !s.composing) { late = false; offer() } }
     /** The engine was told to say what the characters may be read as. */
     private var listing = false
     override fun publish(s: Snap) { latest = s; ui.removeCallbacks(showLatest); ui.post(showLatest) }
@@ -320,7 +322,7 @@ class TypemoreService : InputMethodService(), KeyboardView.Host, StripView.Host,
     override fun onKeep(i: Int, n: Int) { input.keep(i, n); collapse() }
     override fun onForget(i: Int, text: String) { stage?.strip?.prompt(StripView.Prompt(R.drawable.ic_delete, str(S.forget_word, text), null, listOf(str(S.remove) to { ctl.forget(i) }))) }
     override fun onExpand() { val s = stage ?: return; if (s.panel === cands && cands != null) { closePanel(); return }; val snap = search?.snap ?: latest ?: return
-        val p = cands ?: CandPanel(this, theme, { from -> val target = input; target.page(from, 120) { a -> ui.post { if (input === target) cands?.add(from, a) } } }, ::onPick, ::onCandHold, ::onSide).also { cands = it }; p.restyle(theme); listing = true; input.firsts(true); p.firsts(snap.side, snap.picked, Lang.han(snap.lang) && snap.composing); show(p); arrange(false); p.set(snap.total, true); s.strip.expanded = true }
+        val p = cands ?: CandPanel(this, theme, { from -> val target = input; target.page(from, 120) { a -> ui.post { if (input === target) cands?.add(from, a) } } }, ::onPick, ::onCandHold, ::onSide).also { cands = it }; p.restyle(theme); listing = true; input.firsts(true); p.firsts(snap.side, snap.picked, Lang.han(snap.lang) && snap.composing); show(p); arrange(false); p.set(snap.total, true); s.strip.expanded = true; p.flow.skip = s.strip.above; s.strip.onAbove = { p.flow.skip = it } }
     override fun onTool(t: StripView.Tool) { val s = stage ?: return; settled.run()
         if (search != null && t != StripView.Tool.HAND && t != StripView.Tool.HANT) endSearch()
         when (t) { StripView.Tool.EMOJI -> if (s.panel === emoji && emoji != null) closePanel() else openEmoji(); StripView.Tool.CLIP -> if (s.panel === clips && clips != null) closePanel() else openClips(); StripView.Tool.TRANSLATE -> translate(!translating)

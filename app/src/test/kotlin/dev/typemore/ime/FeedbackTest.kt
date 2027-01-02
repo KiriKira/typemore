@@ -91,12 +91,28 @@ class FeedbackTest {
     private fun Harness.collapsed(why: String) { settle(400); assertTrue(why, stage.panel == null && !stage.strip.expanded && keys.visibility == View.VISIBLE) }
     /** All candidates give way to the keys as soon as one is chosen, even when some of the input is left or other words are suggested. */
     @Test fun choosingCollapses() { val h = Harness(); h.expand("houxuanci"); h.shot("collapse_before")
-        // The second one, by touch: it leaves "ci".
-        val p = (h.stage.panel as dev.typemore.ime.ui.CandPanel).flow; val w = h.cands()[1]; val x = dp(30f) + (0 until 1080 step 6).first { i -> (p.javaClass.getDeclaredMethod("at", Int::class.javaPrimitiveType, Float::class.javaPrimitiveType).apply { isAccessible = true }.invoke(p, 0, i.toFloat()) as Int) == 1 }
-        for (a in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) { val t = android.os.SystemClock.uptimeMillis(); val e = MotionEvent.obtain(t, t, a, x, dp(23f), 0); p.dispatchTouchEvent(e); e.recycle() }
+        // By touch, the first one down there that leaves "ci".
+        val p = (h.stage.panel as dev.typemore.ime.ui.CandPanel).flow; val k = (h.stage.strip.above until h.cands().size).first { h.cands()[it].length == 2 }; val w = h.cands()[k]; val row = (0 until p.rows()).first { k in p.row(it) }; val x = (0 until p.width step 6).first { p.at(row, it.toFloat()) == k } + dp(8f)
+        for (a in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) { val t = android.os.SystemClock.uptimeMillis(); val e = MotionEvent.obtain(t, t, a, x, p.rowTop(row) + dp(23f), 0); p.dispatchTouchEvent(e); e.recycle() }
         h.collapsed("some input is left"); assertTrue("${h.text} $w", h.text.startsWith(w) && h.text.length > w.length); assertTrue(h.cands().isNotEmpty()); h.shot("collapse_after")
         h.service.onExpand(); h.settle(400); h.service.onPick(0); h.collapsed("everything is chosen, others are suggested"); assertTrue(h.text.none { it in 'a'..'z' })
         h.expand("xingli"); h.stripTap(dp(40f)); h.collapsed("chosen from the strip above"); h.close() }
+    /** Everything that is on show after expanding: what the strip has room for, and below it the rest, nothing twice and nothing left out. */
+    private fun Harness.once(name: String) { val s = stage.strip; val p = (stage.panel as dev.typemore.ime.ui.CandPanel).flow; val n = s.above; val all = cands(); assertTrue("$n", n in 1..all.size); val rows = (0 until p.rows()).flatMap { p.row(it).toList() }
+        assertEquals("$name goes on where the strip ends", (n until n + rows.size).toList(), rows); assertTrue("${rows.size}", rows.size >= all.size - n); val top = (0 until s.width step 4).map { stripText(it.toFloat()) }.filter { it.isNotEmpty() }.distinct(); assertEquals(all.take(n).distinct(), top); shot(name) }
+    @Test fun nothingTwice() { val h = Harness(); h.expand("zheyiliang"); h.once("once"); val n = h.stage.strip.above
+        // The strip does not move while all of them are open.
+        h.stripDrag(dp(260f), dp(60f)); h.settle(400); h.once("once_dragged"); assertEquals(n, h.stage.strip.above)
+        h.service.onSide(1); h.settle(400); h.once("once_syllable"); h.service.onExpand(); h.collapsed("closed")
+        // It was scrolled before.
+        h.stripDrag(dp(260f), dp(60f)); h.settle(600); assertTrue(h.stripText(dp(40f)) != h.cands()[0]); h.service.onExpand(); h.settle(400); h.once("once_scrolled"); h.close() }
+    @Test @Config(sdk = [34], qualifiers = INNER) fun nothingTwiceAboveTheHalves() { val h = Harness(); h.expand("zheyiliang"); h.once("once_inner"); h.stripDrag(dp(260f), dp(60f)); h.settle(400); h.once("once_inner_dragged"); h.close() }
+    /** A candidate longer than the strip is cut off in the list, so up there all of it can be reached. */
+    @Test fun oneLongerThanTheStrip() { val h = Harness(); h.expand("womenmingtianqushanghaichifanranhouzaihuijiashuijiao"); assertEquals(1, h.stage.strip.above); h.once("once_long"); h.close() }
+    @Test fun nothingLeftBelow() { val h = Harness(); val f = dev.typemore.ime.ui.CandFlow(h.service, h.stage.theme, {}, {}) { _, _ -> }; f.layout(0, 0, 1000, 500); f.set(3, true); f.add(0, arrayOf("一", "二", "三")); assertEquals(0..2, f.row(0))
+        f.skip = 2; assertEquals(2..2, f.row(0)); f.skip = 3; assertEquals(0, f.rows())
+        // The old ones stay as they are until the new ones come.
+        f.skip = 1; f.set(4, false); f.skip = 2; assertEquals(1..2, f.row(0)); f.add(0, arrayOf("四", "五", "六", "七")); assertEquals(2..3, f.row(0)); h.close() }
     /** Beside all candidates stands what the first character may be read as. One of these leaves only its own candidates and is followed by what the next character may be; again it brings back all. */
     @Test fun firstSyllable() { val h = Harness(); h.expand("fangan"); val p = h.stage.panel as dev.typemore.ime.ui.CandPanel; val l = p.firsts; assertTrue(l.rows() >= 3); val all = h.cands().toList(); assertEquals("方案", all[0]); h.shot("first_all")
         fun tap(i: Int) { val t = android.os.SystemClock.uptimeMillis(); for (a in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) { val e = MotionEvent.obtain(t, t, a, l.left + l.width / 2f, l.rowTop(i) + dp(21f), 0); p.dispatchTouchEvent(e); e.recycle() }; h.settle(400) }
