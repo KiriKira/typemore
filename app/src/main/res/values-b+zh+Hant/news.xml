@@ -3,6 +3,11 @@
 <resources>
     <string name="news">更新介紹</string>
     <string name="news_title">已更新到 %1$s</string>
+    <!-- 0.4.1 -->
+    <string name="news_expand">展開候選後，不再重複上面的字詞</string>
+    <string name="news_expand_sub">從候選列放不下的那個接著往下排</string>
+    <string name="news_number">貼上號碼能填滿分成幾格的輸入框</string>
+    <string name="news_number_sub">原本只能填進第一格</string>
     <!-- 0.4.0 -->
     <string name="news_find">表情符號可以離線搜尋</string>
     <string name="news_find_sub">點表情符號面板上方的搜尋列，中文、日文、英文都能搜</string>

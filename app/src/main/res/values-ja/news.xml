@@ -3,6 +3,11 @@
 <resources>
     <string name="news">新機能</string>
     <string name="news_title">%1$s に更新しました</string>
+    <!-- 0.4.1 -->
+    <string name="news_expand">候補を広げても、上と重複しません</string>
+    <string name="news_expand_sub">候補欄に入りきらなかったものから続けて並びます</string>
+    <string name="news_number">番号の貼り付けが、分かれた入力欄に対応</string>
+    <string name="news_number_sub">これまでは最初の欄にしか入りませんでした</string>
     <!-- 0.4.0 -->
     <string name="news_find">絵文字をオフラインで検索</string>
     <string name="news_find_sub">絵文字パネルの上の検索欄から。日本語・中国語・英語で探せます</string>
