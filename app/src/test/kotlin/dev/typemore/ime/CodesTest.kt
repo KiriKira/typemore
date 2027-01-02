@@ -105,15 +105,56 @@ class CodesTest {
         val b = Boxes(h, android.text.InputType.TYPE_CLASS_TEXT); h.focus(b.all[0]); h.post(SMS, sms("验证码 771203")); h.pass(); assertEquals("|||||", b.said); h.stripTap(h.stage.strip.width / 2f); h.pass(); assertEquals("7|7|1|2|0|3", b.said)
         val o = Boxes(h, number); for (e in o.all) e.setText("7"); shadowOf(Looper.getMainLooper()).idle(); h.focus(o.all[0]); h.post(SMS, sms("验证码 118274")); h.pass(); assertEquals("7|7|7|7|7|7", o.said); h.stripTap(h.stage.strip.width / 2f); h.pass(); assertEquals("1|1|8|2|7|4", o.said); h.close()
     }
+    private val tel = android.text.InputType.TYPE_CLASS_PHONE
     /** The page goes on to something else before the code is complete. */
     @Test fun neverIntoAnotherField() {
-        val h = Harness(); val tel = android.text.InputType.TYPE_CLASS_PHONE
+        val h = Harness()
         for ((i, e) in listOf(field(null, tel), field("金额", number), field(null), field(null, number).apply { setText("5") }).withIndex()) for (web in listOf(true, false)) { val was = e.text.toString(); val b = Boxes(h, number, web, n = 3, last = e); val c = if (web) "44827$i" else "44828$i"; h.focus(b.all[0]); h.post(SMS, sms("验证码 $c")); h.pass(); h.pass(); assertEquals("4|4|8", b.said); assertEquals("$i $web", was, h.text); assertEquals("$i $web", "验证码 $c", h.offer()) }
         // A field that took more than one of them is no box, so what follows is something else even if it looks the same.
         val f = field(null, number); val g = field(null, number); f.addTextChangedListener(object : android.text.TextWatcher { override fun beforeTextChanged(s: CharSequence?, a: Int, c: Int, n: Int) {}; override fun onTextChanged(s: CharSequence?, a: Int, c: Int, n: Int) {}; override fun afterTextChanged(s: android.text.Editable) { if (s.length == 3) android.os.Handler(Looper.getMainLooper()).post { h.refocus(g) } } })
         h.focus(f); h.post(SMS, sms("验证码 118204")); h.pass(); assertEquals("118", f.text.toString()); assertEquals("", g.text.toString()); assertEquals("验证码 118204", h.offer())
         // Closed, and opened again somewhere else a moment later.
         val b = Boxes(h, number, n = 2); h.focus(b.all[0]); h.post(SMS, sms("验证码 483920")); h.service.onFinishInputView(true); h.pass(); val n = field(null, number); h.focus(n); h.pass(); assertEquals("", h.text); h.close()
+    }
+    /** A number split over boxes of [sizes], on a page or in an app. The next one gets the focus [after] so many ms; [swift]: even before the keyboard hears of it, as in Chromium. */
+    private inner class Parts(val h: Harness, vararg sizes: Int, val web: Boolean = true, after: Long = 0, swift: Boolean = false, type: Int = android.text.InputType.TYPE_CLASS_TEXT, goes: Boolean = true) {
+        val ui = android.os.Handler(Looper.getMainLooper()); val all = sizes.map { n -> field("0".repeat(n), type).apply { filters = arrayOf(android.text.InputFilter.LengthFilter(n)) } }
+        val said get() = all.joinToString("|") { it.text }
+        init { if (goes) for ((i, b) in all.withIndex()) b.addTextChangedListener(object : android.text.TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, a: Int, c: Int, n: Int) {}; override fun onTextChanged(s: CharSequence?, a: Int, c: Int, n: Int) {}
+            override fun afterTextChanged(s: android.text.Editable) { if (s.length == sizes[i]) all.getOrNull(i + 1)?.let { e ->
+                if (swift) (h.ic as android.view.inputmethod.InputConnectionWrapper).setTarget(android.view.inputmethod.BaseInputConnection(e, true)); ui.postDelayed({ if (web) h.refocus(e) else h.focus(e) }, after) } } }) }
+    }
+    private fun Harness.copy(c: ClipData) { cm.setPrimaryClip(c); stored() }
+    /** The clipboard's own thread has done what it was asked to. */
+    private fun Harness.stored() { val l = java.util.concurrent.CountDownLatch(1); (ClipStore::class.java.getDeclaredField("io").apply { isAccessible = true }.get(ClipStore.get(app)) as android.os.Handler).post { l.countDown() }; l.await(); settle(20) }
+    private fun Harness.paste(e: android.widget.EditText, s: String, secret: Boolean = false) { focus(e); ctl.paste(s, secret); pass(); pass() }
+    /** The number of a card in boxes of 3, 4, 4 and 4, of which only the first was filled. */
+    @Test fun aCopyGoesIntoAllBoxes() {
+        val h = Harness(); val id = "12A345607890123"; val want = "12A|3456|0789|0123"
+        for ((i, p) in listOf(Parts(h, 3, 4, 4, 4), Parts(h, 3, 4, 4, 4, swift = true), Parts(h, 3, 4, 4, 4, web = false), Parts(h, 3, 4, 4, 4, after = 50), Parts(h, 3, 4, 4, 4, after = 250)).withIndex()) for (secret in listOf(false, true)) { for (e in p.all) e.setText(""); h.settle(600); h.paste(p.all[0], id, secret); assertEquals("$i $secret", want, p.said) }
+        for (s in listOf("4111 1111 1111 1111", "4111-1111-1111-1111", "4111111111111111")) for (swift in listOf(true, false)) { val p = Parts(h, 4, 4, 4, 4, swift = swift, type = tel); h.paste(p.all[0], s); assertEquals(s, "4111|1111|1111|1111", p.said) }
+        for (after in listOf(0L, 100L)) { val p = Parts(h, 1, 1, 1, 1, 1, 1, after = after); h.paste(p.all[0], "A7K2P9"); assertEquals("A|7|K|2|P|9", p.said) }
+        // Copied from a page, with its formatting, and taken from the strip.
+        val c = Parts(h, 3, 4, 4, 4); h.focus(c.all[0]); h.copy(ClipData.newHtmlText("a", id, "<b>$id</b>")); assertEquals(id, h.offer()); h.stripTap(h.stage.strip.width / 2f); h.stored(); h.pass(); h.pass(); assertEquals(want, c.said)
+        // The last character alone in its box, and more than there is room for.
+        for (swift in listOf(true, false)) { val p = Parts(h, 4, 1, swift = swift); h.paste(p.all[0], "12345"); assertEquals("1234|5", p.said); val q = Parts(h, 4, 2, swift = swift); h.paste(q.all[0], "12345678"); assertEquals("1234|56", q.said) }; h.close()
+    }
+    /** What is no box gets everything, exactly as it was copied, and only what looks like a number is typed bit by bit. */
+    @Test fun aCopyStaysWholeElsewhere() {
+        val h = Harness(); val took = mutableListOf<Int>()
+        fun watched(type: Int = android.text.InputType.TYPE_CLASS_TEXT, hint: String? = null) = field(hint, type).apply { addTextChangedListener(object : android.text.TextWatcher { override fun beforeTextChanged(s: CharSequence?, a: Int, c: Int, n: Int) {}; override fun afterTextChanged(s: android.text.Editable) {}; override fun onTextChanged(s: CharSequence?, a: Int, c: Int, n: Int) { took += n - c } }) }
+        fun steps(s: String, e: android.widget.EditText = watched()): Int { took.clear(); h.paste(e, s); assertEquals(s, e.text.toString()); return took.size }
+        assertEquals(9, steps("12A345607890123")); assertEquals(8, steps("27-01-02")); steps("4111 1111 1111 1111 ")
+        for (s in listOf("你好", "See you at 5", "https://example.com/a1", "hello world", "x".repeat(40) + "1".repeat(40), "12 34\n56 78", "hunter2!", "123")) assertEquals(s, 1, steps(s))
+        for (e in listOf(watched(hint = "Company name"), watched(android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE), watched(android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD))) assertEquals(1, steps("12A345607890123", e))
+        // Something is there already.
+        val f = watched(); f.setText("JE"); f.setSelection(2); took.clear(); h.paste(f, "12A345607890123"); assertEquals("JE12A345607890123", f.text.toString()); assertEquals(1, took.size)
+        // It is full and the page does not go on: as if pasted. Nothing goes to a field that is for something else.
+        val p = Parts(h, 3, 4, goes = false); h.paste(p.all[0], "12A3456"); assertEquals("12A|", p.said)
+        // Whoever types at once finds all of it there.
+        val g = watched(); h.focus(g); h.ctl.paste("12A345607890123"); h.settle(60); h.ctl.type("5", 0); h.pass(); assertEquals("12A3456078901235", g.text.toString())
+        val b = watched(); h.focus(b); h.ctl.paste("12A345607890123"); h.settle(60); h.ctl.delete(); h.pass(); assertEquals("12A34560789012", b.text.toString()); h.close()
     }
     /** The boxes are only drawn, and the field behind them is emptied after each character. */
     @Test fun aFieldThatIsEmptiedEachTime() {
@@ -161,7 +202,7 @@ class CodesTest {
     }
     /** What came last is offered, and never the same thing twice. */
     @Test fun besideTheClipboard() {
-        val h = Harness(); fun copy(s: String) { cm.setPrimaryClip(ClipData.newPlainText("a", s)); val l = java.util.concurrent.CountDownLatch(1); (ClipStore::class.java.getDeclaredField("io").apply { isAccessible = true }.get(ClipStore.get(app)) as android.os.Handler).post { l.countDown() }; l.await(); h.settle(20) }
+        val h = Harness(); fun copy(s: String) = h.copy(ClipData.newPlainText("a", s))
         copy("早先复制的"); assertEquals("早先复制的", h.offer()); later(1); h.post(SMS, sms("验证码 483920")); assertEquals("验证码 483920", h.offer())
         later(1); copy("后来复制的"); assertEquals("后来复制的", h.offer()); later(1); h.post(SMS, sms("验证码 118204")); later(1); copy("118204"); assertEquals("118204", h.offer()); assertEquals(null, Codes.now()); h.close()
     }
