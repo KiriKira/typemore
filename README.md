@@ -72,10 +72,10 @@
 
 ## 开发
 
-- **引擎**：Ayano，由 Rime 和 Fcitx5 启发，用 Rust 构建。拼音切分、整句、日文变换、英文更正和滑动输入都由它负责。
+- **引擎**：[Ayano](https://github.com/KiriKira/ayano)，由 Rime 和 Fcitx5 启发，用 Rust 构建，可以移植到别的平台。拼音切分、整句、日文变换、英文更正和滑动输入都由它负责。
 - **界面**：Kotlin 自绘，为了节约内存没有用第三方界面库。
 
-构建、测试、发布和代码结构见[开发文档](docs/development.md)，词典的来历见 [data/README.md](data/README.md)。
+构建、测试、发布和代码结构见[开发文档](docs/development.md)，词典的来历见 Ayano 的 [data/README.md](https://github.com/KiriKira/ayano/blob/main/data/README.md)。
 
 遇到问题或有想法，欢迎提 [Issue](https://github.com/KiriKira/typemore/issues)。
 

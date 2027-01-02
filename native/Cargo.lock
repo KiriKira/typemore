@@ -9,6 +9,16 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "320119579fcad9c21884f5c4861d16174d0e06250625266f50fe6898340abefa"
 
 [[package]]
+name = "ayano"
+version = "0.1.0"
+source = "git+https://github.com/KiriKira/ayano?tag=v0.1.0#f48b333b0925452b455e66809fd0f9ce18197211"
+dependencies = [
+ "encoding_rs",
+ "memmap2",
+ "miniz_oxide",
+]
+
+[[package]]
 name = "block-buffer"
 version = "0.12.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -292,29 +302,12 @@ dependencies = [
 ]
 
 [[package]]
-name = "typemore-core"
-version = "0.0.1"
+name = "typemore-native"
+version = "0.0.0"
 dependencies = [
- "encoding_rs",
- "memmap2",
- "miniz_oxide",
-]
-
-[[package]]
-name = "typemore-jni"
-version = "0.0.1"
-dependencies = [
+ "ayano",
  "jni",
  "lzma-rust2",
- "typemore-core",
-]
-
-[[package]]
-name = "typemore-tools"
-version = "0.0.1"
-dependencies = [
- "memmap2",
- "typemore-core",
 ]
 
 [[package]]
