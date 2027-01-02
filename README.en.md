@@ -32,6 +32,7 @@ An Android keyboard for Chinese, English and Japanese, made for foldables and on
 - **Keys for terminals and notes.** Esc, Ctrl and arrows in Termux, Markdown marks in Obsidian, and each app can remember its own language.
 - **Learns how you tap.** Taps on the border between two keys go to the one you usually hit there. Your tap positions, mistyped keys and learned words are there to look at, and stay on the phone.
 - **A smarter clipboard.** What you just copied waits in the candidate bar, and links lose their tracking parameters.
+- **Find emoji offline.** Tap the search bar in the emoji picker and type in English, Simplified or Traditional Chinese, or Japanese. Tap as many results as you like, or hold one to choose a skin tone.
 - **Tuned by AI, decided by you.** A language model looks at your learned words and typing mistakes and proposes changes: words to remove or add, settings to adjust. You tick what you want and can undo it later. Claude Code on your computer can do the same over [MCP](docs/ai-tuning.md).
 - **Translate as you type.** Type in your language and the translation appears in the text field, or select some text to have it replaced by its translation. Bring your own API key.
 - **Dictionaries built in.** Typing works offline. You can also import dictionaries from Sogou, Rime, Gboard and others, write [your own list of Japanese names to reach from Chinese input](docs/japanese-names.md) (in Chinese), and take them along with your settings to another phone.

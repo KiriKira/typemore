@@ -106,13 +106,19 @@ class CandFlow(ctx: Context, t: Theme, private val more: (Int) -> Unit, private 
     override fun onScrolled(first: Int, last: Int) { if (last > rows() - 4) ask() }
 }
 
+internal fun rememberEmoji(s: String) { val r = Prefs.emojiRecent.split('\n').filter { it.isNotEmpty() && it != s }; Prefs.emojiRecent = (listOf(s) + r).take(48).joinToString("\n") }
+
 /** Emoji and kaomoji. The bottom bar jumps between groups. */
 @SuppressLint("ViewConstructor")
-class EmojiPanel(ctx: Context, private var theme: Theme, private val overlay: Overlay, private val insert: (String) -> Unit, private val delete: () -> Unit, private val back: () -> Unit) : ViewGroup(ctx) {
+class EmojiPanel(ctx: Context, private var theme: Theme, private val overlay: Overlay, private val insert: (String) -> Unit, private val delete: () -> Unit, private val back: () -> Unit, private val search: () -> Unit) : ViewGroup(ctx) {
     private class Group(val icon: String, val items: List<String>, val wide: Boolean)
-    private var groups = load(ctx); private val rowGroup = ArrayList<Int>(); private val rowStart = ArrayList<Int>(); private var cols = 8; private var active = 0
-    private fun load(ctx: Context): List<Group> {
-        val p = Paint(); val out = ArrayList<Group>(); val recent = Prefs.emojiRecent.split('\n').filter { it.isNotEmpty() }; out += Group("🕘", recent, false)
+    private val groups = load(ctx); private val rowGroup = ArrayList<Int>(); private val rowStart = ArrayList<Int>(); private var cols = 8; private var active = 0
+    /** The same glyphs as in the grid, with their variants, without recents or kaomoji. */
+    val rows: List<String> = buildList { for (i in 1 until groups.size) if (!groups[i].wide) addAll(groups[i].items) }
+    internal val index by lazy(LazyThreadSafetyMode.NONE) { EmojiIndex(context, rows) }
+    private fun recents() = Group("🕘", Prefs.emojiRecent.split('\n').filter { it.isNotEmpty() }, false)
+    private fun load(ctx: Context): ArrayList<Group> {
+        val p = Paint(); val out = ArrayList<Group>(); out += recents()
         ctx.assets.open("emoji.txt").bufferedReader().useLines { ls -> var icon = ""; var list = ArrayList<String>(); fun flush() { if (icon.isNotEmpty()) out += Group(icon, list, icon == "(^^)"); list = ArrayList() }
             for (l in ls) if (l.startsWith("@@")) { flush(); icon = l.substring(2) } else if (l.isNotEmpty() && (icon == "(^^)" || p.hasGlyph(l.substringBefore('\t')))) list += l; flush() }
         return out
@@ -126,12 +132,12 @@ class EmojiPanel(ctx: Context, private var theme: Theme, private val overlay: Ov
         override fun drawRow(c: Canvas, i: Int, w: Int) { val g = groups[rowGroup[i]]; val n = per(i); val cw = w.toFloat() / n; val pt = if (g.wide) q else p; pt.color = theme.text; val y = pt.baseline(rowHeight(i) / 2f); for (k in 0 until n) { val s = g.items.getOrNull(rowStart[i] + k)?.substringBefore('\t') ?: break; if (g.wide) { q.textSize = dp(15f); val m = q.measureText(s); if (m > cw - dp(8f)) q.textSize *= (cw - dp(8f)) / m }; c.drawText(s, cw * (k + .5f), y, pt) } }
         override fun hot(i: Int, x: Float, y: Float): RectF? { if (item(i, x) == null) return null; val cw = width.toFloat() / per(i); val k = (x / cw).toInt(); return RectF(cw * k + dp(2f), dp(2f), cw * (k + 1) - dp(2f), rowHeight(i) - dp(2f)) }
         private fun item(i: Int, x: Float) = groups[rowGroup[i]].items.getOrNull(rowStart[i] + (x / (width.toFloat() / per(i))).toInt())
-        override fun onTap(i: Int, x: Float, y: Float) { val s = item(i, x)?.substringBefore('\t') ?: return; insert(s); if (!groups[rowGroup[i]].wide) remember(s) }
-        override fun onHold(i: Int, x: Float, y: Float): Boolean { val v = item(i, x)?.split('\t') ?: return false; if (v.size < 2) return false; variants = v; vRow = i; bar.invalidate(); return true }
+        override fun onTap(i: Int, x: Float, y: Float) { val s = item(i, x)?.substringBefore('\t') ?: return; insert(s); if (!groups[rowGroup[i]].wide) rememberEmoji(s) }
+        override fun onHold(i: Int, x: Float, y: Float): Boolean { val v = item(i, x)?.split('\t') ?: return false; if (v.size < 2) return false; variants = v; bar.invalidate(); return true }
         override fun onScrolled(first: Int, last: Int) { val g = rowGroup.getOrNull(first) ?: return; if (g != active) { active = g; bar.invalidate() } }
     }
-    private var variants: List<String>? = null; private var vRow = 0
-    private fun remember(s: String) { val r = Prefs.emojiRecent.split('\n').filter { it.isNotEmpty() && it != s }; Prefs.emojiRecent = (listOf(s) + r).take(48).joinToString("\n") }
+    private var variants: List<String>? = null
+    private val entry = EmojiButton(ctx, theme, R.drawable.ic_search, S.emoji_search, search)
     private val bar: View = object : View(ctx) {
         val p = textPaint(dp(17f)); val f = textPaint(dp(13f), medium); val fill = Paint(Paint.ANTI_ALIAS_FLAG)
         override fun onDraw(c: Canvas) { val cy = height / 2f; val side = dp(52f); val v = variants
@@ -141,14 +147,14 @@ class EmojiPanel(ctx: Context, private var theme: Theme, private val overlay: Ov
         private val rep = object : Runnable { override fun run() { delete(); postDelayed(this, 55) } }
         @SuppressLint("ClickableViewAccessibility")
         override fun onTouchEvent(e: MotionEvent): Boolean { val side = dp(52f)
-            when (e.actionMasked) { MotionEvent.ACTION_DOWN -> { performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP); val v = variants; if (v != null) { val i = (e.x / (width.toFloat() / (v.size + 1))).toInt(); variants = null; v.getOrNull(i)?.let { insert(it); remember(it) }; invalidate() } else if (e.x < side) back() else if (e.x > width - side) { delete(); postDelayed(rep, 350) } else { val g = ((e.x - side) / ((width - side * 2) / groups.size)).toInt(); val r = rowGroup.indexOf(g); if (r >= 0) grid.scrollToRow(r) } }
+            when (e.actionMasked) { MotionEvent.ACTION_DOWN -> { if (Prefs.haptic > 0) performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP); val v = variants; if (v != null) { val i = (e.x / (width.toFloat() / (v.size + 1))).toInt(); variants = null; v.getOrNull(i)?.let { insert(it); rememberEmoji(it) }; invalidate() } else if (e.x < side) back() else if (e.x > width - side) { delete(); postDelayed(rep, 350) } else { val g = ((e.x - side) / ((width - side * 2) / groups.size)).toInt(); val r = rowGroup.indexOf(g); if (r >= 0) grid.scrollToRow(r) } }
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> removeCallbacks(rep) }; return true }
     }
-    init { addView(grid); addView(bar) }
-    fun opened() { groups = listOf(Group("🕘", Prefs.emojiRecent.split('\n').filter { it.isNotEmpty() }, false)) + groups.drop(1); grid.reload(); variants = null }
-    fun restyle(t: Theme) { theme = t; grid.theme = t; grid.reload(true); bar.invalidate() }
-    override fun onMeasure(ws: Int, hs: Int) { val w = MeasureSpec.getSize(ws); val h = MeasureSpec.getSize(hs); setMeasuredDimension(w, h); val b = dp(42); grid.measure(ws, MeasureSpec.makeMeasureSpec(h - b, MeasureSpec.EXACTLY)); bar.measure(ws, MeasureSpec.makeMeasureSpec(b, MeasureSpec.EXACTLY)) }
-    override fun onLayout(c: Boolean, l: Int, t: Int, r: Int, b: Int) { val y = b - t - dp(42); grid.layout(0, 0, r - l, y); bar.layout(0, y, r - l, b - t) }
+    init { addView(grid); addView(bar); addView(entry) }
+    fun opened() { groups[0] = recents(); grid.reload(); variants = null; bar.invalidate() }
+    fun restyle(t: Theme) { theme = t; grid.theme = t; grid.reload(true); bar.invalidate(); entry.restyle(t) }
+    override fun onMeasure(ws: Int, hs: Int) { val w = MeasureSpec.getSize(ws); val h = MeasureSpec.getSize(hs); setMeasuredDimension(w, h); val a = dp(44); val b = dp(42); entry.measure(ws, MeasureSpec.makeMeasureSpec(a, MeasureSpec.EXACTLY)); grid.measure(ws, MeasureSpec.makeMeasureSpec(maxOf(0, h - a - b), MeasureSpec.EXACTLY)); bar.measure(ws, MeasureSpec.makeMeasureSpec(b, MeasureSpec.EXACTLY)) }
+    override fun onLayout(c: Boolean, l: Int, t: Int, r: Int, b: Int) { val y = b - t - dp(42); entry.layout(0, 0, r - l, dp(44)); grid.layout(0, dp(44), r - l, y); bar.layout(0, y, r - l, b - t) }
 }
 
 /** Clipboard history as cards. */

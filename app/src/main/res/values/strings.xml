@@ -634,6 +634,8 @@
     <string name="key_abc">Letters</string>
     <string name="key_lang">Language</string>
     <string name="key_emoji">Emoji</string>
+    <string name="emoji_search">Search emoji</string>
+    <string name="emoji_no_match">No matching emoji</string>
     <string name="key_clip">Clipboard</string>
     <string name="key_translate">Translate</string>
     <string name="key_num">Number pad</string>
