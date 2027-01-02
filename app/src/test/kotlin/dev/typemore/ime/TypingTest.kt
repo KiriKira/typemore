@@ -124,4 +124,12 @@ class TypingTest {
         put("，1，2"); assertTrue(text, text.endsWith("1，2")) } }
     @Test fun outsideCursorMoveEndsComposition() { open(Lang.ZH).run { type("ni"); edit.setSelection(0); service.onUpdateSelection(2, 2, 0, 0, 0, 2); settle(); type("hao"); assertFalse(text, text.contains("ni'hao")) } }
     @Test fun incognito() { open(Lang.ZH).run { service.onTool(dev.typemore.ime.ui.StripView.Tool.MODES); settle(400); assertTrue(stage.panel != null); service.closePanel(); settle(400); assertEquals(null, stage.panel) } }
+    /** Android ends the input only while the service is being destroyed, if the keyboard is still open then, as when the user changes to another one. */
+    @Test fun destroyedWhileTyping() { Harness().run { type("nihao"); val was = text; assertTrue(was.isNotEmpty()); val t = ctl.handler.looper.thread
+        android.inputmethodservice.InputMethodService::class.java.getDeclaredField("mInputViewStarted").apply { isAccessible = true }.set(service, true)
+        service.onDestroy(); t.join(20_000); assertFalse(t.isAlive); assertEquals(was, text); assertEquals("the input was ended, and before the engine was gone", null, ctl.field("field")) } }
+    /** What comes too late, from a thread that does not know yet, finds no engine: that must not crash. */
+    @Test fun nothingRunsWithoutTheEngine() { Harness().run { type("ni"); val t = ctl.handler.looper.thread; val hold = java.util.concurrent.CountDownLatch(1); ctl.handler.post { hold.await() }
+        ctl.shutdown(); ctl.end(); var ran = false; ctl.run { ran = true }; hold.countDown(); t.join(20_000); assertFalse(t.isAlive); assertFalse(ran) } }
+    private fun dev.typemore.ime.ime.Controller.field(name: String): Any? = javaClass.getDeclaredField(name).apply { isAccessible = true }.get(this)
 }

@@ -133,7 +133,8 @@ class Controller(private val ctx: Context, private val out: Out) {
 
     init { engine.traced = { if (mayLearn()) out.slid(it) }; engine.heard = { if (mayLearn()) Habits.heard(it) }; handler.post { engine.open() } }
     inline fun run(crossinline f: Controller.() -> Unit) { handler.post { f() } }
-    fun shutdown() { handler.post { tr?.close(); engine.close(); thread.quitSafely() } }
+    /** What is still waiting behind this is dropped: there is no engine left to ask. */
+    fun shutdown() { handler.post { tr?.close(); engine.close(); thread.quit() } }
 
     // ---------------------------------------------------------------- session
 
